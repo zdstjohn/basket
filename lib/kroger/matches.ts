@@ -143,12 +143,13 @@ export async function getMatches(
     // An organic-first search with no organic product in stock among those the list ranks (poolOf): one more
     // lookup each, with the plain wording, paid for before it runs. The row keeps the organic wording and is
     // marked a fallback, so it answers the organic-first ask for the day but never the household's own words.
-    // When that lookup is refused (the day's limit) or fails, the organic search's products are handed back but
-    // not saved, so the food is tried again on the next ask (after the UTC reset, at the limit).
+    // When that lookup is refused (the day's limit) or fails, the organic search's products are saved and handed
+    // back already past their day: the cart can still check a product picked from them, and the food is due again
+    // on the next ask (which spends nothing while the household is at its limit).
     const misses = found.filter(
       (r): r is MatchRow => r !== null && organicFirst(r.canonical) && !poolOf(r.candidates).some((c) => c.relevant && c.inStock && isOrganic(c)),
     );
-    const unsaved = new Set<MatchRow>(misses);
+    const unfinished = new Set<MatchRow>(misses);
     if (misses.length > 0) {
       const paid = new Set(await charge(misses.map((r) => r.canonical)));
       await mapLimit(misses.filter((r) => paid.has(r.canonical)), PARALLEL, async (r) => {
@@ -156,14 +157,15 @@ export async function getMatches(
         if (!plain) return;
         r.candidates = plain;
         r.organicFallback = true;
-        unsaved.delete(r);
+        unfinished.delete(r);
       });
     }
+    const expiredAt = new Date(Date.parse(fetchedAt) - MATCH_MAX_AGE_MS).toISOString();
+    for (const r of unfinished) r.fetchedAt = expiredAt;
     const fresh = found.filter((r): r is MatchRow => r !== null);
-    const toSave = fresh.filter((r) => !unsaved.has(r));
     if (fresh.length > 0) {
-      const { error } = toSave.length === 0 ? { error: null } : await sb.from('kroger_matches').upsert(
-        toSave.map((r) => ({
+      const { error } = await sb.from('kroger_matches').upsert(
+        fresh.map((r) => ({
           household_id: householdId, location_id: locationId, canonical: r.canonical, term: r.term,
           candidates: r.candidates as unknown as Json, fetched_at: r.fetchedAt, organic_fallback: r.organicFallback === true,
         })),
@@ -172,7 +174,7 @@ export async function getMatches(
       // The searches were paid for: a failed save still hands the matches to the caller (nothing is cached).
       if (error) {
         console.error('kroger match save failed', error.message);
-        failed += toSave.length;
+        failed += fresh.length;
       }
       for (const r of fresh) rows.set(r.canonical, r);
 

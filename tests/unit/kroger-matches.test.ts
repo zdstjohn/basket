@@ -344,24 +344,43 @@ describe('getMatches organic-first', () => {
     expect(k.calls.upserts.kroger_matches[0].rows[0]).toMatchObject({ organic_fallback: false });
   });
 
-  it('does not save a miss whose plain lookup was refused at the cap, so it is tried again after the reset', async () => {
+  const expired = (iso: unknown) => Date.now() - Date.parse(String(iso)) >= 24 * HOUR;
+
+  it('saves a miss whose plain lookup was refused at the cap already past its day, so the cart knows it and it is asked again', async () => {
     const { sb, calls, order } = ordered(399);
     const r = await run(sb, ['eggs'], new Set(['eggs']));
     expect(order).toEqual(['spend 1', 'search organic eggs']);
     expect(r.limited).toBe(true);
     expect(r.matches[0].candidates).toHaveLength(2);
-    expect(calls.upserts.kroger_matches ?? []).toEqual([]);
+    const saved = calls.upserts.kroger_matches[0].rows[0];
+    expect(saved).toMatchObject({ term: 'organic eggs', organic_fallback: false });
+    expect(expired(saved.fetched_at)).toBe(true);
+    expect(expired(r.matches[0].fetchedAt)).toBe(true);
+    // Still due: the next ask (here at the cap) searches nothing and spends nothing, and hands the row back.
+    order.length = 0;
+    const again = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(order).toEqual([]);
+    expect(again.limited).toBe(true);
+    expect(again.matches[0].candidates).toHaveLength(2);
   });
 
-  it('does not save a miss whose plain lookup failed', async () => {
+  it('saves a miss whose plain lookup failed already past its day', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     search.mockResolvedValueOnce(eggs.data as KrogerProduct[]).mockRejectedValueOnce(new Error('kroger /products 500'));
     const { sb, calls } = krogerSb({});
     const r = await run(sb, ['eggs'], new Set(['eggs']));
     expect(r.failed).toBe(1);
     expect(r.matches[0].candidates).toHaveLength(2);
-    expect(calls.upserts.kroger_matches ?? []).toEqual([]);
+    expect(expired(calls.upserts.kroger_matches[0].rows[0].fetched_at)).toBe(true);
+    expect(expired(r.matches[0].fetchedAt)).toBe(true);
     log.mockRestore();
+  });
+
+  it('saves a fallback row and an organic hit as fresh', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const { sb, calls } = krogerSb({});
+    await run(sb, ['eggs'], new Set(['eggs']));
+    expect(expired(calls.upserts.kroger_matches[0].rows[0].fetched_at)).toBe(false);
   });
 
   it('counts an organic product past the first five relevant ones as a miss (the list only ranks those five)', async () => {

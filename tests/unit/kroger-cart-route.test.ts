@@ -34,7 +34,7 @@ const cand = (upc: string, name: string, regularCents: number, promoCents: numbe
 type Row = Record<string, unknown>;
 
 /** A Supabase stand-in with just enough query behaviour for the cart route, and a log of what was written. */
-function world(opts: { week?: boolean; insertError?: boolean; existing?: Row[]; spendUsed?: number } = {}) {
+function world(opts: { week?: boolean; insertError?: boolean; existing?: Row[]; spendUsed?: number; eggsFetchedAt?: string } = {}) {
   const sends: Row[] = [...(opts.existing ?? [])];
   const log: string[] = [];
   let seq = sends.length;
@@ -43,7 +43,7 @@ function world(opts: { week?: boolean; insertError?: boolean; existing?: Row[]; 
     weeks: opts.week === false ? [] : [{ id: WEEK, household_id: 'h1' }],
     kroger_matches: [
       { household_id: 'h1', canonical: 'milk', location_id: 'L1', term: 'milk', fetched_at: new Date().toISOString(), candidates: [cand(MILK, 'Milk 1 gal', 400, 350)] },
-      { household_id: 'h1', canonical: 'eggs', location_id: 'L1', term: 'eggs', fetched_at: new Date().toISOString(), candidates: [cand(EGGS, 'Eggs 12', 300)] },
+      { household_id: 'h1', canonical: 'eggs', location_id: 'L1', term: 'eggs', fetched_at: opts.eggsFetchedAt ?? new Date().toISOString(), candidates: [cand(EGGS, 'Eggs 12', 300)] },
       { household_id: 'h1', canonical: 'rice', location_id: 'L1', term: 'rice', fetched_at: new Date().toISOString(), candidates: [cand(RICE, 'Rice 2 lb', 200)] },
     ],
     cart_sends: sends,
@@ -254,6 +254,13 @@ describe('POST /api/kroger/cart', () => {
     expect((await res.json()).error).toBe('unknown_product');
     expect(w.sends).toHaveLength(0);
     expect(addToCart).not.toHaveBeenCalled();
+  });
+
+  it('accepts a product from a saved search that is past its day (a Prefer organic miss saved already due)', async () => {
+    setup({ eggsFetchedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() });
+    const res = await post(body({ lines: lines(['eggs#count', EGGS, 1]) }));
+    expect(res.status).toBe(200);
+    expect(addToCart).toHaveBeenCalled();
   });
 
   it('ignores a price in the body: the recorded cents are the cached ones', async () => {
