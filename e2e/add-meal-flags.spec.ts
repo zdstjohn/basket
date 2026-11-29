@@ -51,6 +51,8 @@ test("an allergy shows on the card and the draft, and adding takes a clear secon
   await expect(box).toContainText("Tree nut allergy: Daughter (4)");
   await expect(box).toContainText("check every label");
   await expect(page.getByRole("listitem").filter({ hasText: "Basil pesto · tree nut" })).toBeVisible();
+  // The warning icon is named for readers; the visible words stay the same.
+  await expect(page.getByRole("listitem").filter({ hasText: "Basil pesto · tree nut" }).getByRole("img", { name: "Allergy" })).toBeVisible();
   const different = page.getByRole("button", { name: "Pick a different dinner" });
   const anyway = page.getByRole("button", { name: "Add to Thursday anyway" });
   await expect(page.getByRole("button", { name: "Add to Thursday", exact: true })).toHaveCount(0);

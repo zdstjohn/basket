@@ -245,7 +245,7 @@ export function RecipePage({
                     return (
                       <li key={`${l.canonical}-${i}`} className="flex justify-between gap-3 py-2 text-body">
                         <span className={`flex min-w-0 items-start gap-2 ${allergen ? "font-semibold text-error" : ""}`}>
-                          {allergen && <Icon icon={TriangleAlert} size={18} className="mt-1" />}
+                          {allergen && <Icon icon={TriangleAlert} size={18} label="Allergy" className="mt-1" />}
                           <span className="min-w-0 break-words">
                             {cap(l.canonical)}
                             {isSwap ? ` (${swapNames})` : ""}
