@@ -3,11 +3,12 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ghostButton, mainAction } from "@/lib/ui";
+import { dangerGhost, ghostButton, mainAction } from "@/lib/ui";
 import { Icon } from "./Icon";
 
-type Variant = "main" | "ghost";
-const VARIANT: Record<Variant, string> = { main: mainAction, ghost: ghostButton };
+/** danger: a ghost whose words are in the error color, for a destructive step. */
+type Variant = "main" | "ghost" | "danger";
+const VARIANT: Record<Variant, string> = { main: mainAction, ghost: ghostButton, danger: dangerGhost };
 
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
   variant: Variant;

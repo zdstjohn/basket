@@ -218,6 +218,11 @@ describe("design guard", () => {
     expect(readFileSync(join(ROOT, "lib/ui.ts"), "utf8")).not.toMatch(/LEGACY NAMES/);
   });
 
+  it("a destructive ghost uses dangerGhost (or Button variant danger), never a ghost forced red with text-error!", () => {
+    const forced = files.filter((f) => /\btext-error!/.test(readFileSync(join(ROOT, f), "utf8")));
+    expect(forced).toEqual([]);
+  });
+
   it("there are no guard lists any more", () => {
     expect(existsSync(join(ROOT, "tests/unit/design-legacy"))).toBe(false);
   });

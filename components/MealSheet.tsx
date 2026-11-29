@@ -237,8 +237,7 @@ export function MealSheet({
           {meal.is_favorite ? "Remove from favorites" : "Save as a favorite"}
         </Button>
         <Button
-          variant="ghost"
-          className="text-error!"
+          variant="danger"
           disabled={busy}
           onClick={() =>
             void run(async () => {
