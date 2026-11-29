@@ -14,6 +14,17 @@ export class PreviewError extends Error {
   }
 }
 
+/** sharp hit its time limit: the server was busy, not the photo bad, so nothing is stored and it is asked again later. */
+export class PreviewTimeoutError extends Error {
+  constructor() {
+    super('preview timed out');
+    this.name = 'PreviewTimeoutError';
+  }
+}
+
+// libvips reports its kill as "timeout: N% complete".
+const isSharpTimeout = (e: unknown): boolean => e instanceof Error && /^timeout: /.test(e.message);
+
 /**
  * A 16 px wide WebP as a data URL (the blur-up preview) and the source's width after rotating it upright.
  * The width comes from the header (width and height swap for EXIF orientations 5 to 8); only the 16 px copy is decoded.
@@ -36,6 +47,7 @@ export async function makePreview(bytes: Uint8Array): Promise<{ preview: string;
     return { preview, width };
   } catch (e) {
     if (e instanceof PreviewError) throw e;
+    if (isSharpTimeout(e)) throw new PreviewTimeoutError();
     throw new PreviewError(e instanceof Error ? e.message : 'unreadable');
   }
 }

@@ -79,6 +79,13 @@ describe('makePreview', () => {
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
     await expect(makePreview(svg)).rejects.toMatchObject({ name: 'PreviewError' });
   });
+  it('a sharp timeout is its own error, not a permanent PreviewError', async () => {
+    const img = await jpeg();
+    // sharp's 10 s limit surfaces as libvips' "timeout: N% complete"; a busy server, not a bad photo.
+    const spy = vi.spyOn(sharp.prototype, 'toBuffer').mockRejectedValueOnce(new Error('timeout: 40% complete'));
+    await expect(makePreview(img)).rejects.toMatchObject({ name: 'PreviewTimeoutError' });
+    spy.mockRestore();
+  });
   it('refuses an image over about 50 megapixels without decoding it', async () => {
     const huge = new Uint8Array(await sharp({ create: { width: 8000, height: 7000, channels: 3, background: '#fff' } }).png({ compressionLevel: 9 }).toBuffer());
     await expect(makePreview(huge)).rejects.toMatchObject({ name: 'PreviewError' });
@@ -190,6 +197,16 @@ describe('POST /api/meals/preview', () => {
     single.mockResolvedValue(row());
     fetchPublicBytes.mockRejectedValue(new ImportError('fetch_failed', `http ${status}`, status));
     expect((await POST(req({ mealId: 'm1' }))).status).toBe(503);
+    expect(updates).toHaveLength(0);
+  });
+
+  it('503 and nothing stored when sharp times out (the photo may be fine next time)', async () => {
+    single.mockResolvedValue(row());
+    fetchPublicBytes.mockResolvedValue(await jpeg());
+    const spy = vi.spyOn(sharp.prototype, 'toBuffer').mockRejectedValueOnce(new Error('timeout: 40% complete'));
+    const res = await POST(req({ mealId: 'm1' }));
+    spy.mockRestore();
+    expect(res.status).toBe(503);
     expect(updates).toHaveLength(0);
   });
 

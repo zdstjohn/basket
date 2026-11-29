@@ -64,6 +64,7 @@ export async function POST(req: Request) {
     }
     out = await makePreview(bytes);
   } catch (e) {
+    // e is PreviewTimeoutError for a sharp timeout: not permanent, so a 503 and nothing stored.
     const permanent = e instanceof PreviewError || (e instanceof ImportError && (PERMANENT.has(e.code) || isPermanentStatus(e.status)));
     if (!permanent) return unavailable();
     try {
