@@ -543,6 +543,35 @@ test("prices stay on one line beside a four-line product name at 360 px", async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+/**
+ * What this device has kept for the list: localStorage keys (with the week the list was saved under and when),
+ * IndexedDB databases and the service worker's saved pages. Attached around the offline reload, so a failure shows
+ * which copy was missing (list:560 once opened on "Couldn’t load your list." in CI and never locally).
+ */
+async function storageNow(page: Page): Promise<unknown> {
+  return page.evaluate(async () => {
+    const local: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      const v = localStorage.getItem(k) ?? "";
+      let note = `${v.length} chars`;
+      try {
+        const parsed = JSON.parse(v) as { savedAt?: number; value?: { weekStart?: string; id?: string } };
+        if (typeof parsed?.savedAt === "number") note += `, saved ${new Date(parsed.savedAt).toISOString()}`;
+        if (k === "list-week" && parsed?.value) note += `, week ${parsed.value.weekStart} ${parsed.value.id}`;
+      } catch {
+        // Not JSON: the length is enough.
+      }
+      local[k] = note;
+    }
+    const idb = typeof indexedDB.databases === "function" ? (await indexedDB.databases()).map((d) => d.name ?? "") : ["(not listed)"];
+    const saved: Record<string, string[]> = {};
+    if (typeof caches !== "undefined")
+      for (const name of await caches.keys()) saved[name] = (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname).filter((p) => !p.startsWith("/_next/static/"));
+    return { at: new Date().toISOString(), onLine: navigator.onLine, localStorage: local, indexedDB: idb, caches: saved };
+  });
+}
+
 /** Plans tacos, opens the list, waits for it to be saved for offline use, goes offline on a reloaded page, and ticks the onion. */
 async function tickOffline(page: Page, context: import("@playwright/test").BrowserContext) {
   await createHousehold(page);
@@ -550,11 +579,15 @@ async function tickOffline(page: Page, context: import("@playwright/test").Brows
   await openList(page);
   await expect(page.getByTestId("list-row")).toHaveCount(4);
   await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
+  const before = await storageNow(page);
   // The clock is installed before the offline reload, so the next look for a signal is ours to step.
   await page.clock.install();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByText("Offline. Showing your last list.")).toBeVisible();
+  const after = await storageNow(page);
+  const kept = JSON.stringify({ before, after }, null, 2);
+  await test.info().attach("offline-storage.json", { body: kept, contentType: "application/json" });
+  await expect(page.getByText("Offline. Showing your last list."), `what the device kept:\n${kept}`).toBeVisible();
   await page.getByRole("checkbox", { name: "Got Yellow onion" }).check();
   await expect(page.getByRole("checkbox", { name: "Got Yellow onion" })).toBeChecked();
 }
