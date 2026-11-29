@@ -3,7 +3,7 @@
 -- Rows saved before that may be spelled otherwise. This rewrites them the same way.
 -- Data only and safe to run again: when two rows tidy to the same name, the most recently updated one is kept.
 
-create function public.tidy_food(s text) returns text
+create or replace function public.tidy_food(s text) returns text
 language sql immutable
 set search_path = ''
 as $$
@@ -14,8 +14,9 @@ $$;
 -- Only tidy_food_names (below, run by the migration as the owner) calls this, so nobody else needs to execute it.
 revoke all on function public.tidy_food(text) from public, anon, authenticated;
 
-create function public.tidy_food_names() returns void
+create or replace function public.tidy_food_names() returns void
 language plpgsql
+set search_path = ''
 as $$
 begin
   -- Each block: drop the rows that lose a clash (newest of each tidy name wins), then rewrite the rest.

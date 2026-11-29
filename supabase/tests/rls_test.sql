@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(249);
+select plan(251);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -668,6 +668,9 @@ select ok((select a = (select count(*) from public.always_have) and c = (select 
           '0016 run twice changes nothing');
 
 select ok(not has_function_privilege('anon', 'public.tidy_food(text)', 'execute') and not has_function_privilege('authenticated', 'public.tidy_food(text)', 'execute') and not has_function_privilege('public', 'public.tidy_food(text)', 'execute'), '0016 tidy_food is not callable by anon or signed-in people');
+select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.tidy_food_names()'::regprocedure),
+          '0016 tidy_food_names runs with an empty search_path');
+select ok(not has_function_privilege('anon', 'public.tidy_food_names()', 'execute') and not has_function_privilege('authenticated', 'public.tidy_food_names()', 'execute') and not has_function_privilege('public', 'public.tidy_food_names()', 'execute'), '0016 tidy_food_names is not callable by anon or signed-in people');
 
 select * from finish();
 rollback;
