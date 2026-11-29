@@ -75,6 +75,9 @@ describe("Sheet markup", () => {
       </Sheet>,
     );
     expect(q("h2").textContent).toBe("Swap onion");
+    // A long unbroken dish name wraps inside the header instead of pushing Close off screen.
+    expect(q("h2").classList).toContain("min-w-0");
+    expect(q("h2").classList).toContain("break-words");
     const close = q("button[aria-label=Close]");
     act(() => close.click());
     act(() => close.click());

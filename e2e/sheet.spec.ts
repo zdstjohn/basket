@@ -185,3 +185,16 @@ test("a tap on the backdrop during the enter animation closes it", async ({ page
   await page.getByTestId("sheet-scrim").dispatchEvent("click");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+test("at 360 px an 80-character unbroken title wraps and Close stays on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openSheet(page);
+  const title = page.getByRole("dialog").getByRole("heading", { level: 2 });
+  await title.evaluate((h) => (h.textContent = "Supercalifragilisticexpialidociousroastedcauliflowerandchickpeatraybakewithtahini"));
+  const close = page.getByRole("dialog").getByRole("button", { name: "Close" });
+  const box = (await close.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+  const t = (await title.boundingBox())!;
+  expect(t.x + t.width).toBeLessThanOrEqual(box.x);
+});

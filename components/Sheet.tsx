@@ -372,7 +372,7 @@ export function Sheet({
           </div>
           {title ? (
             <div className="flex shrink-0 items-center justify-between gap-2 pl-4 pr-2">
-              <h2 className="font-display text-title text-ink">{title}</h2>
+              <h2 className="min-w-0 break-words font-display text-title text-ink">{title}</h2>
               <IconButton icon={X} label="Close" onClick={close} />
             </div>
           ) : null}
