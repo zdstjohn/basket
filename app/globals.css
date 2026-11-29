@@ -32,6 +32,33 @@
   --bk-photo-filter: saturate(1.06) contrast(1.03) sepia(0.06);
   color-scheme: light;
 
+  /* ---- Craft layer (audit 2): grounds, printed photos, tape, pins, divider. docs/design/tokens-2.md ---- */
+  /* Textures: one tiled SVG noise each, inline (no request). Alpha is capped by a table, so the extremes below are exact bounds. */
+  --bk-texture-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .33 0 0 0 0 .23 0 0 0 0 .05 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .018'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url%28%23p%29'/%3E%3C/svg%3E");
+  --bk-texture-iron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='i' x='0' y='0' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .38 0 0 0 0 .24 2 0 0 0 -.9'/%3E%3CfeComponentTransfer result='m'%3E%3CfeFuncA type='table' tableValues='0 .1'/%3E%3C/feComponentTransfer%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .3'/%3E%3C/feComponentTransfer%3E%3CfeMerge%3E%3CfeMergeNode in='m'/%3E%3CfeMergeNode/%3E%3C/feMerge%3E%3C/filter%3E%3Crect width='320' height='320' filter='url%28%23i%29'/%3E%3C/svg%3E");
+  --bk-texture: var(--bk-texture-paper);
+  --bk-texture-size: 160px;
+  --bk-texture-darkest: #F2E3A3;  /* ground under the deepest grain speck (1.8% of rgb(84 59 13)) */
+  --bk-texture-lightest: #F5E6A6; /* the grain never lightens: the ground itself */
+  /* Printed photo: the paper edge around a tile's photo, and its square-ish corners */
+  --bk-print-edge: 4px;
+  --bk-print-radius: 2px;
+  /* Layered shadow: contact (tight, dark, where the print touches the board) + ambient (soft, offset, lifts it) */
+  --bk-shadow-contact: 0 0.5px 0 rgb(84 58 12 / 0.14), 0 1px 2px rgb(84 58 12 / 0.16);
+  --bk-shadow-ambient: 0 6px 14px -6px rgb(84 58 12 / 0.30);
+  --bk-shadow-print: var(--bk-shadow-contact), var(--bk-shadow-ambient);
+  /* Washi tape and push pins: decorative only, never behind text */
+  --bk-tape: rgb(255 249 232 / 0.74);
+  --bk-tape-stripe: rgb(196 118 86 / 0.26);
+  --bk-shadow-tape: 0 1px 1px rgb(84 58 12 / 0.20);
+  --bk-pin: #B04A33;
+  --bk-pin-shine: #EDA48C;
+  --bk-pin-shade: #7A2E1F;
+  --bk-shadow-pin: 0 1px 1px rgb(84 58 12 / 0.35), 1px 3px 3px -1px rgb(84 58 12 / 0.35);
+  /* Hand-drawn divider: a mask, so it takes any color token */
+  --bk-divider-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 6' preserveAspectRatio='none'%3E%3Cpath d='M1 3.4C30 2.2 52 4.4 80 3.1S128 2.3 160 3.6 210 2.5 239 3.2' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --bk-divider-h: 6px;
+
   /* ---- Type ---- */
   --bk-font-display: var(--font-gloock), "Iowan Old Style", Georgia, serif;
   --bk-font-sans: var(--font-figtree), system-ui, sans-serif;
@@ -104,6 +131,20 @@
   --bk-shadow-2: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.40), 0 10px 24px rgb(0 0 0 / 0.45);
   --bk-shadow-3: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 4px 8px rgb(0 0 0 / 0.45), 0 20px 44px rgb(0 0 0 / 0.55);
   --bk-photo-filter: saturate(1.02) contrast(1.02) brightness(0.9) sepia(0.06);
+  --bk-texture: var(--bk-texture-iron);
+  --bk-texture-size: 320px;
+  --bk-texture-darkest: #120F0E;  /* ground under the deepest grain speck (30% black) */
+  --bk-texture-lightest: #251D18; /* ground under the brightest rust mottle (10% of rgb(140 97 61)) */
+  --bk-shadow-contact: 0 1px 1px rgb(0 0 0 / 0.55), 0 1px 3px rgb(0 0 0 / 0.35);
+  --bk-shadow-ambient: 0 8px 18px -6px rgb(0 0 0 / 0.60);
+  --bk-shadow-print: inset 0 1px 0 rgb(243 237 224 / 0.05), var(--bk-shadow-contact), var(--bk-shadow-ambient);
+  --bk-tape: rgb(222 206 172 / 0.50);
+  --bk-tape-stripe: rgb(176 104 70 / 0.38);
+  --bk-shadow-tape: 0 1px 1px rgb(0 0 0 / 0.40);
+  --bk-pin: #A5503A;
+  --bk-pin-shine: #D99580;
+  --bk-pin-shade: #5E2417;
+  --bk-shadow-pin: 0 1px 1px rgb(0 0 0 / 0.50), 1px 3px 3px -1px rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -133,6 +174,20 @@
     --bk-shadow-2: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.40), 0 10px 24px rgb(0 0 0 / 0.45);
     --bk-shadow-3: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 4px 8px rgb(0 0 0 / 0.45), 0 20px 44px rgb(0 0 0 / 0.55);
     --bk-photo-filter: saturate(1.02) contrast(1.02) brightness(0.9) sepia(0.06);
+    --bk-texture: var(--bk-texture-iron);
+    --bk-texture-size: 320px;
+    --bk-texture-darkest: #120F0E;  /* ground under the deepest grain speck (30% black) */
+    --bk-texture-lightest: #251D18; /* ground under the brightest rust mottle (10% of rgb(140 97 61)) */
+    --bk-shadow-contact: 0 1px 1px rgb(0 0 0 / 0.55), 0 1px 3px rgb(0 0 0 / 0.35);
+    --bk-shadow-ambient: 0 8px 18px -6px rgb(0 0 0 / 0.60);
+    --bk-shadow-print: inset 0 1px 0 rgb(243 237 224 / 0.05), var(--bk-shadow-contact), var(--bk-shadow-ambient);
+    --bk-tape: rgb(222 206 172 / 0.50);
+    --bk-tape-stripe: rgb(176 104 70 / 0.38);
+    --bk-shadow-tape: 0 1px 1px rgb(0 0 0 / 0.40);
+    --bk-pin: #A5503A;
+    --bk-pin-shine: #D99580;
+    --bk-pin-shade: #5E2417;
+    --bk-shadow-pin: 0 1px 1px rgb(0 0 0 / 0.50), 1px 3px 3px -1px rgb(0 0 0 / 0.55);
     color-scheme: dark;
   }
 }
@@ -216,10 +271,12 @@
   --radius-md: 6px; /* 56–200 px: buttons, pinboard tiles */
   --radius-lg: 10px; /* over 200 px: hero photo inside a gutter, sheets (top corners) */
   --radius-full: 9999px; /* avatars and the switch thumb only */
+  --radius-print: var(--bk-print-radius); /* a photo inside its printed paper edge */
 
   --shadow-1: var(--bk-shadow-1); /* a pressed-and-held tile, the toast */
   --shadow-2: var(--bk-shadow-2); /* sheets, menus */
   --shadow-3: var(--bk-shadow-3); /* a tile being dragged */
+  --shadow-print: var(--bk-shadow-print); /* a printed photo resting on the board: contact + ambient */
 
   --aspect-hero: var(--bk-crop-hero);
   --aspect-tile: var(--bk-crop-tile);
@@ -254,6 +311,21 @@ body {
 .bk-caps { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
 .bk-gutter { padding-left: var(--bk-safe-left); padding-right: var(--bk-safe-right); }
 .bk-fallback-letter { font-family: var(--bk-font-display); font-size: 54px; line-height: 1; color: var(--bk-ink-soft); }
+
+/* ---- Craft layer (audit 2) ---- */
+/* The ground's texture: its own layer under the page (body goes clear, html keeps the flat --bk-ground), so text and the
+   contrast audit still read the flat color, and --bk-texture-darkest/-lightest bound what the grain can do to it. A screen opts in with data-ground. */
+body:has([data-ground]) { position: relative; background-color: transparent; }
+body:has([data-ground])::before,
+[data-ground] .bk-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: var(--bk-texture); background-size: var(--bk-texture-size); }
+/* Washi tape: a translucent striped strip with torn ends. Decorative, aria-hidden, absolutely placed (no layout). */
+.bk-tape { position: absolute; z-index: 1; top: -8px; left: calc(50% + var(--bk-shift, 0px)); width: 64px; height: 18px; pointer-events: none; transform: translateX(-50%) rotate(var(--bk-tilt, -3deg)); filter: drop-shadow(var(--bk-shadow-tape)); }
+.bk-tape::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-55deg, var(--bk-tape-stripe) 0 2px, transparent 2px 7px), var(--bk-tape); clip-path: polygon(0 0, 100% 0, 97% 20%, 100% 40%, 97% 60%, 100% 80%, 97% 100%, 0 100%, 3% 80%, 0 60%, 3% 40%, 0 20%); }
+.bk-tape-wide { top: -6px; width: 88px; height: 22px; }
+/* A push pin: a 12 px head with a highlight and a cast shadow. */
+.bk-pin { position: absolute; z-index: 1; top: -3px; left: calc(50% + var(--bk-shift, 0px)); width: 12px; height: 12px; border-radius: 50%; pointer-events: none; transform: translateX(-50%); background: radial-gradient(circle at 35% 30%, var(--bk-pin-shine) 0 15%, var(--bk-pin) 50%, var(--bk-pin-shade) 100%); box-shadow: var(--bk-shadow-pin); }
+/* The hand-drawn pen line (audit item 5): any color token through background. */
+.bk-divider { height: var(--bk-divider-h); background: var(--bk-line-strong); -webkit-mask: var(--bk-divider-mask) center / 100% 100% no-repeat; mask: var(--bk-divider-mask) center / 100% 100% no-repeat; }
 :focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
 /* The same ring on a label that wraps a hidden input (a file picker): it shows when the input has keyboard focus. */
 .bk-focus-within:has(:focus-visible) { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
@@ -269,6 +341,9 @@ body {
 .bk-settle::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--bk-shadow-1); pointer-events: none; animation: bk-settle-shadow var(--bk-dur-settle) linear both; }
 @keyframes bk-skeleton { 50% { opacity: 0.6; } }
 .bk-skeleton { background: var(--bk-sunk); animation: bk-skeleton 1.2s ease-in-out infinite; }
+/* One wrapper pulses and its blocks only carry the color: the board's loading shape breathes as one. */
+.bk-skeleton-group { animation: bk-skeleton 1.2s ease-in-out infinite; }
+.bk-skeleton-block { background: var(--bk-sunk); }
 @keyframes bk-fade-in { from { opacity: 0; } }
 .bk-fade-in { animation: bk-fade-in var(--bk-dur-base) var(--bk-ease-out) both; }
 .bk-strike { position: absolute; inset: 0; color: transparent; text-decoration: line-through; text-decoration-color: var(--bk-ink-soft); text-decoration-thickness: 1.5px; clip-path: inset(0 100% 0 0); transition: clip-path var(--bk-dur-base) var(--bk-ease-out); pointer-events: none; }
@@ -280,7 +355,7 @@ body {
 /* Only the photo morphs: the page itself is never snapshotted, so it swaps at once under the growing photo (the sheet's scrim fades in on its own). */
 :root { view-transition-name: none; }
 @media (prefers-reduced-motion: reduce) {
-  .bk-skeleton { animation: none; }
+  .bk-skeleton, .bk-skeleton-group { animation: none; }
   .bk-settle::after { animation: none; box-shadow: none; }
   .bk-roll > span { transform: none !important; transition: opacity var(--bk-dur-fast) linear; }
   .bk-strike, .bk-strike[data-on] { clip-path: inset(0); opacity: 0; transition: opacity var(--bk-dur-fast) linear; transition-delay: 0ms; }
