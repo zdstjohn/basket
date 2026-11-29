@@ -138,7 +138,12 @@ test("Escape, a second Escape and the backdrop all close it once", async ({ page
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __closes: number }).__closes)).toBe(1);
+  // The dialog leaves the accessibility tree when it closes, a moment before React removes it: wait for the removal,
+  // then make sure a second one never follows.
+  const closes = () => page.evaluate(() => (window as unknown as { __closes: number }).__closes);
+  await expect.poll(closes).toBe(1);
+  await page.waitForTimeout(500);
+  expect(await closes()).toBe(1);
 
   const again = await openItemSheet(page, "Yellow onion");
   await page.mouse.click(5, 5);
