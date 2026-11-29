@@ -163,3 +163,21 @@ test("an allergy added on another phone shows up here and is not wiped by a save
   await expect(page.getByRole("form", { name: "Edit Daughter" }).last().getByLabel("Appetite")).toHaveValue("1.25");
   await context.close();
 });
+
+test("Prefer organic: off at first, turned on, and still on after a reload", async ({ page }) => {
+  await createHousehold(page, "household-organic");
+  await page.goto("/household");
+  const section = page.getByRole("region", { name: "Where things come from" });
+  const organic = section.getByRole("switch", { name: "Prefer organic" });
+  await expect(organic).not.toBeChecked();
+  await expect(section.getByText("Produce, dairy and eggs, meat, and beans and tofu. Organic costs more; your total shows it.")).toBeVisible();
+  await expect(organic).toHaveAccessibleDescription("Produce, dairy and eggs, meat, and beans and tofu. Organic costs more; your total shows it.");
+
+  const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
+  await organic.check();
+  await expect(organic).toBeChecked();
+  expect((await saved).ok()).toBe(true);
+  await page.reload();
+  await expect(organic).toBeChecked();
+  await expect(section.getByText("That didn’t save. Try again.")).toHaveCount(0);
+});

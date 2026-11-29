@@ -5,10 +5,13 @@ export function Switch({
   checked,
   onChange,
   label,
+  describedBy,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  /** The id of a note that explains the setting. */
+  describedBy?: string;
 }) {
   return (
     <label className="relative inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center">
@@ -18,6 +21,7 @@ export function Switch({
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         aria-label={label}
+        aria-describedby={describedBy}
         className="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0"
       />
       <span

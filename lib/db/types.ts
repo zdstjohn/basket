@@ -150,6 +150,7 @@ export type Database = {
           kroger_location_id: string | null
           kroger_location_name: string | null
           name: string
+          prefer_organic: boolean
           recipe_source: string
           slots: string[]
           time_zone: string
@@ -167,6 +168,7 @@ export type Database = {
           kroger_location_id?: string | null
           kroger_location_name?: string | null
           name: string
+          prefer_organic?: boolean
           recipe_source?: string
           slots?: string[]
           time_zone?: string
@@ -184,6 +186,7 @@ export type Database = {
           kroger_location_id?: string | null
           kroger_location_name?: string | null
           name?: string
+          prefer_organic?: boolean
           recipe_source?: string
           slots?: string[]
           time_zone?: string

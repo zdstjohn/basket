@@ -6,7 +6,9 @@ import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Icon } from "@/components/ui/Icon";
 import { RadioRows } from "@/components/ui/RadioRows";
 import { ErrorBanner } from "@/components/ui/states";
+import { Switch } from "@/components/ui/Switch";
 import { createBrowserClient } from "@/lib/db/client";
+import { updateHousehold } from "@/lib/db/queries/household";
 import { setCategoryStore } from "@/lib/db/queries/list";
 import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
@@ -41,6 +43,9 @@ export function StoresSection({ household }: { household: Household }) {
   const [chosen, setChosen] = useState<Record<string, unknown>>((household.category_store ?? {}) as Record<string, unknown>);
   const [error, setError] = useState(false);
   const [open, setOpen] = useState<Group | null>(null);
+  const organicNote = useId();
+  const [organic, setOrganic] = useState(household.prefer_organic);
+  const [organicError, setOrganicError] = useState(false);
 
   const storeOf = (g: Group): Store => {
     const raw = chosen[g.roles[0]];
@@ -56,6 +61,18 @@ export function StoresSection({ household }: { household: Household }) {
     } catch {
       setChosen(before);
       setError(true);
+    }
+  }
+
+  // Shown at once; put back with an error when it can't be saved.
+  async function chooseOrganic(on: boolean) {
+    setOrganicError(false);
+    setOrganic(on);
+    try {
+      await updateHousehold(sb, household.id, { prefer_organic: on });
+    } catch {
+      setOrganic(!on);
+      setOrganicError(true);
     }
   }
 
@@ -83,6 +100,18 @@ export function StoresSection({ household }: { household: Household }) {
         })}
       </ul>
       {error && <ErrorBanner message="That didn’t save. Try again." />}
+      <div className="flex min-h-13 items-center gap-3 py-2">
+        <span className="min-w-0 flex-1">
+          <span className="block text-body text-ink">
+            Prefer organic
+          </span>
+          <span id={organicNote} className="block text-small text-ink-soft">
+            Produce, dairy and eggs, meat, and beans and tofu. Organic costs more; your total shows it.
+          </span>
+        </span>
+        <Switch label="Prefer organic" describedBy={organicNote} checked={organic} onChange={(on) => void chooseOrganic(on)} />
+      </div>
+      {organicError && <ErrorBanner message="That didn’t save. Try again." />}
       {open && (
         <Sheet label={open.title} title={open.title} onClose={() => setOpen(null)}>
           <StoreRows kind={open.title} current={storeOf(open)} onChoose={(s) => void choose(open.roles, s)} />

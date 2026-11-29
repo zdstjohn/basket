@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(251);
+select plan(257);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -136,6 +136,13 @@ select is((select kroger_location_name from public.households where id = (select
 -- Attempt on HB: filtered by the policy (0 rows); verified as B below.
 update public.households set kroger_location_id = '99999999', kroger_location_name = 'Rogue store' where id = (select v::uuid from t_kv where k = 'HB');
 
+-- Prefer organic (0018): off by default; members of the household may turn it on; nobody else can.
+select is((select prefer_organic from public.households where id = (select v::uuid from t_kv where k = 'HA')), false, 'prefer_organic starts off');
+update public.households set prefer_organic = true where id = (select v::uuid from t_kv where k = 'HA');
+select is((select prefer_organic from public.households where id = (select v::uuid from t_kv where k = 'HA')), true, 'A can turn on prefer organic for HA');
+-- Attempt on HB: filtered by the policy (0 rows); verified as B below.
+update public.households set prefer_organic = true where id = (select v::uuid from t_kv where k = 'HB');
+
 -- ai_usage is append-only.
 select throws_ok($q$delete from public.ai_usage$q$, '42501', null, 'A cannot delete ai_usage');
 select throws_ok($q$update public.ai_usage set cost_cents = 0$q$, '42501', null, 'A cannot update ai_usage');
@@ -182,6 +189,7 @@ select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
 
 select is((select budget_cents from public.households where id = (select v::uuid from t_kv where k = 'HB')), 20000, 'B cannot be changed by A: HB budget is untouched');
 select is((select kroger_location_id from public.households where id = (select v::uuid from t_kv where k = 'HB')), null, 'A cannot set the HB Fred Meyer store');
+select is((select prefer_organic from public.households where id = (select v::uuid from t_kv where k = 'HB')), false, 'A cannot turn on prefer organic for HB');
 select is((select kroger_location_name from public.households where id = (select v::uuid from t_kv where k = 'HA')), null, 'B cannot see the HA store name');
 select is((select count(*)::int from public.people where household_id = (select v::uuid from t_kv where k = 'HA')), 0, 'B sees no HA people');
 select is((select count(*)::int from public.invites where household_id = (select v::uuid from t_kv where k = 'HA')), 0, 'B cannot read A''s invites');
@@ -671,6 +679,11 @@ select ok(not has_function_privilege('anon', 'public.tidy_food(text)', 'execute'
 select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.tidy_food_names()'::regprocedure),
           '0016 tidy_food_names runs with an empty search_path');
 select ok(not has_function_privilege('anon', 'public.tidy_food_names()', 'execute') and not has_function_privilege('authenticated', 'public.tidy_food_names()', 'execute') and not has_function_privilege('public', 'public.tidy_food_names()', 'execute'), '0016 tidy_food_names is not callable by anon or signed-in people');
+
+-- 0018: the column is there, a boolean, never null, false by default.
+select col_type_is('public', 'households', 'prefer_organic', 'boolean', '0018 adds households.prefer_organic as a boolean');
+select col_not_null('public', 'households', 'prefer_organic', '0018 prefer_organic is not null');
+select col_default_is('public', 'households', 'prefer_organic', 'false', '0018 prefer_organic defaults to false');
 
 select * from finish();
 rollback;
