@@ -1,8 +1,15 @@
 import { createRequire } from "node:module";
+import { createChunks, stringToBase64URL } from "@supabase/ssr";
 import { describe, expect, it } from "vitest";
 
-const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved } = createRequire(import.meta.url)("../../public/sw-nav.js") as {
-  stampSaved: (res: Response, now: number) => Promise<Response>;
+type Cookie = { name: string; value: string };
+const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved, sessionUsers, signedInUsers, savedForUser } = createRequire(import.meta.url)(
+  "../../public/sw-nav.js",
+) as {
+  sessionUsers: (cookies: Cookie[]) => string[];
+  signedInUsers: (store: { getAll: () => Promise<Cookie[]> } | undefined) => Promise<string[] | null>;
+  savedForUser: (hit: Response | undefined, users: string[] | null) => Response | undefined;
+  stampSaved: (res: Response, now: number, owner?: string) => Promise<Response>;
   precachePlan: (
     match: (p: string) => Promise<{ headers: { get: (n: string) => string | null } } | undefined>,
     page: string,
@@ -19,6 +26,7 @@ const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved } = createRe
     saved: () => Promise<unknown>,
     ms: number,
     sleep: (ms: number) => Promise<void>,
+    early?: () => Promise<unknown>,
   ) => Promise<unknown>;
   offlineStart: (
     match: (p: string) => Promise<unknown>,
@@ -59,6 +67,18 @@ describe("raceSaved", () => {
   });
   it("passes the failure on when the network fails and nothing is saved", async () => {
     await expect(raceSaved(Promise.reject(new Error("offline")), async () => undefined, 4000, () => never)).rejects.toThrow("offline");
+  });
+  it("on the timer asks `early`, not `saved`, and keeps waiting when early has nothing", async () => {
+    let answer!: (v: string) => void;
+    const net = new Promise<string>((r) => (answer = r));
+    const out = raceSaved(net, async () => "saved", 4000, instant, async () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    answer("net");
+    expect(await out).toBe("net");
+    expect(await raceSaved(never, async () => "saved", 4000, instant, async () => "early")).toBe("early");
+  });
+  it("a failed network still falls back to `saved`, whatever `early` says", async () => {
+    expect(await raceSaved(Promise.reject(new Error("offline")), async () => "saved", 4000, () => never, async () => undefined)).toBe("saved");
   });
   it("hands the timer the wait in milliseconds", async () => {
     const waits: number[] = [];
@@ -125,5 +145,60 @@ describe("stampSaved", () => {
     expect(out.headers.get("x-basket-saved-at")).toBe("1234");
     expect(out.headers.get("content-type")).toBe("text/html");
     expect(await out.text()).toBe("hi");
+  });
+});
+
+// Cookies written the way @supabase/ssr writes them: "base64-" + base64url(JSON), split into .0, .1 when long.
+const sessionCookies = (userId: string, ref = "abc", pad = 0): Cookie[] =>
+  createChunks(`sb-${ref}-auth-token`, "base64-" + stringToBase64URL(JSON.stringify({ access_token: "x".repeat(pad), user: { id: userId } })));
+
+describe("sessionUsers", () => {
+  it("reads the user id from a Supabase session cookie", () => {
+    expect(sessionUsers(sessionCookies("u-1"))).toEqual(["u-1"]);
+  });
+  it("joins a session split over several cookies", () => {
+    const chunks = sessionCookies("u-2", "abc", 9000);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(sessionUsers([...chunks].reverse())).toEqual(["u-2"]);
+  });
+  it("reads an older plain-JSON cookie", () => {
+    expect(sessionUsers([{ name: "sb-abc-auth-token", value: encodeURIComponent(JSON.stringify({ user: { id: "u-3" } })) }])).toEqual(["u-3"]);
+  });
+  it("is empty with no session cookie, only the code verifier, or a cookie it cannot read", () => {
+    expect(sessionUsers([])).toEqual([]);
+    expect(sessionUsers([{ name: "sb-abc-auth-token-code-verifier", value: "base64-" + stringToBase64URL(JSON.stringify({ user: { id: "u" } })) }])).toEqual([]);
+    expect(sessionUsers([{ name: "sb-abc-auth-token", value: "base64-%%%" }, { name: "other", value: "1" }])).toEqual([]);
+  });
+});
+
+describe("signedInUsers", () => {
+  it("is null when the worker cannot read cookies (no cookieStore, as in Safari) or reading fails", async () => {
+    expect(await signedInUsers(undefined)).toBeNull();
+    expect(await signedInUsers({ getAll: async () => Promise.reject(new Error("no")) })).toBeNull();
+  });
+  it("reads the session users from the cookie store", async () => {
+    expect(await signedInUsers({ getAll: async () => sessionCookies("u-9") })).toEqual(["u-9"]);
+  });
+});
+
+describe("savedForUser", () => {
+  const saved = (owner?: string) => new Response("page", { headers: owner ? { "x-basket-saved-for": owner } : {} });
+  it("hands back the saved page only when it was saved for someone signed in now", () => {
+    const hit = saved("u-1");
+    expect(savedForUser(hit, ["u-1"])).toBe(hit);
+  });
+  it("never for another account, for nobody signed in, for an unowned page, or when the worker cannot tell", () => {
+    expect(savedForUser(saved("u-1"), ["u-2"])).toBeUndefined();
+    expect(savedForUser(saved("u-1"), [])).toBeUndefined();
+    expect(savedForUser(saved(), ["u-1"])).toBeUndefined();
+    expect(savedForUser(saved("u-1"), null)).toBeUndefined();
+    expect(savedForUser(undefined, ["u-1"])).toBeUndefined();
+  });
+});
+
+describe("stampSaved owner", () => {
+  it("records who the page was saved for, and nobody when unknown", async () => {
+    expect((await stampSaved(new Response("hi"), 1, "u-1")).headers.get("x-basket-saved-for")).toBe("u-1");
+    expect((await stampSaved(new Response("hi"), 1)).headers.get("x-basket-saved-for")).toBeNull();
   });
 });

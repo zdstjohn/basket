@@ -376,6 +376,36 @@ test("sign out: the saved list is wiped, and offline the next person sees none o
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("weak signal: the saved list opens early only for the person it was saved for", async ({ page, context, browserName }) => {
+  // Playwright can slow the service worker's own requests only in Chromium; WebKit has no cookieStore in workers and never opens early.
+  test.skip(browserName !== "chromium", "routes service worker requests in Chromium only");
+  test.setTimeout(90_000);
+  await createHousehold(page);
+  await planTacos(page);
+  await openList(page);
+  await expect(row(page, "Yellow onion")).toBeVisible();
+  await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
+
+  // Weak signal: the list page answers only after 9 s, so the 4 s saved copy would win the race.
+  await context.route(/\/list$/, async (route) => {
+    await new Promise((r) => setTimeout(r, 9000));
+    await route.continue().catch(() => {});
+  });
+
+  // Signed in: the saved page still opens early.
+  const t0 = Date.now();
+  await page.goto("/list");
+  await expect(row(page, "Yellow onion")).toBeVisible();
+  expect(Date.now() - t0).toBeLessThan(8500);
+
+  // The session is gone (expired, or a shared phone): the saved page is not shown; the network sends them to log in.
+  await context.clearCookies();
+  await page.goto("/list", { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/login/, { timeout: 20_000 });
+  await expect(row(page, "Yellow onion")).toHaveCount(0);
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 const checkAll = (page: Page): Locator => page.getByRole("button", { name: /^Check off all \(\d+\)$/ });
 
 test("check off all: ticks this store only, skips I-have-it, and Undo puts back just those", async ({ page }) => {

@@ -19,11 +19,17 @@ const SLOW_MS = 4000; // the list waits this long for the network before opening
 
 const save = (cache, path) => self.saveOnce(cache, path, (p) => fetch(p, { credentials: "same-origin" }));
 
-// The page is saved again (not skipped) when the plan says so; the copy carries the time it was saved.
+// The one signed-in user the page is being saved for, when the worker can tell (see signedInUsers in sw-nav.js).
+async function ownerNow() {
+  const users = await self.signedInUsers(self.cookieStore);
+  return users && users.length === 1 ? users[0] : undefined;
+}
+
+// The page is saved again (not skipped) when the plan says so; the copy carries the time it was saved and whose it is.
 async function savePage(cache, path) {
   const res = await fetch(path, { credentials: "same-origin" });
   // A redirect means signed out: never keep a login page as the list.
-  if (res.ok && !res.redirected) await cache.put(path, await self.stampSaved(res, Date.now()));
+  if (res.ok && !res.redirected) await cache.put(path, await self.stampSaved(res, Date.now(), await ownerNow()));
 }
 
 self.addEventListener("message", (event) => {
@@ -84,17 +90,20 @@ self.addEventListener("fetch", (event) => {
         const copy = res.clone();
         // Keep the worker alive until the copy is saved, even if the page was already served from the saved one.
         event.waitUntil(
-          Promise.all([caches.open(CACHE), self.stampSaved(copy, Date.now())])
+          Promise.all([caches.open(CACHE), ownerNow().then((owner) => self.stampSaved(copy, Date.now(), owner))])
             .then(([c, stamped]) => c.put(PAGE, stamped))
             .catch(() => {}),
         );
       }
       return res;
     });
-    // Only the list goes on a timer: on weak signal it opens from the saved page after SLOW_MS instead of waiting.
+    // Only the list goes on a timer: on weak signal it opens from the saved page after SLOW_MS instead of waiting,
+    // but only for the person it was saved for (a signed-out or different visitor waits for the network).
+    // With no network at all it opens from the saved page as before.
+    const early = async () => self.savedForUser(await caches.match(PAGE), await self.signedInUsers(self.cookieStore));
     event.respondWith(
       self
-        .raceSaved(network, () => caches.match(PAGE), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)))
+        .raceSaved(network, () => caches.match(PAGE), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)), early)
         .catch(() => Response.error()),
     );
     // The page keeps loading after the timer; let it finish so the saved copy is refreshed.

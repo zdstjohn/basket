@@ -5,10 +5,11 @@ async function offlineStart(match, page, redirect) {
   return saved ? redirect(page, 302) : null;
 }
 
-// Serves the network's answer, unless it is slower than `ms` and a saved copy exists: then the saved copy.
-// `network` is the page request (already saving its own copy); `saved` looks the saved copy up; `sleep(ms)` is the timer.
-// A failed network also falls back to the saved copy. With nothing saved, it keeps waiting for the network.
-function raceSaved(network, saved, ms, sleep) {
+// Serves the network's answer, unless it is slower than `ms` and `early` finds a copy: then that copy.
+// `network` is the page request (already saving its own copy); `saved` looks the saved copy up; `sleep(ms)` is the timer;
+// `early` (default `saved`) is the lookup used when the timer fires, which may refuse a copy that is not the signed-in person's.
+// A failed network falls back to `saved`. With nothing found, it keeps waiting for the network.
+function raceSaved(network, saved, ms, sleep, early = saved) {
   return new Promise((resolve, reject) => {
     let done = false;
     const finish = (fn, v) => {
@@ -26,7 +27,7 @@ function raceSaved(network, saved, ms, sleep) {
     );
     sleep(ms).then(async () => {
       if (done) return;
-      const hit = await saved().catch(() => undefined);
+      const hit = await early().catch(() => undefined);
       if (hit) finish(resolve, hit);
     });
   });
@@ -41,13 +42,80 @@ async function saveOnce(cache, path, fetchPath) {
 }
 
 const SAVED_AT = "x-basket-saved-at";
+const SAVED_FOR = "x-basket-saved-for";
 const PAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
-// The same response with the time it was saved, so a later visit can tell how old the saved page is.
-async function stampSaved(res, now) {
+// The same response with the time it was saved, and the user it was saved for when known, so a later visit can tell
+// how old the saved page is and whose it is.
+async function stampSaved(res, now, owner) {
   const headers = new Headers(res.headers);
   headers.set(SAVED_AT, String(now));
+  if (typeof owner === "string" && owner) headers.set(SAVED_FOR, owner);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+// Supabase keeps the session in sb-<ref>-auth-token, split into .0, .1, ... when long (the code verifier is not a session).
+const AUTH_COOKIE = /^(sb-.+-auth-token)(?:\.(\d+))?$/;
+
+// The user id in one session cookie value: "base64-" + base64url(JSON) (@supabase/ssr), or older plain JSON. Null if unreadable.
+function sessionUserId(value) {
+  try {
+    let text;
+    if (value.startsWith("base64-")) {
+      const b64 = value.slice(7).replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64 + "===".slice((b64.length + 3) % 4));
+      text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    } else {
+      text = decodeURIComponent(value);
+    }
+    const id = JSON.parse(text)?.user?.id;
+    return typeof id === "string" && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+// The user ids of the Supabase sessions in `cookies` ([{ name, value }]).
+function sessionUsers(cookies) {
+  const byKey = new Map();
+  for (const c of cookies || []) {
+    const m = AUTH_COOKIE.exec(c.name);
+    if (!m) continue;
+    const entry = byKey.get(m[1]) || { whole: null, parts: [] };
+    if (m[2] === undefined) entry.whole = c.value;
+    else entry.parts[Number(m[2])] = c.value;
+    byKey.set(m[1], entry);
+  }
+  const ids = [];
+  for (const { whole, parts } of byKey.values()) {
+    let value = whole;
+    if (value === null) {
+      value = "";
+      for (let i = 0; parts[i] !== undefined; i++) value += parts[i];
+    }
+    const id = value ? sessionUserId(value) : null;
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+// Who is signed in now, read from the worker's cookie store. Null when this browser cannot tell (Safari has no
+// cookieStore in workers), which callers treat as "not the owner".
+async function signedInUsers(store) {
+  if (!store || typeof store.getAll !== "function") return null;
+  try {
+    return sessionUsers(await store.getAll());
+  } catch {
+    return null;
+  }
+}
+
+// The saved page, only when it was saved for someone signed in now. On a shared phone the next person, or an
+// expired session, waits for the network (which sends them to log in) instead of seeing the last account's list.
+function savedForUser(hit, users) {
+  if (!hit || !users) return undefined;
+  const owner = hit.headers.get(SAVED_FOR);
+  return owner && users.includes(owner) ? hit : undefined;
 }
 
 // What a precache message needs done: the assets not yet saved, and whether the page itself is to be saved again
@@ -60,5 +128,5 @@ async function precachePlan(match, page, assets, now) {
   const stale = !hit || !Number.isFinite(at) || now - at > PAGE_MAX_AGE_MS;
   return { page: stale || missing.length > 0, assets: missing };
 }
-if (typeof self !== "undefined") Object.assign(self, { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan });
-if (typeof module !== "undefined") module.exports = { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan };
+if (typeof self !== "undefined") Object.assign(self, { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
+if (typeof module !== "undefined") module.exports = { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };
