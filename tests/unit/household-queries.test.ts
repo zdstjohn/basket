@@ -4,6 +4,7 @@ import type { Database } from "@/lib/db/types";
 import {
   createInviteLink,
   deletePerson,
+  getMyHousehold,
   listPeople,
   updateHousehold,
   upsertPerson,
@@ -178,5 +179,12 @@ describe("createInviteLink", () => {
     vi.stubGlobal("window", { location: { origin: "http://localhost:3000" } });
     const { sb } = mockClient({ data: "tok", error: null });
     expect(await createInviteLink(sb)).toBe("http://localhost:3000/invite/tok");
+  });
+});
+
+describe("getMyHousehold", () => {
+  it("keeps the database's error code, so a signed-out read can be told apart", async () => {
+    const { sb } = mockClient({ data: null, error: { message: "permission denied for table households", code: "42501" } });
+    await expect(getMyHousehold(sb)).rejects.toMatchObject({ message: "permission denied for table households", code: "42501" });
   });
 });

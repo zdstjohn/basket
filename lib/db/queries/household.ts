@@ -30,7 +30,8 @@ function toPerson(row: PersonRow): Person {
 /** The household the signed-in user belongs to (row-level security does the filtering). */
 export async function getMyHousehold(sb: Sb): Promise<Household | null> {
   const { data, error } = await sb.from("households").select("*").limit(1).maybeSingle();
-  if (error) throw new Error(error.message);
+  // The code travels with the error: 42501 means the request had no session (see getMyHouseholdOnce).
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data ?? null;
 }
 

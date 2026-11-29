@@ -13,13 +13,21 @@ vi.mock("react", () => ({
 const query = vi.hoisted(() => vi.fn(async () => ({ id: "h1" })));
 vi.mock("@/lib/db/queries/household", () => ({ getMyHousehold: query }));
 vi.mock("@/lib/db/server", () => ({ createServerClient: async () => ({}) }));
+const redirect = vi.hoisted(() =>
+  vi.fn((to: string) => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { to });
+  }),
+);
+vi.mock("next/navigation", () => ({ redirect }));
 
 import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
 
 describe("getMyHouseholdOnce", () => {
   beforeEach(() => {
     memo.clear();
-    query.mockClear();
+    query.mockReset();
+    query.mockImplementation(async () => ({ id: "h1" }));
+    redirect.mockClear();
   });
   it("two calls in one render make one query", async () => {
     const [a, b] = [await getMyHouseholdOnce(), await getMyHouseholdOnce()];
@@ -31,5 +39,20 @@ describe("getMyHouseholdOnce", () => {
     memo.clear();
     await getMyHouseholdOnce();
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("a signed-out request (the database refuses the read) goes to sign-in instead of failing", async () => {
+    query.mockImplementation(async () => {
+      throw Object.assign(new Error("permission denied for table households"), { code: "42501" });
+    });
+    await expect(getMyHouseholdOnce()).rejects.toMatchObject({ message: "NEXT_REDIRECT", to: "/login" });
+    expect(redirect).toHaveBeenCalledWith("/login");
+  });
+  it("any other database error still fails loudly", async () => {
+    query.mockImplementation(async () => {
+      throw Object.assign(new Error("connection reset"), { code: "08006" });
+    });
+    await expect(getMyHouseholdOnce()).rejects.toThrow("connection reset");
+    expect(redirect).not.toHaveBeenCalled();
   });
 });
