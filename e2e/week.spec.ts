@@ -423,6 +423,16 @@ test("add a meal: bad links go back to the week; ingredients can be edited befor
   await expect(draft.getByText("Yellow onion")).toHaveCount(0);
   await expect(draft.getByText("8", { exact: true })).toBeVisible(); // 8 * 3.8 / 4 = 7.6, up to 8
 
+  // Cancel is the quiet way out: a full-size target that leaves the lines as they were.
+  await draft.getByRole("button", { name: "Edit ingredients" }).click();
+  await draft.getByRole("group", { name: "Ingredient 3" }).getByLabel("Name").fill("lemon");
+  const cancel = draft.getByRole("button", { name: "Cancel" });
+  const box = (await cancel.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await cancel.click();
+  await expect(draft.getByText("Lime")).toBeVisible();
+  await expect(draft.getByText("Lemon")).toHaveCount(0);
+
   await page.getByRole("button", { name: "Add to Thursday" }).click();
   await expect(page).toHaveURL(/\/week$/);
 

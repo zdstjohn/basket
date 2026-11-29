@@ -107,13 +107,14 @@ export function IngredientEditor({
           {error}
         </p>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button variant="ghost" onClick={done}>
+      {/* Done is the step; Cancel is the way out, so it reads as a quiet link beside it. */}
+      <div className="mt-3 flex items-center gap-2">
+        <Button variant="ghost" className="flex-1" onClick={done}>
           Done
         </Button>
-        <Button variant="ghost" onClick={onCancel}>
+        <button type="button" onClick={onCancel} className={`${quietLink} min-w-11 justify-center px-2`}>
           Cancel
-        </Button>
+        </button>
       </div>
     </div>
   );
