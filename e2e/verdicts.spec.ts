@@ -71,6 +71,30 @@ test("how was dinner: one tap for everyone, then Saved, then the card is gone fo
   await expect(card(page)).toHaveCount(0);
 });
 
+test("a tap on a dinner while Saved shows opens that dinner, though the card then leaves", async ({ page }) => {
+  const email = await createHousehold(page);
+  const { household, date } = await seedDinner(email, "Tuscan white bean soup", 1);
+  // A dinner on a tile below the card in this week's grid: tomorrow if it is still this week, else yesterday's soup.
+  const today = todayIn(household.time_zone);
+  const tomorrow = addDays(today, 1);
+  const thisWeek = (ymd: string) => weekStartFor(new Date(`${ymd}T12:00:00Z`), household.week_start as Day, household.time_zone);
+  const inWeek = thisWeek(tomorrow) === thisWeek(today);
+  const target = inWeek ? await seedDinner(email, "Lemon orzo", -1) : null;
+  const name = target ? "Lemon orzo" : "Tuscan white bean soup";
+  const day = DAY_IDS[new Date(`${target ? target.date : date}T00:00:00Z`).getUTCDay()];
+  await page.reload();
+
+  await card(page).getByRole("button", { name: "Everyone liked it" }).click();
+  await expect(page.getByTestId("verdict-saved")).toBeVisible();
+  // Tap near the tile's bottom edge, well inside 6 s: if the card left at the touch, the grid would move up under the
+  // finger and the tap would land below this tile.
+  const tile = page.getByTestId(`day-row-${day}`).getByRole("button", { name: new RegExp(name) }).first();
+  const box = (await tile.boundingBox())!;
+  await tile.tap({ position: { x: box.width / 2, y: box.height - 6 } });
+  await expect(page.getByRole("dialog", { name })).toBeVisible();
+  await expect(page.getByTestId("verdict-saved")).toHaveCount(0);
+});
+
 test("not everyone: an answer for each person, the live line, Save, and Change", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);

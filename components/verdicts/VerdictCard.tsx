@@ -70,13 +70,20 @@ export function VerdictCard({
   useEffect(() => {
     if (phase !== "saved" || sheet) return;
     const timer = setTimeout(() => finishRef.current(), SAVED_MS);
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) finishRef.current();
+    // On click (as it bubbles), not pointerdown: the card leaving moves the week grid up, so a tap that had only gone
+    // down would land on another tile. The click that showed "Saved." (or closed the sheet) can still be on its way
+    // up to the document when this listener is added; it is older than the listener, and what it tapped has left the
+    // page, so it is let pass.
+    const since = performance.now();
+    const away = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (e.timeStamp < since || !target.isConnected) return;
+      if (!box.current?.contains(target)) finishRef.current();
     };
-    document.addEventListener("pointerdown", away);
+    document.addEventListener("click", away);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("click", away);
     };
   }, [phase, sheet]);
 
