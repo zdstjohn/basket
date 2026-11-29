@@ -45,6 +45,7 @@ const BOX = `${textInput} placeholder:text-ink-soft`;
  * hydrated goes to the field's own onChange as a real input event; and one tick after each input, if React's value is
  * still empty though the person typed, the text is passed on again. Only for controlled fields; a field that turns
  * the text into something else (a formatter) is left alone, as React did see the text there.
+ * The field's onChange must be idempotent: the same text may reach it twice (once as typed, once passed on again).
  */
 function useKeepTyping(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, value: unknown): void {
   const valueRef = useRef(value);
