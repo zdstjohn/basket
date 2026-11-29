@@ -409,3 +409,42 @@ describe("Sheet release details", () => {
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 });
+
+describe("Sheet enter none (the photo grew into it)", () => {
+  type Call = { testid: string | null; keyframes: Keyframe[]; options: KeyframeAnimationOptions };
+  let calls: Call[];
+  beforeEach(() => {
+    calls = [];
+    (HTMLElement.prototype as unknown as { animate: unknown }).animate = function (this: HTMLElement, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+      calls.push({ testid: this.getAttribute("data-testid"), keyframes, options });
+      return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
+    };
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as unknown as { animate?: unknown }).animate;
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it("fades only the scrim in over 240 ms; the panel (and the growing photo in it) is left alone", () => {
+    render(
+      <Sheet label="Soup" enter="none" onClose={() => {}}>
+        <p>Inside</p>
+      </Sheet>,
+    );
+    expect(calls.map((c) => c.testid)).toEqual(["sheet-scrim"]);
+    expect(calls[0].keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(calls[0].options.duration).toBe(240);
+  });
+
+  it("under reduced motion the scrim fades in 120 ms, linear, and nothing travels", () => {
+    (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({ matches: true, media: query });
+    render(
+      <Sheet label="Soup" enter="none" onClose={() => {}}>
+        <p>Inside</p>
+      </Sheet>,
+    );
+    expect(calls.map((c) => c.testid)).toEqual(["sheet-scrim"]);
+    expect(calls[0].options).toMatchObject({ duration: 120, easing: "linear" });
+    expect(JSON.stringify(calls[0].keyframes)).not.toMatch(/transform/);
+  });
+});

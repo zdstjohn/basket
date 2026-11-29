@@ -204,6 +204,16 @@ export function Sheet({
           play(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: tokenMs("--bk-dur-base", DUR.base), easing: outEase() }),
         ];
       }
+    } else if (enter === "none" && scrim) {
+      // The photo grew into the sheet: the page underneath is not part of that transition (globals.css keeps :root
+      // out of it), so the scrim fades in on its own. The panel is left alone so the growing photo is never faded.
+      const reduced = prefersReducedMotion();
+      animsRef.current = [
+        play(scrim, [{ opacity: 0 }, { opacity: 1 }], {
+          duration: reduced ? DUR.fast : tokenMs("--bk-dur-base", DUR.base),
+          easing: reduced ? "linear" : outEase(),
+        }),
+      ];
     }
     return () => {
       aliveRef.current = false;

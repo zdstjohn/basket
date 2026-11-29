@@ -15,6 +15,8 @@ const MAX_WAIT_MS = 2000;
 /**
  * Grow one element into another (a photo into its page). `update` must be synchronous (callers wrap
  * state changes in flushSync). Without the API, or under reduced motion (the default follows the phone), it just calls `update`.
+ * Only the named photo is in the transition: :root has `view-transition-name: none` (app/globals.css), so the page is never
+ * snapshotted or crossfaded; it changes at once under the growing photo, and the sheet fades its own scrim in.
  */
 export async function morph(opts: {
   from: HTMLElement | null;

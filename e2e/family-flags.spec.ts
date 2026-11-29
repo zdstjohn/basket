@@ -3,15 +3,12 @@ import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { setLook } from "./helpers/look";
 import { pinToday } from "./helpers/clock";
-import { photoOnlyMorphs } from "./helpers/morph";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
-  // These tests are about the words on the sheets, not the photo's growth; see photoOnlyMorphs for why the page is left out.
-  await photoOnlyMorphs(page);
 });
 
 const SAFE_WORDS = /\bsafe\b|nut-free/i;

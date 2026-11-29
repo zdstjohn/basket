@@ -277,7 +277,8 @@ body {
 .bk-roll > span { display: block; transition: transform var(--bk-dur-settle) var(--bk-spring-settle); }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(meal-photo) { animation-duration: var(--bk-dur-slow); animation-timing-function: var(--bk-spring-snap); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--bk-dur-base); animation-timing-function: var(--bk-ease-out); }
+/* Only the photo morphs: the page itself is never snapshotted, so it swaps at once under the growing photo (the sheet's scrim fades in on its own). */
+:root { view-transition-name: none; }
 @media (prefers-reduced-motion: reduce) {
   .bk-skeleton { animation: none; }
   .bk-settle::after { animation: none; box-shadow: none; }
