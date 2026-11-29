@@ -3,6 +3,8 @@ import { THEME_COLOR } from "@/lib/look";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    // The app's identity once installed; the same as start_url, so it stays put if start_url ever changes.
+    id: "/week",
     name: "Basket",
     short_name: "Basket",
     description: "Family meal planning and grocery ordering.",

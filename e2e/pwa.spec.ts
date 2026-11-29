@@ -13,6 +13,7 @@ test("manifest makes Basket installable", async ({ request }) => {
   expect(m.short_name).toBe("Basket");
   expect(m.display).toBe("standalone");
   expect(m.start_url).toBe("/week");
+  expect(m.id).toBe("/week");
   expect(m.theme_color).toBe("#F5E6A6");
   expect(m.background_color).toBe("#F5E6A6");
   const sizes = m.icons.map((i: { sizes: string; purpose?: string }) => `${i.sizes}:${i.purpose ?? "any"}`);
@@ -40,6 +41,11 @@ test("the page head carries ten launch images", async ({ page }) => {
   const links = page.locator('link[rel="apple-touch-startup-image"]');
   await expect(links).toHaveCount(10);
   await expect(page.locator('link[rel="apple-touch-startup-image"][media*="prefers-color-scheme: dark"]')).toHaveCount(5);
+  // One media string in full, as the head carries it: the iPhone 17 screen in the light look.
+  await expect(page.locator('link[rel="apple-touch-startup-image"][href="/splash/light-1206x2622.png"]')).toHaveAttribute(
+    "media",
+    "(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (prefers-color-scheme: light)",
+  );
   for (const href of await links.evaluateAll((els) => els.map((e) => e.getAttribute("href")!))) {
     const res = await page.request.get(href);
     expect(res.status(), href).toBe(200);

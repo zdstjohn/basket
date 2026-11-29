@@ -17,6 +17,7 @@ const LOOKS = {
   light: { ground: "#F5E6A6", ink: "#4C1D3A" },
   dark: { ground: "#191614", ink: "#E9B030" },
 };
+// The same sizes as lib/splash.ts (the page head); tests/unit/splash.test.ts checks the files match it.
 export const SIZES = [
   [1206, 2622],
   [1320, 2868],
