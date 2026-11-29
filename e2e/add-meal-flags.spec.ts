@@ -76,6 +76,8 @@ test("an allergy shows on the card and the draft, and adding takes a clear secon
 });
 
 test("flags on soup cards, results survive a tab switch, and a Favorites + opens the warning", async ({ page }) => {
+  // Two searches, a tab switch and Favorites: 9.5 s locally, 20.2 s on iphone-17 on a slow CI runner.
+  test.slow(test.info().project.name === "iphone-17");
   await createHousehold(page, "add-meal-flags-2");
   await listFoods(page);
 

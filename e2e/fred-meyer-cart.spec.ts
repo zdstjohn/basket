@@ -43,6 +43,8 @@ async function readyToSend(page: Page, label = "cart"): Promise<string> {
 }
 
 test("review and fill the Fred Meyer cart, then send only what is new", async ({ page }, testInfo) => {
+  // A full review, a fill and a second send, with screenshots: 22.5 s locally on iphone-17, up to 26 s in CI.
+  test.slow(test.info().project.name === "iphone-17");
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page, "cart");
   await chooseStore(page);

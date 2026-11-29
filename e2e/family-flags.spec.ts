@@ -108,6 +108,8 @@ test("cards: a won't-eat and an allergy are flagged in plain words, and results 
 });
 
 test("an allergy stays a warning: on the draft, the week row, the meal sheet and Favorites, with no leave-out or swap", async ({ page }) => {
+  // Onboarding five people, a search, the draft, the week, the meal sheet and Favorites: 11 s locally, up to 21 s on iphone-17 in CI.
+  test.slow(test.info().project.name === "iphone-17");
   await createHousehold(page, "family-flags-allergy", WITH_LISTS);
   await page.goto("/week/add?day=thu&slot=dinner");
   await searchFor(page, "soup");
@@ -179,6 +181,8 @@ async function mushroomAmountNow(page: Page): Promise<number> {
 }
 
 test("a won't-eat can be left out or swapped for one person, and the list follows", async ({ page }) => {
+  // Onboarding, a draft, the list three times and the meal sheet twice: 16 s locally, up to 28 s on iphone-17 in CI.
+  test.slow(test.info().project.name === "iphone-17");
   await createHousehold(page, "family-flags-dislike", WITH_LISTS);
   await page.goto("/week/add?day=fri&slot=dinner");
   await searchFor(page, "soup");
@@ -291,6 +295,8 @@ async function expectUnclipped(locator: Locator): Promise<void> {
 
 for (const look of ["light", "dark"] as const) {
   test(`an allergy line is never clipped, in either look, at 360 px (${look})`, async ({ page }) => {
+    // Every flag line at 360 px on cards, draft, week, sheet, Favorites and the swap sheet: 13 s locally, up to 29 s on iphone-17 in CI.
+    test.slow(test.info().project.name === "iphone-17");
     await setLook(page, look);
     await createHousehold(page, `family-flags-clip-${look}`, WITH_LISTS);
     await page.setViewportSize({ width: 360, height: 800 });

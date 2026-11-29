@@ -33,6 +33,8 @@ async function openSwap(page: Page): Promise<Locator> {
 }
 
 test("swap: pick another product, keep it, go back, search with your own words", async ({ page, browser }, testInfo) => {
+  // Two phones and four product searches, with screenshots: 27.5 s locally on iphone-17, up to 28.5 s in CI.
+  test.slow(test.info().project.name === "iphone-17");
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   await createHousehold(page);
   await chooseStore(page);

@@ -263,6 +263,8 @@ test("interruption: a half-finished meal comes back after a reload, and is clear
 });
 
 test("two phones: changes show up live, and a Friday tie ends with one meal", async ({ page, browser }) => {
+  // Two phones; each change waits for the other phone's live update: 20.6 s locally on iphone-17, up to 29.4 s in CI.
+  test.slow(test.info().project.name === "iphone-17");
   const a = page;
   await createHousehold(a);
   await addFromSearch(a, "sat", "pot pie", "Chicken pot pie · Taste of Home");

@@ -115,6 +115,8 @@ test("list: have it moves an item to Skipped and drops the total; checking off c
 });
 
 test("budget: the sentence changes at $201 and $226", async ({ page }) => {
+  // Plans dinners and moves the budget past two lines: 19 s locally on iphone-17, up to 22 s in CI.
+  test.slow(test.info().project.name === "iphone-17");
   await createHousehold(page);
   await planTacos(page);
   await openList(page);

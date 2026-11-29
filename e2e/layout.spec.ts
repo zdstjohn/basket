@@ -27,6 +27,8 @@ for (const variant of VARIANTS) {
     page,
     context,
   }, testInfo) => {
+    // One test audits every screen in turn: 18-24 s in Chromium and 29-31 s on iphone-17, on every runner.
+    test.slow();
     const shots = `e2e/screenshots/${testInfo.project.name}`;
     const tag = variant.name.replace(/[^a-z0-9]+/gi, "-");
     await setLook(page, variant.look);
