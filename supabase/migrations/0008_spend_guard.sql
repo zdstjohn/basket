@@ -46,8 +46,10 @@ create index ai_usage_created_at_idx on public.ai_usage (created_at);
 
 -- Members may add usage rows but only choose these columns: id and created_at are the database's.
 -- Otherwise one future-dated row would count against the shared pool for good.
--- No real call costs more than 50 cents (the dearest is a missing-usage answer at 6), so one inserted
--- row cannot fill the shared pool by itself.
+-- No real call costs more than 50 cents (the dearest is a missing-usage answer at 6), so a row is capped
+-- at 50. That caps a member's own row too, but at the defaults it does not protect the pool: one 50 cent
+-- row fills the 50 cent untrusted pool (untrusted_day_cents) for the rest of that UTC day. Raise
+-- untrusted_day_cents if one household must not be able to do that.
 alter table public.ai_usage add constraint ai_usage_cost_max check (cost_cents <= 50);
 
 revoke insert on public.ai_usage from authenticated;
