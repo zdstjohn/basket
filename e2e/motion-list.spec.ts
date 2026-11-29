@@ -21,6 +21,17 @@ async function tacosList(page: Page): Promise<string> {
   return email;
 }
 
+/**
+ * Installs the fake clock and stops it. page.clock.install() alone keeps time flowing at the real pace, so on a slow
+ * runner the 300 ms move could fire between the tap and the check that the row has not moved yet; stopped, only
+ * runFor moves time.
+ */
+async function stopClock(page: Page) {
+  await page.clock.install();
+  // A second ahead: the clock keeps running while this is sent, and pauseAt cannot go back in time.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
 const row = (page: Page, name: string) => page.getByTestId("list-row").filter({ hasText: name });
 const gotIt = (page: Page) => page.getByRole("region", { name: /^Got it · \d+$/ });
 const tickBox = (page: Page, name: string) => page.getByRole("checkbox", { name: `Got ${name}` });
@@ -82,7 +93,7 @@ async function setPrice(page: Page, name: string, price: string) {
 
 test("ticking draws the strike, then the row moves to Got it", async ({ page }) => {
   await tacosList(page);
-  await page.clock.install();
+  await stopClock(page);
   await watch(page);
 
   await tickBox(page, "Yellow onion").check();
@@ -105,7 +116,7 @@ test("ticking draws the strike, then the row moves to Got it", async ({ page }) 
 
 test("tick then untick inside 300 ms leaves the row in its aisle, unticked", async ({ page }) => {
   await tacosList(page);
-  await page.clock.install();
+  await stopClock(page);
   await tickBox(page, "Yellow onion").check();
   await page.clock.runFor(100);
   await tickBox(page, "Yellow onion").uncheck();
@@ -118,7 +129,7 @@ test("tick then untick inside 300 ms leaves the row in its aisle, unticked", asy
 
 test("three fast taps end ticked and in Got it", async ({ page }) => {
   await tacosList(page);
-  await page.clock.install();
+  await stopClock(page);
   const box = tickBox(page, "Yellow onion");
   await box.click();
   await box.click();
@@ -130,7 +141,7 @@ test("three fast taps end ticked and in Got it", async ({ page }) => {
 
 test("three rapid check-offs land every row at its final place", async ({ page }) => {
   await tacosList(page);
-  await page.clock.install();
+  await stopClock(page);
   for (const n of ["Yellow onion", "Black beans", "Corn tortillas"]) await tickBox(page, n).check();
   await page.clock.runFor(400);
   await expect(page.getByRole("region", { name: /^Got it · 3$/ }).getByTestId("list-row")).toHaveCount(3);
