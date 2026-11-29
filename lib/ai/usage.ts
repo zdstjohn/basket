@@ -3,20 +3,34 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 
 type Sb = SupabaseClient<Database>;
-type Prices = Record<string, { in: number; out: number }>;
+type Price = { in: number; out: number };
+type Prices = Record<string, unknown>;
 
 const DEFAULT_PRICES: Prices = { 'anthropic/claude-haiku-5.5': { in: 10, out: 50 } };
 // A model nobody priced is charged at a deliberately high rate so the cap still bites.
-const UNKNOWN_MODEL_PRICE = { in: 300, out: 1500 };
+const UNKNOWN_MODEL_PRICE: Price = { in: 300, out: 1500 };
 
 function prices(): Prices {
   const raw = process.env.AI_PRICES_JSON;
   if (!raw) return DEFAULT_PRICES;
   try {
-    return JSON.parse(raw) as Prices;
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Prices) : DEFAULT_PRICES;
   } catch {
     return DEFAULT_PRICES;
   }
+}
+
+/**
+ * The price set for a model, or the high unknown-model rate. A malformed entry (wrong keys, strings)
+ * would make the cost NaN, which the table refuses, and then the cap and the shared pool stop counting.
+ */
+function priceFor(model: string): Price {
+  const p = prices()[model] as { in?: unknown; out?: unknown } | null | undefined;
+  if (p && typeof p.in === 'number' && Number.isFinite(p.in) && typeof p.out === 'number' && Number.isFinite(p.out)) {
+    return { in: p.in, out: p.out };
+  }
+  return UNKNOWN_MODEL_PRICE;
 }
 
 /** What ai_gate (migration 0008) answers. Only 'ok' lets the paid call go ahead. */
@@ -66,7 +80,7 @@ export async function recordUsage(
     cost = 0;
   } else {
     // `assumed`: the model reported no token counts, so the usage is the output limit at the high rate.
-    const p = (usage.assumed ? undefined : prices()[model]) ?? UNKNOWN_MODEL_PRICE;
+    const p = usage.assumed ? UNKNOWN_MODEL_PRICE : priceFor(model);
     cost = (usage.inputTokens * p.in + usage.outputTokens * p.out) / 1_000_000;
   }
   const { error } = await sb.from('ai_usage').insert({

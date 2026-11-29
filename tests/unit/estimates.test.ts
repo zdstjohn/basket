@@ -173,6 +173,16 @@ describe('POST /api/estimates', () => {
     expect(recordUsage).toHaveBeenCalledWith(expect.anything(), 'h1', 'estimate', 'fake', expect.objectContaining({ inputTokens: 100 }));
   });
 
+  it('still returns prices when a usage row is refused, and logs it', async () => {
+    sbRef = mockSb([]).sb;
+    recordUsage.mockRejectedValueOnce(new Error('cost_cents violates check'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await POST(req(body));
+    expect(res.status).toBe(200);
+    expect(log).toHaveBeenCalledWith('estimate usage bookkeeping failed', 'cost_cents violates check');
+    log.mockRestore();
+  });
+
   it('400 on a bad body', async () => {
     sbRef = mockSb([]).sb;
     expect((await POST(req({ items: 'x', store: 'costco' }))).status).toBe(400);

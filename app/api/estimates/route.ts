@@ -33,8 +33,9 @@ export async function POST(req: Request) {
     for (const u of usage) {
       try {
         await recordUsage(sb, household.id, 'estimate', u.model, u);
-      } catch {
-        // see draft route
+      } catch (err) {
+        // Bookkeeping must not turn good prices into an error, but a lost row is logged.
+        console.error('estimate usage bookkeeping failed', err instanceof Error ? err.message : 'unknown');
       }
     }
   }

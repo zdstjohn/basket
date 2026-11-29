@@ -110,6 +110,15 @@ describe('POST /api/meals/draft', () => {
     expect(recordUsage).toHaveBeenCalledWith(expect.anything(), 'h1', 'parse', expect.any(String), expect.objectContaining({ inputTokens: expect.any(Number) }));
   });
 
+  it('still returns the draft when a usage row is refused, and logs it (no silent loss of the cap count)', async () => {
+    recordUsage.mockRejectedValueOnce(new Error('cost_cents violates check'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await draftPost(req({ mode: 'option', option }));
+    expect(res.status).toBe(200);
+    expect(log).toHaveBeenCalledWith('draft usage bookkeeping failed', 'cost_cents violates check');
+    log.mockRestore();
+  });
+
   it('422 unreadable when the model returns schema-invalid output', async () => {
     const res = await draftPost(req({ mode: 'text', value: 'a broken recipe' }));
     expect(res.status).toBe(422);

@@ -42,14 +42,15 @@ export async function POST(req: Request) {
         await recordUsage(sb, household.id, 'parse', e.model, {
           inputTokens: e.inputTokens, outputTokens: e.outputTokens, assumed: e.assumed,
         });
-      } catch {
-        // Usage bookkeeping must not turn a good draft into an error.
+      } catch (err) {
+        // Usage bookkeeping must not turn a good draft into an error, but a lost row is logged.
+        console.error('draft usage bookkeeping failed', err instanceof Error ? err.message : 'unknown');
       }
     }
     try {
       await recordSearchCalls(sb, household.id, meter);
-    } catch {
-      // see above
+    } catch (err) {
+      console.error('draft search bookkeeping failed', err instanceof Error ? err.message : 'unknown');
     }
   }
 }

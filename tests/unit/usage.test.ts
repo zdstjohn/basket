@@ -91,6 +91,32 @@ describe('recordUsage', () => {
     expect((m.inserts[0] as { row: { cost_cents: number } }).row.cost_cents).toBe(50);
   });
 
+  it('charges a model whose AI_PRICES_JSON entry is malformed at the unknown-model rate, never NaN', async () => {
+    // Wrong keys (input/output instead of in/out): the cost was NaN, the insert was refused, and the cap stopped counting.
+    process.env.AI_PRICES_JSON = JSON.stringify({
+      m1: { input: 100, output: 500 },
+      m2: { in: '100', out: 500 },
+      m3: null,
+    });
+    for (const model of ['m1', 'm2', 'm3']) {
+      const m = mockSb();
+      await recordUsage(m.sb, 'h', 'parse', model, { inputTokens: 1000, outputTokens: 1000 });
+      const cost = (m.inserts[0] as { row: { cost_cents: number } }).row.cost_cents;
+      expect(Number.isFinite(cost)).toBe(true);
+      // 1000 in at 300 + 1000 out at 1500 per million = 1.8 cents
+      expect(cost).toBeCloseTo(1.8);
+    }
+  });
+
+  it('falls back to the default prices when AI_PRICES_JSON parses to something that is not an object', async () => {
+    for (const raw of ['null', '[1,2]', '7']) {
+      process.env.AI_PRICES_JSON = raw;
+      const m = mockSb();
+      await recordUsage(m.sb, 'h', 'estimate', 'anthropic/claude-haiku-5.5', { inputTokens: 500_000, outputTokens: 500_000 });
+      expect((m.inserts[0] as { row: { cost_cents: number } }).row.cost_cents).toBe(30);
+    }
+  });
+
   it('charges a Spoonacular request SPOONACULAR_COST_CENTS, default 1', async () => {
     const m = mockSb();
     await recordUsage(m.sb, 'h', 'search', 'spoonacular', { inputTokens: 0, outputTokens: 0 });
