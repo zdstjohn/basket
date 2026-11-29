@@ -1,10 +1,12 @@
 import { Check, TriangleAlert } from "lucide-react";
 import { displayName } from "@/components/ListRow";
 import { Icon } from "@/components/ui/Icon";
+import { OrganicTag } from "@/components/ui/OrganicTag";
 import { Packshot } from "@/components/ui/Packshot";
 import { Stepper } from "@/components/ui/Stepper";
 import type { CartLine } from "@/lib/domain/cart";
 import type { ListItem } from "@/lib/domain/list";
+import { isOrganic } from "@/lib/domain/organic";
 import type { Offer } from "@/lib/domain/packages";
 import { formatMoney } from "@/lib/domain/money-input";
 import { krogerImageUrl } from "@/lib/list/prices";
@@ -17,6 +19,7 @@ export function ReviewLine({
   line,
   item,
   pick,
+  organicTag = false,
   ownCount,
   chip,
   busy,
@@ -28,6 +31,8 @@ export function ReviewLine({
   /** The first food that picked this product. */
   item: ListItem;
   pick: Offer;
+  /** "Prefer organic" is on: an organic pick wears an "Organic" tag. */
+  organicTag?: boolean;
   /** How many packages that food alone asks for (a line made of two foods adds both). */
   ownCount: number;
   /** What the last send said about this line, if anything. */
@@ -39,6 +44,7 @@ export function ReviewLine({
 }) {
   const food = displayName(item.canonical);
   const photo = krogerImageUrl(pick.candidate.imageUrl);
+  const organic = organicTag && isOrganic(pick.candidate);
   const unit = pick.candidate.soldBy === "WEIGHT" ? " lb" : "";
   // The stepper shows the line's total; a tap moves this food's own count by one (a line made of two foods adds both).
   const min = line.quantity - (ownCount - 1);
@@ -51,7 +57,12 @@ export function ReviewLine({
           <p data-testid="review-name" className="line-clamp-2 text-small font-semibold text-ink">
             {line.name}
           </p>
-          {pick.candidate.sizeText && <p className="text-label text-ink-soft">{pick.candidate.sizeText}</p>}
+          {(organic || pick.candidate.sizeText) && (
+            <p className="flex items-baseline gap-1 text-label text-ink-soft">
+              {organic && <OrganicTag />}
+              {pick.candidate.sizeText}
+            </p>
+          )}
           <p className="text-label text-ink-soft">For {food}</p>
           {chip === "sent" && (
             <p className="mt-1 flex items-center gap-1 text-label font-semibold text-ink">

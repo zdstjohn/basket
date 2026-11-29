@@ -1,4 +1,5 @@
 import { eachGrams, eachGramsKnown, gramsPerMl } from './density';
+import { isOrganic } from './organic';
 import type { Quantity } from './types';
 import { isVague } from './units';
 
@@ -110,16 +111,23 @@ export function recommend(
   canonical: string,
   parts: Quantity[],
   candidates: Candidate[],
-  opts: { chosenUpc?: string | null; count?: number | null } = {},
+  /** preferOrganic: among products in stock, organic ones come first ("Prefer organic", for the kinds it applies to). */
+  opts: { chosenUpc?: string | null; count?: number | null; preferOrganic?: boolean } = {},
 ): Recommendation {
   const chosenUpc = opts.chosenUpc || null;
   const pool = poolOf(candidates);
   const rank = new Map(candidates.map((c, i) => [c.upc, i]));
-  const order = (a: Offer, b: Offer): number =>
+  const organicFirst = opts.preferOrganic === true;
+  const cheapest = (a: Offer, b: Offer): number =>
     Number(b.candidate.inStock) - Number(a.candidate.inStock) ||
     a.totalCents - b.totalCents ||
     Number(b.onSale) - Number(a.onSale) ||
     (rank.get(a.candidate.upc) ?? 0) - (rank.get(b.candidate.upc) ?? 0);
+  const order = (a: Offer, b: Offer): number =>
+    (organicFirst
+      ? Number(b.candidate.inStock) - Number(a.candidate.inStock) ||
+        Number(isOrganic(b.candidate)) - Number(isOrganic(a.candidate))
+      : 0) || cheapest(a, b);
 
   const offers = pool.map((c) => offerFor(canonical, parts, c, opts.count)).sort(order);
   const chosen = chosenUpc ? candidates.find((c) => c.upc === chosenUpc) : undefined;
@@ -137,7 +145,7 @@ export function recommend(
     }
   }
   options = options.slice(0, OPTIONS_LIMIT);
-  return { pick, options, cheapestUpc: options[0]?.candidate.upc ?? null, usualMissing };
+  return { pick, options, cheapestUpc: [...options].sort(cheapest)[0]?.candidate.upc ?? null, usualMissing };
 }
 
 /** The cheapest cents per gram, millilitre or item among the pooled candidates, by shelf price. */

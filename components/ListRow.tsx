@@ -2,10 +2,12 @@ import { Fragment } from "react";
 import { ExternalLink, Tag } from "lucide-react";
 import { Check } from "@/components/ui/Check";
 import { Icon } from "@/components/ui/Icon";
+import { OrganicTag } from "@/components/ui/OrganicTag";
 import { Packshot } from "@/components/ui/Packshot";
 import { Qty } from "@/components/ui/Qty";
 import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
+import { isOrganic } from "@/lib/domain/organic";
 import type { Recommendation } from "@/lib/domain/packages";
 import type { Quantity } from "@/lib/domain/types";
 import { isVague } from "@/lib/domain/units";
@@ -36,6 +38,7 @@ export function ListRow({
   detail,
   product,
   productMode = false,
+  organicTag = false,
   lookingUp = false,
   onToggle,
   onOpen,
@@ -50,6 +53,8 @@ export function ListRow({
   product?: Recommendation;
   /** A Fred Meyer store is chosen: Fred Meyer rows show real products, never a guess. */
   productMode?: boolean;
+  /** "Prefer organic" is on: an organic pick wears an "Organic" tag. */
+  organicTag?: boolean;
   /** Fred Meyer is still being searched. */
   lookingUp?: boolean;
   onToggle: (checked: boolean) => void;
@@ -119,7 +124,10 @@ export function ListRow({
             {item.outsideBudget && !skipped ? " · outside budget" : ""}
           </span>
           {productLine ? (
-            <span className="line-clamp-1 block text-label text-ink-soft">{productLine}</span>
+            <span className="flex min-w-0 items-baseline gap-1 text-label text-ink-soft">
+              {organicTag && offer && isOrganic(offer.candidate) && <OrganicTag />}
+              <span className="line-clamp-1 min-w-0">{productLine}</span>
+            </span>
           ) : noMatch ? (
             <span className="block text-label text-ink-soft">No Fred Meyer match yet</span>
           ) : real && !skipped && !product && lookingUp ? (

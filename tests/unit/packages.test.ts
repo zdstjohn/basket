@@ -192,3 +192,42 @@ describe('perBase', () => {
     expect(perBase('milk', 'volume', [cand({ upc: upcs(6)[0] })])).toBeNull();
   });
 });
+
+describe('recommend with preferOrganic', () => {
+  const [plainUpc, organicUpc, otherUpc] = upcs(11, 12, 13);
+  const plain = withSize(plainUpc, '5 oz', 249, { name: 'Kroger Baby Spinach' });
+  const organic = withSize(organicUpc, '5 oz', 399, { name: 'Simple Truth Organic Baby Spinach' });
+  const byBrand = withSize(otherUpc, '5 oz', 449, { name: 'Baby Spinach', brand: 'Organic Girl' });
+  const need = [q(5, 'oz')];
+
+  it('an in-stock organic product beats a cheaper conventional one', () => {
+    const r = recommend('baby spinach', need, [plain, organic], { preferOrganic: true });
+    expect(r.pick?.candidate.upc).toBe(organicUpc);
+    expect(r.options.map((o) => o.candidate.upc)).toEqual([organicUpc, plainUpc]);
+    // "Cheapest" still names the cheapest product.
+    expect(r.cheapestUpc).toBe(plainUpc);
+  });
+  it('among organic products the cheapest wins, an organic brand counting too', () => {
+    const r = recommend('baby spinach', need, [byBrand, plain, organic], { preferOrganic: true });
+    expect(r.options.map((o) => o.candidate.upc)).toEqual([organicUpc, otherUpc, plainUpc]);
+  });
+  it('an out-of-stock organic product loses to an in-stock conventional one', () => {
+    const gone = { ...organic, inStock: false };
+    const r = recommend('baby spinach', need, [gone, plain], { preferOrganic: true });
+    expect(r.pick?.candidate.upc).toBe(plainUpc);
+  });
+  it('the chosen product still wins', () => {
+    const r = recommend('baby spinach', need, [plain, organic], { preferOrganic: true, chosenUpc: plainUpc });
+    expect(r.pick?.candidate.upc).toBe(plainUpc);
+  });
+  it('with no organic product it is the cheapest, as without it', () => {
+    const dearer = withSize(otherUpc, '5 oz', 349, { name: 'Fresh Express Baby Spinach' });
+    const on = recommend('baby spinach', need, [dearer, plain], { preferOrganic: true });
+    const off = recommend('baby spinach', need, [dearer, plain]);
+    expect(on).toEqual(off);
+  });
+  it('without preferOrganic the cheapest wins', () => {
+    const r = recommend('baby spinach', need, [plain, organic]);
+    expect(r.pick?.candidate.upc).toBe(plainUpc);
+  });
+});

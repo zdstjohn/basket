@@ -176,6 +176,7 @@ export function ListScreen({ household }: { household: Household }) {
       detail={priceDetail[i.key]}
       product={products[i.key]}
       productMode={productMode}
+      organicTag={list.preferOrganic}
       lookingUp={!list.offline && !list.stalePrices}
       onToggle={(c) => {
         tick();

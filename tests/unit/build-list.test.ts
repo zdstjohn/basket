@@ -197,3 +197,37 @@ describe('buildList with a person’s changes', () => {
     expect(buildList(old)).toEqual(buildList(withChanges([])));
   });
 });
+
+describe('buildList with Prefer organic', () => {
+  const BEANS_O = match('black beans', [
+    cand('0000000000003', '15 oz', 125, { name: 'Kroger Black Beans' }),
+    cand('0000000000004', '15 oz', 200, { name: 'Simple Truth Organic Black Beans' }),
+  ]);
+  const OIL_O = match('olive oil', [
+    cand('0000000000001', '16.9 fl oz', 699, { name: 'Kroger Olive Oil' }),
+    cand('0000000000005', '16.9 fl oz', 999, { name: 'Simple Truth Organic Olive Oil' }),
+  ]);
+  const matches = [BEANS_O, OIL_O, CHICKEN];
+
+  it('picks organic for a kind of food it applies to, and the total follows', () => {
+    const b = buildList(base({ matches, preferOrganic: true }));
+    expect(b.products['black beans'].pick?.candidate.upc).toBe('0000000000004');
+    expect(byKey(b, 'black beans').estimateCents).toBe(400);
+    expect(listTotals(b.items).totalCents).toBe(listTotals(buildList(base({ matches })).items).totalCents + 150);
+  });
+  it('leaves pantry foods at the cheapest', () => {
+    const b = buildList(base({ matches, preferOrganic: true }));
+    expect(b.products['olive oil'].pick?.candidate.upc).toBe('0000000000001');
+  });
+  it('is the cheapest again with the switch off, or from an old cache', () => {
+    expect(buildList(base({ matches, preferOrganic: false })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
+    expect(buildList(base({ matches })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
+  });
+  it('leaves a food with its own search words, or a chosen product, alone', () => {
+    const own: Choice[] = [{ canonical: 'black beans', upc: null, searchTerm: 'cheap black beans' }];
+    const ownRow = { ...BEANS_O, term: 'cheap black beans' };
+    expect(buildList(base({ matches: [ownRow], choices: own, preferOrganic: true })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
+    const chosen: Choice[] = [{ canonical: 'black beans', upc: '0000000000003', searchTerm: null }];
+    expect(buildList(base({ matches, choices: chosen, preferOrganic: true })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
+  });
+});

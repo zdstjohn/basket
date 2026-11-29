@@ -152,9 +152,12 @@ export function buildList(raw: ListInputs) {
     // The saved search is cast from the database, not checked: one malformed row counts as no row.
     let rec: Recommendation;
     try {
+      const choice = choices.get(i.canonical);
       rec = recommend(i.canonical, i.parts, row.candidates, {
-        chosenUpc: choices.get(i.canonical)?.upc ?? null,
+        chosenUpc: choice?.upc ?? null,
         count: state[i.key]?.pack_count ?? null,
+        // The household's own search words are left as they are.
+        preferOrganic: raw.preferOrganic === true && ORGANIC_ROLES.has(i.role) && !choice?.searchTerm,
       });
     } catch {
       return i;
@@ -635,6 +638,8 @@ export function useWeekList(household: Household, weekId: string | null) {
     priceDetail: built?.priceDetail ?? ({} as Record<string, PriceRow>),
     products,
     productMode,
+    /** "Prefer organic" is on: organic picks wear an "Organic" tag. */
+    preferOrganic: raw?.preferOrganic === true,
     stalePrices,
     update,
     updateMany,

@@ -140,4 +140,16 @@ describe("ListRow", () => {
     row({ product: { ...rec(offer()), usualMissing: true } });
     expect(host.textContent).toContain("Your usual isn’t on the shelf today");
   });
+
+  it("tags an organic pick only while Prefer organic is on", () => {
+    row({ product: rec(offer()), organicTag: true });
+    expect(q('[data-testid="organic-tag"]')?.textContent).toBe("Organic");
+    row({ product: rec(offer()) });
+    expect(q('[data-testid="organic-tag"]')).toBeNull();
+    row({ product: rec(offer({}, { name: "Kroger Black Beans" })), organicTag: true });
+    expect(q('[data-testid="organic-tag"]')).toBeNull();
+    row({ product: rec(offer({}, { name: "Whole Milk", brand: "Organic Valley" })), organicTag: true });
+    expect(q('[data-testid="organic-tag"]')).not.toBeNull();
+  });
 });
+

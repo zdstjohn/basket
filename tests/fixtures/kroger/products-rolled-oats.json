@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "productId": "41",
+      "description": "Kroger Old Fashioned Rolled Oats",
+      "brand": "Kroger",
+      "images": [],
+      "items": [
+        {
+          "itemId": "41",
+          "size": "42 oz",
+          "soldBy": "UNIT",
+          "price": {
+            "regular": 3.99,
+            "promo": 0
+          },
+          "inventory": {
+            "stockLevel": "HIGH"
+          }
+        }
+      ],
+      "upc": "0003333000041"
+    },
+    {
+      "productId": "42",
+      "description": "Simple Truth Organic Old Fashioned Rolled Oats",
+      "brand": "Simple Truth",
+      "images": [],
+      "items": [
+        {
+          "itemId": "42",
+          "size": "18 oz",
+          "soldBy": "UNIT",
+          "price": {
+            "regular": 4.79,
+            "promo": 0
+          },
+          "inventory": {
+            "stockLevel": "HIGH"
+          }
+        }
+      ],
+      "upc": "0003333000042"
+    }
+  ]
+}

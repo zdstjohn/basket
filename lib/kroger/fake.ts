@@ -1,4 +1,5 @@
 import 'server-only';
+import babySpinach from '@/tests/fixtures/kroger/products-baby-spinach.json';
 import blackBeans from '@/tests/fixtures/kroger/products-black-beans.json';
 import chickenThighs from '@/tests/fixtures/kroger/products-chicken-thighs.json';
 import eggs from '@/tests/fixtures/kroger/products-eggs.json';
@@ -8,6 +9,7 @@ import koshersalt from '@/tests/fixtures/kroger/products-kosher-salt.json';
 import locations from '@/tests/fixtures/kroger/locations-98402.json';
 import milk from '@/tests/fixtures/kroger/products-milk.json';
 import oliveOil from '@/tests/fixtures/kroger/products-olive-oil.json';
+import rolledOats from '@/tests/fixtures/kroger/products-rolled-oats.json';
 
 /** Stand-ins for the two Kroger responses (KROGER_FAKE=1), served from tests/fixtures/kroger. */
 export const fakeLocationsResponse = (zip: string): unknown => (zip === '98402' ? locations : empty);
@@ -20,6 +22,9 @@ const BY_KEYWORD: [string, unknown][] = [
   ['kosher salt', koshersalt],
   ['olive oil', oliveOil],
   ['honey', honey],
+  // Prefer organic: a produce food and a pantry food, each with a dearer organic product.
+  ['baby spinach', babySpinach],
+  ['rolled oats', rolledOats],
 ];
 
 export const fakeProductsResponse = (term: string): unknown => {

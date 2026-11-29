@@ -250,6 +250,7 @@ export function ReviewScreen({
         line={l}
         item={item}
         pick={pick}
+        organicTag={list.preferOrganic}
         ownCount={pick.count}
         chip={sentUpcs.has(l.upc) ? "sent" : notAdded.has(l.key) ? "not_added" : undefined}
         busy={sending}
