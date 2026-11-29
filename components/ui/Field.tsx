@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, type InputHTMLAttributes, type RefObject, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
+import { earlyTyping, GENERATED_ID } from "@/lib/early-typing";
 import { curly } from "@/lib/text/typography";
 import { textInput } from "@/lib/ui";
 import { Icon } from "./Icon";
@@ -40,25 +41,66 @@ function Frame({
 const BOX = `${textInput} placeholder:text-ink-soft`;
 
 /**
- * On a slow phone the page shows before its scripts run, and a person can type into a field React has not taken over
- * yet. Hydration leaves that text in the field but React's state is still empty, so the next render would wipe it and
- * anything that reads the state (a disabled Search, a sign-in) would not see it. On mount, a controlled field that React
- * thinks is empty but that holds text passes the text to its own onChange as a real input event.
+ * Keeps what a person typed when React missed it (see lib/early-typing.ts): on mount, text typed before the field was
+ * hydrated goes to the field's own onChange as a real input event; and one tick after each input, if React's value is
+ * still empty though the person typed, the text is passed on again. Only for controlled fields; a field that turns
+ * the text into something else (a formatter) is left alone, as React did see the text there.
  */
-function useKeepEarlyTyping(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, value: unknown): void {
+function useKeepTyping(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, value: unknown): void {
+  const valueRef = useRef(value);
+  // The last text typed, and whether React has rendered with it since.
+  const typedRef = useRef<{ text: string; seen: boolean } | null>(null);
+  useLayoutEffect(() => {
+    valueRef.current = value;
+    if (typedRef.current && value === typedRef.current.text) typedRef.current.seen = true;
+  });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || value !== "" || el.value === "") return;
-    const typed = el.value;
-    const setOnPage = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
-    if (!setOnPage) return;
-    // React remembers the last value it saw; tell it "" through the element, put the text back past it, then announce it.
-    el.value = "";
-    setOnPage.call(el, typed);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    // Once, for the text typed before this field was hydrated; later typing goes through onChange as usual.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!el || valueRef.current === undefined) return;
+    const early = earlyTyping();
+    early?.live.add(el);
+    let own = false;
+    // React remembers the last value it saw: tell it "" through the element, put the text back past it, then announce it.
+    const pass = (text: string) => {
+      const setOnPage = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
+      if (!setOnPage || !el.isConnected) return;
+      own = true;
+      try {
+        el.value = "";
+        setOnPage.call(el, text);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      } finally {
+        own = false;
+      }
+    };
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const check = (text: string) => {
+      typedRef.current = { text, seen: valueRef.current === text };
+      const t = setTimeout(() => {
+        timers.delete(t);
+        const typed = typedRef.current;
+        // Missed: React never rendered the text and still holds "", and the field shows the text or was put back to "".
+        if (!typed || typed.text !== text || typed.seen || valueRef.current !== "" || (el.value !== text && el.value !== "")) return;
+        pass(text);
+      }, 0);
+      timers.add(t);
+    };
+
+    const before = early?.byEl.get(el) ?? (el.id ? early?.byId[el.id] : undefined) ?? el.value;
+    if (el.id && early && !GENERATED_ID.test(el.id)) delete early.byId[el.id];
+    if (before && valueRef.current === "") {
+      pass(before);
+      check(before);
+    }
+    const onInput = () => {
+      if (!own && el.value !== "") check(el.value);
+    };
+    el.addEventListener("input", onInput);
+    return () => {
+      el.removeEventListener("input", onInput);
+      timers.forEach(clearTimeout);
+    };
+  }, [ref]);
 }
 
 /** The caller's own aria-describedby plus the error's id; aria-invalid stays whatever the caller set unless there is an error. */
@@ -82,7 +124,7 @@ export function TextField({
   const auto = useId();
   const fid = id ?? auto;
   const ref = useRef<HTMLInputElement>(null);
-  useKeepEarlyTyping(ref, inputProps.value);
+  useKeepTyping(ref, inputProps.value);
   return (
     <Frame id={fid} label={label} hideLabel={hideLabel} error={error} className={className}>
       <div className="relative">
@@ -114,7 +156,7 @@ export function TextAreaField({
   const auto = useId();
   const fid = id ?? auto;
   const ref = useRef<HTMLTextAreaElement>(null);
-  useKeepEarlyTyping(ref, areaProps.value);
+  useKeepTyping(ref, areaProps.value);
   return (
     <Frame id={fid} label={label} hideLabel={hideLabel} error={error} className={className}>
       <textarea
