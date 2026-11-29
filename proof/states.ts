@@ -185,6 +185,8 @@ const BUILT_IN: ProofState[] = [
       await tacosOnThursday(page);
       await openList(page);
       await expect(page.getByTestId("list-row").first()).toBeVisible();
+      // Opened from the nav, the page is kept for offline use only once the worker has saved it (as list.spec.ts waits).
+      await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
       await context.setOffline(true);
       await page.reload();
       await expect(page.getByText(/Offline/)).toBeVisible();

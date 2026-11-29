@@ -30,10 +30,16 @@ export const SCREENS_A: Screen[] = [
     // Saturday, so the half-finished draft it leaves does not hide the search on the Thursday screens after it.
     path: "/week/add?day=sat&slot=dinner",
     setup: async (page) => {
-      await page.getByLabel(/What.s for dinner\?/).fill("tacos");
-      await page.getByRole("button", { name: "Search" }).click();
-      await page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ }).click();
-      await expect(page.getByRole("region", { name: "Draft recipe" }).getByRole("button", { name: "Edit ingredients" })).toBeVisible();
+      const draft = page.getByRole("region", { name: "Draft recipe" }).getByRole("button", { name: "Edit ingredients" });
+      const search = page.getByLabel(/What.s for dinner\?/);
+      // A page that shares this one's storage (the proof's 200% copy) opens on the kept draft instead of the search.
+      await expect(draft.or(search)).toBeVisible();
+      if (!(await draft.isVisible())) {
+        await search.fill("tacos");
+        await page.getByRole("button", { name: "Search" }).click();
+        await page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ }).click();
+      }
+      await expect(draft).toBeVisible();
     },
   },
   {

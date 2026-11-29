@@ -14,9 +14,9 @@ export interface Finding {
 /**
  * Rules 1 to 3 of the proof, measured in the page:
  *  1. every visible element's margin, padding and gap is on the spacing scale;
- *  2. every direct child of a `.bk-gutter` block starts at the gutter;
+ *  2. in a `.bk-gutter` block, the first item on each line starts at the gutter;
  *  3. font sizes are only the type scale (and 54 on `.bk-fallback-letter`).
- * Exempt: padding built from `--bk-safe-*`, `auto` margins, `.bk-packshot > img`, negative margins of 4 (the chevron hang), svg internals.
+ * Exempt: padding built from `--bk-safe-*`, `auto` margins, `.bk-packshot > img`, negative margins on the scale (hangs), svg internals.
  */
 export async function measureScales(page: Page): Promise<Finding[]> {
   return page.evaluate(
@@ -81,23 +81,31 @@ export async function measureScales(page: Page): Promise<Finding[]> {
           if (!Number.isFinite(v) || near(v, spacing)) continue;
           if (kind === "padding" && (packshotImg || fromSafe(v))) continue;
           if (kind === "margin") {
-            if (v < 0 && Math.abs(v + 4) < 0.05) continue; // the chevron hang
+            // A hang: a hit area pulled into the gutter so what shows lines up (the chevron's 4, the checkbox's 12 around
+            // its 20 px box in a 44 px target). Its size is still on the scale.
+            if (v < 0 && near(-v, spacing)) continue;
             if (isAuto(el, prop)) continue;
           }
           add("spacing", name(el), `${prop} ${Math.round(v * 100) / 100}`);
         }
       }
 
-      // 2. Direct children of a gutter block start at the gutter.
+      // 2. In a gutter block, the first item on each line starts at the gutter (a stacked block: every child; a row: its
+      // first item, and the first of each wrapped line). Items later in a row (a header's right-side link, the next chip) sit where the row puts them.
       for (const block of document.querySelectorAll<HTMLElement>(".bk-gutter")) {
         if (!visible(block)) continue;
         const bs = getComputedStyle(block);
         const expected = block.getBoundingClientRect().left + parseFloat(bs.paddingLeft) + parseFloat(bs.borderLeftWidth);
+        let lineBottom = -Infinity;
         for (const child of block.children) {
           const cs = getComputedStyle(child);
           if (!visible(child) || cs.position === "absolute" || cs.position === "fixed") continue;
+          const box = child.getBoundingClientRect();
+          const startsLine = box.top >= lineBottom - 0.5;
+          lineBottom = startsLine ? box.bottom : Math.max(lineBottom, box.bottom);
+          if (!startsLine) continue;
           if (parseFloat(cs.marginLeft) < 0) continue; // a hang into the gutter
-          const left = child.getBoundingClientRect().left;
+          const left = box.left;
           if (Math.abs(left - expected) > 0.5) add("gutter", name(child), `starts at ${Math.round(left * 10) / 10}, the gutter is ${Math.round(expected * 10) / 10}`);
         }
       }
@@ -120,8 +128,8 @@ export async function measureScales(page: Page): Promise<Finding[]> {
 /**
  * Motion check: reduced motion means no transform changes, only opacity. Call before the page's first navigation; it
  * samples every animation frame on every page the tab loads (results survive navigations in sessionStorage). The returned
- * function stops the check and lists each element whose transform (or translate, scale, rotate) changed, and each running
- * animation that animates one. Elements inside `.bk-press` (the finger-down press feedback) are ignored.
+ * function stops the check and lists each element whose transform (or translate, scale, rotate) changed (an identity value counts as none), and each running
+ * animation whose resolved keyframes travel. Elements inside `.bk-press` (the finger-down press feedback) are ignored.
  */
 export async function watchTransforms(page: Page): Promise<() => Promise<string[]>> {
   await page.addInitScript(() => {
@@ -146,15 +154,40 @@ export async function watchTransforms(page: Page): Promise<() => Promise<string[
       const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
       return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${el.getAttribute("data-testid") ? `[${el.getAttribute("data-testid")}]` : ""}`;
     };
+    // An identity value is no travel: "matrix(1, 0, 0, 1, 0, 0)" cleared to "none" is not a change.
+    const IDENTITY: Record<string, RegExp> = {
+      transform: /^(none|matrix\(1, 0, 0, 1, 0, 0\)|matrix3d\(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1\))$/,
+      translate: /^(none|0px( 0px){0,2})$/,
+      scale: /^(none|1( 1){0,2})$/,
+      rotate: /^(none|0deg)$/,
+    };
+    const PROPS = ["transform", "translate", "scale", "rotate"] as const;
+    const norm = (prop: string, v: string) => (!v || IDENTITY[prop].test(v.trim()) ? "none" : v.trim());
     const key = (el: Element) => {
       const s = getComputedStyle(el);
-      return `${s.transform}|${s.translate}|${s.scale}|${s.rotate}`;
+      return PROPS.map((p) => norm(p, s.getPropertyValue(p))).join("|");
+    };
+    // A keyframe value as it computes for a box the target's size (so % and var(--bk-move) resolve as they do for it).
+    let probe: HTMLDivElement | null = null;
+    const resolve = (target: Element, prop: string, value: string) => {
+      if (!probe) {
+        probe = document.createElement("div");
+        probe.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none";
+      }
+      if (probe.parentElement !== target.parentElement) (target.parentElement ?? document.body).append(probe);
+      const b = target.getBoundingClientRect();
+      probe.style.width = `${b.width}px`;
+      probe.style.height = `${b.height}px`;
+      probe.style.setProperty(prop, value);
+      const out = norm(prop, getComputedStyle(probe).getPropertyValue(prop));
+      probe.style.removeProperty(prop);
+      return out;
     };
     const tick = () => {
       if (document.body) {
         let dirty = false;
         for (const el of document.body.querySelectorAll("*")) {
-          if (el.closest(".bk-press, svg")) continue;
+          if (el === probe || el.closest(".bk-press, svg")) continue;
           const now = key(el);
           const before = last.get(el);
           if (before !== undefined && before !== now) {
@@ -167,10 +200,17 @@ export async function watchTransforms(page: Page): Promise<() => Promise<string[
           const effect = a.effect as KeyframeEffect | null;
           const target = effect?.target;
           if (!effect || !target || target.closest?.(".bk-press")) continue;
-          const props = new Set(effect.getKeyframes().flatMap((k) => Object.keys(k)));
-          for (const p of ["transform", "translate", "scale", "rotate"]) {
-            if (props.has(p)) {
-              changed[describe(target)] = `animates ${p}`;
+          const frames = effect.getKeyframes();
+          for (const p of PROPS) {
+            const at = frames.filter((k) => k[p] !== undefined && k[p] !== null);
+            if (at.length === 0) continue;
+            // Travel is a keyframe that ends somewhere else: every value resolved, plus the element's own (none) for a
+            // missing start or end. translateY(calc(8px * var(--bk-move))) with --bk-move 0, or one position held, is none.
+            const values = new Set(at.map((k) => resolve(target, p, String(k[p]))));
+            const offsets = at.map((k) => k.computedOffset);
+            if (!offsets.includes(0) || !offsets.includes(1)) values.add("none");
+            if (values.size > 1) {
+              changed[describe(target)] = `animates ${p}: ${[...values].join(" -> ")}`;
               dirty = true;
             }
           }
