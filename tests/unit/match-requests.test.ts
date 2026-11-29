@@ -189,3 +189,46 @@ describe('searchMessage: what the sheet says when a search fails', () => {
     expect(searchMessage(new SearchNotReturned())).toBe("That search didn't come back. Your words are saved; we'll try again soon.");
   });
 });
+
+describe('Prefer organic: which wording a saved search must have', () => {
+  const termed = (canonical: string, term: string): MatchRow => ({ ...row(canonical, MIN), term });
+  const organic = new Set(['eggs']);
+
+  it('an organic-first food is due until its search used the organic wording', () => {
+    expect(matchDue(termed('eggs', 'eggs'), undefined, NOW, organic)).toBe(true);
+    expect(matchDue(termed('eggs', 'organic eggs'), undefined, NOW, organic)).toBe(false);
+  });
+  it('with the switch off, an "organic …" search is due for the plain wording', () => {
+    expect(matchDue(termed('eggs', 'organic eggs'), undefined, NOW)).toBe(true);
+    expect(matchDue(termed('eggs', 'eggs'), undefined, NOW)).toBe(false);
+  });
+  it('the household\'s own words win over organic', () => {
+    const choice = { canonical: 'eggs', upc: null, searchTerm: 'brown eggs' };
+    expect(matchDue(termed('eggs', 'brown eggs'), choice, NOW, organic)).toBe(false);
+    expect(matchDue(termed('eggs', 'organic eggs'), choice, NOW, organic)).toBe(true);
+  });
+  it('foodsToAsk, latchBad and pricesStale follow the organic wording', () => {
+    const have = new Map([['eggs', termed('eggs', 'eggs')]]);
+    expect(foodsToAsk(['eggs'], key, have, none, new Map(), NOW, organic)).toEqual(['eggs']);
+    expect(foodsToAsk(['eggs'], key, have, none, new Map(), NOW)).toEqual([]);
+    const back = new Map([['eggs', termed('eggs', 'organic eggs')]]);
+    expect([...latchBad(new Set(['eggs']), ['eggs'], back, none, NOW, organic)]).toEqual([]);
+    expect(pricesStale(['eggs'], have, none, new Set(['eggs']), NOW, organic)).toBe(true);
+  });
+});
+
+describe('requestMatches: organic foods', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends each batch only its own organic foods, and none when there are none', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ matches: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const names = Array.from({ length: 61 }, (_, i) => `food ${i}`);
+    await requestMatches(names, new Set(['food 1', 'food 60']));
+    const bodies = fetchMock.mock.calls.map((c) => JSON.parse((c[1] as RequestInit).body as string));
+    expect(bodies[0].organic).toEqual(['food 1']);
+    expect(bodies[1].organic).toEqual(['food 60']);
+    await requestMatches(['milk']);
+    expect(JSON.parse((fetchMock.mock.calls[2][1] as RequestInit).body as string)).toEqual({ canonicals: ['milk'] });
+  });
+});

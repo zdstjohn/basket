@@ -13,6 +13,7 @@ import { getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks";
 import type { Household } from "@/lib/db/rows";
 import { budgetState, type BudgetState } from "@/lib/domain/budget";
 import { buildShoppingList, listTotals, type ListItem, type Store } from "@/lib/domain/list";
+import { ORGANIC_ROLES, searchTermFor } from "@/lib/domain/organic";
 import { recommend, type Recommendation } from "@/lib/domain/packages";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, Quantity } from "@/lib/domain/types";
@@ -54,6 +55,8 @@ export interface ListInputs {
   locationId?: string | null;
   /** The week this list was fetched or cached for; a list is only ever used under that week's id. */
   weekId?: string;
+  /** The household's "Prefer organic" switch; an older cache has none (off). */
+  preferOrganic?: boolean;
 }
 
 /** The list for this week, or null when what is held belongs to another week (or none is chosen). */
@@ -292,6 +295,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         matches: withFetchedMatches(matches, fetchedMatches.current),
         choices,
         locationId,
+        preferOrganic: household.prefer_organic,
       });
       setOffline(false);
       setError(false);
@@ -299,7 +303,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (run !== latest.current) return;
       if (!fromCache()) setError(true);
     }
-  }, [sb, weekId, household.id, household.category_store, household.kroger_location_id, flushPending, fromCache]);
+  }, [sb, weekId, household.id, household.category_store, household.kroger_location_id, household.prefer_organic, flushPending, fromCache]);
   // One load at a time: a call while one is out joins it, and it repeats once at the end.
   const [flight] = useState(() => singleFlight());
   const load = useCallback(() => flight.run(loadOnce), [flight, loadOnce]);
@@ -356,6 +360,15 @@ export function useWeekList(household: Household, weekId: string | null) {
   const state: BudgetState = budgetState(totals.totalCents, household.budget_cents, household.cushion_cents);
   const products = useMemo(() => built?.products ?? {}, [built]);
   const productMode = built?.productMode ?? false;
+  // The Fred Meyer foods searched organic-first: with "Prefer organic" on, those of the kinds it applies to.
+  const organicFoods = useMemo(
+    () => new Set(raw?.preferOrganic ? items.filter((i) => i.store === "fred_meyer" && ORGANIC_ROLES.has(i.role)).map((i) => i.canonical) : []),
+    [raw?.preferOrganic, items],
+  );
+  const organicRef = useRef<ReadonlySet<string>>(organicFoods);
+  useEffect(() => {
+    organicRef.current = organicFoods;
+  }, [organicFoods]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
@@ -374,7 +387,8 @@ export function useWeekList(household: Household, weekId: string | null) {
       const settle = (): void => {
         for (const w of wanted) if (requestedMatches.current.get(matchKey(locationId, w))?.inFlight) failedAsk(requestedMatches.current, matchKey(locationId, w));
       };
-      return requestMatches(wanted).then(({ matches, unreached }) => {
+      const organic = organicRef.current;
+      return requestMatches(wanted, organic).then(({ matches, unreached }) => {
         const back = new Map(matches.map((m) => [m.canonical, m]));
         // The household may have changed its words while this was out: judge the answer by the latest ones.
         const nowChoice = rawRef.current?.choices ? new Map(rawRef.current.choices.map((c) => [c.canonical, c])) : choice;
@@ -384,10 +398,12 @@ export function useWeekList(household: Household, weekId: string | null) {
           const got = back.get(w);
           // An answer made with other words than the household's (the day's limit hands back the old row)
           // is no answer: ask again after the backoff, not a day later.
-          if ((unreached && !got) || (got && got.term !== (nowChoice.get(w)?.searchTerm || w))) failedAsk(requestedMatches.current, k);
+          if ((unreached && !got) || (got && got.term !== searchTermFor(w, nowChoice.get(w)?.searchTerm, organic.has(w)))) {
+            failedAsk(requestedMatches.current, k);
+          }
           else answered(requestedMatches.current, k, got);
         }
-        setBadFoods((prev) => latchBad(prev, wanted, back, choice));
+        setBadFoods((prev) => latchBad(prev, wanted, back, choice, Date.now(), organic));
         if (matches.length > 0) {
           for (const m of matches) fetchedMatches.current.set(matchKey(m.locationId, m.canonical), m);
           setRaw((r) =>
@@ -417,10 +433,13 @@ export function useWeekList(household: Household, weekId: string | null) {
       choice,
       requestedMatches.current,
       now,
+      organicFoods,
     );
     if (wanted.length === 0) return;
+    // The ref may not have caught up with this render yet.
+    organicRef.current = organicFoods;
     void askMatches(wanted, locationId, choice);
-  }, [raw, items, offline, now, askMatches]);
+  }, [raw, items, offline, now, askMatches, organicFoods]);
 
   // Prices may be old when a lookup failed or ran out and a food still has no search from the last day.
   const stalePrices = useMemo(() => {
@@ -429,8 +448,8 @@ export function useWeekList(household: Household, weekId: string | null) {
     const have = new Map((raw.matches ?? []).filter((m) => m.locationId === locationId).map((m) => [m.canonical, m]));
     const choice = new Map((raw.choices ?? []).map((c) => [c.canonical, c]));
     const foods = items.filter((i) => i.store === "fred_meyer" && !i.haveIt).map((i) => i.canonical);
-    return pricesStale(foods, have, choice, badFoods, now);
-  }, [badFoods, raw, items, now]);
+    return pricesStale(foods, have, choice, badFoods, now, organicFoods);
+  }, [badFoods, raw, items, now, organicFoods]);
 
   // Price whatever nobody has priced yet: one request per store.
   useEffect(() => {
@@ -568,7 +587,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       const choices = (current?.choices ?? []).filter((c) => c.canonical !== item.canonical);
       setRaw((r) => (r ? { ...r, choices: (r.choices ?? []).filter((c) => c.canonical !== item.canonical) } : r));
       const cached = current?.matches?.find((m) => m.locationId === locationId && m.canonical === item.canonical);
-      if (!locationId || !cached || cached.term === item.canonical) return;
+      if (!locationId || !cached || cached.term === searchTermFor(item.canonical, null, organicRef.current.has(item.canonical))) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!askableNow(requestedMatches.current, matchKey(locationId, item.canonical))) return;
       await askMatches([item.canonical], locationId, new Map(choices.map((c) => [c.canonical, c])));

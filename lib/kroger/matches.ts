@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db/types';
+import { isOrganic, searchTermFor } from '@/lib/domain/organic';
 import type { Candidate } from '@/lib/domain/packages';
 import { MATCH_MAX_AGE_MS, type MatchRow } from '@/lib/list/matches';
 import { searchProducts, toCandidates } from './products';
@@ -17,6 +18,8 @@ export interface MatchContext {
   sb: Sb;
   householdId: string;
   locationId: string;
+  /** Foods to search organic-first ("Prefer organic" is on and the food is of a kind it applies to). */
+  organicFor?: ReadonlySet<string>;
 }
 
 /** Runs `fn` over `items`, at most `limit` at a time. */
@@ -74,8 +77,13 @@ export async function getMatches(
       fetchedAt: r.fetched_at,
     });
   }
-  const termOf = new Map(names.map((n) => [n, n]));
-  for (const c of chosen.data ?? []) if (c.search_term) termOf.set(c.canonical, c.search_term);
+  const own = new Map<string, string>();
+  for (const c of chosen.data ?? []) if (c.search_term) own.set(c.canonical, c.search_term);
+  // The household's own words win and are used as they are; else an organic-first food is searched "organic <food>".
+  const organicFirst = (n: string): boolean => !own.has(n) && (ctx.organicFor?.has(n) ?? false);
+  const termOf = new Map(names.map((n) => [n, searchTermFor(n, own.get(n), organicFirst(n))]));
+  // Products are judged relevant against the food (or the own words), never the added "organic".
+  const relevanceOf = (n: string): string => own.get(n) ?? n;
 
   const now = Date.now();
   const stale = names.filter((n) => {
@@ -93,34 +101,57 @@ export async function getMatches(
     // kroger_spend refuses by returning the household's unchanged total, so a refusal can only be told
     // from a charge by comparing with the total before: ask for it with n = 0 (adds nothing).
     let total = limited ? 0 : await spendTotal(sb, householdId, 0);
-    const approved: string[] = [];
-    for (let i = 0; i < stale.length && !limited; i += CHUNK) {
-      const chunk = stale.slice(i, i + CHUNK);
-      if (total + chunk.length > DAILY_LOOKUPS) {
-        limited = true;
-        break;
+    /** Charges one lookup per food, 60 at a time, before any is searched; returns the foods paid for. */
+    const charge = async (foods: string[]): Promise<string[]> => {
+      const approved: string[] = [];
+      for (let i = 0; i < foods.length && !limited; i += CHUNK) {
+        const chunk = foods.slice(i, i + CHUNK);
+        if (total + chunk.length > DAILY_LOOKUPS) {
+          limited = true;
+          break;
+        }
+        const after = await spendTotal(sb, householdId, chunk.length);
+        if (after < total + chunk.length) {
+          limited = true;
+          break;
+        }
+        total = after;
+        approved.push(...chunk);
       }
-      const after = await spendTotal(sb, householdId, chunk.length);
-      if (after < total + chunk.length) {
-        limited = true;
-        break;
-      }
-      total = after;
-      approved.push(...chunk);
-    }
-
-    const fetchedAt = new Date().toISOString();
-    const found = await mapLimit(approved, PARALLEL, async (name): Promise<MatchRow | null> => {
-      const term = termOf.get(name) ?? name;
+      return approved;
+    };
+    const lookUp = async (name: string, term: string): Promise<Candidate[] | null> => {
       try {
-        return { canonical: name, locationId, term, candidates: toCandidates(await searchProducts(term, locationId), term), fetchedAt };
+        return toCandidates(await searchProducts(term, locationId), relevanceOf(name));
       } catch (e) {
         if (e instanceof KrogerNotConfigured) throw e;
         failed++;
         console.error('kroger match failed', e instanceof Error ? e.message : 'unknown');
         return null;
       }
+    };
+
+    const fetchedAt = new Date().toISOString();
+    const approved = await charge(stale);
+    const found = await mapLimit(approved, PARALLEL, async (name): Promise<MatchRow | null> => {
+      const term = termOf.get(name) ?? name;
+      const candidates = await lookUp(name, term);
+      return candidates ? { canonical: name, locationId, term, candidates, fetchedAt } : null;
     });
+
+    // An organic-first search that found no relevant organic product in stock: one more lookup each, with the
+    // plain wording, paid for before it runs. The row keeps the organic wording, so it counts as the answer for
+    // the day; refused (the day's limit), the organic search's own products are kept.
+    const misses = found.filter(
+      (r): r is MatchRow => r !== null && organicFirst(r.canonical) && !r.candidates.some((c) => c.relevant && c.inStock && isOrganic(c)),
+    );
+    if (misses.length > 0) {
+      const paid = new Set(await charge(misses.map((r) => r.canonical)));
+      await mapLimit(misses.filter((r) => paid.has(r.canonical)), PARALLEL, async (r) => {
+        const plain = await lookUp(r.canonical, r.canonical);
+        if (plain) r.candidates = plain;
+      });
+    }
     const fresh = found.filter((r): r is MatchRow => r !== null);
     if (fresh.length > 0) {
       const { error } = await sb.from('kroger_matches').upsert(

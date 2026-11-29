@@ -1,14 +1,20 @@
+import { searchTermFor } from '@/lib/domain/organic';
 import { MATCH_MAX_AGE_MS, type Choice, type MatchRow } from './matches';
 
 /**
  * A search that is missing, a day old, or made with other words than the household's chosen ones. With no
- * chosen words the food is searched by its own name, so a row made with other words (a choice that was
- * since reset) is due too.
+ * chosen words the food is searched by its own name (or "organic <name>" for a food in `organic`, the foods
+ * "Prefer organic" applies to), so a row made with other words (a choice since reset, the switch turned) is due too.
  */
-export const matchDue = (row: MatchRow | undefined, choice: Choice | undefined, now = Date.now()): boolean =>
+export const matchDue = (
+  row: MatchRow | undefined,
+  choice: Choice | undefined,
+  now = Date.now(),
+  organic?: ReadonlySet<string>,
+): boolean =>
   !row ||
   !(now - Date.parse(row.fetchedAt) < MATCH_MAX_AGE_MS) ||
-  row.term !== (choice?.searchTerm || row.canonical);
+  row.term !== searchTermFor(row.canonical, choice?.searchTerm, organic?.has(row.canonical) ?? false);
 
 /** The household's own words could not be saved. */
 export class SearchNotSaved extends Error {}
@@ -48,12 +54,13 @@ export function foodsToAsk(
   choice: ReadonlyMap<string, Choice>,
   asked: Asked,
   now = Date.now(),
+  organic?: ReadonlySet<string>,
 ): string[] {
   return [
     ...new Set(
       foods.filter((f) => {
         const ask = asked.get(key(f));
-        return (!ask || now >= ask.retryAt) && matchDue(have.get(f), choice.get(f), now);
+        return (!ask || now >= ask.retryAt) && matchDue(have.get(f), choice.get(f), now, organic);
       }),
     ),
   ];
@@ -100,10 +107,11 @@ export function latchBad(
   back: ReadonlyMap<string, MatchRow>,
   choice: ReadonlyMap<string, Choice>,
   now = Date.now(),
+  organic?: ReadonlySet<string>,
 ): Set<string> {
   const next = new Set(prev);
   for (const f of wanted) {
-    if (!matchDue(back.get(f), choice.get(f), now)) next.delete(f);
+    if (!matchDue(back.get(f), choice.get(f), now, organic)) next.delete(f);
     else next.add(f);
   }
   return next;
@@ -119,6 +127,7 @@ export function pricesStale(
   choice: ReadonlyMap<string, Choice>,
   bad: ReadonlySet<string>,
   now = Date.now(),
+  organic?: ReadonlySet<string>,
 ): boolean {
-  return foods.some((f) => matchDue(have.get(f), choice.get(f), now) && (bad.has(f) || have.has(f)));
+  return foods.some((f) => matchDue(have.get(f), choice.get(f), now, organic) && (bad.has(f) || have.has(f)));
 }

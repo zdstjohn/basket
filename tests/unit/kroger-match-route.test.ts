@@ -13,7 +13,7 @@ import { POST } from '@/app/api/kroger/match/route';
 import { KrogerNotConfigured } from '@/lib/kroger/token';
 
 const post = (body: unknown) => POST(new Request('http://x.test/api/kroger/match', { method: 'POST', body: JSON.stringify(body) }));
-const ok = (loc: string | null = '70100390') => ({ sb: {}, household: { id: 'h1', kroger_location_id: loc } });
+const ok = (loc: string | null = '70100390', prefer_organic = false) => ({ sb: {}, household: { id: 'h1', kroger_location_id: loc, prefer_organic } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,5 +67,24 @@ describe('POST /api/kroger/match', () => {
     getMatches.mockRejectedValue(new Error('boom'));
     expect((await post({ canonicals: ['rice'] })).status).toBe(500);
     log.mockRestore();
+  });
+  it('passes the organic foods on only when the household prefers organic', async () => {
+    requireHousehold.mockResolvedValue(ok('70100390', true));
+    expect((await post({ canonicals: ['Eggs', 'rice'], organic: [' eggs '] })).status).toBe(200);
+    const ctx = getMatches.mock.calls[0][1] as { organicFor?: Set<string> };
+    expect([...(ctx.organicFor ?? [])]).toEqual(['eggs']);
+  });
+  it('searches as before when the household does not prefer organic, even if the phone asks', async () => {
+    expect((await post({ canonicals: ['eggs'], organic: ['eggs'] })).status).toBe(200);
+    const ctx = getMatches.mock.calls[0][1] as { organicFor?: Set<string> };
+    expect(ctx.organicFor).toBeUndefined();
+  });
+  it('400 when an organic food is not among the canonicals, or there are more than 60', async () => {
+    requireHousehold.mockResolvedValue(ok('70100390', true));
+    expect((await post({ canonicals: ['rice'], organic: ['eggs'] })).status).toBe(400);
+    const many = Array.from({ length: 61 }, (_, i) => `food ${i}`);
+    expect((await post({ canonicals: many.slice(0, 60), organic: many })).status).toBe(400);
+    expect((await post({ canonicals: ['rice'], organic: 'rice' })).status).toBe(400);
+    expect(getMatches).not.toHaveBeenCalled();
   });
 });

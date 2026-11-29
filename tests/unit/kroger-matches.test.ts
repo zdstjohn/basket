@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import beans from '../fixtures/kroger/products-black-beans.json';
 import chicken from '../fixtures/kroger/products-chicken-thighs.json';
+import eggs from '../fixtures/kroger/products-eggs.json';
 import { krogerSb } from '../helpers/kroger-sb';
 
 vi.mock('@/lib/kroger/products', async (orig) => {
@@ -19,8 +21,8 @@ const cand = (upc: string, over: Partial<Candidate> = {}): Candidate => ({
   upc, name: 'Thing', brand: null, sizeText: '1 lb', size: null, soldBy: 'WEIGHT', regularCents: 399,
   promoCents: null, imageUrl: null, relevant: true, inStock: true, ...over,
 });
-const run = (sb: unknown, names: string[]) =>
-  getMatches(names, { sb: sb as never, householdId: 'h1', locationId: LOC });
+const run = (sb: unknown, names: string[], organicFor?: Set<string>) =>
+  getMatches(names, { sb: sb as never, householdId: 'h1', locationId: LOC, organicFor });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -164,3 +166,155 @@ describe('getMatches', () => {
     expect(calls.spend).toEqual([]);
   });
 });
+
+describe('getMatches organic-first', () => {
+  const product = (upc: string, description: string, stockLevel = 'HIGH'): KrogerProduct => ({
+    upc, brand: undefined, description,
+    items: [{ size: '5 oz', soldBy: 'UNIT', price: { regular: 2.49 }, inventory: { stockLevel } }],
+  });
+
+  it('searches "organic <food>" first and, with an organic hit, searches once', async () => {
+    search.mockResolvedValue(beans.data as KrogerProduct[]);
+    const { sb, calls } = krogerSb({});
+    const r = await run(sb, ['black beans'], new Set(['black beans']));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith('organic black beans', LOC);
+    expect(calls.spend.filter((n) => n > 0)).toEqual([1]);
+    expect(r.matches[0].term).toBe('organic black beans');
+    // Relevant to the food, not the wording: a plain black bean product found by the organic search still counts.
+    const byName = new Map(r.matches[0].candidates.map((c) => [c.name, c.relevant]));
+    expect(byName.get('Simple Truth Organic Black Beans')).toBe(true);
+    expect(byName.get('Kroger Pinto Beans')).toBe(false);
+    expect(calls.upserts.kroger_matches[0].rows[0]).toMatchObject({ canonical: 'black beans', term: 'organic black beans' });
+  });
+
+  it('with no relevant organic found, pays one more lookup and searches the plain wording, once a day', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const { sb, calls } = krogerSb({});
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic eggs', 'eggs']);
+    expect(calls.spend.filter((n) => n > 0)).toEqual([1, 1]);
+    // The row answers the organic-first ask (so it is not asked again today) and holds the plain search's products.
+    expect(r.matches[0].term).toBe('organic eggs');
+    expect(r.matches[0].candidates.map((c) => c.name)).toContain('Kroger Grade A Large White Eggs');
+    expect(r.limited).toBe(false);
+    const again = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(again.matches[0].candidates).toHaveLength(2);
+  });
+
+  it('counts an organic product that is out of stock as a miss, so an in-stock product can be found', async () => {
+    search
+      .mockResolvedValueOnce([product('0003333000001', 'Simple Truth Organic Baby Spinach', 'TEMPORARILY_OUT_OF_STOCK')])
+      .mockResolvedValueOnce([product('0003333000002', 'Kroger Baby Spinach')]);
+    const { sb, calls } = krogerSb({});
+    const r = await run(sb, ['baby spinach'], new Set(['baby spinach']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic baby spinach', 'baby spinach']);
+    expect(calls.spend.filter((n) => n > 0)).toEqual([1, 1]);
+    expect(r.matches[0].candidates.map((c) => c.name)).toEqual(['Kroger Baby Spinach']);
+  });
+
+  it('uses the household\'s own words as they are, with no organic wording', async () => {
+    const { sb, calls } = krogerSb({ choices: [{ canonical: 'chicken', search_term: 'chicken thighs' }] });
+    const r = await run(sb, ['chicken'], new Set(['chicken']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['chicken thighs']);
+    expect(calls.spend.filter((n) => n > 0)).toEqual([1]);
+    expect(r.matches[0].term).toBe('chicken thighs');
+  });
+
+  it('searches a food that is not organic-first exactly as before', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const { sb, calls } = krogerSb({});
+    const r = await run(sb, ['eggs', 'chicken thighs'], new Set(['chicken thighs']));
+    expect(search).toHaveBeenCalledWith('eggs', LOC);
+    expect(search).not.toHaveBeenCalledWith('organic eggs', LOC);
+    expect(r.matches.find((m) => m.canonical === 'eggs')?.term).toBe('eggs');
+    expect(calls.spend.filter((n) => n > 0)[0]).toBe(2);
+  });
+
+  it('with the switch off again, an "organic …" row is not used for the plain wording', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const { sb } = krogerSb({ matches: [{ canonical: 'eggs', term: 'organic eggs', candidates: [cand('0001111000099')], fetched_at: ago(1) }] });
+    const r = await run(sb, ['eggs']);
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['eggs']);
+    expect(r.matches[0].term).toBe('eggs');
+  });
+
+  it('with the switch turned on, a fresh plain row is searched again organic-first', async () => {
+    search.mockResolvedValue(beans.data as KrogerProduct[]);
+    const { sb } = krogerSb({ matches: [{ canonical: 'black beans', term: 'black beans', candidates: [cand('0001111000001')], fetched_at: ago(1) }] });
+    const r = await run(sb, ['black beans'], new Set(['black beans']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic black beans']);
+    expect(r.matches[0].term).toBe('organic black beans');
+  });
+
+  const ordered = (used: number) => {
+    const order: string[] = [];
+    search.mockImplementation(async (term: string) => {
+      order.push(`search ${term}`);
+      return eggs.data as KrogerProduct[];
+    });
+    const k = krogerSb({ used });
+    const rpc = k.sb.rpc;
+    k.sb.rpc = async (fn: string, args: { n?: number }) => {
+      if (fn === 'kroger_spend' && (args.n ?? 0) > 0) order.push(`spend ${args.n}`);
+      return rpc(fn, args);
+    };
+    return { ...k, order };
+  };
+
+  it('charges the second lookup before it runs', async () => {
+    const { sb, order } = ordered(398);
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(order).toEqual(['spend 1', 'search organic eggs', 'spend 1', 'search eggs']);
+    expect(r.limited).toBe(false);
+  });
+
+  it('at the daily cap leaves the second lookup out, marks it limited and keeps the organic search', async () => {
+    const { sb, calls, order } = ordered(399);
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(order).toEqual(['spend 1', 'search organic eggs']);
+    expect(calls.spend.filter((n) => n > 0)).toEqual([1]);
+    expect(r.limited).toBe(true);
+    expect(r.matches[0].term).toBe('organic eggs');
+    expect(r.matches[0].candidates).toHaveLength(2);
+  });
+
+  it('leaves the second lookup out when kroger_spend refuses it (another phone spent first)', async () => {
+    const { sb, order } = ordered(0);
+    const rpc = sb.rpc;
+    let charges = 0;
+    sb.rpc = async (fn: string, args: { n?: number }) => {
+      // The second charge is refused: kroger_spend hands back an unchanged total.
+      if (fn === 'kroger_spend' && (args.n ?? 0) > 0 && ++charges === 2) {
+        order.push(`spend ${args.n}`);
+        return { data: 1, error: null };
+      }
+      return rpc(fn, args);
+    };
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(order).toEqual(['spend 1', 'search organic eggs', 'spend 1']);
+    expect(r.limited).toBe(true);
+  });
+
+  it('charges the second lookups for many foods in one spend, after the first round', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const { sb, calls } = krogerSb({});
+    const names = ['eggs', 'large eggs', 'white eggs'];
+    await run(sb, names, new Set(names));
+    expect(calls.spend.filter((n) => n > 0)).toEqual([3, 3]);
+    expect(search).toHaveBeenCalledTimes(6);
+  });
+
+  it('keeps the organic search when the plain one fails, and counts the failure', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    search.mockResolvedValueOnce(eggs.data as KrogerProduct[]).mockRejectedValueOnce(new Error('kroger /products 500'));
+    const { sb } = krogerSb({});
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(r.failed).toBe(1);
+    expect(r.matches[0].term).toBe('organic eggs');
+    expect(r.matches[0].candidates).toHaveLength(2);
+    log.mockRestore();
+  });
+});
+
