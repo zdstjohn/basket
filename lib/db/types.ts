@@ -377,6 +377,7 @@ export type Database = {
           household_id: string
           id: string
           location_id: string
+          organic_fallback: boolean
           term: string
         }
         Insert: {
@@ -387,6 +388,7 @@ export type Database = {
           household_id: string
           id?: string
           location_id: string
+          organic_fallback?: boolean
           term: string
         }
         Update: {
@@ -397,6 +399,7 @@ export type Database = {
           household_id?: string
           id?: string
           location_id?: string
+          organic_fallback?: boolean
           term?: string
         }
         Relationships: [

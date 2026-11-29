@@ -34,6 +34,13 @@ export async function getMyHousehold(sb: Sb): Promise<Household | null> {
   return data ?? null;
 }
 
+/** The household's "Prefer organic" switch as saved now; null when the row can't be read. */
+export async function getPreferOrganic(sb: Sb, householdId: string): Promise<boolean | null> {
+  const { data, error } = await sb.from("households").select("prefer_organic").eq("id", householdId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.prefer_organic ?? null;
+}
+
 export async function listPeople(sb: Sb, householdId: string): Promise<Person[]> {
   const { data, error } = await sb
     .from("people")

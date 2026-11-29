@@ -1,8 +1,8 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db/types';
-import { isOrganic, searchTermFor } from '@/lib/domain/organic';
-import type { Candidate } from '@/lib/domain/packages';
+import { answersWording, isOrganic, searchTermFor } from '@/lib/domain/organic';
+import { poolOf, type Candidate } from '@/lib/domain/packages';
 import { MATCH_MAX_AGE_MS, type MatchRow } from '@/lib/list/matches';
 import { searchProducts, toCandidates } from './products';
 import { isKrogerConfigured, KrogerNotConfigured } from './token';
@@ -59,7 +59,7 @@ export async function getMatches(
   if (names.length === 0) return { matches: [], limited: false, failed: 0 };
 
   const [cached, chosen] = await Promise.all([
-    sb.from('kroger_matches').select('canonical, term, candidates, fetched_at')
+    sb.from('kroger_matches').select('canonical, term, candidates, fetched_at, organic_fallback')
       .eq('household_id', householdId).eq('location_id', locationId).in('canonical', names),
     sb.from('item_product_choice').select('canonical, search_term')
       .eq('household_id', householdId).in('canonical', names),
@@ -75,6 +75,7 @@ export async function getMatches(
       term: r.term,
       candidates: Array.isArray(r.candidates) ? (r.candidates as unknown as Candidate[]) : [],
       fetchedAt: r.fetched_at,
+      organicFallback: r.organic_fallback,
     });
   }
   const own = new Map<string, string>();
@@ -88,7 +89,7 @@ export async function getMatches(
   const now = Date.now();
   const stale = names.filter((n) => {
     const row = rows.get(n);
-    return !row || row.term !== termOf.get(n) || !(now - Date.parse(row.fetchedAt) < MATCH_MAX_AGE_MS);
+    return !row || !answersWording(row, n, own.get(n), organicFirst(n)) || !(now - Date.parse(row.fetchedAt) < MATCH_MAX_AGE_MS);
   });
 
   let limited = false;
@@ -136,35 +137,42 @@ export async function getMatches(
     const found = await mapLimit(approved, PARALLEL, async (name): Promise<MatchRow | null> => {
       const term = termOf.get(name) ?? name;
       const candidates = await lookUp(name, term);
-      return candidates ? { canonical: name, locationId, term, candidates, fetchedAt } : null;
+      return candidates ? { canonical: name, locationId, term, candidates, fetchedAt, organicFallback: false } : null;
     });
 
-    // An organic-first search that found no relevant organic product in stock: one more lookup each, with the
-    // plain wording, paid for before it runs. The row keeps the organic wording, so it counts as the answer for
-    // the day; refused (the day's limit), the organic search's own products are kept.
+    // An organic-first search with no organic product in stock among those the list ranks (poolOf): one more
+    // lookup each, with the plain wording, paid for before it runs. The row keeps the organic wording and is
+    // marked a fallback, so it answers the organic-first ask for the day but never the household's own words.
+    // When that lookup is refused (the day's limit) or fails, the organic search's products are handed back but
+    // not saved, so the food is tried again on the next ask (after the UTC reset, at the limit).
     const misses = found.filter(
-      (r): r is MatchRow => r !== null && organicFirst(r.canonical) && !r.candidates.some((c) => c.relevant && c.inStock && isOrganic(c)),
+      (r): r is MatchRow => r !== null && organicFirst(r.canonical) && !poolOf(r.candidates).some((c) => c.relevant && c.inStock && isOrganic(c)),
     );
+    const unsaved = new Set<MatchRow>(misses);
     if (misses.length > 0) {
       const paid = new Set(await charge(misses.map((r) => r.canonical)));
       await mapLimit(misses.filter((r) => paid.has(r.canonical)), PARALLEL, async (r) => {
         const plain = await lookUp(r.canonical, r.canonical);
-        if (plain) r.candidates = plain;
+        if (!plain) return;
+        r.candidates = plain;
+        r.organicFallback = true;
+        unsaved.delete(r);
       });
     }
     const fresh = found.filter((r): r is MatchRow => r !== null);
+    const toSave = fresh.filter((r) => !unsaved.has(r));
     if (fresh.length > 0) {
-      const { error } = await sb.from('kroger_matches').upsert(
-        fresh.map((r) => ({
+      const { error } = toSave.length === 0 ? { error: null } : await sb.from('kroger_matches').upsert(
+        toSave.map((r) => ({
           household_id: householdId, location_id: locationId, canonical: r.canonical, term: r.term,
-          candidates: r.candidates as unknown as Json, fetched_at: r.fetchedAt,
+          candidates: r.candidates as unknown as Json, fetched_at: r.fetchedAt, organic_fallback: r.organicFallback === true,
         })),
         { onConflict: 'household_id,location_id,canonical' },
       );
       // The searches were paid for: a failed save still hands the matches to the caller (nothing is cached).
       if (error) {
         console.error('kroger match save failed', error.message);
-        failed += fresh.length;
+        failed += toSave.length;
       }
       for (const r of fresh) rows.set(r.canonical, r);
 

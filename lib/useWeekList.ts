@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
-import { listPeople } from "@/lib/db/queries/household";
+import { getPreferOrganic, listPeople } from "@/lib/db/queries/household";
 import { clearChoice, listChoices, listMatches, setChoice } from "@/lib/db/queries/kroger";
 import {
   listAlwaysHave, listItemState, listItemStores, listPrices, listStaples,
@@ -13,7 +13,7 @@ import { getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks";
 import type { Household } from "@/lib/db/rows";
 import { budgetState, type BudgetState } from "@/lib/domain/budget";
 import { buildShoppingList, listTotals, type ListItem, type Store } from "@/lib/domain/list";
-import { ORGANIC_ROLES, searchTermFor } from "@/lib/domain/organic";
+import { answersWording, ORGANIC_ROLES } from "@/lib/domain/organic";
 import { recommend, type Recommendation } from "@/lib/domain/packages";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, Quantity } from "@/lib/domain/types";
@@ -265,7 +265,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
       await flushPending();
       const locationId = household.kroger_location_id ?? null;
-      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices] = await Promise.all([
+      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic] = await Promise.all([
         listWeekMeals(sb, weekId),
         listPeople(sb, household.id),
         listStaples(sb, household.id),
@@ -275,6 +275,9 @@ export function useWeekList(household: Household, weekId: string | null) {
         listPrices(sb, household.id),
         locationId ? listMatches(sb, household.id, locationId) : Promise.resolve([] as MatchRow[]),
         locationId ? listChoices(sb, household.id) : Promise.resolve([] as Choice[]),
+        // Read fresh on every load (realtime reloads on a households change), so another phone turning the
+        // switch off is seen here without a page reload.
+        locationId ? getPreferOrganic(sb, household.id) : Promise.resolve(null),
       ]);
       const meals = new Map((await getMeals(sb, [...new Set(weekMeals.map((m) => m.meal_id))])).map((m) => [m.id, m]));
       if (run !== latest.current) return;
@@ -298,7 +301,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         matches: withFetchedMatches(matches, fetchedMatches.current),
         choices,
         locationId,
-        preferOrganic: household.prefer_organic,
+        preferOrganic: preferOrganic ?? household.prefer_organic,
       });
       setOffline(false);
       setError(false);
@@ -401,7 +404,7 @@ export function useWeekList(household: Household, weekId: string | null) {
           const got = back.get(w);
           // An answer made with other words than the household's (the day's limit hands back the old row)
           // is no answer: ask again after the backoff, not a day later.
-          if ((unreached && !got) || (got && got.term !== searchTermFor(w, nowChoice.get(w)?.searchTerm, organic.has(w)))) {
+          if ((unreached && !got) || (got && !answersWording(got, w, nowChoice.get(w)?.searchTerm, organic.has(w)))) {
             failedAsk(requestedMatches.current, k);
           }
           else answered(requestedMatches.current, k, got);
@@ -575,7 +578,8 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (!askableNow(requestedMatches.current, matchKey(locationId, item.canonical))) throw new SearchNotReturned();
       const back = await askMatches([item.canonical], locationId, new Map(choices.map((c) => [c.canonical, c])));
       // Over the day's limit the server hands back the old search: it is not an answer to these words.
-      if (back.get(item.canonical)?.term !== words) throw new SearchNotReturned();
+      const got = back.get(item.canonical);
+      if (!got || !answersWording(got, item.canonical, words, false)) throw new SearchNotReturned();
     },
     [sb, household.id, askMatches],
   );
@@ -590,7 +594,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       const choices = (current?.choices ?? []).filter((c) => c.canonical !== item.canonical);
       setRaw((r) => (r ? { ...r, choices: (r.choices ?? []).filter((c) => c.canonical !== item.canonical) } : r));
       const cached = current?.matches?.find((m) => m.locationId === locationId && m.canonical === item.canonical);
-      if (!locationId || !cached || cached.term === searchTermFor(item.canonical, null, organicRef.current.has(item.canonical))) return;
+      if (!locationId || !cached || answersWording(cached, item.canonical, null, organicRef.current.has(item.canonical))) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!askableNow(requestedMatches.current, matchKey(locationId, item.canonical))) return;
       await askMatches([item.canonical], locationId, new Map(choices.map((c) => [c.canonical, c])));

@@ -13,7 +13,7 @@ export async function listMatches(sb: Sb, householdId: string, locationId: strin
   const since = new Date(Date.now() - WEEK_AND_A_DAY_MS).toISOString();
   const { data, error } = await sb
     .from('kroger_matches')
-    .select('canonical, location_id, term, candidates, fetched_at')
+    .select('canonical, location_id, term, candidates, fetched_at, organic_fallback')
     .eq('household_id', householdId)
     .eq('location_id', locationId)
     .gte('fetched_at', since);
@@ -24,6 +24,7 @@ export async function listMatches(sb: Sb, householdId: string, locationId: strin
     term: r.term,
     candidates: Array.isArray(r.candidates) ? (r.candidates as unknown as Candidate[]) : [],
     fetchedAt: r.fetched_at,
+    organicFallback: r.organic_fallback,
   }));
 }
 

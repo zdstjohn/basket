@@ -18,3 +18,15 @@ export const organicTerm = (name: string): string => `organic ${name}`;
  */
 export const searchTermFor = (canonical: string, ownTerm: string | null | undefined, organic: boolean): string =>
   ownTerm || (organic ? organicTerm(canonical) : canonical);
+
+/**
+ * A saved search answers the wording the food is searched with now. A fallback row (organic-first found no
+ * organic, so it holds the plain search's products) answers only the organic-first wording: never the household's
+ * own words, even when those are "organic <food>".
+ */
+export const answersWording = (
+  row: { term: string; organicFallback?: boolean },
+  canonical: string,
+  ownTerm: string | null | undefined,
+  organic: boolean,
+): boolean => row.term === searchTermFor(canonical, ownTerm, organic) && (!row.organicFallback || (!ownTerm && organic));

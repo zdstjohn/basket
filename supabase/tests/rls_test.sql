@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(257);
+select plan(259);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -684,6 +684,8 @@ select ok(not has_function_privilege('anon', 'public.tidy_food_names()', 'execut
 select col_type_is('public', 'households', 'prefer_organic', 'boolean', '0018 adds households.prefer_organic as a boolean');
 select col_not_null('public', 'households', 'prefer_organic', '0018 prefer_organic is not null');
 select col_default_is('public', 'households', 'prefer_organic', 'false', '0018 prefer_organic defaults to false');
+select col_not_null('public', 'kroger_matches', 'organic_fallback', '0018 kroger_matches.organic_fallback is not null');
+select col_default_is('public', 'kroger_matches', 'organic_fallback', 'false', '0018 organic_fallback defaults to false');
 
 select * from finish();
 rollback;

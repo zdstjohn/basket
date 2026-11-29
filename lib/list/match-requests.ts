@@ -1,4 +1,4 @@
-import { searchTermFor } from '@/lib/domain/organic';
+import { answersWording } from '@/lib/domain/organic';
 import { MATCH_MAX_AGE_MS, type Choice, type MatchRow } from './matches';
 
 /**
@@ -14,7 +14,7 @@ export const matchDue = (
 ): boolean =>
   !row ||
   !(now - Date.parse(row.fetchedAt) < MATCH_MAX_AGE_MS) ||
-  row.term !== searchTermFor(row.canonical, choice?.searchTerm, organic?.has(row.canonical) ?? false);
+  !answersWording(row, row.canonical, choice?.searchTerm, organic?.has(row.canonical) ?? false);
 
 /** The household's own words could not be saved. */
 export class SearchNotSaved extends Error {}

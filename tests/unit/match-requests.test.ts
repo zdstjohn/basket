@@ -207,6 +207,14 @@ describe('Prefer organic: which wording a saved search must have', () => {
     expect(matchDue(termed('eggs', 'brown eggs'), choice, NOW, organic)).toBe(false);
     expect(matchDue(termed('eggs', 'organic eggs'), choice, NOW, organic)).toBe(true);
   });
+  it('a fallback row answers the organic-first wording but never the family\'s own "organic …" words', () => {
+    const fallback: MatchRow = { ...termed('eggs', 'organic eggs'), organicFallback: true };
+    expect(matchDue(fallback, undefined, NOW, organic)).toBe(false);
+    const own = { canonical: 'eggs', upc: null, searchTerm: 'organic eggs' };
+    expect(matchDue(fallback, own, NOW, organic)).toBe(true);
+    expect(matchDue(fallback, own, NOW)).toBe(true);
+    expect(matchDue(termed('eggs', 'organic eggs'), own, NOW)).toBe(false);
+  });
   it('foodsToAsk, latchBad and pricesStale follow the organic wording', () => {
     const have = new Map([['eggs', termed('eggs', 'eggs')]]);
     expect(foodsToAsk(['eggs'], key, have, none, new Map(), NOW, organic)).toEqual(['eggs']);

@@ -316,5 +316,62 @@ describe('getMatches organic-first', () => {
     expect(r.matches[0].candidates).toHaveLength(2);
     log.mockRestore();
   });
+
+  it('marks the row of a miss as a fallback, and the family\'s own words "organic <food>" are still searched over it', async () => {
+    search.mockResolvedValue(eggs.data as KrogerProduct[]);
+    const k = krogerSb({});
+    const first = await run(k.sb, ['eggs'], new Set(['eggs']));
+    expect(first.matches[0]).toMatchObject({ term: 'organic eggs', organicFallback: true });
+    expect(k.calls.upserts.kroger_matches[0].rows[0]).toMatchObject({ term: 'organic eggs', organic_fallback: true });
+    search.mockClear();
+    // The family now types "organic eggs" themselves: their own words win and are searched as they are.
+    const own = krogerSb({ matches: k.matches, choices: [{ canonical: 'eggs', search_term: 'organic eggs' }] });
+    const r = await run(own.sb, ['eggs'], new Set(['eggs']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic eggs']);
+    expect(r.matches[0]).toMatchObject({ term: 'organic eggs', organicFallback: false });
+    // Switch off with those words kept: still their words, no fallback row reused.
+    const off = krogerSb({ matches: k.matches, choices: [{ canonical: 'eggs', search_term: 'organic eggs' }] });
+    search.mockClear();
+    await run(off.sb, ['eggs']);
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic eggs']);
+  });
+
+  it('an organic hit is not a fallback, and its row serves the family\'s own "organic <food>" words', async () => {
+    search.mockResolvedValue(beans.data as KrogerProduct[]);
+    const k = krogerSb({});
+    const first = await run(k.sb, ['black beans'], new Set(['black beans']));
+    expect(first.matches[0].organicFallback).toBe(false);
+    expect(k.calls.upserts.kroger_matches[0].rows[0]).toMatchObject({ organic_fallback: false });
+  });
+
+  it('does not save a miss whose plain lookup was refused at the cap, so it is tried again after the reset', async () => {
+    const { sb, calls, order } = ordered(399);
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(order).toEqual(['spend 1', 'search organic eggs']);
+    expect(r.limited).toBe(true);
+    expect(r.matches[0].candidates).toHaveLength(2);
+    expect(calls.upserts.kroger_matches ?? []).toEqual([]);
+  });
+
+  it('does not save a miss whose plain lookup failed', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    search.mockResolvedValueOnce(eggs.data as KrogerProduct[]).mockRejectedValueOnce(new Error('kroger /products 500'));
+    const { sb, calls } = krogerSb({});
+    const r = await run(sb, ['eggs'], new Set(['eggs']));
+    expect(r.failed).toBe(1);
+    expect(r.matches[0].candidates).toHaveLength(2);
+    expect(calls.upserts.kroger_matches ?? []).toEqual([]);
+    log.mockRestore();
+  });
+
+  it('counts an organic product past the first five relevant ones as a miss (the list only ranks those five)', async () => {
+    const conventional = Array.from({ length: 5 }, (_, i) => product(`000333300010${i}`, `Kroger Baby Spinach ${i}`));
+    search
+      .mockResolvedValueOnce([...conventional, product('0003333000110', 'Simple Truth Organic Baby Spinach')])
+      .mockResolvedValueOnce(conventional);
+    const { sb } = krogerSb({});
+    await run(sb, ['baby spinach'], new Set(['baby spinach']));
+    expect(search.mock.calls.map((c) => c[0])).toEqual(['organic baby spinach', 'baby spinach']);
+  });
 });
 

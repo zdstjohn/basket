@@ -8,6 +8,11 @@ export interface MatchRow {
   candidates: Candidate[];
   /** When the search ran (ISO). */
   fetchedAt: string;
+  /**
+   * An organic-first search that found no organic: `term` is the organic wording, the products are the plain
+   * search's. It answers the organic-first wording only, never the household's own words. Missing means false.
+   */
+  organicFallback?: boolean;
 }
 
 /** The household's remembered product (UPC) and search wording for a food. */

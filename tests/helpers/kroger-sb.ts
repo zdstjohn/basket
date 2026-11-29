@@ -6,6 +6,7 @@ export interface MatchRowDb {
   candidates: unknown;
   fetched_at: string;
   location_id?: string;
+  organic_fallback?: boolean;
 }
 
 /**
@@ -61,7 +62,7 @@ export function krogerSb(opts: {
         if (table === 'kroger_matches') {
           for (const r of rows) {
             const i = matches.findIndex((m) => m.canonical === r.canonical);
-            const row = { canonical: r.canonical, term: r.term, candidates: r.candidates, fetched_at: r.fetched_at } as MatchRowDb;
+            const row = { canonical: r.canonical, term: r.term, candidates: r.candidates, fetched_at: r.fetched_at, organic_fallback: r.organic_fallback } as MatchRowDb;
             if (i >= 0) matches[i] = row;
             else matches.push(row);
           }

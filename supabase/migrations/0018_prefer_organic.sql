@@ -5,3 +5,9 @@ alter table public.households
 
 -- Members may turn it on and off (column grants add to the ones in 0001, 0004 and 0006).
 grant update (prefer_organic) on public.households to authenticated;
+
+-- A saved search made when the organic-first search found no organic: its term is "organic <food>" but its
+-- products come from the plain search. It answers that organic-first ask only, never the household's own
+-- words. kroger_matches already grants select, insert and update to authenticated at table level (0006).
+alter table public.kroger_matches
+  add column if not exists organic_fallback boolean not null default false;
