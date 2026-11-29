@@ -666,6 +666,15 @@ test("a tile and the Add row beside it are as tall as each other, and the days r
   await pinToday(page, "sun");
   await page.reload();
   await expect(page.locator('[data-testid^="day-row-"]')).toHaveCount(7);
+  // The open reveal lifts each tile 8 px in a stagger; measure where they rest, not mid-way (1.04 px apart in CI).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
 
   const mon = await boxOf(page.getByTestId("day-row-mon"));
   const tue = await boxOf(page.getByTestId("day-row-tue"));
