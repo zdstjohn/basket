@@ -12,7 +12,9 @@ import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
-import { ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
+import { ErrorBanner, SkeletonTile } from "@/components/ui/states";
+import { BoardAccent } from "@/components/week/BoardAccent";
+import { BoardSkeleton } from "@/components/week/BoardSkeleton";
 import { OpenDay } from "@/components/week/OpenDay";
 import { TonightHero } from "@/components/week/TonightHero";
 import { useWeekData } from "@/components/useWeekData";
@@ -34,6 +36,7 @@ import { photoVerdict } from "@/lib/photos/verdict";
 import { barAboveNav, quietLink } from "@/lib/ui";
 import { dayShort, formatWeekRange } from "@/lib/week/format";
 import { dayNote } from "@/lib/week/note";
+import { accentFor } from "@/lib/week/accent";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
@@ -310,6 +313,7 @@ export function WeekScreen({ household }: { household: Household }) {
         favorite={meal.is_favorite}
         onOpen={() => void openDinner(d).catch(() => {})}
         imgRef={widthRef(meal.id)}
+        print
       />
     );
   };
@@ -330,7 +334,8 @@ export function WeekScreen({ household }: { household: Household }) {
   }
 
   return (
-    <section data-live={live ? "on" : undefined} className="flex flex-1 flex-col">
+    // data-ground: the week sits on the paper (light) or cast-iron (dark) ground texture.
+    <section data-live={live ? "on" : undefined} data-ground className="flex flex-1 flex-col">
       <ScreenHeader
         title="This week"
         action={
@@ -390,12 +395,7 @@ export function WeekScreen({ household }: { household: Household }) {
           {error && !data ? (
             <ErrorBanner message="Couldn’t load this week." actionLabel="Try again" onAction={() => void reload()} />
           ) : !data ? (
-            <div className="grid grid-cols-2 items-start gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <SkeletonTile key={i} crop="tile" />
-              ))}
-              <Loading label="Loading this week" />
-            </div>
+            <BoardSkeleton />
           ) : (
             // A two-column grid in week order, row by row (tonight first when it is a tile or an open row). Cells
             // stretch to the tallest in their row, so a short tile or an Add row never leaves a hole beside a tall one.
@@ -408,9 +408,11 @@ export function WeekScreen({ household }: { household: Household }) {
                     data-testid={`day-row-${d}`}
                     data-flip-key={d}
                     {...rest}
-                    className={`flex rounded-md ${d === tonight && !forDay(d) ? "col-span-2" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
+                    className={`relative flex rounded-md ${d === tonight && !forDay(d) ? "col-span-2" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
                   >
                     {tile(d)}
+                    {/* Only a planned day is pinned or taped to the board; an open day stays a dashed gap. */}
+                    {dayInfo(d) && <BoardAccent accent={accentFor(d)} />}
                   </div>
                 );
               })}

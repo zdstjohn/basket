@@ -9,6 +9,8 @@ import { Photo } from "@/components/ui/Photo";
  * A dinner as a pinboard tile: the photo with a day stamp on it, then the name, a note and any flag lines.
  * With `onOpen` the whole tile is one button; without it the tile is plain and `trailing` may hold controls.
  * Flag lines are never clamped.
+ * `print` makes it a printed snapshot on the week board: the photo sits inside a thin paper edge, square-cornered like
+ * a print, and the tile rests on a layered shadow (contact + ambient).
  */
 export function MealTile({
   name,
@@ -24,6 +26,7 @@ export function MealTile({
   trailing,
   imgRef,
   hint,
+  print,
 }: {
   name: string;
   photo: string | null;
@@ -38,10 +41,11 @@ export function MealTile({
   trailing?: ReactNode;
   imgRef?: Ref<HTMLImageElement>;
   hint?: boolean;
+  print?: boolean;
 }) {
   const body = (
     <>
-      <span className="relative block">
+      <span className={`relative block ${print ? "px-[var(--bk-print-edge)] pt-[var(--bk-print-edge)]" : ""}`}>
         <Photo
           src={photo}
           name={name}
@@ -50,11 +54,11 @@ export function MealTile({
           width={width}
           imgRef={imgRef}
           hint={hint}
-          className="rounded-t-md"
+          className={print ? "rounded-print" : "rounded-t-md"}
         />
         {stamp && (
           <span
-            className={`absolute left-1.5 top-1.5 rounded-xs bg-surface px-1 py-0.5 text-label bk-caps ${
+            className={`absolute ${print ? "left-2.5 top-2.5" : "left-1.5 top-1.5"} rounded-xs bg-surface px-1 py-0.5 text-label bk-caps ${
               stampTone === "tonight" ? "text-accent" : "text-ink"
             }`}
           >
@@ -75,7 +79,7 @@ export function MealTile({
       </span>
     </>
   );
-  const shell = "relative block w-full flex-1 rounded-md bg-surface text-left text-ink";
+  const shell = `relative block w-full flex-1 rounded-md bg-surface text-left text-ink ${print ? "shadow-print" : ""}`;
   return onOpen ? (
     <button type="button" onClick={onOpen} className={`${shell} bk-press`}>
       {body}

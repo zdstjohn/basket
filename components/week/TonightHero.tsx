@@ -4,6 +4,8 @@ import type { AnimationEvent, CSSProperties, ReactNode, Ref } from "react";
 import { Bookmark } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
+import { BoardAccent } from "@/components/week/BoardAccent";
+import { HERO_TAPE } from "@/lib/week/accent";
 import { dayName } from "@/lib/week/format";
 import type { Day } from "@/lib/domain/weeks";
 
@@ -13,6 +15,7 @@ const SCRIM = "linear-gradient(rgb(var(--bk-scrim) / 0), rgb(var(--bk-scrim) / 0
 /**
  * Tonight's dinner, full bleed and 2:1, with its words over a scrim. Only for a photo already known to be wide enough.
  * The box is 2:1 and grows when the words need more room, so a long allergy line is never cut off or pushed out of it.
+ * It stays full bleed (no print edge, no shadow); one strip of washi tape holds its top edge to the board.
  */
 export function TonightHero({
   day,
@@ -45,7 +48,7 @@ export function TonightHero({
   reveal?: { className: string; style?: CSSProperties; onAnimationEnd?: (e: AnimationEvent<HTMLElement>) => void };
 }) {
   return (
-    <div data-testid={`day-row-${day}`} data-tonight>
+    <div data-testid={`day-row-${day}`} data-tonight className="relative">
       <button type="button" onClick={onOpen} className="relative block w-full text-left text-on-photo">
         <span className="relative flex aspect-hero flex-col justify-end">
           <Photo
@@ -84,6 +87,7 @@ export function TonightHero({
           </span>
         )}
       </button>
+      <BoardAccent accent={HERO_TAPE} wide />
     </div>
   );
 }
