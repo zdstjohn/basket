@@ -94,8 +94,9 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     /* eslint-disable react-hooks/set-state-in-effect */
     if (saved) {
       setTab(saved.tab);
-      setQuery(saved.query);
-      setPaste(saved.paste);
+      // Text typed before the page woke up is newer than the saved draft's.
+      setQuery((q) => q || saved.query);
+      setPaste((p) => p || saved.paste);
       setDraft(saved.draft);
       setRestoredWords(saved.draft ? saved.matched : []);
       setSaveFavorite(saved.saveFavorite);

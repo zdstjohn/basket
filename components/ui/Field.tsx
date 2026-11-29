@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useId, useLayoutEffect, useRef, type InputHTMLAttributes, type RefObject, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { curly } from "@/lib/text/typography";
 import { textInput } from "@/lib/ui";
@@ -39,6 +39,28 @@ function Frame({
 
 const BOX = `${textInput} placeholder:text-ink-soft`;
 
+/**
+ * On a slow phone the page shows before its scripts run, and a person can type into a field React has not taken over
+ * yet. Hydration leaves that text in the field but React's state is still empty, so the next render would wipe it and
+ * anything that reads the state (a disabled Search, a sign-in) would not see it. On mount, a controlled field that React
+ * thinks is empty but that holds text passes the text to its own onChange as a real input event.
+ */
+function useKeepEarlyTyping(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, value: unknown): void {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || value !== "" || el.value === "") return;
+    const typed = el.value;
+    const setOnPage = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
+    if (!setOnPage) return;
+    // React remembers the last value it saw; tell it "" through the element, put the text back past it, then announce it.
+    el.value = "";
+    setOnPage.call(el, typed);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    // Once, for the text typed before this field was hydrated; later typing goes through onChange as usual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 /** The caller's own aria-describedby plus the error's id; aria-invalid stays whatever the caller set unless there is an error. */
 function aria(fid: string, error: string | undefined, props: { "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false" | "grammar" | "spelling" }) {
   const ids = [props["aria-describedby"], error ? `${fid}-error` : undefined].filter(Boolean).join(" ");
@@ -59,6 +81,8 @@ export function TextField({
 }: Shared & { icon?: LucideIcon } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">) {
   const auto = useId();
   const fid = id ?? auto;
+  const ref = useRef<HTMLInputElement>(null);
+  useKeepEarlyTyping(ref, inputProps.value);
   return (
     <Frame id={fid} label={label} hideLabel={hideLabel} error={error} className={className}>
       <div className="relative">
@@ -68,6 +92,7 @@ export function TextField({
           </span>
         )}
         <input
+          ref={ref}
           id={fid}
           className={`${BOX} ${icon ? "pl-12" : ""}`}
           {...inputProps}
@@ -88,9 +113,12 @@ export function TextAreaField({
 }: Shared & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className">) {
   const auto = useId();
   const fid = id ?? auto;
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useKeepEarlyTyping(ref, areaProps.value);
   return (
     <Frame id={fid} label={label} hideLabel={hideLabel} error={error} className={className}>
       <textarea
+        ref={ref}
         id={fid}
         className={`${BOX.replace("min-h-11 ", "")} min-h-24 py-2`}
         {...areaProps}
