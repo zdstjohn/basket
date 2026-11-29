@@ -151,7 +151,7 @@ export function RecipePage({
         <>
           <div className="bk-gutter mt-2 flex items-center justify-between gap-3">
             <p className="min-w-0 break-words text-label text-ink-soft">{credit}</p>
-            <label className={`${ghostButton} shrink-0 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent`}>
+            <label className={`${ghostButton} bk-focus-within shrink-0 cursor-pointer`}>
               Change photo
               <input
                 type="file"

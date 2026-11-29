@@ -255,6 +255,8 @@ body {
 .bk-gutter { padding-left: var(--bk-safe-left); padding-right: var(--bk-safe-right); }
 .bk-fallback-letter { font-family: var(--bk-font-display); font-size: 54px; line-height: 1; color: var(--bk-ink-soft); }
 :focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
+/* The same ring on a label that wraps a hidden input (a file picker): it shows when the input has keyboard focus. */
+.bk-focus-within:has(:focus-visible) { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
 :disabled, [aria-disabled="true"] { opacity: 0.45; }
 
 /* ---- Motion (Task S3): every screen's motion classes live here ---- */

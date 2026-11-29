@@ -212,7 +212,7 @@ export function MealSheet({
           />
         </div>
 
-        <label className={`${ghostButton} cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent`}>
+        <label className={`${ghostButton} bk-focus-within cursor-pointer`}>
           Change photo
           <input
             type="file"
