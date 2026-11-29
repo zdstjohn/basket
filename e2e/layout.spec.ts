@@ -46,7 +46,15 @@ for (const variant of VARIANTS) {
       await screen.setup?.(page);
       // The week's open reveal moves each tile 8 px for 240 ms; measure where they rest (after any setup that landed on the week).
       if (screen.path === "/week") await page.locator('[data-testid^="day-row-"]').first().waitFor();
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSAnimation && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+      // Transitions too: a button tapped in the setup is still springing back from its press (scale 0.97) for 370 ms.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => (a instanceof CSSAnimation || a instanceof CSSTransition) && a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      );
       const where = `${screen.path}`;
 
       for (const p of await audit(page)) found.push(`${where}: ${p.what}: ${p.detail}`);
