@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { photoVerdict } from "@/lib/photos/verdict";
 
@@ -26,5 +27,15 @@ describe("photoVerdict", () => {
   it("thumb: any readable photo is fine", () => {
     expect(photoVerdict("thumb", 120)).toBe("ok");
     expect(photoVerdict("thumb", 1)).toBe("ok");
+  });
+  it("uses the same widths as the --bk-photo-min-* tokens in globals.css", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    const token = (name: string) => Number(new RegExp(`--bk-photo-min-${name}:\\s*(\\d+)`).exec(css)?.[1]);
+    const tile = token("tile");
+    const hero = token("hero");
+    expect(photoVerdict("tile", tile - 1)).toBe("fallback");
+    expect(photoVerdict("tile", tile)).toBe("ok");
+    expect(photoVerdict("hero", hero - 1)).toBe("demote");
+    expect(photoVerdict("hero", hero)).toBe("ok");
   });
 });
