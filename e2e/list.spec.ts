@@ -398,6 +398,13 @@ test("weak signal: the saved list opens early only for the person it was saved f
   await expect(row(page, "Yellow onion")).toBeVisible();
   expect(Date.now() - t0).toBeLessThan(8500);
 
+  // With no signal at all, the same person's reload still opens the saved list.
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("Offline. Showing your last list.")).toBeVisible();
+  await expect(row(page, "Yellow onion")).toBeVisible();
+  await context.setOffline(false);
+
   // The session is gone (expired, or a shared phone): the saved page is not shown; the network sends them to log in.
   await context.clearCookies();
   await page.goto("/list", { timeout: 30_000 });
