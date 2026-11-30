@@ -176,3 +176,45 @@ test("a typed-by-hand meal gets the allergy check too, and an empty one says wha
   await anyway.click();
   await expect(page).toHaveURL(/\/week$/);
 });
+
+test("Type it myself never waits for the household; once it loads, the servings follow it", async ({ page }) => {
+  await createHousehold(page, "type-it-offline");
+  const people = (url: URL) => url.pathname.endsWith("/rest/v1/people");
+  await page.route(people, (route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
+
+  await page.goto("/week/add?day=mon&slot=dinner");
+  await expect(page.getByText("Couldn’t check allergies. Try again.")).toBeVisible();
+  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Type it myself" }).click();
+  await page.getByLabel("What’s it called?").fill("Grilled cheese");
+  const start = page.getByRole("button", { name: "Start" });
+  await expect(start).toBeEnabled();
+  await start.click();
+
+  const draft = page.getByRole("region", { name: "Draft recipe" });
+  await expect(draft.getByRole("group", { name: "Ingredient 1" })).toBeVisible();
+  await expect(draft).toContainText("As written in the recipe, for 4 servings");
+  // Nothing can be added until the allergy check can run.
+  await expect(page.getByRole("button", { name: "Add to Monday" })).toBeDisabled();
+
+  // Still waiting after a reload.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Draft recipe" })).toContainText("As written in the recipe, for 4 servings");
+
+  // The household loads: the meal is written for this family (Dad, Mom, Son 8, Daughter 6, Daughter 4 = 3.8).
+  await page.unroute(people);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("Couldn’t check allergies. Try again.")).toHaveCount(0);
+  const page2 = page.getByRole("region", { name: "Draft recipe" });
+  await expect(page2).toContainText("As written in the recipe, for 3.8 servings");
+  const row = page2.getByRole("group", { name: "Ingredient 1" });
+  await row.getByLabel("Name").fill("bread");
+  await row.getByLabel("Amount").fill("8");
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Bread" })).toContainText("8");
+  await expect(page.getByRole("button", { name: "Add to Monday" })).toBeEnabled();
+
+  // Set once: a reload does not change it again.
+  await page.reload();
+  await expect(page.getByRole("listitem").filter({ hasText: "Bread" })).toContainText("8");
+});

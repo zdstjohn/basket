@@ -22,7 +22,7 @@ import { weekStartFor, type Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { watchPeople } from "@/lib/people-watch";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
-import { matchedWords, parseSavedAddMeal, type AddMealTab, type SavedAddMeal } from "@/lib/add-meal-saved";
+import { blankDraft, matchedWords, parseSavedAddMeal, typedServings, type AddMealTab, type SavedAddMeal } from "@/lib/add-meal-saved";
 import { morph } from "@/lib/motion/view-transition";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
@@ -56,6 +56,9 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
   const [saveFavorite, setSaveFavorite] = useState(true);
+  // A meal typed by hand before the household loaded starts at 4 servings; once people arrive it takes the household's,
+  // once. Kept beside the draft, so a reload keeps waiting. Pasted text has no source link either, so this is its own flag.
+  const [servingsPending, setServingsPending] = useState(false);
   const [custom, setCustom] = useState<{ blob: Blob; url: string } | null>(null);
   const [dishPhoto, setDishPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [useDishPhoto, setUseDishPhoto] = useState(true);
@@ -101,6 +104,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
       setDraft(saved.draft);
       setRestoredWords(saved.draft ? saved.matched : []);
       setSaveFavorite(saved.saveFavorite);
+      setServingsPending(saved.servingsPending === true);
     }
     setWeekStart(start);
     setRestored(true);
@@ -162,8 +166,18 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   useEffect(() => {
     if (!key || !restored) return;
     if (!query && !paste && !draft) clearDraft(key);
-    else saveDraft(key, { tab, query, paste, draft, saveFavorite, matched } satisfies SavedAddMeal);
-  }, [key, restored, tab, query, paste, draft, saveFavorite, matched]);
+    else saveDraft(key, { tab, query, paste, draft, saveFavorite, matched, servingsPending } satisfies SavedAddMeal);
+  }, [key, restored, tab, query, paste, draft, saveFavorite, matched, servingsPending]);
+
+  // The household arrived after a meal was typed by hand: its amounts were typed for this family, so it takes the
+  // family's servings (and is not scaled). Only once; the amounts already typed are left as they are.
+  useEffect(() => {
+    if (!servingsPending || !people || !draft) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setDraft({ ...draft, baseServings: typedServings(householdServings(people)) });
+    setServingsPending(false);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [servingsPending, people, draft]);
 
   useEffect(() => {
     if (!custom) return;
@@ -198,6 +212,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     setPending(null);
     setPicking(false);
     setDraft(null);
+    setServingsPending(false);
     setOptionNames([]);
     setRestoredWords([]);
     setCustom(null);
@@ -225,6 +240,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
       const next = await draftFromOption(option);
       if (readToken.current !== token) return;
       setDraft(next);
+      setServingsPending(false);
       setOptionNames(ingredientNames(option));
       setRestoredWords([]);
       setCustom(null);
@@ -303,6 +319,13 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     }
   }
 
+  /** "Type it myself": no AI and no network, so it works at the cap, offline, and before the household has loaded. */
+  function startTyped(name: string) {
+    startOver();
+    setDraft(blankDraft(name, people ? householdServings(people) : undefined));
+    setServingsPending(people === null);
+  }
+
   async function pickPhoto(file: File) {
     try {
       const blob = await resizeForUpload(file);
@@ -353,7 +376,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
             onChange={setPaste}
             onDraft={setDraft}
             onStart={startOver}
-            servings={people ? householdServings(people) : null}
+            onTyped={startTyped}
           />}
         {tab === "favorites" && (
           <div className="mt-3">

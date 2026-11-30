@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RecipeDraft } from "@/lib/ai/schemas";
-import { blankDraft } from "@/lib/add-meal-saved";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/states";
 import { TextAreaField, TextField } from "@/components/ui/Field";
@@ -15,14 +14,14 @@ export function PasteTab({
   onChange,
   onDraft,
   onStart,
-  servings,
+  onTyped,
 }: {
   value: string;
   onChange: (v: string) => void;
   onDraft: (d: RecipeDraft) => void;
   onStart: () => void;
-  /** The household's servings, the start of a meal typed by hand; null until the household has loaded. */
-  servings: number | null;
+  /** Starts a meal typed by hand from its name (trimmed, never empty). No network: it never waits for anything. */
+  onTyped: (name: string) => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,11 +56,9 @@ export function PasteTab({
   }
 
   function start() {
-    if (!name.trim() || servings === null) return;
-    const draft = blankDraft(name, servings);
-    onStart();
+    if (!name.trim()) return;
     setError(null);
-    onDraft(draft);
+    onTyped(name);
     // Back to the paste box if they let this one go.
     setTyping(false);
     setName("");
@@ -85,7 +82,7 @@ export function PasteTab({
           autoComplete="off"
           className="w-full"
         />
-        <Button variant="ghost" type="submit" disabled={!name.trim() || servings === null}>
+        <Button variant="ghost" type="submit" disabled={!name.trim()}>
           Start
         </Button>
         <button type="button" onClick={() => switchTo(false)} className={quietLink}>

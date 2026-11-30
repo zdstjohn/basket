@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankDraft, matchedWords, parseSavedAddMeal } from "@/lib/add-meal-saved";
+import { blankDraft, matchedWords, parseSavedAddMeal, typedServings } from "@/lib/add-meal-saved";
 import { RecipeDraftSchema } from "@/lib/ai/schemas";
 import { familyOfFive } from "@/lib/fixtures/household";
 import { failureForStatus, loginUrl, messageFor, ApiFailure } from "@/components/add-meal/api";
@@ -62,6 +62,15 @@ describe("a meal typed by hand", () => {
     expect(blankDraft("Tacos", 40).baseServings).toBe(24);
     expect(blankDraft("Tacos", 0).baseServings).toBe(4);
     expect(blankDraft("Tacos", NaN).baseServings).toBe(4);
+    expect(blankDraft("Tacos").baseServings).toBe(4);
+    expect(typedServings(undefined)).toBe(4);
+  });
+  it("keeps whether a typed meal still waits for the household's servings, only beside a draft", () => {
+    const saved = { tab: "paste", query: "", paste: "", saveFavorite: true, draft: blankDraft("Tacos") };
+    expect(parseSavedAddMeal({ ...saved, servingsPending: true })?.servingsPending).toBe(true);
+    expect(parseSavedAddMeal(saved)?.servingsPending).toBe(false);
+    expect(parseSavedAddMeal({ ...saved, servingsPending: "yes" })?.servingsPending).toBe(false);
+    expect(parseSavedAddMeal({ ...saved, draft: null, servingsPending: true })?.servingsPending).toBe(false);
   });
   it("survives a reload with no ingredients yet, though the API still needs one", () => {
     const saved = { tab: "paste", query: "", paste: "", saveFavorite: true, draft: blankDraft("Tacos", 3.9) };
