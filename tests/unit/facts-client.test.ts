@@ -92,7 +92,9 @@ describe('facts client', () => {
 });
 
 describe('facts client after a 429', () => {
-  const t0 = new Date('2027-01-01T12:00:00Z').getTime();
+  // A day past the real clock: later than any wait an earlier test in this file left behind (the client's
+  // "slowed until" is module-level), whatever today's date is.
+  const t0 = Math.floor(Date.now() / 1000) * 1000 + 86_400_000; // whole seconds, as an HTTP date has
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(t0);
