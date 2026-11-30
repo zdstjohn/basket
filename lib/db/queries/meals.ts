@@ -3,7 +3,8 @@ import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange } from '@/lib/domain/flags';
-import type { IngredientLine, Meal, Person, PersonChange, VegSwap } from '@/lib/domain/types';
+import { cleanFacts } from '@/lib/domain/method';
+import type { IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 
 type Sb = SupabaseClient<Database>;
 
@@ -67,11 +68,27 @@ async function allergiesOf(sb: Sb, changes: PersonChange[]): Promise<AllergyRow[
 
 const asPerson = (r: AllergyRow): Person => ({ id: r.id, name: '', age: 0, diet: 'none', appetite: 1, dislikes: [], allergies: r.allergies ?? [] });
 
-export async function saveMeal(
-  sb: Sb,
-  householdId: string,
-  draft: Omit<RecipeDraft, 'personChanges'> & Partial<Pick<RecipeDraft, 'personChanges'>> & { isFavorite: boolean; everyoneVegetarian?: boolean },
-): Promise<MealRow> {
+type MealsInsert = Database['public']['Tables']['meals']['Insert'];
+
+export type SaveMealDraft = Omit<RecipeDraft, 'personChanges' | keyof MealFacts> &
+  Partial<Pick<RecipeDraft, 'personChanges' | keyof MealFacts>> & { isFavorite: boolean; everyoneVegetarian?: boolean };
+
+/** The meal's facts as columns, cleaned so no recipe can trip a table check. Checked now when it has steps or a time. */
+function factColumns(draft: { [K in keyof MealFacts]?: unknown }) {
+  const f = cleanFacts(draft);
+  return {
+    steps: f.steps as MealsInsert['steps'],
+    total_minutes: f.totalMinutes,
+    method: f.method,
+    make_ahead: f.makeAhead,
+    rating: f.rating,
+    rating_count: f.ratingCount,
+    likes: f.likes,
+    facts_checked_at: f.steps !== null || f.totalMinutes !== null ? new Date().toISOString() : null,
+  };
+}
+
+export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft): Promise<MealRow> {
   // A change that names someone's allergy is dropped here, as setPersonChanges refuses it: an allergy is only warned about.
   const wanted = draft.personChanges ?? [];
   const rows = await allergiesOf(sb, wanted);
@@ -94,6 +111,7 @@ export async function saveMeal(
       photo_credit: draft.photo?.credit ?? null,
       photo_credit_url: draft.photo?.creditUrl ?? null,
       person_changes: kept as unknown as Database['public']['Tables']['meals']['Insert']['person_changes'],
+      ...factColumns(draft),
     })
     .select()
     .single();

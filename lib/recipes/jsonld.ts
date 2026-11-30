@@ -117,6 +117,17 @@ function num(v: Json): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * A rating on a 0–5 scale. A page that rates out of 10 or 100 says so in bestRating, and its value is scaled
+ * (audit B15). With no bestRating the value is kept as it is; cleanRating later drops anything above 5.
+ */
+function fiveStar(rating: Record<string, Json>): number | null {
+  const value = num(rating.ratingValue);
+  if (value === null) return null;
+  const best = num(rating.bestRating);
+  return best !== null && best > 5 ? (value * 5) / best : value;
+}
+
 const LD_TYPE = /type\s*=\s*["']application\/ld\+json["']/i;
 const MAX_TAG = 2000;
 
@@ -140,7 +151,8 @@ function* ldBlocks(html: string): Generator<string> {
 }
 
 /**
- * Reads the first schema.org Recipe from a page's JSON-LD. Steps are parsed but never stored by callers.
+ * Reads the first schema.org Recipe from a page's JSON-LD. Callers keep the steps only on the household's own
+ * saved meal (through cleanSteps); they are never logged, cached in a shared table or put in a prompt.
  * Relative image URLs are resolved against `pageUrl`; only http(s) images are kept.
  */
 export function extractRecipeJsonLd(html: string, pageUrl?: string): ExtractedRecipe | null {
@@ -163,7 +175,7 @@ export function extractRecipeJsonLd(html: string, pageUrl?: string): ExtractedRe
         ingredients,
         steps: steps(node.recipeInstructions),
         image: bestImage(node.image, pageUrl),
-        rating: rating ? num(rating.ratingValue) : null,
+        rating: rating ? fiveStar(rating) : null,
         ratingCount: rating ? num(rating.ratingCount ?? rating.reviewCount) : null,
         totalMinutes: minutes(node.totalTime),
       };

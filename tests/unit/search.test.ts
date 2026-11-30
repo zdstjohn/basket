@@ -14,6 +14,8 @@ vi.mock('@/lib/recipes/import-url', async (orig) => ({
 import { searchSites } from '@/lib/recipes/search';
 import { RecipeOptionSchema } from '@/lib/ai/schemas';
 import { RECIPE_SITES } from '@/lib/recipes/sites';
+import { clampOption } from '@/lib/recipes/search/clamp';
+import type { RecipeOption } from '@/lib/recipes/search/provider';
 
 const page = (name: string, image: string | null = `https://img.example.test/${name}.jpg`) =>
   `<script type="application/ld+json">${JSON.stringify({
@@ -160,5 +162,55 @@ describe('searchRecipes ordering', () => {
     expect(r.options.map((o) => o.title)).toEqual(['Spoon liked', 'Beloved', 'Unrated', 'Spoon unrated']);
     expect(r.options[0].likes).toBe(9000);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('steps and facts on options', () => {
+  const huge: RecipeOption = {
+    source: 'sites', url: 'https://a.test/r', site: 'A', title: 'T', image: 'https://a.test/i.jpg',
+    rating: 9.2, ratingCount: 812.5, likes: null, totalMinutes: 4320, servings: 4, ingredients: [], structured: null,
+    steps: Array.from({ length: 300 }, () => 'x'.repeat(20_000)),
+  };
+
+  it('clampOption keeps at most 30,000 characters of steps and only believable numbers', () => {
+    const o = clampOption(huge)!;
+    expect(o.steps).toHaveLength(30);
+    expect(o.steps.every((s) => s.length === 1000)).toBe(true);
+    expect(o.rating).toBeNull();
+    expect(o.ratingCount).toBe(812);
+    expect(o.totalMinutes).toBeNull();
+    expect(RecipeOptionSchema.safeParse(o).success).toBe(true);
+  });
+
+  it('clampOption leaves an option with no steps an empty list', () => {
+    expect(clampOption({ ...huge, steps: [] })!.steps).toEqual([]);
+  });
+
+  it('flattens HowToSection steps from the page, in order', async () => {
+    delete process.env.RECIPE_SEARCH_FAKE;
+    search.mockReset();
+    fetchPage.mockReset();
+    search.mockResolvedValue([{ url: 'https://www.delish.com/r', title: 't' }]);
+    fetchPage.mockResolvedValue(
+      `<script type="application/ld+json">${JSON.stringify({
+        '@type': 'Recipe', name: 'Sections', image: 'https://img.example.test/s.jpg', recipeIngredient: ['1 thing'],
+        recipeInstructions: [
+          { '@type': 'HowToSection', name: 'Sauce', itemListElement: [
+            { '@type': 'HowToStep', text: 'Melt the <b>butter</b>.' },
+            { '@type': 'HowToStep', text: 'Whisk in flour.' },
+          ] },
+          { '@type': 'HowToSection', name: 'Pasta', itemListElement: [{ '@type': 'HowToStep', text: 'Boil the pasta.' }] },
+        ],
+      })}</script>`,
+    );
+    const [o] = await searchSites('x');
+    expect(o.steps).toEqual(['Melt the butter.', 'Whisk in flour.', 'Boil the pasta.']);
+  });
+
+  it('the fake Chicken tacos carries two stovetop steps', async () => {
+    process.env.RECIPE_SEARCH_FAKE = '1';
+    const o = (await searchSites('tacos')).find((x) => x.title === 'Chicken tacos')!;
+    expect(o.steps).toEqual(['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.']);
+    delete process.env.RECIPE_SEARCH_FAKE;
   });
 });

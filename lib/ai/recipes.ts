@@ -1,5 +1,6 @@
 import 'server-only';
-import type { IngredientLine, Person } from '@/lib/domain/types';
+import type { IngredientLine, MealFacts, Person } from '@/lib/domain/types';
+import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { eatsRole } from '@/lib/domain/portions';
 import { fetchRecipePage } from '@/lib/recipes/import-url';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
@@ -7,8 +8,9 @@ import { searchRecipes } from '@/lib/recipes/search';
 import type { RecipeOption, RecipeSource, SearchMeter } from '@/lib/recipes/search/provider';
 import { generateStructured, UnreadableError, type UsageReport } from './provider';
 import {
-  LinesResultSchema, RecipeDraftSchema, VegSwapResultSchema, type RecipeDraft,
+  LinesResultSchema, RecipeDraftSchema, TextRecipeNoStepsSchema, TextRecipeSchema, VegSwapResultSchema, type RecipeDraft,
 } from './schemas';
+import type { GateResult } from './usage';
 
 export { UnreadableError } from './provider';
 
@@ -27,23 +29,46 @@ export interface DraftOptions {
   meter?: SearchMeter;
   /** Source for the photo lookup in draftFromText; defaults to the big sites. */
   source?: RecipeSource;
+  /**
+   * The spend guard for a second paid call (the pasted-text retry without steps). The route passes one that
+   * takes the same hold as the first call. Without it there is no retry.
+   */
+  gate?: () => Promise<GateResult>;
+}
+
+/** The gate refused the retry: the route answers as it answers any refused gate. */
+export class GateRefusedError extends Error {
+  constructor(public readonly result: Exclude<GateResult, 'ok'>) {
+    super('gate_refused');
+    this.name = 'GateRefusedError';
+  }
 }
 
 const MAX_TEXT = 20_000;
 const MAX_LINES = 60;
 
-const SYSTEM =
+const LINES_RULES =
   'You turn recipe ingredient text into structured grocery lines for a family meal planner. ' +
   'canonical: the plain grocery name, lowercase, singular-free of brands and prep words ("boneless chicken thighs", "yellow onion"). ' +
   'amount and unit: the quantity as written for the whole recipe; use unit "each" for countable things. ' +
   'role: meat, fish, veg_protein (beans, tofu, lentils), produce, dairy, bakery, frozen, pantry or other. ' +
-  'Put prep notes ("diced") in note. Skip water and optional garnishes. Never include cooking steps.';
+  'Put prep notes ("diced") in note. Skip water and optional garnishes.';
+const NO_STEPS = 'Never include cooking steps.';
+const SYSTEM = `${LINES_RULES} ${NO_STEPS}`;
 
 const doesNotEatMeat = (people: Person[]): boolean =>
   people.some((p) => !eatsRole(p.diet, 'meat') || !eatsRole(p.diet, 'fish'));
 
 const hasMeatOrFish = (lines: IngredientLine[]): boolean =>
   lines.some((l) => l.role === 'meat' || l.role === 'fish');
+
+/** A recipe page's facts, cleaned, with the cooking method read from its title and steps. */
+function pageFacts(
+  title: string, raw: { steps: unknown; totalMinutes: unknown; rating: unknown; ratingCount: unknown; likes: unknown },
+): MealFacts {
+  const facts = cleanFacts(raw);
+  return { ...facts, method: cookMethod(title, facts.steps) };
+}
 
 const clampServings = (n: number | null): number => Math.min(24, Math.max(1, Math.round(n ?? 4)));
 
@@ -86,7 +111,7 @@ async function swapForLines(
 
 async function build(
   input: { name: string; servings: number | null; strings: string[]; structured: IngredientLine[] | null;
-    sourceUrl: string; photo: RecipeDraft['photo'] },
+    sourceUrl: string; photo: RecipeDraft['photo']; facts: MealFacts },
   people: Person[],
   report: Report | undefined,
 ): Promise<RecipeDraft> {
@@ -111,6 +136,7 @@ async function build(
     vegSwap,
     sourceUrl: input.sourceUrl,
     photo: input.photo,
+    ...input.facts,
   });
   if (!parsed.success) throw new UnreadableError();
   return parsed.data;
@@ -128,10 +154,48 @@ export async function draftFromOption(
       structured: option.structured,
       sourceUrl: option.url,
       photo: { url: option.image, credit: option.site, creditUrl: option.url },
+      facts: pageFacts(option.title, option),
     },
     people,
     opts.onUsage,
   );
+}
+
+type TextRecipe = { name: string; baseServings: number; ingredients: IngredientLine[]; vegSwap: RecipeDraft['vegSwap'];
+  steps: string[] | null; totalMinutes: number | null };
+
+/**
+ * A pasted whole recipe, read with its steps. A long recipe can run past the output limit; then it is read once
+ * more without them, behind its own gate (a second paid call). Both calls report their usage.
+ */
+async function readPastedRecipe(value: string, wantSwap: boolean, opts: DraftOptions): Promise<TextRecipe> {
+  try {
+    const r = await generateStructured({
+      task: 'text',
+      schema: TextRecipeSchema,
+      system:
+        `${LINES_RULES} The user pastes a whole recipe. Return name, baseServings (how many it serves, 4 if unstated), ` +
+        `ingredients, the cooking steps as steps (at most 30, one string each, shortened if long) and totalMinutes ` +
+        `if the recipe says, else null. ${swapRule(wantSwap)}`,
+      prompt: value,
+      onUsage: parseReporter(opts.onUsage),
+    });
+    return r.object;
+  } catch (e) {
+    if (!(e instanceof UnreadableError) || !opts.gate) throw e;
+  }
+  const gate = await opts.gate();
+  if (gate !== 'ok') throw new GateRefusedError(gate);
+  const r = await generateStructured({
+    task: 'text_nosteps',
+    schema: TextRecipeNoStepsSchema,
+    system:
+      `${SYSTEM} The user pastes a whole recipe. Return name, baseServings (how many it serves, 4 if unstated), ` +
+      `ingredients, sourceUrl null and photo null. Do not copy the cooking steps. ${swapRule(wantSwap)}`,
+    prompt: value,
+    onUsage: parseReporter(opts.onUsage),
+  });
+  return { ...r.object, steps: null, totalMinutes: null };
 }
 
 /** A pasted recipe, or a recipe URL (a value starting with "http"). */
@@ -159,27 +223,30 @@ export async function draftFromText(
         structured: null,
         sourceUrl: value,
         photo: recipe.image ? { url: recipe.image, credit: host, creditUrl: value } : null,
+        facts: pageFacts(recipe.name, { ...recipe, likes: null }),
       },
       people,
       opts.onUsage,
     );
   } else {
     const wantSwap = doesNotEatMeat(people);
-    const r = await generateStructured({
-      task: 'text',
-      schema: RecipeDraftSchema,
-      system:
-        `${SYSTEM} The user pastes a whole recipe. Return name, baseServings (how many it serves, 4 if unstated), ` +
-        `ingredients, sourceUrl null and photo null. Do not copy the cooking steps. ${swapRule(wantSwap)}`,
-      prompt: value,
-      onUsage: parseReporter(opts.onUsage),
-    });
+    const r = await readPastedRecipe(value, wantSwap, opts);
+    // The model is never asked for a rating, a count, likes, a method or anyone's changes: code sets them.
+    const facts = cleanFacts({ steps: r.steps, totalMinutes: r.totalMinutes });
     draft = {
-      ...r.object,
-      vegSwap: wantSwap && hasMeatOrFish(r.object.ingredients) ? r.object.vegSwap : null,
+      name: r.name,
+      baseServings: r.baseServings,
+      ingredients: r.ingredients,
+      vegSwap: wantSwap && hasMeatOrFish(r.ingredients) ? r.vegSwap : null,
       sourceUrl: null,
       photo: null,
       personChanges: [],
+      ...facts,
+      method: cookMethod(r.name, facts.steps),
+      makeAhead: false,
+      rating: null,
+      ratingCount: null,
+      likes: null,
     };
   }
 

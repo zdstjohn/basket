@@ -62,3 +62,16 @@ export interface Meal {
   isFavorite: boolean;
   personChanges?: PersonChange[]; // optional on purpose: read as `?? []` (cached lists and old rows have none)
 }
+
+export type CookMethod = 'stovetop' | 'oven' | 'slow_cooker' | 'pressure_cooker' | 'grill' | 'no_cook';
+
+/** What a recipe page says about a meal. Every writer passes these through `cleanFacts` (lib/domain/method.ts). */
+export interface MealFacts {
+  steps: string[] | null;
+  totalMinutes: number | null;
+  method: CookMethod | null;
+  makeAhead: boolean;
+  rating: number | null;
+  ratingCount: number | null;
+  likes: number | null;
+}

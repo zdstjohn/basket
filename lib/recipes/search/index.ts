@@ -33,6 +33,7 @@ async function toOption(hit: { url: string; title: string }, siteName: string): 
     servings: recipe.servings,
     ingredients: recipe.ingredients,
     structured: null,
+    steps: recipe.steps,
   });
 }
 

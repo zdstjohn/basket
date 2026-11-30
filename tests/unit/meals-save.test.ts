@@ -46,6 +46,14 @@ const today = {
   photo_url: 'https://example.com/soup.jpg',
   photo_credit: 'Example',
   photo_credit_url: 'https://example.com/soup',
+  steps: null,
+  total_minutes: null,
+  method: null,
+  make_ahead: false,
+  rating: null,
+  rating_count: null,
+  likes: null,
+  facts_checked_at: null,
 };
 
 describe('saveMeal and person_changes', () => {
@@ -68,5 +76,37 @@ describe('saveMeal and person_changes', () => {
     const sonOut: PersonChange = { personId: 'son', food: 'mushrooms', action: 'leave_out' };
     await saveMeal(sb, 'h', { ...draft, personChanges: [nuts, sonOut, leaveOut], isFavorite: true });
     expect((inserted[0] as { person_changes: unknown }).person_changes).toEqual([sonOut, leaveOut]);
+  });
+});
+
+describe('saveMeal and the meal facts', () => {
+  it('writes the cleaned facts and when they were checked', async () => {
+    const { sb, inserted } = mockClient();
+    const before = Date.now();
+    await saveMeal(sb, 'h', {
+      ...draft, isFavorite: true,
+      steps: ['<b>Simmer</b> the beans.', 'Serve.'], totalMinutes: 40, method: 'stovetop', rating: 9.2, ratingCount: 812.5, likes: null,
+    });
+    const row = inserted[0] as Record<string, unknown>;
+    expect(row).toMatchObject({
+      steps: ['Simmer the beans.', 'Serve.'], total_minutes: 40, method: 'stovetop', make_ahead: false,
+      rating: null, rating_count: 812, likes: null,
+    });
+    expect(typeof row.facts_checked_at).toBe('string');
+    expect(Date.parse(row.facts_checked_at as string)).toBeGreaterThanOrEqual(before - 1000);
+  });
+
+  it('leaves facts_checked_at empty with neither steps nor minutes', async () => {
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...draft, isFavorite: true, rating: 4.5, ratingCount: 10 });
+    const row = inserted[0] as Record<string, unknown>;
+    expect(row.facts_checked_at ?? null).toBeNull();
+    expect(row).toMatchObject({ rating: 4.5, rating_count: 10, steps: null, total_minutes: null });
+  });
+
+  it('a method that is not one of ours is dropped, so the table check never trips', async () => {
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...draft, isFavorite: true, method: 'microwave' as never, totalMinutes: 4320 });
+    expect(inserted[0]).toMatchObject({ method: null, total_minutes: null, facts_checked_at: null });
   });
 });

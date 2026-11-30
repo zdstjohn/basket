@@ -26,6 +26,7 @@ const draft: RecipeDraft = {
   sourceUrl: null,
   photo: null,
   personChanges: [],
+  steps: null, totalMinutes: null, method: null, makeAhead: false, rating: null, ratingCount: null, likes: null,
 };
 
 describe('the dislike box', () => {

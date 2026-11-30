@@ -5,7 +5,7 @@ import type { RecipeOption, SearchHit, WebSearchProvider } from './provider';
 const img = (name: string) => `https://images.example.test/${name}.jpg`;
 
 const base = {
-  rating: null, ratingCount: null, likes: null, totalMinutes: 30, servings: 4, structured: null,
+  rating: null, ratingCount: null, likes: null, totalMinutes: 30, servings: 4, structured: null, steps: [] as string[],
 } satisfies Partial<RecipeOption>;
 
 const SITES: Record<string, RecipeOption[]> = {
@@ -14,6 +14,7 @@ const SITES: Record<string, RecipeOption[]> = {
       ...base, source: 'sites', url: 'https://www.allrecipes.com/recipe/fake-chicken-tacos', site: 'Allrecipes',
       title: 'Chicken tacos', image: img('tacos'), rating: 4.7, ratingCount: 1203,
       ingredients: ['1 lb boneless chicken thighs', '12 corn tortillas', '1 yellow onion'],
+      steps: ['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.'],
     },
     {
       ...base, source: 'sites', url: 'https://www.budgetbytes.com/fake-taco-bowls', site: 'Budget Bytes',
@@ -106,7 +107,7 @@ const SPOON: Record<string, RecipeOption[]> = {
 const lookupFor = (table: Record<string, RecipeOption[]>, query: string): RecipeOption[] => {
   const q = query.toLowerCase();
   const key = Object.keys(table).find((k) => q.includes(k));
-  return key ? table[key].map((o) => ({ ...o })) : [];
+  return key ? table[key].map((o) => ({ ...o, steps: [...o.steps] })) : [];
 };
 
 export const fakeSiteOptions = (query: string) => lookupFor(SITES, query);

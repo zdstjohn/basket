@@ -53,6 +53,27 @@ describe('searchSpoonacular clamping', () => {
   });
 });
 
+describe('searchSpoonacular steps', () => {
+  it('reads analyzedInstructions into steps, in order, from the same response; missing gives []', async () => {
+    const r = { image: 'https://i.example.test/a.jpg', extendedIngredients: [] };
+    const body = { results: [
+      { ...r, title: 'With steps', sourceUrl: 'https://x.example.test/a', analyzedInstructions: [
+        { name: '', steps: [{ number: 1, step: 'Heat the oil in a skillet.' }, { number: 2, step: 'Add the  <b>onion</b>.' }] },
+        { name: 'Sauce', steps: [{ number: 1, step: 'Stir in the sauce.' }, { number: 2 }] },
+      ] },
+      { ...r, title: 'No steps', sourceUrl: 'https://x.example.test/b' },
+      { ...r, title: 'Odd steps', sourceUrl: 'https://x.example.test/c', analyzedInstructions: 'nope' },
+    ] };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+    const options = await searchSpoonacular('x');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(options[0].steps).toEqual(['Heat the oil in a skillet.', 'Add the onion.', 'Stir in the sauce.']);
+    expect(options[1].steps).toEqual([]);
+    expect(options[2].steps).toEqual([]);
+    for (const o of options) expect(RecipeOptionSchema.safeParse(o).success).toBe(true);
+  });
+});
+
 describe('searchSpoonacular', () => {
   it('maps results, roles from aisles, and drops results without an image', async () => {
     fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));

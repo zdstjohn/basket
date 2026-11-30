@@ -14,6 +14,20 @@ interface SpoonResult {
   title?: unknown; image?: unknown; sourceUrl?: unknown; spoonacularSourceUrl?: unknown;
   sourceName?: unknown; aggregateLikes?: unknown; readyInMinutes?: unknown; servings?: unknown;
   extendedIngredients?: SpoonIngredient[];
+  analyzedInstructions?: unknown;
+}
+
+/** `analyzedInstructions[].steps[].step`, in order, from the search response itself (no extra request). */
+function stepsOf(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((block: unknown) => {
+    const steps = block && typeof block === 'object' ? (block as { steps?: unknown }).steps : null;
+    if (!Array.isArray(steps)) return [];
+    return steps.flatMap((s: unknown) => {
+      const t = s && typeof s === 'object' ? str((s as { step?: unknown }).step) : null;
+      return t ? [t] : [];
+    });
+  });
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -65,6 +79,7 @@ function toOption(r: SpoonResult): RecipeOption | null {
     servings: posNum(r.servings),
     ingredients: ings.map((i) => str(i.original)).filter((s): s is string => s !== null),
     structured: lines.length > 0 ? lines : null,
+    steps: stepsOf(r.analyzedInstructions),
   };
 }
 

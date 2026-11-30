@@ -4,7 +4,7 @@ import type { RecipeOption } from '@/lib/recipes/search/provider';
 
 const opt = (o: Partial<RecipeOption> = {}): RecipeOption => ({
   source: 'sites', url: 'https://a.test/r', site: 'A', title: 'T', image: 'https://a.test/i.jpg',
-  rating: null, ratingCount: null, likes: null, totalMinutes: null, servings: null, ingredients: [], structured: null, ...o,
+  rating: null, ratingCount: null, likes: null, totalMinutes: null, servings: null, ingredients: [], structured: null, steps: [], ...o,
 });
 
 describe('lovedScore', () => {

@@ -18,6 +18,13 @@ describe("parseSavedAddMeal", () => {
     expect(parseSavedAddMeal(ok)?.draft?.name).toBe("Chicken tacos");
     expect(parseSavedAddMeal({ ...ok, draft: null })?.draft).toBeNull();
   });
+  it("reads a draft stored before meals had facts, with the facts empty", () => {
+    expect(parseSavedAddMeal(ok)?.draft).toMatchObject({
+      steps: null, totalMinutes: null, method: null, makeAhead: false, rating: null, ratingCount: null, likes: null,
+    });
+    const withSteps = { ...draft, steps: ["Warm the tortillas."], totalMinutes: 30, method: "stovetop" };
+    expect(parseSavedAddMeal({ ...ok, draft: withSteps })?.draft?.steps).toEqual(["Warm the tortillas."]);
+  });
   it("drops malformed values instead of crashing", () => {
     for (const bad of [
       null, 5, "x", [], {},

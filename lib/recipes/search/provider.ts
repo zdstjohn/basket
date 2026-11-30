@@ -36,6 +36,8 @@ export interface RecipeOption {
   servings: number | null;
   ingredients: string[];
   structured: IngredientLine[] | null;
+  /** The cooking steps, for the saved meal only: never logged, cached or put in a prompt. [] when none. */
+  steps: string[];
 }
 
 /** Spoonacular's daily points are used up (HTTP 402). */

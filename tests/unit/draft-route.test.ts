@@ -38,11 +38,12 @@ import { generateStructured } from '@/lib/ai/provider';
 import { draftFromOption, draftFromText } from '@/lib/ai/recipes';
 import { ImportError } from '@/lib/recipes/import-url';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
+import { fakeSiteOptions } from '@/lib/recipes/search/fake';
 
 const option: RecipeOption = {
   source: 'sites', url: 'https://www.allrecipes.com/tacos', site: 'Allrecipes', title: 'Chicken tacos',
   image: 'https://images.example.test/tacos.jpg', rating: 4.5, ratingCount: 10, likes: null, totalMinutes: 30,
-  servings: 4, ingredients: ['1 lb chicken thighs', '12 corn tortillas', '1 yellow onion'], structured: null,
+  servings: 4, ingredients: ['1 lb chicken thighs', '12 corn tortillas', '1 yellow onion'], structured: null, steps: [],
 };
 
 const req = (body: unknown) =>
@@ -274,5 +275,93 @@ describe('vegetarian swap failure', () => {
     expect(draft.name).toBe('Chicken tacos');
     expect(draft.ingredients).toHaveLength(2);
     expect(draft.vegSwap).toBeNull();
+  });
+});
+
+describe('meal facts travel with the draft', () => {
+  const tacosOption = () => fakeSiteOptions('tacos').find((o) => o.title === 'Chicken tacos')!;
+  const fakeSteps = ['Warm the tortillas.', 'Cook the filling 10 minutes.'];
+
+  it('option mode: the Chicken tacos fixture keeps its steps, time, method and rating', async () => {
+    const res = await draftPost(req({ mode: 'option', option: tacosOption() }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.steps).toEqual(['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.']);
+    expect(body).toMatchObject({ totalMinutes: 30, rating: 4.7, ratingCount: 1203, likes: null, method: 'stovetop', makeAhead: false });
+  });
+
+  it('option mode: an option over the step limits did not come from us and is a bad request', async () => {
+    const many = { ...tacosOption(), steps: Array.from({ length: 61 }, (_, i) => `Step ${i}`) };
+    const long = { ...tacosOption(), steps: ['x'.repeat(1001)] };
+    const total = { ...tacosOption(), steps: Array.from({ length: 31 }, () => 'x'.repeat(1000)) };
+    for (const o of [many, long, total]) {
+      const res = await draftPost(req({ mode: 'option', option: o }));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'bad_request' });
+    }
+    expect(aiGate).not.toHaveBeenCalled();
+  });
+
+  it('option mode: an open tab from before steps (no steps field) still drafts', async () => {
+    const res = await draftPost(req({ mode: 'option', option: { ...option, steps: undefined } }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).steps).toBeNull();
+  });
+
+  it('text mode: keeps the steps and minutes, never a rating, and never logs a step', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await draftPost(req({ mode: 'text', value: 'Chicken tacos\n1 lb chicken thighs\nWarm the tortillas.' }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.steps).toEqual(fakeSteps);
+    expect(body).toMatchObject({ totalMinutes: 30, rating: null, ratingCount: null, likes: null, personChanges: [], makeAhead: false });
+    expect(body.method).toBeNull(); // the fake's steps name no pan, oven or pot
+    const logged = JSON.stringify([...err.mock.calls, ...log.mock.calls]);
+    for (const s of fakeSteps) expect(logged).not.toContain(s);
+    err.mockRestore();
+    log.mockRestore();
+  });
+
+  it('text mode: a recipe too long for steps is read again without them, behind its own gate', async () => {
+    const res = await draftPost(req({ mode: 'text', value: 'Chicken tacos toolong\n1 lb chicken thighs' }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ steps: null, totalMinutes: null, rating: null, ratingCount: null, likes: null, personChanges: [] });
+    expect(body.ingredients).toEqual(tacos.ingredients);
+    const calls = vi.mocked(generateStructured).mock;
+    expect(calls.calls.map((c) => c[0].task)).toEqual(['text', 'text_nosteps']);
+    expect(aiGate).toHaveBeenCalledTimes(2);
+    expect(aiGate.mock.calls[1]).toEqual(aiGate.mock.calls[0]);
+    expect(aiGate.mock.invocationCallOrder[1]).toBeGreaterThan(calls.invocationCallOrder[0]);
+    expect(aiGate.mock.invocationCallOrder[1]).toBeLessThan(calls.invocationCallOrder[1]);
+    expect(recordUsage.mock.calls.filter((c) => c[2] === 'parse')).toHaveLength(2);
+  });
+
+  it.each([['busy', 429, 'busy'], ['slow', 429, 'slow_down'], ['cap', 402, 'cap_reached']])(
+    'text mode: no retry when the gate says %s', async (word, status, error) => {
+      aiGate.mockResolvedValueOnce('ok').mockResolvedValueOnce(word);
+      const res = await draftPost(req({ mode: 'text', value: 'Chicken tacos toolong\n1 lb chicken thighs' }));
+      expect(res.status).toBe(status);
+      expect(await res.json()).toEqual({ error });
+      expect(generateStructured).toHaveBeenCalledTimes(1);
+      // The first call still cost money.
+      expect(recordUsage.mock.calls.filter((c) => c[2] === 'parse')).toHaveLength(1);
+    },
+  );
+
+  it('the pasted-text prompt asks for steps; the retry and the other calls never do', async () => {
+    await draftPost(req({ mode: 'text', value: 'Chicken tacos toolong\n1 lb chicken thighs' }));
+    const [first, second] = vi.mocked(generateStructured).mock.calls.map((c) => c[0].system);
+    expect(first).toContain('the cooking steps as steps');
+    expect(first).not.toContain('Never include cooking steps');
+    expect(second).toContain('Never include cooking steps');
+    vi.mocked(generateStructured).mockClear();
+    await draftFromOption(option, familyOfFive);
+    expect(vi.mocked(generateStructured).mock.calls[0][0].system).toContain('Never include cooking steps.');
+  });
+
+  it('draftFromText without a gate does not retry', async () => {
+    await expect(draftFromText('Chicken tacos toolong\n1 lb chicken', familyOfFive)).rejects.toThrow('unreadable');
   });
 });

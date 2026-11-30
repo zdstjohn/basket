@@ -1,0 +1,129 @@
+import { formatMinutes } from '@/lib/week/format';
+import type { CookMethod, MealFacts } from './types';
+
+export const METHOD_LABEL: Record<CookMethod, string> = {
+  stovetop: 'Stovetop',
+  oven: 'Oven',
+  slow_cooker: 'Slow cooker',
+  pressure_cooker: 'Pressure cooker',
+  grill: 'Grill',
+  no_cook: 'No cooking',
+};
+
+const COOK_METHODS = Object.keys(METHOD_LABEL) as CookMethod[];
+
+export const MAX_STEPS = 60;
+export const MAX_STEP_CHARS = 1000;
+export const MAX_STEPS_CHARS = 30_000;
+const MAX_MINUTES = 2880;
+const MAX_COUNT = 2_147_483_647;
+
+const TAG = /<\/?[a-z][^<>]*>/gi;
+
+/** One step as text: tags stripped, whitespace collapsed, at most 1,000 characters (never half a surrogate pair). */
+function cleanStep(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  // A tag becomes a space (so "a<br>b" stays two words), and a space a tag left before punctuation goes.
+  let s = raw.replace(TAG, ' ').replace(/\s+/g, ' ').replace(/ ([.,;:!?)])/g, '$1').trim();
+  if (s.length > MAX_STEP_CHARS) {
+    s = s.slice(0, MAX_STEP_CHARS);
+    if (/[\uD800-\uDBFF]$/.test(s)) s = s.slice(0, -1);
+    s = s.trimEnd();
+  }
+  return s || null;
+}
+
+/** Strings only; at most 60 steps and 30,000 characters in all (stops before the step that would pass it); null when none. */
+export function cleanSteps(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: string[] = [];
+  let total = 0;
+  for (const entry of raw) {
+    const s = cleanStep(entry);
+    if (!s) continue;
+    if (total + s.length > MAX_STEPS_CHARS) break;
+    out.push(s);
+    total += s.length;
+    if (out.length === MAX_STEPS) break;
+  }
+  return out.length > 0 ? out : null;
+}
+
+const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+/** A whole number of minutes from 1 to 2,880 (two days), else null. */
+export function cleanMinutes(n: unknown): number | null {
+  if (!finite(n)) return null;
+  const m = Math.round(n);
+  return m >= 1 && m <= MAX_MINUTES ? m : null;
+}
+
+/** A rating from 0 to 5, to one decimal. It guesses no scale: jsonld.ts scales first when the page says. */
+export function cleanRating(n: unknown): number | null {
+  if (!finite(n) || n < 0 || n > 5) return null;
+  return Math.round(n * 10) / 10;
+}
+
+/** A count from 0 to 2,147,483,647 (a Postgres int), rounded down, else null. */
+export function cleanCount(n: unknown): number | null {
+  if (!finite(n) || n < 0 || n > MAX_COUNT) return null;
+  return Math.floor(n);
+}
+
+const isCookMethod = (v: unknown): v is CookMethod => typeof v === 'string' && (COOK_METHODS as string[]).includes(v);
+
+/** Every writer of meal facts goes through this, so no recipe can trip a table check. */
+export function cleanFacts(raw: { [K in keyof MealFacts]?: unknown }): MealFacts {
+  return {
+    steps: cleanSteps(raw.steps),
+    totalMinutes: cleanMinutes(raw.totalMinutes),
+    method: isCookMethod(raw.method) ? raw.method : null,
+    makeAhead: raw.makeAhead === true,
+    rating: cleanRating(raw.rating),
+    ratingCount: cleanCount(raw.ratingCount),
+    likes: cleanCount(raw.likes),
+  };
+}
+
+const RULES: [CookMethod, (t: string) => boolean][] = [
+  ['slow_cooker', (t) => /slow cooker|crock pot|crockpot/.test(t)],
+  ['pressure_cooker', (t) => /instant pot|pressure cook/.test(t)],
+  ['grill', (t) => t.replace(/grilled cheese/g, '').includes('grill')],
+  ['oven', (t) => /preheat|bake|roast|broil|°f|degrees/.test(t)],
+  ['stovetop', (t) => /simmer|sauté|saute|boil|skillet|saucepan|stir fry|medium heat/.test(t)],
+];
+
+const normal = (s: string): string => s.toLowerCase().replace(/-/g, ' ');
+
+function firstRule(text: string): CookMethod | null {
+  for (const [method, test] of RULES) if (test(text)) return method;
+  return null;
+}
+
+/** How a dish is cooked, read from its title and then its steps; null when nothing says. */
+export function cookMethod(title: string, steps: string[] | null): CookMethod | null {
+  const t = normal(title);
+  const fromTitle = firstRule(t) ?? (t.includes('no cook') ? 'no_cook' : null);
+  if (fromTitle) return fromTitle;
+  return steps && steps.length > 0 ? firstRule(normal(steps.join(' \n '))) : null;
+}
+
+const count = (n: number): string => n.toLocaleString('en-US');
+
+/**
+ * "40 min · Stovetop · ★ 4.7 from 812 ratings", or "♥ 2,340 likes" when there is no rating; null when there is
+ * nothing to say. `source` is the recipe's site: callers show it beside the line, it is not part of it.
+ */
+export function factsLine(f: MealFacts, source: string | null): string | null {
+  void source;
+  const parts: string[] = [];
+  if (f.totalMinutes !== null) parts.push(formatMinutes(f.totalMinutes));
+  if (f.method !== null) parts.push(METHOD_LABEL[f.method]);
+  if (f.rating !== null) {
+    const n = f.ratingCount;
+    parts.push(n !== null && n > 0 ? `★ ${f.rating} from ${count(n)} ${n === 1 ? 'rating' : 'ratings'}` : `★ ${f.rating}`);
+  } else if (f.likes !== null && f.likes > 0) {
+    parts.push(`♥ ${count(f.likes)} ${f.likes === 1 ? 'like' : 'likes'}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : null;
+}

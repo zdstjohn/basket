@@ -6,9 +6,12 @@ import { tacos } from '@/lib/fixtures/tacos';
  */
 export const FAKE_CENTS_PER_BASE = { gram: 1, milliliter: 0.1, each: 50 } as const;
 
-export type AiTask = 'lines' | 'vegswap' | 'text' | 'estimate';
+export type AiTask = 'lines' | 'vegswap' | 'text' | 'text_nosteps' | 'estimate';
 
-/** Deterministic stand-in for the model (AI_FAKE=1). Input containing "broken" yields invalid output. */
+/**
+ * Deterministic stand-in for the model (AI_FAKE=1). Input containing "broken" yields invalid output; a pasted recipe
+ * containing "toolong" is unreadable with its steps (as a recipe past the output limit is), but reads without them.
+ */
 export function fakeGenerate(task: AiTask, prompt: string): unknown {
   if (prompt.toLowerCase().includes('broken')) return { nonsense: true };
   switch (task) {
@@ -17,14 +20,10 @@ export function fakeGenerate(task: AiTask, prompt: string): unknown {
     case 'vegswap':
       return { vegSwap: tacos.vegSwap };
     case 'text':
-      return {
-        name: prompt.split('\n')[0].trim().slice(0, 120) || tacos.name,
-        baseServings: tacos.baseServings,
-        ingredients: tacos.ingredients,
-        vegSwap: tacos.vegSwap,
-        sourceUrl: null,
-        photo: null,
-      };
+      if (prompt.toLowerCase().includes('toolong')) return { nonsense: true };
+      return { ...fakeTextRecipe(prompt), steps: ['Warm the tortillas.', 'Cook the filling 10 minutes.'], totalMinutes: 30 };
+    case 'text_nosteps':
+      return fakeTextRecipe(prompt);
     case 'estimate': {
       const items = JSON.parse(prompt.slice(prompt.indexOf('['))) as { canonical: string; baseUnit?: string }[];
       const centsFor = (u?: string): number =>
@@ -32,6 +31,15 @@ export function fakeGenerate(task: AiTask, prompt: string): unknown {
       return { prices: items.map((i) => ({ canonical: i.canonical, centsPerBase: centsFor(i.baseUnit) })) };
     }
   }
+}
+
+function fakeTextRecipe(prompt: string) {
+  return {
+    name: prompt.split('\n')[0].trim().slice(0, 120) || tacos.name,
+    baseServings: tacos.baseServings,
+    ingredients: tacos.ingredients,
+    vegSwap: tacos.vegSwap,
+  };
 }
 
 /** A photo this small (about a hundred bytes) is not a dish to the fake model. */

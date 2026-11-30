@@ -95,3 +95,29 @@ describe('extractRecipeJsonLd images', () => {
     expect(r?.image).toBe('https://a.test/a.jpg');
   });
 });
+
+describe('extractRecipeJsonLd ratings on another scale (B15)', () => {
+  const page = (aggregateRating: unknown) =>
+    `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'X', aggregateRating })}</script>`;
+
+  it.each([
+    [{ ratingValue: 9, bestRating: 10 }, 4.5],
+    [{ ratingValue: 92, bestRating: 100 }, 4.6],
+    [{ ratingValue: '92', bestRating: '100' }, 4.6],
+    [{ ratingValue: 4.6, bestRating: 5 }, 4.6],
+    [{ ratingValue: 4.6 }, 4.6],
+  ])('%o → %s', (r, want) => {
+    expect(extractRecipeJsonLd(page(r))?.rating).toBeCloseTo(want, 5);
+  });
+
+  it('leaves a value above 5 with no bestRating for the cleaner to drop', async () => {
+    const { clampOption } = await import('@/lib/recipes/search/clamp');
+    const r = extractRecipeJsonLd(page({ ratingValue: 9.2 }))!;
+    const o = clampOption({
+      source: 'sites', url: 'https://a.test/r', site: 'A', title: 'X', image: 'https://a.test/i.jpg',
+      rating: r.rating, ratingCount: r.ratingCount, likes: null, totalMinutes: null, servings: null,
+      ingredients: [], structured: null, steps: r.steps,
+    });
+    expect(o?.rating).toBeNull();
+  });
+});

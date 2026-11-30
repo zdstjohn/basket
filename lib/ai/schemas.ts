@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { PersonChange } from '@/lib/domain/types';
+import type { CookMethod, PersonChange } from '@/lib/domain/types';
+import { MAX_STEP_CHARS, MAX_STEPS, MAX_STEPS_CHARS } from '@/lib/domain/method';
 
 /** http(s) only: these become links other household members click. */
 export const HttpUrlSchema = z
@@ -43,6 +44,20 @@ export const PersonChangeSchema: z.ZodType<PersonChange> = z
   })
   .refine((c) => c.action !== 'swap' || c.swap !== undefined, { message: 'a swap needs a swap food', path: ['swap'] });
 
+export const CookMethodSchema = z.enum([
+  'stovetop', 'oven', 'slow_cooker', 'pressure_cooker', 'grill', 'no_cook',
+] satisfies readonly CookMethod[]);
+
+const totalChars = (steps: string[]): number => steps.reduce((n, s) => n + s.length, 0);
+
+/** Steps as the server sends them: at most 60 of at most 1,000 characters, 30,000 in all. */
+export const StepsSchema = z
+  .array(z.string().max(MAX_STEP_CHARS))
+  .max(MAX_STEPS)
+  .refine((s) => totalChars(s) <= MAX_STEPS_CHARS, 'steps are too long in all');
+
+const CountSchema = z.number().int().min(0).max(2_147_483_647);
+
 export const RecipeDraftSchema = z.object({
   name: z.string().min(1).max(120),
   baseServings: z.number().min(1).max(24),
@@ -54,6 +69,14 @@ export const RecipeDraftSchema = z.object({
     .nullable(),
   // Who leaves out or swaps what. Set by the person in the draft, never by a model or a recipe page.
   personChanges: z.array(PersonChangeSchema).max(60).default([]),
+  // The meal's facts, from the recipe page (or the pasted text). All default, so drafts stored before them still parse.
+  steps: StepsSchema.nullable().default(null),
+  totalMinutes: z.number().int().min(1).max(2880).nullable().default(null),
+  method: CookMethodSchema.nullable().default(null),
+  makeAhead: z.boolean().default(false),
+  rating: z.number().min(0).max(5).nullable().default(null),
+  ratingCount: CountSchema.nullable().default(null),
+  likes: CountSchema.nullable().default(null),
 });
 export type RecipeDraft = z.infer<typeof RecipeDraftSchema>;
 
@@ -62,6 +85,19 @@ export const LinesResultSchema = z.object({
   ingredients: z.array(IngredientLineSchema).min(1).max(60),
   vegSwap: VegSwapSchema.nullable(),
 });
+
+/** What the model returns for a pasted whole recipe. It is never asked for a rating, a method or anyone's changes. */
+export const TextRecipeSchema = z.object({
+  name: z.string().min(1).max(120),
+  baseServings: z.number().min(1).max(24),
+  ingredients: z.array(IngredientLineSchema).min(1).max(60),
+  vegSwap: VegSwapSchema.nullable(),
+  steps: z.array(z.string().max(MAX_STEP_CHARS)).max(30).nullable(),
+  totalMinutes: z.number().nullable(),
+});
+
+/** The same without steps or time: the retry for a recipe too long to read with its steps. */
+export const TextRecipeNoStepsSchema = TextRecipeSchema.pick({ name: true, baseServings: true, ingredients: true, vegSwap: true });
 
 export const VegSwapResultSchema = z.object({ vegSwap: VegSwapSchema.nullable() });
 
@@ -83,6 +119,7 @@ export const RecipeOptionSchema = z.object({
   servings: z.number().nullable(),
   ingredients: z.array(z.string().max(300)).max(80),
   structured: z.array(IngredientLineSchema).max(60).nullable(),
+  steps: StepsSchema.default([]), // older open tabs do not send it
 });
 
 export const SearchBodySchema = z.object({
