@@ -63,7 +63,7 @@ export function MealSheet({
   onGrownClose?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
+  const [error, setError] = useState<{ message: string; retry: (() => void) | null } | null>(null);
   // A photo too small to be a hero is shown as a tile in the gutter; a width we already know decides it before any request.
   const [demoted, setDemoted] = useState(false);
   // How the family answered the last time they ate this (all dates). A failed read just leaves the line out.
@@ -107,8 +107,12 @@ export function MealSheet({
       await action();
       await onChanged();
     } catch (e) {
-      // A swap refused for an allergy says why; trying again would only be refused again.
-      setError({ message: e instanceof AllergySwapError ? e.message : failure, retry: () => void run(action, failure) });
+      // A swap refused for an allergy says why, with no Try again: it would only be refused again.
+      setError(
+        e instanceof AllergySwapError
+          ? { message: e.message, retry: null }
+          : { message: failure, retry: () => void run(action, failure) },
+      );
     } finally {
       setBusy(false);
     }
@@ -265,7 +269,7 @@ export function MealSheet({
         >
           Take off {dayName(day)}
         </Button>
-        {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry} />}
+        {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry ?? undefined} />}
       </div>
       {editingFacts && (
         <MealFactsSheet mealName={meal.name} facts={facts} source={source} onSave={saveFacts} onClose={() => setEditingFacts(false)} />
