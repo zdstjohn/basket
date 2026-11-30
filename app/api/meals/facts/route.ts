@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isResponse, readJson, requireHousehold } from '@/lib/api/household-context';
 import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { fetchRecipePage, ImportError } from '@/lib/recipes/import-url';
+import { takeFactsSlot } from '@/lib/recipes/facts-limit';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
 import type { Database } from '@/lib/db/types';
 
@@ -13,6 +14,8 @@ const BodySchema = z.object({ mealId: z.string().uuid() });
 
 type FactColumn = 'steps' | 'total_minutes' | 'method' | 'rating' | 'rating_count';
 type MealsUpdate = Database['public']['Tables']['meals']['Update'];
+const FACT_ORDER: FactColumn[] = ['total_minutes', 'method', 'rating', 'rating_count', 'steps'];
+const PAGE_FACTS: FactColumn[] = ['steps', 'total_minutes', 'rating', 'rating_count'];
 
 const unavailable = () => NextResponse.json({ error: 'unavailable' }, { status: 503, headers: { 'retry-after': '60' } });
 
@@ -49,8 +52,12 @@ export async function POST(req: Request) {
   if (!meal) return NextResponse.json({ error: 'not_found' }, { status: 404 });
   if (meal.facts_checked_at) return NextResponse.json({ found: false });
 
+  // Every write also needs the link to be the one that was read: a link edited mid-fetch gets none of the old page's facts.
+  const sameMeal = <Q extends { eq(c: 'id' | 'source_url', v: string): Q; is(c: 'source_url', v: null): Q }>(q: Q): Q =>
+    meal.source_url === null ? q.eq('id', id).is('source_url', null) : q.eq('id', id).eq('source_url', meal.source_url);
+
   const markChecked = async (): Promise<boolean> => {
-    const { error } = await sb.from('meals').update({ facts_checked_at: new Date().toISOString() }).eq('id', id);
+    const { error } = await sameMeal(sb.from('meals').update({ facts_checked_at: new Date().toISOString() }));
     if (error) console.error('meal facts write_failed');
     return !error;
   };
@@ -59,6 +66,11 @@ export async function POST(req: Request) {
     const url = readableLink(meal.source_url);
     let found: Pick<MealsUpdate, FactColumn> = {};
     if (url) {
+      // Its own counter, not the spend guard: this route makes no paid call, but each read is a server-side fetch.
+      if (!takeFactsSlot(ctx.household.id)) {
+        console.error('meal facts slow_down');
+        return NextResponse.json({ error: 'slow_down' }, { status: 429, headers: { 'retry-after': '600' } });
+      }
       try {
         const html = await fetchRecipePage(url);
         const recipe = extractRecipeJsonLd(html, url);
@@ -69,12 +81,13 @@ export async function POST(req: Request) {
             rating: recipe.rating,
             ratingCount: recipe.ratingCount,
           });
+          // As in Task 8: the method comes from the title, then the steps; null when neither says.
           const all: Pick<MealsUpdate, FactColumn> = {
-            steps: facts.steps,
             total_minutes: facts.totalMinutes,
             method: cookMethod(meal.name, facts.steps),
             rating: facts.rating,
             rating_count: facts.ratingCount,
+            steps: facts.steps,
           };
           found = Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null));
         } else {
@@ -86,19 +99,19 @@ export async function POST(req: Request) {
     }
 
     // One update per column, each only where that column is still empty: a value the family saved meanwhile stays.
-    for (const col of Object.keys(found) as FactColumn[]) {
-      const { error } = await sb
-        .from('meals')
-        .update({ [col]: found[col] } as MealsUpdate)
-        .eq('id', id)
-        .is(col, null);
+    // Steps go last: the browser stops asking about a meal once it has steps, so a failed write before them is retried.
+    for (const col of FACT_ORDER) {
+      if (!(col in found)) continue;
+      const { error } = await sameMeal(sb.from('meals').update({ [col]: found[col] } as MealsUpdate)).is(col, null);
       if (error) {
         console.error('meal facts write_failed');
         return unavailable();
       }
     }
     if (!(await markChecked())) return unavailable();
-    return NextResponse.json({ found: Object.keys(found).length > 0 });
+    // Only what the page itself gave counts as found; a method read from the title alone does not.
+    const fromPage = PAGE_FACTS.some((c) => c in found);
+    return NextResponse.json({ found: fromPage });
   } catch {
     console.error('meal facts failed');
     return unavailable();

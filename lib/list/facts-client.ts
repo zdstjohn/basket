@@ -4,8 +4,10 @@ import type { MealRow } from '@/lib/db/rows';
 type Needs = Pick<MealRow, 'id' | 'source_url' | 'facts_checked_at' | 'steps'>;
 
 const MAX_PER_CALL = 3;
-/** Meals already asked about in this visit: a screen never asks twice. */
+/** Meals already asked about in this visit: a screen never asks twice. An id joins it when its request starts. */
 const attempted = new Set<string>();
+/** Meals a running or waiting fill has picked but not asked about yet, so two calls never pick the same meal. */
+const reserved = new Set<string>();
 const fetching = new Set<string>();
 const listeners = new Set<() => void>();
 /** The fill that is running now; another call waits for it, so only one request is ever out. */
@@ -20,13 +22,15 @@ export function mealsNeedingFacts(rows: Needs[]): string[] {
   return rows.filter((m) => m.source_url && m.facts_checked_at === null && m.steps === null).map((m) => m.id);
 }
 
-/** Asks the server to read one meal's recipe page. Throws only when the request never got an answer (offline). */
+/** Asks the server to read one meal's recipe page. Throws when the request got no answer (offline) or a 429. */
 export async function postFacts(id: string): Promise<{ found: boolean }> {
   const res = await fetch('/api/meals/facts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mealId: id }),
   });
+  // Too many reads this hour: stop like a network error, so the rest are asked about on a later visit.
+  if (res.status === 429) throw new Error('slow_down');
   if (!res.ok) return { found: false };
   try {
     const body = (await res.json()) as { found?: unknown };
@@ -38,18 +42,21 @@ export async function postFacts(id: string): Promise<{ found: boolean }> {
 
 /**
  * Browser only. Fills in facts for at most three of `ids` not yet asked about, one at a time, stopping at the first
- * network error. Resolves to how many were found; never rejects.
+ * network error (or 429); the meals it never reached may be asked about later. Resolves to how many were found;
+ * never rejects.
  */
 export async function fillFacts(ids: string[], post = postFacts): Promise<number> {
-  const picked = ids.filter((id) => !attempted.has(id)).slice(0, MAX_PER_CALL);
+  const picked = ids.filter((id) => !attempted.has(id) && !reserved.has(id)).slice(0, MAX_PER_CALL);
   if (picked.length === 0) return 0;
-  for (const id of picked) attempted.add(id);
+  for (const id of picked) reserved.add(id);
   while (running) await running;
   let release!: () => void;
   running = new Promise<void>((r) => (release = r));
   let found = 0;
   try {
     for (const id of picked) {
+      reserved.delete(id);
+      attempted.add(id);
       fetching.add(id);
       emit();
       try {
@@ -62,6 +69,8 @@ export async function fillFacts(ids: string[], post = postFacts): Promise<number
       }
     }
   } finally {
+    // Ids never reached (after a network error) stay free for a later call.
+    for (const id of picked) reserved.delete(id);
     running = null;
     release();
   }

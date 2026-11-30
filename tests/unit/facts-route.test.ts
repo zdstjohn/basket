@@ -33,6 +33,7 @@ vi.mock('@/lib/recipes/import-url', async (orig) => ({
 }));
 
 import { POST, maxDuration } from '@/app/api/meals/facts/route';
+import { resetFactsLimit, takeFactsSlot } from '@/lib/recipes/facts-limit';
 
 const ID = '7f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
 const STEP_ONE = 'Simmer the secret-sauce onions gently for 12 minutes.';
@@ -66,6 +67,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.clearAllMocks();
   updates.length = 0;
+  resetFactsLimit();
   getUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
   getMyHousehold.mockResolvedValue({ id: 'h1' });
   single.mockResolvedValue(row());
@@ -108,7 +110,10 @@ describe('POST /api/meals/facts', () => {
       expect(Object.keys(u.patch)).toEqual([col]);
       expect(u.filters).toContainEqual(['eq', 'id', ID]);
       expect(u.filters).toContainEqual(['is', col, null]);
+      expect(u.filters).toContainEqual(['eq', 'source_url', 'https://www.example.com/soup']);
     }
+    // Steps are written last, so a failed write before them leaves the meal looking unfilled to the browser.
+    expect(factColumn(facts[facts.length - 1])).toBe('steps');
     const byCol = Object.fromEntries(facts.map((u) => [factColumn(u), u.patch[factColumn(u)]]));
     expect(byCol).toEqual({ steps: [STEP_ONE, STEP_TWO], total_minutes: 45, method: 'stovetop', rating: 4.6, rating_count: 212 });
 
@@ -116,6 +121,7 @@ describe('POST /api/meals/facts', () => {
     expect(Object.keys(last.patch)).toEqual(['facts_checked_at']);
     expect(typeof last.patch.facts_checked_at).toBe('string');
     expect(last.filters).toContainEqual(['eq', 'id', ID]);
+    expect(last.filters).toContainEqual(['eq', 'source_url', 'https://www.example.com/soup']);
   });
 
   it('leaves out a rating of 9.2 with no scale, and still writes the rest', async () => {
@@ -152,6 +158,7 @@ describe('POST /api/meals/facts', () => {
     expect(await res.json()).toEqual({ found: false });
     expect(fetchRecipePage).not.toHaveBeenCalled();
     expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
+    expect(updates[0].filters).toContainEqual(['is', 'source_url', null]);
   });
 
   it.each(['https://spoonacular.com/recipes/soup-123', 'https://www.spoonacular.com/soup', 'https://api.spoonacular.com/recipes/1'])(
@@ -223,5 +230,70 @@ describe('POST /api/meals/facts', () => {
     expect(res.status).toBe(503);
     expect(checkedUpdates()).toHaveLength(0);
     expect(err).toHaveBeenCalledWith('meal facts write_failed');
+  });
+
+  it('429 without fetching or marking the meal once the household has read 30 pages this hour', async () => {
+    for (let i = 0; i < 30; i++) expect(takeFactsSlot('h1')).toBe(true);
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('600');
+    expect(await res.json()).toEqual({ error: 'slow_down' });
+    expect(fetchRecipePage).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+    expect(err).toHaveBeenCalledWith('meal facts slow_down');
+  });
+
+  it('counts each household on its own, and only reads that fetch', async () => {
+    for (let i = 0; i < 30; i++) takeFactsSlot('other');
+    single.mockResolvedValue(row({ source_url: null }));
+    await POST(req({ mealId: ID }));
+    expect(takeFactsSlot('h1')).toBe(true); // a meal with no link took no slot
+    single.mockResolvedValue(row());
+    expect((await POST(req({ mealId: ID }))).status).toBe(200);
+  });
+
+  it('a failed write before the steps leaves the steps unwritten, so the browser asks again later', async () => {
+    updateResult.mockReturnValueOnce({ data: null, error: null }).mockReturnValueOnce({ data: null, error: { message: 'down' } });
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(503);
+    expect(updates.map(factColumn)).not.toContain('steps');
+    expect(checkedUpdates()).toHaveLength(0);
+  });
+
+  it('is not found when only the title gave a method', async () => {
+    single.mockResolvedValue(row({ name: 'Slow cooker chili' }));
+    fetchRecipePage.mockResolvedValue(
+      `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'Chili', recipeIngredient: ['beans'] })}</script>`,
+    );
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: false });
+    expect(updates.map(factColumn)).toEqual(['method', 'facts_checked_at']);
+    expect(updates[0].patch).toEqual({ method: 'slow_cooker' });
+  });
+
+  it('marks a meal checked, not found, when every fact on the page cleans away', async () => {
+    fetchRecipePage.mockResolvedValue(
+      `<script type="application/ld+json">${JSON.stringify({
+        '@type': 'Recipe',
+        name: 'Soup',
+        recipeInstructions: ['<br>', '   '],
+        totalTime: 'P3DT1H',
+        aggregateRating: { ratingValue: 92, ratingCount: -4 },
+      })}</script>`,
+    );
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: false });
+    expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
+  });
+
+  it('logs "meal facts unreadable" when reading the page throws something else, and still marks the meal', async () => {
+    fetchRecipePage.mockRejectedValue(new RangeError('Invalid code point'));
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: false });
+    expect(err).toHaveBeenCalledWith('meal facts unreadable');
+    expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
   });
 });

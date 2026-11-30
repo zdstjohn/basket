@@ -61,4 +61,32 @@ describe('facts client', () => {
     expect(await postFacts('m2')).toEqual({ found: false });
     fetchSpy.mockRestore();
   });
+
+  it('leaves the meals it never reached free for a later call', async () => {
+    const post = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue({ found: true });
+    expect(await fillFacts(['n1', 'n2', 'n3'], post)).toBe(0);
+    expect(await fillFacts(['n1', 'n2', 'n3'], post)).toBe(2);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('never picks the same meal in two calls, even while the first is waiting', async () => {
+    const releases: ((v: { found: boolean }) => void)[] = [];
+    const post = vi.fn<(id: string) => Promise<{ found: boolean }>>(() => new Promise((r) => releases.push(r)));
+    const first = fillFacts(['s1', 's2'], post);
+    const second = fillFacts(['s1', 's2', 's3'], post);
+    for (let i = 0; i < 3; i++) {
+      await vi.waitFor(() => expect(releases.length).toBe(i + 1));
+      releases[i]({ found: false });
+    }
+    await Promise.all([first, second]);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(['s1', 's2', 's3']);
+  });
+
+  it('stops on a 429 as it does offline', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'slow_down' }), { status: 429 }));
+    await expect(postFacts('t1')).rejects.toThrow();
+    expect(await fillFacts(['t1', 't2'])).toBe(0);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    fetchSpy.mockRestore();
+  });
 });

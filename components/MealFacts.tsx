@@ -28,13 +28,12 @@ export function MealFacts({
   if (!line && !onEdit && !getting) return null;
   return (
     <div data-testid="meal-facts" className={`flex items-center justify-between gap-3 ${className}`}>
-      {getting ? (
-        <p role="status" className="min-w-0 break-words text-small text-ink-soft">
-          Getting this recipe’s time and steps…
+      {/* One live region whose text changes, so a screen reader hears "Getting…" and then the line. */}
+      <div role={mealId ? "status" : undefined} className="min-w-0">
+        <p className={`break-words text-small ${line && !getting ? "text-ink" : "text-ink-soft"}`}>
+          {getting ? "Getting this recipe’s time and steps…" : (line ?? "No time saved yet")}
         </p>
-      ) : (
-        <p className={`min-w-0 break-words text-small ${line ? "text-ink" : "text-ink-soft"}`}>{line ?? "No time saved yet"}</p>
-      )}
+      </div>
       {onEdit && (
         <button type="button" onClick={onEdit} className={`${quietLink} min-w-11 shrink-0 justify-center px-2`}>
           {line ? "Edit" : "Add"}
