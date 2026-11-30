@@ -47,27 +47,36 @@ describe('an allergy is never left out or swapped', () => {
     expect(isAllergyChange({ personId: 'son', food: 'almonds', action: 'leave_out' }, familyOfFive[2])).toBe(false);
   });
 
-  const fakeSb = (people: unknown[]) => {
+  // `saved` is the meal's person_changes as stored; `written` gets what an update sends.
+  const fakeSb = (people: unknown[], saved: PersonChange[] = []) => {
     const calls: string[] = [];
+    const written: unknown[] = [];
     const sb = {
       from: (table: string) => {
         calls.push(table);
         if (table === 'people') return { select: async () => ({ data: people, error: null }) };
-        return { update: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: row([]), error: null }) }) }) }) };
+        return {
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { person_changes: saved }, error: null }) }) }),
+          update: (patch: unknown) => {
+            calls.push('meals.update');
+            written.push(patch);
+            return { eq: () => ({ select: () => ({ single: async () => ({ data: row([]), error: null }) }) }) };
+          },
+        };
       },
     };
-    return { sb: sb as never, calls };
+    return { sb: sb as never, calls, written };
   };
 
   it('setPersonChanges rejects a change for an allergy and writes nothing', async () => {
     const { sb, calls } = fakeSb([{ id: 'son', allergies: ['tree nuts'] }]);
     await expect(setPersonChanges(sb, 'm1', [{ personId: 'son', food: 'almonds', action: 'leave_out' }])).rejects.toThrow(/allergy/i);
-    expect(calls).not.toContain('meals');
+    expect(calls).not.toContain('meals.update');
   });
   it('setPersonChanges saves a won’t-eat change', async () => {
     const { sb, calls } = fakeSb([{ id: 'son', allergies: ['tree nuts'] }]);
     await setPersonChanges(sb, 'm1', [good]);
-    expect(calls).toContain('meals');
+    expect(calls).toContain('meals.update');
   });
 
   const walnuts = { canonical: 'walnuts', amountPerServing: 0.25, unit: 'cup', role: 'pantry' as const };
@@ -79,11 +88,44 @@ describe('an allergy is never left out or swapped', () => {
     const err = await setPersonChanges(sb, 'm1', [swapIn(walnuts)]).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AllergySwapError);
     expect((err as Error).message).toBe('Walnuts matches an allergy in your household, so it can’t be swapped in. Pick something else, and check every label.');
-    expect(calls).not.toContain('meals');
+    expect(calls).not.toContain('meals.update');
   });
   it('setPersonChanges saves a swap-in food nobody is allergic to', async () => {
     const { sb, calls } = fakeSb([{ id: 'daughter-4', allergies: [] }, { id: 'son', allergies: ['tree nuts'] }]);
     await setPersonChanges(sb, 'm1', [swapIn(zucchini)]);
-    expect(calls).toContain('meals');
+    expect(calls).toContain('meals.update');
+  });
+
+  // Walnuts were swapped in for Daughter (4) before Son's tree-nut allergy was added.
+  const household = [
+    { id: 'son', name: 'Son', age: 8, allergies: ['tree nuts'] },
+    { id: 'daughter-6', name: 'Daughter', age: 6, allergies: [] },
+    { id: 'daughter-4', name: 'Daughter', age: 4, allergies: [] },
+  ];
+  it('only the changes that differ from the saved ones are checked: an unrelated leave-out names the swap already there', async () => {
+    const { sb, calls } = fakeSb(household, [swapIn(walnuts)]);
+    const sonOut: PersonChange = { personId: 'son', food: 'onions', action: 'leave_out' };
+    const err = await setPersonChanges(sb, 'm1', [swapIn(walnuts), sonOut]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AllergySwapError);
+    expect((err as Error).message).toBe('Walnuts is already swapped in for Daughter (4) and now matches an allergy. Change that first.');
+    expect(calls).not.toContain('meals.update');
+  });
+  it('changing that swap to a food nobody is allergic to goes through', async () => {
+    const { sb, written } = fakeSb(household, [swapIn(walnuts)]);
+    await setPersonChanges(sb, 'm1', [swapIn(zucchini)]);
+    expect(written).toEqual([{ person_changes: [swapIn(zucchini)] }]);
+  });
+  it('taking that swap away goes through', async () => {
+    const { sb, written } = fakeSb(household, [swapIn(walnuts)]);
+    await setPersonChanges(sb, 'm1', []);
+    expect(written).toEqual([{ person_changes: [] }]);
+  });
+  it('a saved change on a food that has since become that person’s allergy is dropped, not a reason to refuse', async () => {
+    // Son had almonds left out; tree nuts became his allergy later. An allergy is never left out, and no won't-eat box
+    // is shown for an allergy to take it back, so it is dropped when the next change saves.
+    const almondsOut: PersonChange = { personId: 'son', food: 'almonds', action: 'leave_out' };
+    const { sb, written } = fakeSb(household, [almondsOut]);
+    await setPersonChanges(sb, 'm1', [almondsOut, good]);
+    expect(written).toEqual([{ person_changes: [good] }]);
   });
 });

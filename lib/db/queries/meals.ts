@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
-import { isAllergyChange, swapAllergyFlags } from '@/lib/domain/flags';
+import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
 import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 
@@ -82,7 +82,7 @@ export async function setMealFacts(
   });
 }
 
-type AllergyRow = { id: string; allergies: string[] | null };
+type AllergyRow = { id: string; name?: string | null; age?: number | null; allergies: string[] | null };
 
 /**
  * Everyone's allergies: the household's people, or with no household given, every person this user can read
@@ -90,31 +90,43 @@ type AllergyRow = { id: string; allergies: string[] | null };
  */
 async function allergiesOf(sb: Sb, changes: PersonChange[], householdId?: string): Promise<AllergyRow[]> {
   if (changes.length === 0) return [];
-  const all = sb.from('people').select('id, allergies');
+  const all = sb.from('people').select('id, name, age, allergies');
   const { data, error } = await (householdId ? all.eq('household_id', householdId) : all);
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as AllergyRow[]) : [];
 }
 
-const asPerson = (r: AllergyRow): Person => ({ id: r.id, name: '', age: 0, diet: 'none', appetite: 1, dislikes: [], allergies: r.allergies ?? [] });
+const asPerson = (r: AllergyRow): Person => ({
+  id: r.id, name: r.name ?? '', age: r.age ?? 0, diet: 'none', appetite: 1, dislikes: [], allergies: r.allergies ?? [],
+});
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A swapped-in food that matches someone's allergy. Refused, as the swap sheet refuses it; phones on older code may still send one. */
 export class AllergySwapError extends Error {
-  constructor(readonly food: string) {
-    super(`${capital(food)} matches an allergy in your household, so it can’t be swapped in. Pick something else, and check every label.`);
+  /** `alreadyFor`: the swap was saved earlier, for this person, and an allergy added since matches it. */
+  constructor(readonly food: string, readonly alreadyFor?: string) {
+    super(
+      alreadyFor
+        ? `${capital(food)} is already swapped in for ${alreadyFor} and now matches an allergy. Change that first.`
+        : `${capital(food)} matches an allergy in your household, so it can’t be swapped in. Pick something else, and check every label.`,
+    );
     this.name = 'AllergySwapError';
   }
 }
 
+const hitsAllergy = (c: PersonChange, people: Person[]): boolean =>
+  c.action === 'swap' && !!c.swap && swapAllergyFlags(c.swap, people).length > 0;
+
 /** Throws AllergySwapError for the first swap whose food is on anyone's allergy list (same matching as the swap sheet). */
 function refuseAllergySwaps(changes: PersonChange[], rows: AllergyRow[]): void {
   const people = rows.map(asPerson);
-  for (const c of changes) {
-    if (c.action === 'swap' && c.swap && swapAllergyFlags(c.swap, people).length > 0) throw new AllergySwapError(c.swap.canonical);
-  }
+  for (const c of changes) if (hitsAllergy(c, people)) throw new AllergySwapError(c.swap!.canonical);
 }
+
+/** The same change: who, which food, what is done, and what is swapped in. */
+const sameChange = (a: PersonChange, b: PersonChange): boolean =>
+  a.personId === b.personId && a.food === b.food && a.action === b.action && a.swap?.canonical === b.swap?.canonical;
 
 type MealsInsert = Database['public']['Tables']['meals']['Insert'];
 
@@ -197,13 +209,32 @@ export function withoutChange(changes: PersonChange[], personId: string, food: s
  */
 export async function setPersonChanges(sb: Sb, mealId: string, changes: PersonChange[]): Promise<MealRow> {
   const clean = changes.map((c) => PersonChangeSchema.parse(c));
+  // Only what this save changes is checked as a new choice; what was saved before is checked for what has changed since.
+  const { data: current, error } = await sb.from('meals').select('person_changes').eq('id', mealId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const saved = parseChanges(current?.person_changes);
+  const isSaved = (c: PersonChange): boolean => saved.some((s) => sameChange(s, c));
   const rows = await allergiesOf(sb, clean);
-  for (const c of clean) {
-    const row = rows.find((r) => r.id === c.personId);
-    if (row && isAllergyChange(c, asPerson(row))) throw new Error(`${c.food} is an allergy, so it can’t be left out or swapped`);
+  const people = rows.map(asPerson);
+  const ownAllergy = (c: PersonChange): boolean => {
+    const p = people.find((o) => o.id === c.personId);
+    return !!p && isAllergyChange(c, p);
+  };
+  const fresh = clean.filter((c) => !isSaved(c));
+  for (const c of fresh) {
+    if (ownAllergy(c)) throw new Error(`${c.food} is an allergy, so it can’t be left out or swapped`);
   }
-  refuseAllergySwaps(clean, rows);
-  return updateMeal(sb, mealId, { person_changes: clean as unknown as Database['public']['Tables']['meals']['Update']['person_changes'] });
+  refuseAllergySwaps(fresh, rows);
+  // A saved change on a food that has since become that person's allergy is dropped: an allergy is never left out or
+  // swapped, and no won't-eat box is shown for an allergy to take it back from.
+  const kept = clean.filter((c) => !isSaved(c) || !ownAllergy(c));
+  // A saved swap that an allergy added since now matches is not kept quietly: it is named, to be changed first.
+  const stale = kept.find((c) => isSaved(c) && hitsAllergy(c, people));
+  if (stale) {
+    const who = people.find((p) => p.id === stale.personId);
+    throw new AllergySwapError(stale.swap!.canonical, who ? personLabel(who, people) : 'someone');
+  }
+  return updateMeal(sb, mealId, { person_changes: kept as unknown as Database['public']['Tables']['meals']['Update']['person_changes'] });
 }
 
 /** Either an uploaded photo (a storage path) or a picture from a recipe page, which keeps its credit. */
