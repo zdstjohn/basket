@@ -43,7 +43,8 @@ export async function listVerdicts(
 
 /**
  * Every dinner the household planned, as a date, newest first. One entry per (meal, date), even when two
- * week rows cover the same date. `since` keeps only dates on or after it.
+ * week rows cover the same date; marked `leftovers` when it was cooked with extra servings. `since` keeps only
+ * dates on or after it.
  */
 export async function listDinnerDates(
   sb: Sb,
@@ -58,7 +59,7 @@ export async function listDinnerDates(
   if (weeksError) throw new Error(weeksError.message);
   if (!weeks || weeks.length === 0) return [];
 
-  let mq = sb.from('week_meals').select('week_id, day, meal_id, slot').eq('household_id', householdId).eq('slot', slot);
+  let mq = sb.from('week_meals').select('week_id, day, meal_id, slot, servings_override').eq('household_id', householdId).eq('slot', slot);
   if (opts.since) mq = mq.in('week_id', weeks.map((w) => w.id));
   const { data: meals, error: mealsError } = await mq;
   if (mealsError) throw new Error(mealsError.message);
@@ -72,9 +73,15 @@ export async function listDinnerDates(
     const date = dinnerDate(weekStart, m.day as Day);
     if (opts.since && date < opts.since) continue;
     const key = `${m.meal_id}|${date}`;
-    if (seen.has(key)) continue;
+    // Extra servings on a night are for leftovers (the meal sheet's Leftovers row is the only thing that sets them).
+    const leftovers = m.servings_override !== null && m.servings_override !== undefined;
+    if (seen.has(key)) {
+      const same = out.find((d) => d.mealId === m.meal_id && d.date === date);
+      if (same && leftovers) same.leftovers = true;
+      continue;
+    }
     seen.add(key);
-    out.push({ mealId: m.meal_id, date });
+    out.push(leftovers ? { mealId: m.meal_id, date, leftovers: true } : { mealId: m.meal_id, date });
   }
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   everyoneLiked,
   summarize,
@@ -79,6 +79,29 @@ it('asks across the week boundary', () => {
 });
 it('treats the same meal on two nights as two dinners', () => {
   expect(dinnerToAsk([d('m1', '2026-11-24'), d('m1', '2026-11-25')], [answered('m1', '2026-11-25')], '2026-11-26')).toEqual(d('m1', '2026-11-24'));
+});
+describe('a night of leftovers is not a second dinner to ask about', () => {
+  // Cooked Monday the 23rd with extra for leftovers; the same meal on the nights after it is those leftovers.
+  const cooked = { ...d('m1', '2026-11-23'), leftovers: true };
+  it('asks once, about the night it was cooked', () => {
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-24')], [], '2026-11-25')).toEqual(cooked);
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-24'), d('m1', '2026-11-25')], [], '2026-11-26')).toEqual(cooked);
+  });
+  it('once that night is answered or skipped, the leftovers are not asked about', () => {
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-24')], [answered('m1', '2026-11-23')], '2026-11-25')).toBeNull();
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-24')], [skipped('m1', '2026-11-23')], '2026-11-25')).toBeNull();
+  });
+  it('an answer an older phone gave on the leftovers night counts for the cooked night', () => {
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-24')], [answered('m1', '2026-11-24')], '2026-11-25')).toBeNull();
+  });
+  it('the leftovers of a dinner too old to ask about are not asked about either', () => {
+    expect(dinnerToAsk([{ ...d('m1', '2026-11-22'), leftovers: true }, d('m1', '2026-11-23')], [], '2026-11-26')).toBeNull();
+  });
+  it('without leftovers set, or with a night between, the same meal is two dinners', () => {
+    expect(dinnerToAsk([d('m1', '2026-11-23'), d('m1', '2026-11-24')], [answered('m1', '2026-11-24')], '2026-11-25')).toEqual(d('m1', '2026-11-23'));
+    expect(dinnerToAsk([cooked, d('m1', '2026-11-25')], [answered('m1', '2026-11-23')], '2026-11-26')).toEqual(d('m1', '2026-11-25'));
+    expect(dinnerToAsk([cooked, d('m2', '2026-11-24')], [answered('m1', '2026-11-23')], '2026-11-25')).toEqual(d('m2', '2026-11-24'));
+  });
 });
 it('retires a meal most people disliked on its two latest dinners, and brings it back after a good one', () => {
   const bad1 = answered('m', '2026-11-10', { a: 'down', b: 'down', c: 'up' });

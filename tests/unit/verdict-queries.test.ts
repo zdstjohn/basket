@@ -141,6 +141,22 @@ describe("dinner dates", () => {
     });
     expect(await listDinnerDates(sb, "h")).toEqual([{ mealId: "m", date: "2026-11-25" }]);
   });
+  it("marks a dinner cooked with extra for leftovers", async () => {
+    const sb = stub({
+      weeks: { data: [{ id: "w", week_start: "2026-11-22" }], error: null },
+      week_meals: {
+        data: [
+          { week_id: "w", day: "mon", meal_id: "m", slot: "dinner", servings_override: 6.8 },
+          { week_id: "w", day: "tue", meal_id: "m", slot: "dinner", servings_override: null },
+        ],
+        error: null,
+      },
+    });
+    expect(await listDinnerDates(sb, "h")).toEqual([
+      { mealId: "m", date: "2026-11-24" },
+      { mealId: "m", date: "2026-11-23", leftovers: true },
+    ]);
+  });
   it("lists the same meal on two nights as two dinners, newest first", async () => {
     const sb = stub({
       weeks: { data: [{ id: "w", week_start: "2026-11-22" }], error: null },

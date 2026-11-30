@@ -8,6 +8,8 @@ export interface Verdict {
 export interface Dinner {
   mealId: string;
   date: string;
+  /** Cooked with extra servings for leftovers: the same meal on the next night is those leftovers, not a new dinner. */
+  leftovers?: boolean;
 }
 
 /** How many days after a dinner the card keeps asking. */
@@ -108,13 +110,39 @@ export function isRetired(verdicts: Verdict[], mealId: string): boolean {
 const addDays = (ymd: string, n: number): string =>
   new Date(new Date(`${ymd}T00:00:00Z`).getTime() + n * DAY_MS).toISOString().slice(0, 10);
 
-/** Latest dinner in [today - ASK_DAYS, today) with no verdict row of either status (ties: first given). */
+/**
+ * The night each dinner was cooked, keyed `${mealId}|${date}`. A dinner is a night of leftovers when the night
+ * before had the same meal and was cooked with extra for leftovers (or was itself a night of those leftovers);
+ * it maps to the night of the cooking. Every other dinner maps to its own date.
+ */
+function cookedNights(dinners: Dinner[]): Map<string, string> {
+  const byKey = new Map(dinners.map((dn) => [`${dn.mealId}|${dn.date}`, dn]));
+  const out = new Map<string, string>();
+  for (const dn of [...dinners].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const key = `${dn.mealId}|${dn.date}`;
+    const before = `${dn.mealId}|${addDays(dn.date, -1)}`;
+    const prev = byKey.get(before);
+    const prevCooked = out.get(before);
+    const fromLeftovers = prev && prevCooked && (prev.leftovers === true || prevCooked !== prev.date);
+    out.set(key, fromLeftovers ? prevCooked : dn.date);
+  }
+  return out;
+}
+
+/**
+ * Latest dinner in [today - ASK_DAYS, today) with no verdict row of either status (ties: first given). A night of
+ * leftovers is never asked about: the dinner is asked about once, on the night it was cooked, and an answer given
+ * on any of its nights counts for it.
+ */
 export function dinnerToAsk(dinners: Dinner[], verdicts: Verdict[], today: string): Dinner | null {
   const from = addDays(today, -ASK_DAYS);
-  const done = new Set(verdicts.map((v) => `${v.mealId}|${v.eatenOn}`));
+  const cooked = cookedNights(dinners);
+  const done = new Set(verdicts.map((v) => `${v.mealId}|${cooked.get(`${v.mealId}|${v.eatenOn}`) ?? v.eatenOn}`));
   let best: Dinner | null = null;
   for (const dn of dinners) {
-    if (dn.date < from || dn.date >= today || done.has(`${dn.mealId}|${dn.date}`)) continue;
+    const key = `${dn.mealId}|${dn.date}`;
+    if (cooked.get(key) !== dn.date) continue; // leftovers
+    if (dn.date < from || dn.date >= today || done.has(key)) continue;
     if (!best || dn.date > best.date) best = dn;
   }
   return best;
