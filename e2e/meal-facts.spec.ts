@@ -203,7 +203,8 @@ test("Type it myself never waits for the household; once it loads, the servings 
 
   // The household loads: the meal is written for this family (Dad, Mom, Son 8, Daughter 6, Daughter 4 = 3.8).
   await page.unroute(people);
-  await page.getByRole("button", { name: "Retry" }).click();
+  // A live refetch may load the household first and take the banner (and Retry) away; either way is fine.
+  await page.getByRole("button", { name: "Retry" }).click({ timeout: 3000 }).catch(() => {});
   await expect(page.getByText("Couldn’t check allergies. Try again.")).toHaveCount(0);
   const page2 = page.getByRole("region", { name: "Draft recipe" });
   await expect(page2).toContainText("As written in the recipe, for 3.8 servings");
