@@ -45,15 +45,15 @@ interface History {
 /** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
 function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
   return (
-    // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" takes three lines on a narrow tile, and the date
-    // must stay in view.
+    // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" can wrap past two lines on a narrow tile, and the
+    // date must stay in view.
     <span data-testid="favorite-made" className="block text-label text-ink-soft">
       <strong className="font-semibold text-ink">{strong}</strong>
       {rest && (
-        <>
+        <span className="font-normal">
           {" · "}
-          <span className="whitespace-nowrap font-normal">{rest}</span>
-        </>
+          <span className="whitespace-nowrap">{rest}</span>
+        </span>
       )}
     </span>
   );

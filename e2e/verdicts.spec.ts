@@ -19,12 +19,16 @@ const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const weekday = (ymd: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
 
-/** A favorite dinner `daysAgo` days back from today (in the household's time zone), with a photo, and what tests need. */
-async function seedDinner(email: string, name: string, daysAgo: number) {
+/**
+ * A dinner `daysAgo` days back from today (in the household's time zone), with a photo, and what tests need.
+ * A favorite unless `favorite: false` (a one-off, with no ingredients).
+ */
+async function seedDinner(email: string, name: string, daysAgo: number, o: { favorite?: boolean } = {}) {
   const { mealId, date } = await seedPastDinner(email, {
     mealName: name,
     daysAgo,
     photoUrl: "https://images.example.test/soup.jpg",
+    favorite: o.favorite,
   });
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
@@ -199,7 +203,8 @@ test("the meal sheet remembers: Last time, and Change", async ({ page }) => {
 
 test("skip: the card goes, the skip is kept, and it does not come back", async ({ page }) => {
   const email = await createHousehold(page);
-  const { sb } = await seedDinner(email, "Tuscan white bean soup", 1);
+  // A one-off dinner, never saved as a favorite, is asked about too.
+  const { sb } = await seedDinner(email, "Tuscan white bean soup", 1, { favorite: false });
   await page.reload();
   await card(page).getByRole("button", { name: "Skip" }).click();
   await expect(card(page)).toHaveCount(0);

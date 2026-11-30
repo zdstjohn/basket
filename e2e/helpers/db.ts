@@ -22,13 +22,15 @@ const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 /**
  * Puts a favorite dinner `daysAgo` days back from today (in the household's time zone) straight in the database,
  * with the test user's own session. The date may fall in this week's row or last week's; the right one is found or made.
- * The favorite is found by name, or made with the tacos fixture's ingredients and planned once. A found meal must
+ * The favorite is found by name, or made with the tacos fixture's ingredients and planned once. With `favorite: false`
+ * it is a one-off meal instead, found by name among non-favorites or made with no ingredients. A found meal must
  * have the link asked for (none when none is given), so a test never quietly seeds a different recipe.
  */
 export async function seedPastDinner(
   email: string,
-  o: { mealName: string; daysAgo: number; sourceUrl?: string; photoUrl?: string },
+  o: { mealName: string; daysAgo: number; sourceUrl?: string; photoUrl?: string; favorite?: boolean },
 ): Promise<{ mealId: string; date: string }> {
+  const favorite = o.favorite ?? true;
   const sb = await clientFor(email);
   const { data: household, error: hError } = await sb.from("households").select("id, week_start, time_zone").single();
   if (hError) throw new Error(hError.message);
@@ -42,7 +44,7 @@ export async function seedPastDinner(
     .from("meals")
     .select("id, source_url")
     .eq("household_id", household.id)
-    .eq("is_favorite", true)
+    .eq("is_favorite", favorite)
     .eq("name", o.mealName)
     .maybeSingle();
   if (found.error) throw new Error(found.error.message);
@@ -57,10 +59,9 @@ export async function seedPastDinner(
         household_id: household.id,
         name: o.mealName,
         base_servings: tacos.baseServings,
-        ingredients: tacos.ingredients as never,
-        veg_swap: tacos.vegSwap as never,
-        is_favorite: true,
-        times_planned: 1,
+        // A one-off dinner (favorite: false) is saved with no ingredients, as a meal only eaten once can be.
+        ...(favorite ? { ingredients: tacos.ingredients as never, veg_swap: tacos.vegSwap as never, times_planned: 1 } : {}),
+        is_favorite: favorite,
         source_url: o.sourceUrl ?? null,
         photo_url: o.photoUrl ?? null,
       })
