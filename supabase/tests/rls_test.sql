@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(259);
+select plan(265);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -686,6 +686,27 @@ select col_not_null('public', 'households', 'prefer_organic', '0018 prefer_organ
 select col_default_is('public', 'households', 'prefer_organic', 'false', '0018 prefer_organic defaults to false');
 select col_not_null('public', 'kroger_matches', 'organic_fallback', '0018 kroger_matches.organic_fallback is not null');
 select col_default_is('public', 'kroger_matches', 'organic_fallback', 'false', '0018 organic_fallback defaults to false');
+
+-- 0019: people.updated_at moves on every save, is never the client's, and a save made from a stale read matches nothing.
+select col_not_null('public', 'people', 'updated_at', '0019 people.updated_at is not null');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+insert into t_kv select 'P_A_READ', updated_at::text from public.people where name = 'P-A';
+update public.people set appetite = 1.25, updated_at = '2000-01-01' where name = 'P-A';
+select ok((select updated_at > (select v::timestamptz from t_kv where k = 'P_A_READ') from public.people where name = 'P-A'),
+          '0019 a save moves updated_at on, whatever the client sent');
+-- The other phone saves from the read it made before that save: it matches no row and changes nothing.
+update public.people set appetite = 0.75
+  where name = 'P-A' and updated_at = (select v::timestamptz from t_kv where k = 'P_A_READ');
+select is((select appetite from public.people where name = 'P-A'), 1.25::numeric, '0019 a save from a stale read changes nothing');
+-- A save from the current read goes through.
+insert into t_kv select 'P_A_NOW', updated_at::text from public.people where name = 'P-A';
+update public.people set appetite = 0.75
+  where name = 'P-A' and updated_at = (select v::timestamptz from t_kv where k = 'P_A_NOW');
+select is((select appetite from public.people where name = 'P-A'), 0.75::numeric, '0019 a save from the current read goes through');
+select lives_ok($q$insert into public.people (household_id, name, updated_at) values ((select v::uuid from t_kv where k = 'HA'), 'Guest', '2000-01-01')$q$, '0019 a person can be added');
+select ok((select updated_at > '2001-01-01' from public.people where name = 'Guest'), '0019 a new person''s updated_at is the database''s, not the client''s');
+delete from public.people where name = 'Guest';
+reset role;
 
 select * from finish();
 rollback;

@@ -602,6 +602,7 @@ export type Database = {
           id: string
           name: string
           sort: number
+          updated_at: string
         }
         Insert: {
           age?: number | null
@@ -614,6 +615,7 @@ export type Database = {
           id?: string
           name: string
           sort?: number
+          updated_at?: string
         }
         Update: {
           age?: number | null
@@ -626,6 +628,7 @@ export type Database = {
           id?: string
           name?: string
           sort?: number
+          updated_at?: string
         }
         Relationships: [
           {

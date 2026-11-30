@@ -8,6 +8,8 @@ export interface Person {
   appetite: number;
   dislikes: string[];
   allergies?: string[]; // optional on purpose: read as `?? []` (cached lists and old rows have none)
+  /** When the row was last saved, as read: a save only writes over the row it read. Absent on cached lists and old rows. */
+  updatedAt?: string;
 }
 
 export type Role =

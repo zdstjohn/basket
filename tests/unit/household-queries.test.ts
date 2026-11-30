@@ -6,6 +6,7 @@ import {
   deletePerson,
   getMyHousehold,
   listPeople,
+  StalePersonError,
   updateHousehold,
   upsertPerson,
 } from "@/lib/db/queries/household";
@@ -144,6 +145,66 @@ describe("upsertPerson", () => {
     expect(find(calls, "update")).toEqual([person]);
     expect(find(calls, "eq")).toEqual(["id", "p1"]);
     expect(find(calls, "insert")).toBeUndefined();
+  });
+});
+
+describe("upsertPerson only writes over the row it read", () => {
+  // Each awaited query takes the next result, in order.
+  function sequence(results: { data: unknown; error: unknown }[]) {
+    const calls: Call[] = [];
+    let i = 0;
+    const builder: unknown = new Proxy(
+      {},
+      {
+        get(_t, prop) {
+          if (prop === "then") return (resolve: (v: unknown) => unknown) => resolve(results[i++]);
+          return (...args: unknown[]) => {
+            calls.push([String(prop), args]);
+            return builder;
+          };
+        },
+      },
+    );
+    const sb = { from: (t: string) => (calls.push(["from", [t]]), builder) } as unknown as SupabaseClient<Database>;
+    return { sb, calls };
+  }
+  const read = "2026-11-30T10:00:00.123456+00:00";
+  const mine = { id: "p1", name: "Mom", age: 39, diet: "vegetarian" as const, appetite: 1.25, dislikes: [], allergies: [], updatedAt: read };
+
+  it("reads updated_at into the person", async () => {
+    const { sb } = mockClient({ data: [{ ...row, updated_at: read }], error: null });
+    expect((await listPeople(sb, "h1"))[0].updatedAt).toBe(read);
+  });
+
+  it("matches the row on the updated_at it read, and never sends updated_at itself", async () => {
+    const { sb, calls } = sequence([{ data: { ...row, updated_at: "2026-11-30T10:00:05Z" }, error: null }]);
+    const saved = await upsertPerson(sb, "h1", mine);
+    expect(find(calls, "update")).toEqual([{ name: "Mom", age: 39, diet: "vegetarian", appetite: 1.25, dislikes: [], allergies: [] }]);
+    expect(calls.filter(([n]) => n === "eq").map(([, a]) => a)).toEqual([["id", "p1"], ["updated_at", read]]);
+    expect(saved.updatedAt).toBe("2026-11-30T10:00:05Z");
+  });
+
+  it("a stale save writes nothing and throws with the latest person", async () => {
+    const theirs = { ...row, allergies: ["sesame"], updated_at: "2026-11-30T10:00:03Z" };
+    const { sb } = sequence([{ data: null, error: null }, { data: theirs, error: null }]);
+    const err = await upsertPerson(sb, "h1", mine).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StalePersonError);
+    expect((err as StalePersonError).latest).toMatchObject({ id: "p1", allergies: ["sesame"], appetite: 1, updatedAt: "2026-11-30T10:00:03Z" });
+  });
+
+  it("a person deleted on the other phone is a stale save with no latest", async () => {
+    const { sb } = sequence([{ data: null, error: null }, { data: null, error: null }]);
+    const err = await upsertPerson(sb, "h1", mine).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StalePersonError);
+    expect((err as StalePersonError).latest).toBeNull();
+  });
+
+  it("a person read before updated_at existed saves as before", async () => {
+    const { sb, calls } = sequence([{ data: row, error: null }]);
+    const { updatedAt: _u, ...old } = mine;
+    void _u;
+    await upsertPerson(sb, "h1", old);
+    expect(calls.filter(([n]) => n === "eq").map(([, a]) => a)).toEqual([["id", "p1"]]);
   });
 });
 

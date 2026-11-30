@@ -24,7 +24,16 @@ function toPerson(row: PersonRow): Person {
     appetite: Number(row.appetite),
     dislikes: row.dislikes,
     allergies: row.allergies ?? [],
+    ...(row.updated_at ? { updatedAt: row.updated_at } : {}),
   };
+}
+
+/** The person was changed (or deleted) on another phone after this one read them. Nothing was written. */
+export class StalePersonError extends Error {
+  constructor(readonly latest: Person | null) {
+    super("changed elsewhere");
+    this.name = "StalePersonError";
+  }
 }
 
 /** The household the signed-in user belongs to (row-level security does the filtering). */
@@ -53,26 +62,36 @@ export async function listPeople(sb: Sb, householdId: string): Promise<Person[]>
   return (data ?? []).map(toPerson);
 }
 
-/** Updates the person when `p.id` is set, otherwise adds them at position `sort`. */
+/**
+ * Updates the person when `p.id` is set, otherwise adds them at position `sort`. An update carries the
+ * `updatedAt` it read and only writes while the row still has it: if another phone saved in between, nothing is
+ * written and a StalePersonError brings the latest row.
+ */
 export async function upsertPerson(
   sb: Sb,
   householdId: string,
   p: PersonInput,
   sort?: number,
 ): Promise<Person> {
-  const { id, ...fields } = p;
-  const query = id
-    ? sb.from("people").update(fields).eq("id", id)
-    : sb
-        .from("people")
-        .insert({
-          household_id: householdId,
-          ...fields,
-          ...(sort === undefined ? {} : { sort }),
-        });
-  const { data, error } = await query.select().single();
+  const { id, updatedAt, ...fields } = p;
+  if (!id) {
+    const { data, error } = await sb
+      .from("people")
+      .insert({ household_id: householdId, ...fields, ...(sort === undefined ? {} : { sort }) })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return toPerson(data);
+  }
+  let update = sb.from("people").update(fields).eq("id", id);
+  // A person read before updated_at existed (an old cached row) saves as before.
+  if (updatedAt) update = update.eq("updated_at", updatedAt);
+  const { data, error } = await update.select().maybeSingle();
   if (error) throw new Error(error.message);
-  return toPerson(data);
+  if (data) return toPerson(data);
+  const latest = await sb.from("people").select("*").eq("id", id).maybeSingle();
+  if (latest.error) throw new Error(latest.error.message);
+  throw new StalePersonError(latest.data ? toPerson(latest.data) : null);
 }
 
 export async function deletePerson(sb: Sb, id: string): Promise<void> {

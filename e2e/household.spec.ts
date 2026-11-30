@@ -164,6 +164,50 @@ test("an allergy added on another phone shows up here and is not wiped by a save
   await context.close();
 });
 
+test.describe("a near-simultaneous save", () => {
+  // WebKit lets requests from a worker-controlled page skip page.route.
+  test.use({ serviceWorkers: "block" });
+
+  test("two phones save one person at once: the later save writes nothing and shows the latest", async ({ page, browser }) => {
+    await createHousehold(page, "household-race");
+    const { context, page: other } = await joinAsPartner(page, browser); // leaves phone 1 on /household
+    // This phone hears nothing of the other's save before its own: its reload of the people list never arrives.
+    await page.route("**/rest/v1/people?*", (route) =>
+      route.request().method() === "GET" && route.request().url().includes("household_id=eq.") ? route.abort() : route.fallback(),
+    );
+    await page.goto("/household");
+    await youngest(page).click();
+    const mine = page.getByRole("form", { name: "Edit Daughter" }).last();
+    await mine.getByLabel("Appetite").selectOption({ label: "Big appetite" });
+
+    await other.goto("/household");
+    await youngest(other).click();
+    const theirs = other.getByRole("form", { name: "Edit Daughter" }).last();
+    await theirs.getByRole("button", { name: "+ sesame" }).click();
+    await theirs.getByRole("button", { name: "Save" }).click();
+    await expect(youngest(other)).toContainText("Allergy: sesame");
+
+    // My save was made from the read before theirs: it writes nothing, says so, and shows what they saved.
+    await mine.getByRole("button", { name: "Save" }).click();
+    await expect(mine.getByText("Someone else changed this person. Here’s the latest.")).toBeVisible();
+    await expect(mine.getByText("That didn’t save. Try again.")).toHaveCount(0);
+    await expect(mine.getByRole("button", { name: "Remove sesame" })).toBeVisible();
+    await expect(mine.getByLabel("Appetite")).toHaveValue("1");
+    await expect(youngest(page)).toContainText("Allergy: sesame");
+
+    // Saving again, from the latest, goes through and keeps their allergy.
+    await mine.getByLabel("Appetite").selectOption({ label: "Big appetite" });
+    await mine.getByRole("button", { name: "Save" }).click();
+    await expect(mine).toHaveCount(0);
+    await page.unroute("**/rest/v1/people?*");
+    await page.reload();
+    await expect(youngest(page)).toContainText("Allergy: sesame");
+    await youngest(page).click();
+    await expect(page.getByRole("form", { name: "Edit Daughter" }).last().getByLabel("Appetite")).toHaveValue("1.25");
+    await context.close();
+  });
+});
+
 test("Prefer organic: off at first, turned on, and still on after a reload", async ({ page }) => {
   await createHousehold(page, "household-organic");
   await page.goto("/household");

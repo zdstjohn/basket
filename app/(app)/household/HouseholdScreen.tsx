@@ -21,6 +21,7 @@ import {
   createInviteLink,
   deletePerson,
   listPeople,
+  StalePersonError,
   updateHousehold,
   upsertPerson,
 } from "@/lib/db/queries/household";
@@ -132,7 +133,23 @@ export function HouseholdScreen({
   }
 
   async function savePerson(draft: PersonDraft) {
-    const person = await upsertPerson(sb, household.id, draft, draft.id ? undefined : people.length);
+    let person: Person;
+    try {
+      person = await upsertPerson(sb, household.id, draft, draft.id ? undefined : people.length);
+    } catch (e) {
+      // The other phone saved first: the row shows what it saved, and the editor reloads (it reads the error too).
+      // Deleted there: the person goes from here as well.
+      if (e instanceof StalePersonError) {
+        const latest = e.latest;
+        if (latest) setPeople((list) => list.map((p) => (p.id === latest.id ? latest : p)));
+        else {
+          setPeople((list) => list.filter((p) => p.id !== draft.id));
+          setEditing(null);
+          return;
+        }
+      }
+      throw e;
+    }
     setPeople((list) =>
       draft.id ? list.map((p) => (p.id === person.id ? person : p)) : [...list, person],
     );
