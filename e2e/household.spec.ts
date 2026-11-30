@@ -206,6 +206,32 @@ test.describe("a near-simultaneous save", () => {
     await expect(page.getByRole("form", { name: "Edit Daughter" }).last().getByLabel("Appetite")).toHaveValue("1.25");
     await context.close();
   });
+
+  test("a person deleted on the other phone: my save says so and they are gone here too", async ({ page, browser }) => {
+    await createHousehold(page, "household-race-delete");
+    const { context, page: other } = await joinAsPartner(page, browser);
+    await page.route("**/rest/v1/people?*", (route) =>
+      route.request().method() === "GET" && route.request().url().includes("household_id=eq.") ? route.abort() : route.fallback(),
+    );
+    await page.goto("/household");
+    await expect(page.getByTestId("person-row")).toHaveCount(5);
+    await youngest(page).click();
+    const mine = page.getByRole("form", { name: "Edit Daughter" }).last();
+    await mine.getByLabel("Appetite").selectOption({ label: "Big appetite" });
+
+    await other.goto("/household");
+    await youngest(other).click();
+    const theirs = other.getByRole("form", { name: "Edit Daughter" }).last();
+    await theirs.getByRole("button", { name: "Delete" }).click();
+    await theirs.getByRole("group", { name: "Confirm delete" }).getByRole("button", { name: "Delete" }).click();
+    await expect(other.getByTestId("person-row")).toHaveCount(4);
+
+    await mine.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Removed on the other phone." })).toBeVisible();
+    await expect(page.getByRole("form", { name: "Edit Daughter" })).toHaveCount(0);
+    await expect(page.getByTestId("person-row")).toHaveCount(4);
+    await context.close();
+  });
 });
 
 test("Prefer organic: off at first, turned on, and still on after a reload", async ({ page }) => {

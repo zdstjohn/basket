@@ -68,6 +68,8 @@ export function HouseholdScreen({
   const sb = useMemo(() => createBrowserClient(), []);
   const [people, setPeople] = useState(initialPeople);
   const [editing, setEditing] = useState<string | "new" | null>(null);
+  // A save found the person deleted on the other phone: they are gone from here too, and this says why.
+  const [removedElsewhere, setRemovedElsewhere] = useState(false);
   const [budget, setBudget] = useState(formatDollars(household.budget_cents));
   const [cushion, setCushion] = useState(formatExtra(household.cushion_cents));
   const saved = useRef({ budget: household.budget_cents, cushion: household.cushion_cents });
@@ -145,6 +147,7 @@ export function HouseholdScreen({
         else {
           setPeople((list) => list.filter((p) => p.id !== draft.id));
           setEditing(null);
+          setRemovedElsewhere(true);
           return;
         }
       }
@@ -230,7 +233,10 @@ export function HouseholdScreen({
                   person={p}
                   label={personLabel(p, people)}
                   expanded={editing === p.id}
-                  onClick={() => setEditing(editing === p.id ? null : p.id)}
+                  onClick={() => {
+                    setRemovedElsewhere(false);
+                    setEditing(editing === p.id ? null : p.id);
+                  }}
                 />
                 {editing === p.id && (
                   <div className="pb-3">
@@ -252,10 +258,20 @@ export function HouseholdScreen({
               </li>
             )}
           </ul>
+          <p role="status" className={removedElsewhere ? "text-small font-semibold text-ink" : "sr-only"}>
+            {removedElsewhere ? "Removed on the other phone." : ""}
+          </p>
           <p className="text-small text-ink-soft">
             Tap a person to change what they won’t eat or are allergic to.
           </p>
-          <Button variant="ghost" className="self-start" onClick={() => setEditing("new")}>
+          <Button
+            variant="ghost"
+            className="self-start"
+            onClick={() => {
+              setRemovedElsewhere(false);
+              setEditing("new");
+            }}
+          >
             + Add person
           </Button>
         </section>
