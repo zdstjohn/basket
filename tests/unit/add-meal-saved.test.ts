@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { matchedWords, parseSavedAddMeal } from "@/lib/add-meal-saved";
+import { blankDraft, matchedWords, parseSavedAddMeal } from "@/lib/add-meal-saved";
+import { RecipeDraftSchema } from "@/lib/ai/schemas";
 import { familyOfFive } from "@/lib/fixtures/household";
 import { failureForStatus, loginUrl, messageFor, ApiFailure } from "@/components/add-meal/api";
 
@@ -32,11 +33,34 @@ describe("parseSavedAddMeal", () => {
       { ...ok, query: 3 },
       { ...ok, saveFavorite: "yes" },
       { ...ok, draft: { name: "x" } },
-      { ...ok, draft: { ...draft, ingredients: [] } },
+      { ...ok, draft: { ...draft, ingredients: "none" } },
       { ...ok, draft: { ...draft, sourceUrl: "javascript:alert(1)" } },
     ]) {
       expect(parseSavedAddMeal(bad)).toBeNull();
     }
+  });
+});
+
+describe("a meal typed by hand", () => {
+  it("starts from its name alone", () => {
+    const d = blankDraft("  Tacos ");
+    expect(d.name).toBe("Tacos");
+    expect(d.ingredients).toEqual([]);
+    expect(d.steps).toBeNull();
+    expect(d).toMatchObject({
+      baseServings: 4, vegSwap: null, sourceUrl: null, photo: null, personChanges: [],
+      totalMinutes: null, method: null, makeAhead: false, rating: null, ratingCount: null, likes: null,
+    });
+  });
+  it("refuses an empty name and cuts a long one", () => {
+    expect(() => blankDraft("   ")).toThrow();
+    expect(blankDraft("x".repeat(200)).name).toHaveLength(120);
+  });
+  it("survives a reload with no ingredients yet, though the API still needs one", () => {
+    const saved = { tab: "paste", query: "", paste: "", saveFavorite: true, draft: blankDraft("Tacos") };
+    expect(parseSavedAddMeal(saved)?.draft?.name).toBe("Tacos");
+    expect(parseSavedAddMeal(saved)?.draft?.ingredients).toEqual([]);
+    expect(RecipeDraftSchema.safeParse(blankDraft("Tacos")).success).toBe(false);
   });
 });
 

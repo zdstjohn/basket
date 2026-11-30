@@ -30,9 +30,12 @@ export function IngredientEditor({
   onDone: (lines: IngredientLine[]) => void;
   onCancel: () => void;
 }) {
-  const [next, setNext] = useState(lines.length);
+  // A meal typed by hand has no lines yet: it starts with one empty row to fill in.
+  const [next, setNext] = useState(Math.max(1, lines.length));
   const [rows, setRows] = useState<Row[]>(() =>
-    lines.map((l, key) => ({ key, canonical: l.canonical, amount: String(l.amount), unit: l.unit, role: l.role, note: l.note })),
+    lines.length === 0
+      ? [{ key: 0, canonical: "", amount: "1", unit: "each", role: "other" }]
+      : lines.map((l, key) => ({ key, canonical: l.canonical, amount: String(l.amount), unit: l.unit, role: l.role, note: l.note })),
   );
   const [error, setError] = useState<string | null>(null);
 

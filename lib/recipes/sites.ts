@@ -22,3 +22,14 @@ export function siteForHost(host: string): { domain: string; name: string } | nu
   const h = host.toLowerCase().replace(/\.$/, '');
   return RECIPE_SITES.find((s) => h === s.domain || h.endsWith(`.${s.domain}`)) ?? null;
 }
+
+/** The name to credit for a recipe link: the known site's name ("Budget Bytes"), else its host; null for no link. */
+export function siteName(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const host = new URL(url).hostname;
+    return siteForHost(host)?.name ?? (host.replace(/^www\./, '') || null);
+  } catch {
+    return null;
+  }
+}

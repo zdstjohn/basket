@@ -316,8 +316,9 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     () => !!draft && !!people && draftFlags(draft, people, checkNames).some((f) => f.kind === "allergy"),
     [draft, people, checkNames],
   );
-  // Nothing can be added until the recipe and the household (for the allergy check) have both arrived.
-  const cantAdd = !draft || !weekStart || people === null;
+  // Nothing can be added until the recipe and the household (for the allergy check) have both arrived,
+  // and a meal typed by hand has at least one ingredient.
+  const cantAdd = !draft || draft.ingredients.length === 0 || !weekStart || people === null;
 
   return (
     <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
@@ -372,6 +373,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
           onIngredients={(ingredients) => draft && setDraft({ ...draft, ingredients })}
           onChanges={(personChanges) => draft && setDraft({ ...draft, personChanges })}
           optionNames={checkNames}
+          // A meal typed by hand starts with no ingredients: the editor opens at once.
+          startEditing={!!draft && draft.ingredients.length === 0}
           saveFavorite={saveFavorite}
           onSaveFavorite={setSaveFavorite}
           heroRef={heroRef}

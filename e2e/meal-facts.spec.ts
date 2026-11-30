@@ -1,0 +1,137 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { createHousehold } from "./helpers/household";
+import { routeFoodImages } from "./helpers/fixtures";
+
+// Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
+test.use({ serviceWorkers: "block" });
+
+test.beforeEach(async ({ page }) => {
+  await routeFoodImages(page);
+});
+
+async function atLeast44(...controls: Locator[]) {
+  for (const c of controls) {
+    const box = (await c.boundingBox())!;
+    const what = String(await c.textContent());
+    expect(box.height, what).toBeGreaterThanOrEqual(43.5);
+    expect(box.width, what).toBeGreaterThanOrEqual(43.5);
+  }
+}
+
+async function noSidewaysScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+}
+
+test("a recipe's time, method and rating show on the draft and the meal, and can be changed", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await createHousehold(page, "meal-facts");
+
+  await page.goto("/week/add?day=tue&slot=dinner");
+  await page.getByLabel(/What.s for dinner\?/).fill("tacos");
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: /^Chicken tacos/ }).click();
+  const draftLine = page.getByRole("region", { name: "Draft recipe" }).getByTestId("meal-facts");
+  await expect(draftLine).toContainText("30 min");
+  await expect(draftLine).toContainText("★ 4.7");
+  // The recipe page has no Edit.
+  await expect(draftLine.getByRole("button")).toHaveCount(0);
+  await noSidewaysScroll(page);
+  await page.getByRole("button", { name: "Add to Tuesday" }).click();
+  await expect(page).toHaveURL(/\/week$/);
+
+  await page.getByTestId("day-row-tue").getByRole("button").first().click();
+  const sheet = page.getByRole("dialog", { name: "Chicken tacos" });
+  const line = sheet.getByTestId("meal-facts");
+  await expect(line).toContainText("30 min · Stovetop · ★ 4.7 from 1,203 ratings");
+  const edit = line.getByRole("button", { name: "Edit" });
+  await atLeast44(edit);
+  await edit.click();
+
+  const editor = page.getByRole("dialog", { name: "Time and how it’s cooked" });
+  await expect(editor).toContainText("Chicken tacos");
+  await expect(editor.getByRole("heading", { name: "Also saved with this meal" })).toBeVisible();
+  await expect(editor).toContainText("2 steps and ★ 4.7 from 1,203 ratings, from Allrecipes. Only your household sees the steps.");
+  const minutes = editor.getByLabel("Start to table");
+  await expect(minutes).toHaveValue("30");
+  await expect(editor.getByRole("button", { name: "Stovetop" })).toHaveAttribute("aria-pressed", "true");
+  // Tapping the chosen one clears it.
+  await editor.getByRole("button", { name: "Stovetop" }).click();
+  await expect(editor.getByRole("button", { name: "Stovetop" })).toHaveAttribute("aria-pressed", "false");
+  await minutes.fill("45");
+  const slow = editor.getByRole("button", { name: "Slow cooker" });
+  await slow.click();
+  await expect(slow).toHaveAttribute("aria-pressed", "true");
+  const ahead = editor.getByRole("checkbox", { name: "Can be made ahead" });
+  await ahead.check();
+  const save = editor.getByRole("button", { name: "Save" });
+  await atLeast44(minutes, slow, editor.getByRole("button", { name: "Stovetop" }), save);
+  await noSidewaysScroll(page);
+  await save.click();
+  await expect(editor).toBeHidden();
+  await expect(line).toContainText("45 min · Slow cooker · ★ 4.7 from 1,203 ratings");
+
+  await page.reload();
+  await page.getByTestId("day-row-tue").getByRole("button").first().click();
+  const again = page.getByRole("dialog", { name: "Chicken tacos" });
+  await expect(again.getByTestId("meal-facts")).toContainText("45 min · Slow cooker · ★ 4.7 from 1,203 ratings");
+  await again.getByTestId("meal-facts").getByRole("button", { name: "Edit" }).click();
+  const reopened = page.getByRole("dialog", { name: "Time and how it’s cooked" });
+  await expect(reopened.getByRole("checkbox", { name: "Can be made ahead" })).toBeChecked();
+});
+
+test("Type it myself starts a meal by hand with no call for a draft, and it survives a reload", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await createHousehold(page, "type-it");
+  const draftCalls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/meals/draft")) draftCalls.push(r.url());
+  });
+
+  await page.goto("/week/add?day=mon&slot=dinner");
+  await page.getByRole("tab", { name: "Paste" }).click();
+  const typeIt = page.getByRole("button", { name: "Type it myself" });
+  await atLeast44(typeIt);
+  await typeIt.click();
+  const name = page.getByLabel("What’s it called?");
+  await expect(page.getByLabel("Recipe text or link")).toHaveCount(0);
+  const start = page.getByRole("button", { name: "Start" });
+  await expect(start).toBeDisabled();
+  await name.fill("Grilled cheese");
+  await atLeast44(name, start);
+  await start.click();
+
+  const page1 = page.getByRole("region", { name: "Draft recipe" });
+  await expect(page1.getByRole("heading", { name: "Grilled cheese" })).toBeVisible();
+  // The ingredient editor is open at once, and nothing can be added yet.
+  await expect(page1.getByRole("group", { name: "Ingredient 1" })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add to Monday" });
+  await expect(add).toBeDisabled();
+  await noSidewaysScroll(page);
+
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Draft recipe" }).getByRole("heading", { name: "Grilled cheese" })).toBeVisible();
+  const row = page.getByRole("group", { name: "Ingredient 1" });
+  await expect(row).toBeVisible();
+  await row.getByLabel("Name").fill("bread");
+  await row.getByLabel("Amount").fill("8");
+  await row.getByLabel("Unit").fill("each");
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Bread" })).toBeVisible();
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page).toHaveURL(/\/week$/);
+
+  await page.getByTestId("day-row-mon").getByRole("button").first().click();
+  const sheet = page.getByRole("dialog", { name: "Grilled cheese" });
+  const line = sheet.getByTestId("meal-facts");
+  await expect(line).toContainText("No time saved yet");
+  const addFacts = line.getByRole("button", { name: "Add" });
+  await atLeast44(addFacts);
+  await addFacts.click();
+  const editor = page.getByRole("dialog", { name: "Time and how it’s cooked" });
+  // Nothing else came from a recipe page.
+  await expect(editor.getByRole("heading", { name: "Also saved with this meal" })).toHaveCount(0);
+  await noSidewaysScroll(page);
+
+  expect(draftCalls).toEqual([]);
+});

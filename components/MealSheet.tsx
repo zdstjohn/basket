@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Bookmark, ChevronRight, X } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { DislikeBox } from "@/components/flags/DislikeBox";
+import { MealFacts } from "@/components/MealFacts";
+import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -13,7 +15,7 @@ import { Stepper } from "@/components/ui/Stepper";
 import { ErrorBanner } from "@/components/ui/states";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { setMealPhoto, setPersonChanges, toMeal, updateMeal } from "@/lib/db/queries/meals";
+import { setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
 import { setWeekMeal } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
@@ -26,6 +28,7 @@ import { latestAnswer, verdictWords, type Verdict, type Vote } from "@/lib/domai
 import type { Day } from "@/lib/domain/weeks";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
+import { siteName } from "@/lib/recipes/sites";
 import { servingsText } from "@/lib/text/typography";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
@@ -66,6 +69,7 @@ export function MealSheet({
   // How the family answered the last time they ate this (all dates). A failed read just leaves the line out.
   const [last, setLast] = useState<Verdict | null>(null);
   const [changing, setChanging] = useState(false);
+  const [editingFacts, setEditingFacts] = useState(false);
   useEffect(() => {
     let alive = true;
     listVerdicts(sb, householdId, { mealId: meal.id })
@@ -92,6 +96,8 @@ export function MealSheet({
   const asTile = demoted || photoVerdict("hero", meal.photo_width) === "demote";
   const target = override ?? base;
   const scaled = people.length === 0 ? [] : scaleMeal(domainMeal, people, override ?? undefined);
+  const facts = toFacts(meal);
+  const source = siteName(meal.source_url);
   const credit = !meal.photo_path && meal.photo_url ? meal.photo_credit : null;
 
   async function run(action: () => Promise<void>, failure: string) {
@@ -120,6 +126,12 @@ export function MealSheet({
       () => setWeekMeal(sb, weekMeal.week_id, day, weekMeal.slot, meal.id, n > 0 ? base + n : null),
       "We couldn’t change that. Try again.",
     );
+
+  // Throws on failure, so the sheet can say so and stay open.
+  async function saveFacts(patch: FactsPatch) {
+    await setMealFacts(sb, meal.id, patch);
+    await onChanged();
+  }
 
   // Leave out or swap saves at once, so a favorite remembers it.
   const saveChanges = (next: PersonChange[]) =>
@@ -164,6 +176,7 @@ export function MealSheet({
             className=""
           />
         ))}
+        <MealFacts facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
         {last && lastWords && (
           <div className="flex items-center justify-between gap-3">
             <p data-testid="last-time" className="min-w-0 text-small text-ink-soft">
@@ -197,6 +210,8 @@ export function MealSheet({
             </ul>
           </section>
         )}
+
+        {/* CookDoubleRow (a later plan) goes here, just before the controls. */}
 
         <div className="flex items-center justify-between gap-3 border-y border-line py-2">
           <p className="text-small font-semibold">Leftovers: +{servingsText(extra)}</p>
@@ -250,6 +265,9 @@ export function MealSheet({
         </Button>
         {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry} />}
       </div>
+      {editingFacts && (
+        <MealFactsSheet mealName={meal.name} facts={facts} source={source} onSave={saveFacts} onClose={() => setEditingFacts(false)} />
+      )}
       {changing && last && (
         <VerdictSheet mealName={meal.name} people={people} initial={last.votes} onSave={changeAnswer} onClose={() => setChanging(false)} />
       )}

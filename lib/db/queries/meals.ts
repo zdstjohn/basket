@@ -3,8 +3,8 @@ import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange } from '@/lib/domain/flags';
-import { cleanFacts } from '@/lib/domain/method';
-import type { IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
+import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
+import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 
 type Sb = SupabaseClient<Database>;
 
@@ -53,6 +53,33 @@ export function toMeal(row: MealRow): Meal {
     isFavorite: row.is_favorite,
     personChanges: parseChanges(row.person_changes),
   };
+}
+
+/** The meal's facts as saved, read back through the same cleaners that wrote them. */
+export function toFacts(row: MealRow): MealFacts {
+  return cleanFacts({
+    steps: row.steps,
+    totalMinutes: row.total_minutes,
+    method: row.method,
+    makeAhead: row.make_ahead,
+    rating: row.rating === null ? null : Number(row.rating),
+    ratingCount: row.rating_count,
+    likes: row.likes,
+  });
+}
+
+/** The time and method the household set by hand. Minutes go through cleanMinutes; anything outside 1–2,880 is no time. */
+export async function setMealFacts(
+  sb: Sb,
+  mealId: string,
+  patch: { totalMinutes: number | null; method: CookMethod | null; makeAhead: boolean },
+): Promise<MealRow> {
+  const method = patch.method !== null && patch.method in METHOD_LABEL ? patch.method : null;
+  return updateMeal(sb, mealId, {
+    total_minutes: cleanMinutes(patch.totalMinutes),
+    method,
+    make_ahead: patch.makeAhead === true,
+  });
 }
 
 type AllergyRow = { id: string; allergies: string[] | null };

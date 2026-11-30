@@ -117,6 +117,16 @@ export function cookMethod(title: string, steps: string[] | null): CookMethod | 
 
 const count = (n: number): string => n.toLocaleString('en-US');
 
+/** "★ 4.7 from 812 ratings" (or "★ 4.7" with no count), else "♥ 2,340 likes"; null when the page gave neither. */
+function popularity(f: MealFacts): string | null {
+  if (f.rating !== null) {
+    const n = f.ratingCount;
+    return n !== null && n > 0 ? `★ ${f.rating} from ${count(n)} ${n === 1 ? 'rating' : 'ratings'}` : `★ ${f.rating}`;
+  }
+  if (f.likes !== null && f.likes > 0) return `♥ ${count(f.likes)} ${f.likes === 1 ? 'like' : 'likes'}`;
+  return null;
+}
+
 /**
  * "40 min · Stovetop · ★ 4.7 from 812 ratings", or "♥ 2,340 likes" when there is no rating; null when there is
  * nothing to say. `source` is the recipe's site: callers show it beside the line, it is not part of it.
@@ -126,11 +136,21 @@ export function factsLine(f: MealFacts, source: string | null): string | null {
   const parts: string[] = [];
   if (f.totalMinutes !== null) parts.push(formatMinutes(f.totalMinutes));
   if (f.method !== null) parts.push(METHOD_LABEL[f.method]);
-  if (f.rating !== null) {
-    const n = f.ratingCount;
-    parts.push(n !== null && n > 0 ? `★ ${f.rating} from ${count(n)} ${n === 1 ? 'rating' : 'ratings'}` : `★ ${f.rating}`);
-  } else if (f.likes !== null && f.likes > 0) {
-    parts.push(`♥ ${count(f.likes)} ${f.likes === 1 ? 'like' : 'likes'}`);
-  }
+  const pop = popularity(f);
+  if (pop) parts.push(pop);
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * What else the meal keeps from its recipe page, for the facts editor:
+ * "7 steps and ★ 4.7 from 812 ratings, from Budget Bytes. Only your household sees the steps."; null when nothing.
+ */
+export function alsoSaved(f: MealFacts, source: string | null): string | null {
+  const n = f.steps?.length ?? 0;
+  const steps = n > 0 ? `${count(n)} ${n === 1 ? 'step' : 'steps'}` : null;
+  const pop = popularity(f);
+  if (!steps && !pop) return null;
+  const what = steps && pop ? `${steps} and ${pop}` : (steps ?? pop);
+  const from = source ? `, from ${source}` : '';
+  return `${what}${from}.${steps ? ' Only your household sees the steps.' : ''}`;
 }

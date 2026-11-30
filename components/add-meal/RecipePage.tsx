@@ -5,6 +5,7 @@ import { ChevronRight, Leaf, TriangleAlert } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { DislikeBox } from "@/components/flags/DislikeBox";
 import { IngredientEditor } from "@/components/add-meal/IngredientEditor";
+import { MealFacts } from "@/components/MealFacts";
 import { Button } from "@/components/ui/Button";
 import { Check } from "@/components/ui/Check";
 import { Icon } from "@/components/ui/Icon";
@@ -139,6 +140,8 @@ export function RecipePage({
           Not this one
         </Button>
       </div>
+
+      {draft && <MealFacts facts={draft} className="bk-gutter mt-1" />}
 
       {!draft || !meal ? (
         <div className="bk-gutter mt-4">

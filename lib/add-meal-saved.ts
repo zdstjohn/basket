@@ -1,4 +1,5 @@
-import { RecipeDraftSchema, type RecipeDraft } from '@/lib/ai/schemas';
+import { z } from 'zod';
+import { IngredientLineSchema, RecipeDraftSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { findFlags } from '@/lib/domain/flags';
 import type { Person } from '@/lib/domain/types';
 
@@ -29,6 +30,36 @@ function readWords(raw: unknown): string[] {
   return raw.filter((w): w is string => typeof w === 'string' && w.length > 0 && w.length <= LONGEST_WORD).slice(0, MOST_WORDS);
 }
 
+/** A stored draft may have no ingredients yet ("Type it myself" before the first line). The API and saveMeal still need one. */
+const SavedDraftSchema = RecipeDraftSchema.extend({ ingredients: z.array(IngredientLineSchema).max(60) });
+
+const MAX_NAME = 120;
+
+/**
+ * A meal started by hand, with only its name ("Type it myself"): no AI, no network. The one empty-name guard:
+ * the name is trimmed (and cut to 120 characters), and an empty one is refused.
+ */
+export function blankDraft(name: string): RecipeDraft {
+  const clean = name.trim().slice(0, MAX_NAME).trim();
+  if (!clean) throw new RangeError('A meal needs a name');
+  return {
+    name: clean,
+    baseServings: 4,
+    ingredients: [],
+    vegSwap: null,
+    sourceUrl: null,
+    photo: null,
+    personChanges: [],
+    steps: null,
+    totalMinutes: null,
+    method: null,
+    makeAhead: false,
+    rating: null,
+    ratingCount: null,
+    likes: null,
+  };
+}
+
 const TABS: AddMealTab[] = ['search', 'paste', 'favorites'];
 
 /** Checks a stored draft: anything malformed is dropped (null), never trusted. */
@@ -39,7 +70,7 @@ export function parseSavedAddMeal(raw: unknown): SavedAddMeal | null {
   if (typeof r.query !== 'string' || typeof r.paste !== 'string' || typeof r.saveFavorite !== 'boolean') return null;
   let draft: RecipeDraft | null = null;
   if (r.draft !== null && r.draft !== undefined) {
-    const parsed = RecipeDraftSchema.safeParse(r.draft);
+    const parsed = SavedDraftSchema.safeParse(r.draft);
     if (!parsed.success) return null;
     draft = parsed.data;
   }
