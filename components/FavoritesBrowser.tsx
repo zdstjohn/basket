@@ -45,12 +45,14 @@ interface History {
 /** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
 function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
   return (
-    <span data-testid="favorite-made" className="line-clamp-2 text-label text-ink-soft">
+    // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" takes three lines on a narrow tile, and the date
+    // must stay in view.
+    <span data-testid="favorite-made" className="block text-label text-ink-soft">
       <strong className="font-semibold text-ink">{strong}</strong>
       {rest && (
         <>
           {" · "}
-          <span className="whitespace-nowrap">{rest}</span>
+          <span className="whitespace-nowrap font-normal">{rest}</span>
         </>
       )}
     </span>
@@ -87,10 +89,12 @@ export function FavoritesBrowser({
   const [warning, setWarning] = useState<{ meal: MealRow; flags: Flag[] } | null>(null);
   // How dinners went. Read apart from the list: if it fails, rows keep "Made N times" in the saved order.
   const [history, setHistory] = useState<History | null>(null);
+  // The household's first slot is its dinner, as on the week's card.
+  const slot = household.slots?.[0] ?? "dinner";
 
   useEffect(() => {
     let alive = true;
-    Promise.all([listVerdicts(sb, household.id), listDinnerDates(sb, household.id)])
+    Promise.all([listVerdicts(sb, household.id), listDinnerDates(sb, household.id, { slot })])
       .then(([verdicts, dinners]) => {
         if (alive) setHistory({ verdicts, dinners });
       })
@@ -100,7 +104,7 @@ export function FavoritesBrowser({
     return () => {
       alive = false;
     };
-  }, [sb, household.id, attempt]);
+  }, [sb, household.id, slot, attempt]);
 
   useEffect(() => {
     let run = 0;

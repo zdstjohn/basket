@@ -19,22 +19,16 @@ const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const weekday = (ymd: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
 
-/** Puts a dinner on the week `daysAgo` days back from today (in the household's time zone), straight in the database. */
+/** A favorite dinner `daysAgo` days back from today (in the household's time zone), with a photo, and what tests need. */
 async function seedDinner(email: string, name: string, daysAgo: number) {
+  const { mealId, date } = await seedPastDinner(email, {
+    mealName: name,
+    daysAgo,
+    photoUrl: "https://images.example.test/soup.jpg",
+  });
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
-  const date = addDays(todayIn(household.time_zone), -daysAgo);
-  const { data: meal, error } = await sb
-    .from("meals")
-    .insert({ household_id: household.id, name, base_servings: 4, photo_url: "https://images.example.test/soup.jpg" })
-    .select()
-    .single();
-  if (error) throw new Error(error.message);
-  const start = weekStartFor(new Date(`${date}T12:00:00Z`), household.week_start as Day, household.time_zone);
-  const week = await getOrCreateWeek(sb, household.id, start);
-  const day = DAY_IDS[new Date(`${date}T00:00:00Z`).getUTCDay()];
-  await setWeekMeal(sb, week.id, day, "dinner", meal.id);
-  return { sb, household, meal, date };
+  return { sb, household, meal: { id: mealId }, date };
 }
 
 const card = (page: Page) => page.getByTestId("verdict-card");
@@ -46,6 +40,37 @@ const TACOS_URL = "https://www.allrecipes.com/recipe/fake-chicken-tacos";
 async function verdictRows(sb: Awaited<ReturnType<typeof clientFor>>) {
   const { data } = await sb.from("meal_verdicts").select("eaten_on, status, votes").order("eaten_on");
   return (data ?? []).map((r) => ({ ...r, votes: Object.values((r.votes ?? {}) as Record<string, string>).sort() }));
+}
+
+/** An older favorite, never eaten, with an onion like the tacos. */
+async function saveOrzo(sb: Awaited<ReturnType<typeof clientFor>>, householdId: string) {
+  const { error } = await sb.from("meals").insert({
+    household_id: householdId,
+    name: "Lemon orzo",
+    base_servings: 4,
+    is_favorite: true,
+    ingredients: [{ canonical: "yellow onion", amount: 1, unit: "each", role: "produce" }],
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** An answer written straight to the database: one vote per person, in the order the people were made. */
+async function answerDirectly(
+  sb: Awaited<ReturnType<typeof clientFor>>,
+  householdId: string,
+  mealId: string,
+  date: string,
+  votes: ("up" | "down" | "skip")[],
+) {
+  const people = (await sb.from("people").select("id").eq("household_id", householdId).order("created_at")).data!;
+  const { error } = await sb.from("meal_verdicts").insert({
+    household_id: householdId,
+    meal_id: mealId,
+    eaten_on: date,
+    status: "answered",
+    votes: Object.fromEntries(people.map((p, i) => [p.id, votes[i]])),
+  });
+  if (error) throw new Error(error.message);
 }
 
 const favoriteRow = (page: Page, name: string) => page.getByTestId("favorite-row").filter({ hasText: name });
@@ -398,9 +423,9 @@ test("a meal most disliked twice goes to the end of Favorites, and search still 
   const email = await createHousehold(page);
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
-  // An older favorite that was never answered: newest first would put the tacos above it.
-  const { error } = await sb.from("meals").insert({ household_id: household.id, name: "Lemon orzo", base_servings: 4, is_favorite: true });
-  if (error) throw new Error(error.message);
+  // An older favorite that was never answered: newest first would put the tacos above it. It has an onion, as the
+  // tacos do, so one search finds both.
+  await saveOrzo(sb, household.id);
   const older = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 2, sourceUrl: TACOS_URL });
   const newer = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 1, sourceUrl: TACOS_URL });
   expect(newer.mealId).toBe(older.mealId);
@@ -436,9 +461,11 @@ test("a meal most disliked twice goes to the end of Favorites, and search still 
   await expect(rows.last()).toContainText("Chicken tacos");
   await expect(rows.last().getByTestId("favorite-made")).toHaveText(`2 of 5 liked it · last had ${monthDay(newer.date)}`);
   await expect(rows.first()).toContainText("Lemon orzo");
-  // A search keeps the saved order.
-  await page.getByLabel("Search favorites").fill("taco");
-  await expect(rows).toHaveCount(1);
+  // A search keeps the saved order (newest first), so the tacos are back on top.
+  await page.getByLabel("Search favorites").fill("onion");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Chicken tacos");
+  await expect(rows.last()).toContainText("Lemon orzo");
 
   const today = DAY_IDS[new Date(`${addDays(newer.date, 1)}T00:00:00Z`).getUTCDay()];
   await page.goto(`/week/add?day=${today}&slot=dinner`);
@@ -452,4 +479,75 @@ test("a meal most disliked twice goes to the end of Favorites, and search still 
   // Only a recipe this household has eaten says so.
   await expect(page.getByTestId("result-made")).toHaveCount(1);
   await page.screenshot({ path: `${shots}/search-made.png` });
+});
+
+test("a didn’t-try answer keeps its date in view on a 360px Favorites tile", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const email = await createHousehold(page);
+  const sb = await clientFor(email);
+  const household = (await getMyHousehold(sb))!;
+  // Five days back: past the card's three days, so only Favorites shows it.
+  const { mealId, date } = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 5 });
+  await answerDirectly(sb, household.id, mealId, date, ["up", "up", "up", "down", "skip"]);
+
+  await page.goto("/favorites");
+  const made = favoriteRow(page, "Chicken tacos").getByTestId("favorite-made");
+  await expect(made).toHaveText(`3 of 4 liked it · 1 didn’t try · last had ${monthDay(date)}`);
+  const rest = made.getByText(`last had ${monthDay(date)}`, { exact: true });
+  await expect(rest).toBeVisible();
+  // Not clipped: the line shows all it holds, the date sits inside it, and the tile is inside the screen.
+  const clip = await made.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+  expect(clip.scroll).toBeLessThanOrEqual(clip.client);
+  // At today's sizes this line takes two lines on a 140px tile, so a two-line clamp would not yet cut it; a longer
+  // line would. The line is never clamped, whatever it holds.
+  expect(await made.evaluate((el) => getComputedStyle(el).getPropertyValue("-webkit-line-clamp"))).toBe("none");
+  const line = (await made.boundingBox())!;
+  const box = (await rest.boundingBox())!;
+  expect(box.height).toBeGreaterThan(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(line.y + line.height + 0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(line.x + line.width + 0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(360);
+});
+
+test("if how dinners went can’t be read, Favorites and search look as they did before", async ({ page }) => {
+  const email = await createHousehold(page);
+  const sb = await clientFor(email);
+  const household = (await getMyHousehold(sb))!;
+  await saveOrzo(sb, household.id);
+  // Disliked by most twice: with the answers read, the tacos would go last and search would say so.
+  const a = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 5, sourceUrl: TACOS_URL });
+  const b = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 6, sourceUrl: TACOS_URL });
+  await answerDirectly(sb, household.id, a.mealId, a.date, ["down", "down", "down", "up", "up"]);
+  await answerDirectly(sb, household.id, b.mealId, b.date, ["down", "down", "down", "up", "up"]);
+
+  let aborted = 0;
+  await page.route("**/rest/v1/meal_verdicts*", (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    aborted++;
+    return route.abort();
+  });
+
+  await page.goto("/favorites");
+  const rows = page.getByTestId("favorite-row");
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => aborted).toBeGreaterThan(0);
+  // Saved order (newest first), and the words from before this change.
+  await expect(rows.first()).toContainText("Chicken tacos");
+  await expect(rows.first().getByTestId("favorite-made")).toHaveText("Made 1 time");
+  await expect(rows.last()).toContainText("Lemon orzo");
+  await expect(rows.last().getByTestId("favorite-made")).toHaveText("Not made yet");
+  // No error on the screen (Next's empty route announcer is an alert too, so the words are checked).
+  await expect(page.getByText("Couldn’t load your favorites.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+
+  aborted = 0;
+  const today = DAY_IDS[new Date(`${addDays(a.date, 5)}T00:00:00Z`).getUTCDay()];
+  await page.goto(`/week/add?day=${today}&slot=dinner`);
+  await expect.poll(() => aborted).toBeGreaterThan(0);
+  await page.getByLabel(/What.s for dinner\?/).fill("tacos");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ })).toBeVisible();
+  await expect(page.getByTestId("result-made")).toHaveCount(0);
 });

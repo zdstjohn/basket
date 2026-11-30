@@ -22,11 +22,12 @@ const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 /**
  * Puts a favorite dinner `daysAgo` days back from today (in the household's time zone) straight in the database,
  * with the test user's own session. The date may fall in this week's row or last week's; the right one is found or made.
- * The meal is found by name, or made with the tacos fixture's ingredients and planned once.
+ * The favorite is found by name, or made with the tacos fixture's ingredients and planned once. A found meal must
+ * have the link asked for (none when none is given), so a test never quietly seeds a different recipe.
  */
 export async function seedPastDinner(
   email: string,
-  o: { mealName: string; daysAgo: number; sourceUrl?: string },
+  o: { mealName: string; daysAgo: number; sourceUrl?: string; photoUrl?: string },
 ): Promise<{ mealId: string; date: string }> {
   const sb = await clientFor(email);
   const { data: household, error: hError } = await sb.from("households").select("id, week_start, time_zone").single();
@@ -37,7 +38,18 @@ export async function seedPastDinner(
   // The week screen may be making this week's row at the same moment; this finds it either way.
   const week = await getOrCreateWeek(sb, household.id, weekStart);
 
-  let { data: meal } = await sb.from("meals").select("id").eq("household_id", household.id).eq("name", o.mealName).maybeSingle();
+  const found = await sb
+    .from("meals")
+    .select("id, source_url")
+    .eq("household_id", household.id)
+    .eq("is_favorite", true)
+    .eq("name", o.mealName)
+    .maybeSingle();
+  if (found.error) throw new Error(found.error.message);
+  let meal: { id: string } | null = found.data;
+  if (found.data && found.data.source_url !== (o.sourceUrl ?? null)) {
+    throw new Error(`"${o.mealName}" is already saved with the link ${found.data.source_url ?? "(none)"}, not ${o.sourceUrl ?? "(none)"}`);
+  }
   if (!meal) {
     const made = await sb
       .from("meals")
@@ -50,6 +62,7 @@ export async function seedPastDinner(
         is_favorite: true,
         times_planned: 1,
         source_url: o.sourceUrl ?? null,
+        photo_url: o.photoUrl ?? null,
       })
       .select("id")
       .single();

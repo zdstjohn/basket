@@ -86,7 +86,9 @@ export function mealLine(a: {
 
 export function searchLine(a: { verdict: Verdict | null; lastHad: string | null }): string {
   const words = a.verdict ? verdictWords(a.verdict) : null;
-  const bits = [words, a.lastHad ? `last had ${monthDay(a.lastHad)}` : null].filter(Boolean);
+  // The date starts its own sentence when there are no words before it.
+  const had = a.lastHad ? `${words ? 'last' : 'Last'} had ${monthDay(a.lastHad)}` : null;
+  const bits = [words, had].filter(Boolean);
   return bits.length ? `You’ve made this. ${bits.join(' · ')}` : 'You’ve made this.';
 }
 
@@ -135,7 +137,8 @@ export function orderFavorites<T extends { id: string }>(rows: T[], verdicts: Ve
 
 /**
  * The search card's "You’ve made this." line for each saved meal with a link and a dinner before today,
- * keyed by its exact `source_url`. When two saved meals share a link, the one eaten most recently speaks for it.
+ * keyed by its exact `source_url`. Saved meals that share a link are one recipe: the date is the latest dinner of
+ * any of them, and the words the newest answer (where somebody tried it) given for any of them.
  */
 export function madeLines(
   meals: { id: string; source_url: string | null }[],
@@ -143,17 +146,20 @@ export function madeLines(
   dinners: Dinner[],
   today: string,
 ): Map<string, string> {
-  const best = new Map<string, { id: string; had: string }>();
+  const byUrl = new Map<string, { had: string | null; answer: Verdict | null }>();
   for (const m of meals) {
     if (!m.source_url) continue;
+    const prev = byUrl.get(m.source_url) ?? { had: null, answer: null };
     const had = lastHad(dinners, m.id, today);
-    if (!had) continue;
-    const prev = best.get(m.source_url);
-    if (!prev || had > prev.had) best.set(m.source_url, { id: m.id, had });
+    const answer = latestAnswer(verdicts, m.id);
+    byUrl.set(m.source_url, {
+      had: had && (!prev.had || had > prev.had) ? had : prev.had,
+      answer: answer && (!prev.answer || answer.eatenOn > prev.answer.eatenOn) ? answer : prev.answer,
+    });
   }
   const out = new Map<string, string>();
-  for (const [url, { id, had }] of best) {
-    out.set(url, searchLine({ verdict: latestAnswer(verdicts, id), lastHad: had }));
+  for (const [url, { had, answer }] of byUrl) {
+    if (had) out.set(url, searchLine({ verdict: answer, lastHad: had }));
   }
   return out;
 }

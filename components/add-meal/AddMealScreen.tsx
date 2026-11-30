@@ -115,9 +115,15 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
 
   // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
   const [made, setMade] = useState<Map<string, string>>(() => new Map());
+  // The household's first slot is its dinner, as on the week's card.
+  const dinnerSlot = household.slots?.[0] ?? "dinner";
   useEffect(() => {
     let alive = true;
-    Promise.all([listMealsBySource(sb, household.id), listVerdicts(sb, household.id), listDinnerDates(sb, household.id)])
+    Promise.all([
+      listMealsBySource(sb, household.id),
+      listVerdicts(sb, household.id),
+      listDinnerDates(sb, household.id, { slot: dinnerSlot }),
+    ])
       .then(([meals, verdicts, dinners]) => {
         if (alive) setMade(madeLines(meals, verdicts, dinners, todayIn(household.time_zone)));
       })
@@ -127,7 +133,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     return () => {
       alive = false;
     };
-  }, [sb, household.id, household.time_zone]);
+  }, [sb, household.id, household.time_zone, dinnerSlot]);
 
   const peopleWatch = useRef<{ retry: () => void } | null>(null);
   const loadPeople = useCallback(() => peopleWatch.current?.retry(), []);

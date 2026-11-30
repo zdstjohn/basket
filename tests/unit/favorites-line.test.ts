@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { madeLines, mealLine, type Dinner, type Verdict } from '@/lib/domain/verdicts';
+import { madeLines, mealLine, searchLine, type Dinner, type Verdict } from '@/lib/domain/verdicts';
 
 const TODAY = '2026-11-24';
 const up = { a: 'up', b: 'up', c: 'up' } as const;
@@ -37,7 +37,7 @@ it('a meal with no link has no line, however often it was eaten', () => {
 it('a past dinner with no answer still says it was made, with its date', () => {
   const meals = [{ id: 'm1', source_url: 'https://example.test/tacos' }];
   const dinners: Dinner[] = [{ mealId: 'm1', date: '2026-11-20' }];
-  expect(madeLines(meals, [], dinners, TODAY).get('https://example.test/tacos')).toBe('You’ve made this. last had Nov 20');
+  expect(madeLines(meals, [], dinners, TODAY).get('https://example.test/tacos')).toBe('You’ve made this. Last had Nov 20');
 });
 
 it('the newest answer where somebody tried it is the one shown', () => {
@@ -55,7 +55,39 @@ it('the newest answer where somebody tried it is the one shown', () => {
   );
 });
 
-it('two saved meals with the same link: the one eaten most recently speaks for it', () => {
+it('with no words, "Last had" starts its own sentence; a skipped dinner has no words', () => {
+  const meals = [{ id: 'm1', source_url: 'https://example.test/tacos' }];
+  const dinners: Dinner[] = [{ mealId: 'm1', date: '2026-11-20' }];
+  const skipped: Verdict = { mealId: 'm1', eatenOn: '2026-11-20', status: 'skipped', votes: {} };
+  expect(madeLines(meals, [skipped], dinners, TODAY).get('https://example.test/tacos')).toBe('You’ve made this. Last had Nov 20');
+  expect(searchLine({ verdict: skipped, lastHad: '2026-11-20' })).toBe('You’ve made this. Last had Nov 20');
+  // Nobody tried it: no words either.
+  expect(searchLine({ verdict: verdict('m1', '2026-11-20', { a: 'skip' }), lastHad: '2026-11-20' })).toBe(
+    'You’ve made this. Last had Nov 20',
+  );
+  expect(searchLine({ verdict: verdict('m1', '2026-11-20'), lastHad: '2026-11-20' })).toBe(
+    'You’ve made this. Everyone liked it · last had Nov 20',
+  );
+});
+
+it('same link, newer meal not answered yet: the older meal’s words stay, with the newer date', () => {
+  const meals = [
+    { id: 'old', source_url: 'https://example.test/tacos' },
+    { id: 'new', source_url: 'https://example.test/tacos' },
+  ];
+  const dinners: Dinner[] = [
+    { mealId: 'old', date: '2026-11-10' },
+    { mealId: 'new', date: '2026-11-21' },
+  ];
+  const verdicts = [verdict('old', '2026-11-10', { a: 'down', b: 'up' })];
+  for (const order of [meals, [...meals].reverse()]) {
+    expect(madeLines(order, verdicts, dinners, TODAY).get('https://example.test/tacos')).toBe(
+      'You’ve made this. 1 of 2 liked it · last had Nov 21',
+    );
+  }
+});
+
+it('two saved meals with the same link: the newest answer and the latest date speak for it', () => {
   const meals = [
     { id: 'old', source_url: 'https://example.test/tacos' },
     { id: 'new', source_url: 'https://example.test/tacos' },
