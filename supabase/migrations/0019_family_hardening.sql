@@ -56,14 +56,23 @@ create trigger people_food_lists_check
 -- meal_verdicts: a skip refused because the dinner is already answered leaves the row exactly as it was. 0009
 -- kept the answer but still stamped updated_by and updated_at with the skipper. This replaces that function's
 -- body only; the trigger, the table and the rule (an answer is never downgraded) are unchanged.
+-- Returning null skips the update of that row altogether: no new row version and no realtime event. The app's
+-- skip is an insert that meets the unique (meal_id, eaten_on) as 23505, so it never reaches this branch.
 -- ---------------------------------------------------------------------------
 create or replace function public.meal_verdicts_keep_answer() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and old.status = 'answered' and new.status = 'skipped' then
-    return old;
+    return null;
   end if;
   new.updated_at = now();
   new.updated_by = auth.uid();
   return new;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- The new trigger functions are run by their triggers only, never called by anyone.
+-- (A trigger needs no execute grant to fire.)
+-- ---------------------------------------------------------------------------
+revoke execute on function public.people_touch() from public, anon, authenticated;
+revoke execute on function public.people_food_lists_check() from public, anon, authenticated;

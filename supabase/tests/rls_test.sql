@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(273);
+select plan(278);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -245,6 +245,7 @@ reset role;
 alter table public.meal_verdicts disable trigger meal_verdicts_keep_answer;
 update public.meal_verdicts set updated_at = '2000-01-01' where household_id = (select v::uuid from t_kv where k = 'HA');
 alter table public.meal_verdicts enable trigger meal_verdicts_keep_answer;
+insert into t_kv select 'V_A_CTID', ctid::text from public.meal_verdicts where household_id = (select v::uuid from t_kv where k = 'HA');
 select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
 select is((select status from public.meal_verdicts), 'answered', 'C, in the same household, reads the answer');
 update public.meal_verdicts set status = 'skipped';
@@ -252,6 +253,7 @@ select is((select status from public.meal_verdicts), 'answered', 'a skip never d
 select is((select votes from public.meal_verdicts), '{"x":"up"}'::jsonb, 'the votes survive the skip');
 select is((select updated_by from public.meal_verdicts), 'aaaaaaaa-0000-4000-8000-00000000000a'::uuid, '0019 a refused skip leaves who wrote the answer alone');
 select is((select updated_at from public.meal_verdicts), '2000-01-01'::timestamptz, '0019 a refused skip leaves when it was written alone');
+select is((select ctid::text from public.meal_verdicts), (select v from t_kv where k = 'V_A_CTID'), '0019 a refused skip writes no new row version');
 update public.meal_verdicts set votes = '{"x":"down"}';
 select is((select updated_by from public.meal_verdicts), 'cccccccc-0000-4000-8000-00000000000c'::uuid, 'the update is stamped with whoever made it');
 select ok((select updated_at > '2000-01-01' from public.meal_verdicts), '0019 a real change is stamped with its time');
@@ -721,6 +723,12 @@ select throws_ok($q$update public.people set allergies = array['   ']::text[] wh
 select throws_ok($q$insert into public.people (household_id, name, allergies) values ((select v::uuid from t_kv where k = 'HA'), 'Guest', array[repeat('y', 41)])$q$, '23514', null, '0019 a new person with an allergy over 40 characters is refused');
 select lives_ok($q$update public.people set dislikes = array[repeat('x', 40)], allergies = array['tree nuts'] where name = 'P-A'$q$, '0019 40 characters is allowed');
 reset role;
+select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.people_touch()'::regprocedure),
+          '0019 people_touch runs with an empty search_path');
+select ok(not has_function_privilege('anon', 'public.people_touch()', 'execute') and not has_function_privilege('authenticated', 'public.people_touch()', 'execute') and not has_function_privilege('public', 'public.people_touch()', 'execute'), '0019 people_touch is not callable by anon or signed-in people');
+select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.people_food_lists_check()'::regprocedure),
+          '0019 people_food_lists_check runs with an empty search_path');
+select ok(not has_function_privilege('anon', 'public.people_food_lists_check()', 'execute') and not has_function_privilege('authenticated', 'public.people_food_lists_check()', 'execute') and not has_function_privilege('public', 'public.people_food_lists_check()', 'execute'), '0019 people_food_lists_check is not callable by anon or signed-in people');
 
 select * from finish();
 rollback;
