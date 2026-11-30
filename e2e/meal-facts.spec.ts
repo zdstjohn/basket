@@ -193,13 +193,14 @@ test("Type it myself never waits for the household; once it loads, the servings 
 
   const draft = page.getByRole("region", { name: "Draft recipe" });
   await expect(draft.getByRole("group", { name: "Ingredient 1" })).toBeVisible();
-  await expect(draft).toContainText("As written in the recipe, for 4 servings");
+  await expect(draft).toContainText("As written for your family");
+  await expect(draft).not.toContainText("for 4 servings");
   // Nothing can be added until the allergy check can run.
   await expect(page.getByRole("button", { name: "Add to Monday" })).toBeDisabled();
 
   // Still waiting after a reload.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Draft recipe" })).toContainText("As written in the recipe, for 4 servings");
+  await expect(page.getByRole("region", { name: "Draft recipe" })).toContainText("As written for your family");
 
   // The household loads: the meal is written for this family (Dad, Mom, Son 8, Daughter 6, Daughter 4 = 3.8).
   await page.unroute(people);

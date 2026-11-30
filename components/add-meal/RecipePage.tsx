@@ -74,6 +74,7 @@ export function RecipePage({
   onChanges,
   optionNames,
   startEditing = false,
+  servingsPending = false,
   saveFavorite,
   onSaveFavorite,
   heroRef,
@@ -96,6 +97,8 @@ export function RecipePage({
   optionNames?: string[];
   /** Opens the ingredient editor at once. */
   startEditing?: boolean;
+  /** A meal typed by hand before the household loaded: written for the family, how many is not known yet. */
+  servingsPending?: boolean;
   saveFavorite: boolean;
   onSaveFavorite: (v: boolean) => void;
   /** The photo's box: the end point the photo grows into from its card. */
@@ -227,7 +230,7 @@ export function RecipePage({
             {editing ? (
               <IngredientEditor
                 lines={draft.ingredients}
-                servings={draft.baseServings}
+                servings={servingsPending ? null : draft.baseServings}
                 onDone={(next) => {
                   onIngredients(next);
                   setEditing(false);

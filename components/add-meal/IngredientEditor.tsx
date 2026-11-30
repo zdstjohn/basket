@@ -26,7 +26,8 @@ export function IngredientEditor({
   onCancel,
 }: {
   lines: IngredientLine[];
-  servings: number;
+  /** The serving count the amounts are written for; null while a meal typed by hand waits for the household. */
+  servings: number | null;
   onDone: (lines: IngredientLine[]) => void;
   onCancel: () => void;
 }) {
@@ -62,7 +63,9 @@ export function IngredientEditor({
 
   return (
     <div>
-      <p className="text-small text-ink-soft">As written in the recipe, for {servingsText(servings)}</p>
+      <p className="text-small text-ink-soft">
+        {servings === null ? "As written for your family" : `As written in the recipe, for ${servingsText(servings)}`}
+      </p>
       <ul className="mt-2 flex flex-col divide-y divide-line">
         {rows.map((r, i) => (
           <li key={r.key} role="group" aria-label={`Ingredient ${i + 1}`} className="flex flex-col gap-2 py-3">

@@ -430,6 +430,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
           optionNames={checkNames}
           // A meal typed by hand starts with no ingredients: the editor opens at once.
           startEditing={!!draft && draft.ingredients.length === 0}
+          servingsPending={servingsPending}
           saveFavorite={saveFavorite}
           onSaveFavorite={setSaveFavorite}
           heroRef={heroRef}
