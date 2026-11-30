@@ -51,3 +51,19 @@ drop trigger if exists people_food_lists_check on public.people;
 create trigger people_food_lists_check
   before insert or update of dislikes, allergies on public.people
   for each row execute function public.people_food_lists_check();
+
+-- ---------------------------------------------------------------------------
+-- meal_verdicts: a skip refused because the dinner is already answered leaves the row exactly as it was. 0009
+-- kept the answer but still stamped updated_by and updated_at with the skipper. This replaces that function's
+-- body only; the trigger, the table and the rule (an answer is never downgraded) are unchanged.
+-- ---------------------------------------------------------------------------
+create or replace function public.meal_verdicts_keep_answer() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and old.status = 'answered' and new.status = 'skipped' then
+    return old;
+  end if;
+  new.updated_at = now();
+  new.updated_by = auth.uid();
+  return new;
+end $$;

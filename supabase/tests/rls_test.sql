@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(270);
+select plan(273);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -241,12 +241,20 @@ update public.meal_verdicts set status = 'answered', votes = '{"x":"up"}' where 
 select is((select status from public.meal_verdicts where household_id = (select v::uuid from t_kv where k = 'HA')), 'answered', 'A can answer the HA verdict');
 
 reset role;
+-- An old time on A's answer (the trigger would stamp now()), so a skip that touched it would show.
+alter table public.meal_verdicts disable trigger meal_verdicts_keep_answer;
+update public.meal_verdicts set updated_at = '2000-01-01' where household_id = (select v::uuid from t_kv where k = 'HA');
+alter table public.meal_verdicts enable trigger meal_verdicts_keep_answer;
 select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
 select is((select status from public.meal_verdicts), 'answered', 'C, in the same household, reads the answer');
 update public.meal_verdicts set status = 'skipped';
 select is((select status from public.meal_verdicts), 'answered', 'a skip never downgrades an answer');
 select is((select votes from public.meal_verdicts), '{"x":"up"}'::jsonb, 'the votes survive the skip');
+select is((select updated_by from public.meal_verdicts), 'aaaaaaaa-0000-4000-8000-00000000000a'::uuid, '0019 a refused skip leaves who wrote the answer alone');
+select is((select updated_at from public.meal_verdicts), '2000-01-01'::timestamptz, '0019 a refused skip leaves when it was written alone');
+update public.meal_verdicts set votes = '{"x":"down"}';
 select is((select updated_by from public.meal_verdicts), 'cccccccc-0000-4000-8000-00000000000c'::uuid, 'the update is stamped with whoever made it');
+select ok((select updated_at > '2000-01-01' from public.meal_verdicts), '0019 a real change is stamped with its time');
 reset role;
 
 select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
