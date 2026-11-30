@@ -254,6 +254,9 @@ test("no signal: both answers and Skip are off and the card says so", async ({ p
   await expect(card(page).getByRole("button", { name: "Everyone liked it" })).toBeDisabled();
   await expect(card(page).getByRole("button", { name: "Not everyone" })).toBeDisabled();
   await expect(card(page).getByRole("button", { name: "Skip" })).toBeDisabled();
+  // It looks off too, as every disabled control does (the one :disabled rule in globals.css).
+  await expect(card(page).getByRole("button", { name: "Skip" })).toHaveCSS("opacity", "0.45");
+  await expect(card(page).getByRole("button", { name: "Not everyone" })).toHaveCSS("opacity", "0.45");
   await context.setOffline(false);
   await expect(card(page).getByRole("button", { name: "Everyone liked it" })).toBeEnabled();
   await expect(card(page).getByRole("button", { name: "Skip" })).toBeEnabled();

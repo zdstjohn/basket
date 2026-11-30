@@ -201,6 +201,7 @@ test("Type it myself never waits for the household; once it loads, the servings 
   // Still waiting after a reload.
   await page.reload();
   await expect(page.getByRole("region", { name: "Draft recipe" })).toContainText("As written for your family");
+  await expect(page.getByRole("region", { name: "Draft recipe" })).not.toContainText("for 4 servings");
 
   // The household loads: the meal is written for this family (Dad, Mom, Son 8, Daughter 6, Daughter 4 = 3.8).
   await page.unroute(people);
