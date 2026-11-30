@@ -66,4 +66,22 @@ describe("PersonEditor: a save the other phone got to first", () => {
     expect(host.textContent).toContain("That didn’t save. Try again.");
     expect(host.textContent).not.toContain("Someone else changed this person.");
   });
+
+  it("shows one notice at a time, in a status region that stays in the page", async () => {
+    const onSave = vi.fn(async () => {
+      throw new StalePersonError(latest);
+    });
+    act(() => root.render(<PersonEditor initial={read} onSave={onSave} onCancel={() => {}} />));
+    const status = host.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe("");
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    expect(host.querySelector('[role="status"]')).toBe(status);
+    expect(status.textContent).toBe("Someone else changed this person. Here’s the latest.");
+    // Then the other phone changes them again, and this one hears it live: that notice takes the place of the first.
+    const again: Person = { ...latest, dislikes: ["olives", "cilantro", "beets"], updatedAt: "2026-11-30T10:00:09+00:00" };
+    act(() => root.render(<PersonEditor initial={again} onSave={onSave} onCancel={() => {}} />));
+    expect(host.querySelector('[role="status"]')).toBe(status);
+    expect(status.textContent).toBe("Changed on the other phone. Your edits are kept; check before saving.");
+    expect(host.textContent).not.toContain("Here’s the latest.");
+  });
 });

@@ -54,6 +54,8 @@ export function PersonEditor({
   const [base, setBase] = useState(initial);
   const [seen, setSeen] = useState(initial);
   const [changedElsewhere, setChangedElsewhere] = useState(false);
+  // The other phone saved first: what it saved replaces what was on screen, and nothing of mine was written.
+  const [reloaded, setReloaded] = useState(false);
   const fields = (p: PersonDraft) =>
     JSON.stringify([p.name, p.age, p.diet, p.appetite, p.dislikes, p.allergies ?? []]);
   if (initial.id && (fields(initial) !== fields(seen) || initial.updatedAt !== seen.updatedAt)) {
@@ -68,13 +70,12 @@ export function PersonEditor({
       setDislikes(mergeList(base.dislikes, dislikes, initial.dislikes));
       setAllergies(mergeList(base.allergies ?? [], allergies, initial.allergies ?? []));
       setChangedElsewhere(true);
+      setReloaded(false);
     }
     setBase(initial);
   }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The other phone saved first: what it saved replaces what was on screen, and nothing of mine was written.
-  const [reloaded, setReloaded] = useState(false);
   function showLatest(p: Person) {
     setName(p.name);
     setAge(String(p.age));
@@ -90,6 +91,12 @@ export function PersonEditor({
     setChangedElsewhere(false);
     setReloaded(true);
   }
+
+  const notice = reloaded
+    ? "Someone else changed this person. Here’s the latest."
+    : changedElsewhere
+      ? "Changed on the other phone. Your edits are kept; check before saving."
+      : "";
 
   const appetites = APPETITES.some((a) => a.value === appetite)
     ? APPETITES
@@ -136,16 +143,10 @@ export function PersonEditor({
       aria-label={initial.id ? `Edit ${initial.name}` : "Add a person"}
       className="grid gap-4 rounded-md bg-sunk p-3"
     >
-      {reloaded && (
-        <p role="status" className="text-small font-semibold text-ink">
-          Someone else changed this person. Here’s the latest.
-        </p>
-      )}
-      {changedElsewhere && (
-        <p role="status" className="text-small font-semibold text-ink">
-          Changed on the other phone. Your edits are kept; check before saving.
-        </p>
-      )}
+      {/* Always in the page, so a screen reader hears the words when they change; one notice at a time. */}
+      <p role="status" className={notice ? "text-small font-semibold text-ink" : "sr-only"}>
+        {notice}
+      </p>
       <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
       <div className="grid grid-cols-2 gap-3">
         <TextField
