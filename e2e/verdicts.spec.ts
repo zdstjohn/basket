@@ -239,7 +239,7 @@ test("a save that fails puts the question back", async ({ page }) => {
   await expect(page.getByTestId("verdict-saved")).toContainText("Saved.");
 });
 
-test("no signal: both answers are off and the card says so", async ({ page, context }) => {
+test("no signal: both answers and Skip are off and the card says so", async ({ page, context }) => {
   const email = await createHousehold(page);
   await seedDinner(email, "Tuscan white bean soup", 1);
   await page.reload();
@@ -248,8 +248,10 @@ test("no signal: both answers are off and the card says so", async ({ page, cont
   await expect(card(page)).toContainText("You’re offline. This will keep until you’re back.");
   await expect(card(page).getByRole("button", { name: "Everyone liked it" })).toBeDisabled();
   await expect(card(page).getByRole("button", { name: "Not everyone" })).toBeDisabled();
+  await expect(card(page).getByRole("button", { name: "Skip" })).toBeDisabled();
   await context.setOffline(false);
   await expect(card(page).getByRole("button", { name: "Everyone liked it" })).toBeEnabled();
+  await expect(card(page).getByRole("button", { name: "Skip" })).toBeEnabled();
 });
 
 test("two phones: one answers, and the other phone's card goes without a reload", async ({ page, browser }) => {

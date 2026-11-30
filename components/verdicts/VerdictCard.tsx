@@ -177,7 +177,8 @@ export function VerdictCard({
             <p className="text-body text-ink">How was {dayName}’s dinner?</p>
             <p className="text-body font-semibold text-ink">{meal.name}</p>
           </div>
-          <button type="button" onClick={() => void skip()} className={`${quietLink} min-w-11 justify-center`}>
+          {/* Off with the answers when there is no signal: a skip can't be kept until then either. */}
+          <button type="button" disabled={offline} onClick={() => void skip()} className={`${quietLink} min-w-11 justify-center`}>
             Skip
             <Icon icon={ChevronRight} size={18} />
           </button>

@@ -94,3 +94,21 @@ describe("VerdictCard: Saved lets go at the next tap elsewhere", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 });
+
+describe("VerdictCard offline", () => {
+  it("turns Skip off too, beside “This will keep until you’re back”, and skips nothing", async () => {
+    const { skipVerdict } = await import("@/lib/db/queries/verdicts");
+    vi.mocked(skipVerdict).mockClear();
+    act(() =>
+      root.render(
+        <VerdictCard ask={ask} dayName="Wednesday" people={familyOfFive} offline onDone={() => {}} sb={{} as never} householdId="h1" />,
+      ),
+    );
+    expect(host.textContent).toContain("This will keep until you’re back.");
+    const skip = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Skip"))!;
+    expect(skip.disabled).toBe(true);
+    await act(async () => skip.click());
+    expect(skipVerdict).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="verdict-card"]')).not.toBeNull();
+  });
+});
