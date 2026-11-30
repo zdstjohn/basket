@@ -5,6 +5,7 @@ import { Plus, Search } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { MealTile } from "@/components/MealTile";
+import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
@@ -68,6 +69,7 @@ export function FavoritesBrowser({
     let run = 0;
     async function load() {
       const mine = ++run;
+      let shown: MealRow[] | null = null;
       try {
         // People come with the rows, so a row is never drawn without its flags.
         const [all, loadedPeople] = await Promise.all([listFavorites(sb, household.id), listPeople(sb, household.id)]);
@@ -77,6 +79,7 @@ export function FavoritesBrowser({
         setPeople(loadedPeople);
         setPhotos(urls);
         setTimeout(() => ensurePreviews(all), 0); // never throws, never awaited
+        shown = all;
         setError(false);
         if (showChips) {
           // Only the "Under $15" chip needs these; the list still works without them.
@@ -93,6 +96,8 @@ export function FavoritesBrowser({
       } catch {
         if (mine === run) setError(true);
       }
+      // Outside the try and not awaited, so a failed backfill never hides the list. Realtime brings in what it writes.
+      if (shown) void fillFacts(mealsNeedingFacts(shown));
     }
     void load();
     const stop = subscribeHousehold(household.id, ["meals", "people"], () => void load());

@@ -177,7 +177,7 @@ export function MealSheet({
             className=""
           />
         ))}
-        <MealFacts facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
+        <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
         {last && lastWords && (
           <div className="flex items-center justify-between gap-3">
             <p data-testid="last-time" className="min-w-0 text-small text-ink-soft">

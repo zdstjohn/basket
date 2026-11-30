@@ -8,6 +8,7 @@ import { findWeek, getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks
 import type { Household, MealRow, Week, WeekMeal } from "@/lib/db/rows";
 import type { Person } from "@/lib/domain/types";
 import { weekStartFor, type Day } from "@/lib/domain/weeks";
+import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { subscribeHousehold } from "@/lib/realtime";
@@ -38,6 +39,7 @@ export function useWeekData(household: Household) {
 
   const loadOnce = useCallback(async () => {
     const run = ++latest.current;
+    let shown: MealRow[] | null = null;
     try {
       const weekStart = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
       const [people, week, prev] = await Promise.all([
@@ -62,9 +64,12 @@ export function useWeekData(household: Household) {
       });
       setError(false);
       setTimeout(() => ensurePreviews(meals), 0); // outside this try: it never throws and is never awaited
+      shown = meals;
     } catch {
       if (run === latest.current) setError(true);
     }
+    // Outside the try and not awaited, so a failed backfill can never blank the week. Realtime brings in what it writes.
+    if (shown) void fillFacts(mealsNeedingFacts(shown));
   }, [sb, household.id, household.week_start, household.time_zone]);
   // One load at a time: a call while one is out joins it, and it repeats once at the end.
   const [flight] = useState(() => singleFlight());
