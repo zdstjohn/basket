@@ -403,7 +403,8 @@ test("the swap sheet will not swap in a food someone is allergic to", async ({ p
   await expect(go).toBeDisabled();
 
   await swap.getByLabel("Or something else").fill("walnuts");
-  await expect(swap.getByTestId("allergy-box")).toContainText("check every label");
+  await expect(swap.getByTestId("allergy-box")).toContainText("You typed walnuts, which matches this allergy, so it can’t be swapped in. Check every label.");
+  await expect(swap.getByTestId("allergy-box")).not.toContainText("This recipe lists");
   await expect(go).toBeDisabled();
   expect(await swap.innerText()).not.toMatch(SAFE_WORDS);
 

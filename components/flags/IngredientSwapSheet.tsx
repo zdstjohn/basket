@@ -5,7 +5,7 @@ import { allergyHits, eatersLeft, ideaNote, inWords } from "@/components/flags/s
 import { Sheet } from "@/components/Sheet";
 import { cleanFood, swapIdeas } from "@/lib/domain/families";
 import { AllergyBox } from "@/components/flags/AllergyBox";
-import { flagCopy, namesLabel, type Flag } from "@/lib/domain/flags";
+import { flagCopy, namesLabel, swapAllergyCopy, type Flag } from "@/lib/domain/flags";
 import type { Meal, Person, SwapIdea } from "@/lib/domain/types";
 import { Button } from "@/components/ui/Button";
 import { RadioRows } from "@/components/ui/RadioRows";
@@ -82,7 +82,14 @@ export function IngredientSwapSheet({
           }}
         />
 
-        {hits.length > 0 && <AllergyBox flags={hits} people={people} className="" />}
+        {hits.length > 0 && swap && (
+          <AllergyBox
+            flags={hits}
+            people={people}
+            className=""
+            words={swapAllergyCopy(hits, people, swap.canonical, chosen === null ? "typed" : "picked")}
+          />
+        )}
 
         <p className="text-small text-ink-soft">
           {dropNote(flag.food, plural, eatersLeft(flag, meal, people))} We’ll remember this for next time you make it.

@@ -22,9 +22,20 @@ function Body({ text, found }: { text: string; found: string[] }) {
 }
 
 /** The red allergy warning: who has the allergy, what the recipe lists, and a reminder to check every label. */
-export function AllergyBox({ flags, people, className = "mx-4 mt-3" }: { flags: Flag[]; people: Person[]; className?: string }) {
+export function AllergyBox({
+  flags,
+  people,
+  className = "mx-4 mt-3",
+  words,
+}: {
+  flags: Flag[];
+  people: Person[];
+  className?: string;
+  /** Words in place of the recipe's ("This recipe lists…"), as the swap sheet's for a food typed or picked there. */
+  words?: { head: string; body: string } | null;
+}) {
   const allergies = flags.filter((f) => f.kind === "allergy");
-  const copy = allergyCopy(allergies, people);
+  const copy = words === undefined ? allergyCopy(allergies, people) : words;
   if (!copy) return null;
   return (
     <section

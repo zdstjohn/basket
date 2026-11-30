@@ -254,6 +254,26 @@ export function allergyCopy(flags: Flag[], people: Person[]): { head: string; bo
   return { head, body: `This recipe lists ${joinAnd(lists)}. Other ingredients can have them too, ${check}` };
 }
 
+/**
+ * The allergy box in the swap sheet, for a food the parent typed or picked there: it names that food, never
+ * "This recipe lists", and says it can't be swapped in. Null when nobody is allergic to it.
+ */
+export function swapAllergyCopy(
+  flags: Flag[],
+  people: Person[],
+  food: string,
+  how: 'typed' | 'picked',
+): { head: string; body: string } | null {
+  const box = allergyCopy(flags, people);
+  if (!box) return null;
+  const groups = groupAllergies(flags);
+  const often = groups.length === 1 && groups[0].entries.every((e) => e.often);
+  const which = often
+    ? `often ${verb([food])} ${groups[0].w.x}`
+    : `matches ${groups.length === 1 ? 'this allergy' : 'these allergies'}`;
+  return { head: box.head, body: `You ${how} ${food}, which ${which}, so it can’t be swapped in. Check every label.` };
+}
+
 export function flagCopy(f: Flag, people: Person[], amount?: string): FlagCopy {
   const pronoun = pronounFor(f);
   if (f.kind === 'allergy') {
