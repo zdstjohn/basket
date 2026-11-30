@@ -127,10 +127,11 @@ export function MealSheet({
       "We couldn’t change that. Try again.",
     );
 
-  // Throws on failure, so the sheet can say so and stay open.
+  // A failed save throws, so the sheet says so and stays open. A failed reload after it does not: the save held,
+  // so the sheet closes and the week shows its own "Couldn’t load this week." (realtime also brings the change).
   async function saveFacts(patch: FactsPatch) {
     await setMealFacts(sb, meal.id, patch);
-    await onChanged();
+    await onChanged().catch(() => {});
   }
 
   // Leave out or swap saves at once, so a favorite remembers it.

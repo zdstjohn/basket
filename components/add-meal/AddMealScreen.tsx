@@ -16,6 +16,7 @@ import { getMeals, saveMeal, setMealPhoto, toMeal } from "@/lib/db/queries/meals
 import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "@/lib/db/queries/weeks";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { ingredientNames } from "@/lib/domain/flags";
+import { householdServings } from "@/lib/domain/portions";
 import type { Meal, Person } from "@/lib/domain/types";
 import { weekStartFor, type Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
@@ -347,7 +348,13 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
             onDishPhoto={foundWithPhoto}
           />
         </div>
-        {tab === "paste" && <PasteTab value={paste} onChange={setPaste} onDraft={setDraft} onStart={startOver} />}
+        {tab === "paste" && <PasteTab
+            value={paste}
+            onChange={setPaste}
+            onDraft={setDraft}
+            onStart={startOver}
+            servings={people ? householdServings(people) : null}
+          />}
         {tab === "favorites" && (
           <div className="mt-3">
             <FavoritesBrowser

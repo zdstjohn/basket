@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { blankDraft } from "@/lib/add-meal-saved";
 import { Button } from "@/components/ui/Button";
@@ -15,16 +15,31 @@ export function PasteTab({
   onChange,
   onDraft,
   onStart,
+  servings,
 }: {
   value: string;
   onChange: (v: string) => void;
   onDraft: (d: RecipeDraft) => void;
   onStart: () => void;
+  /** The household's servings, the start of a meal typed by hand; null until the household has loaded. */
+  servings: number | null;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [name, setName] = useState("");
+  // The button that switched modes is gone, so focus moves to the field that took its place.
+  const focusTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusTo.current) return;
+    document.getElementById(focusTo.current)?.focus();
+    focusTo.current = null;
+  }, [typing]);
+
+  function switchTo(next: boolean) {
+    focusTo.current = next ? "typed-name" : "paste";
+    setTyping(next);
+  }
 
   async function read() {
     const text = value.trim();
@@ -42,8 +57,8 @@ export function PasteTab({
   }
 
   function start() {
-    if (!name.trim()) return;
-    const draft = blankDraft(name);
+    if (!name.trim() || servings === null) return;
+    const draft = blankDraft(name, servings);
     onStart();
     setError(null);
     onDraft(draft);
@@ -70,10 +85,10 @@ export function PasteTab({
           autoComplete="off"
           className="w-full"
         />
-        <Button variant="ghost" type="submit" disabled={!name.trim()}>
+        <Button variant="ghost" type="submit" disabled={!name.trim() || servings === null}>
           Start
         </Button>
-        <button type="button" onClick={() => setTyping(false)} className={quietLink}>
+        <button type="button" onClick={() => switchTo(false)} className={quietLink}>
           Paste a recipe instead
         </button>
       </form>
@@ -100,7 +115,7 @@ export function PasteTab({
       <button type="submit" disabled={loading || !value.trim()} className={ghostButton}>
         {loading ? "Reading…" : "Read recipe"}
       </button>
-      <button type="button" onClick={() => setTyping(true)} className={quietLink}>
+      <button type="button" onClick={() => switchTo(true)} className={quietLink}>
         Type it myself
       </button>
       {error && (

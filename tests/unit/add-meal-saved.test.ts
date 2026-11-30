@@ -43,24 +43,31 @@ describe("parseSavedAddMeal", () => {
 
 describe("a meal typed by hand", () => {
   it("starts from its name alone", () => {
-    const d = blankDraft("  Tacos ");
+    const d = blankDraft("  Tacos ", 4.2);
     expect(d.name).toBe("Tacos");
     expect(d.ingredients).toEqual([]);
     expect(d.steps).toBeNull();
     expect(d).toMatchObject({
-      baseServings: 4, vegSwap: null, sourceUrl: null, photo: null, personChanges: [],
+      baseServings: 4.2, vegSwap: null, sourceUrl: null, photo: null, personChanges: [],
       totalMinutes: null, method: null, makeAhead: false, rating: null, ratingCount: null, likes: null,
     });
   });
   it("refuses an empty name and cuts a long one", () => {
-    expect(() => blankDraft("   ")).toThrow();
-    expect(blankDraft("x".repeat(200)).name).toHaveLength(120);
+    expect(() => blankDraft("   ", 4)).toThrow();
+    expect(blankDraft("x".repeat(200), 4).name).toHaveLength(120);
+  });
+  it("starts at the household's own servings, so typed amounts are not scaled", () => {
+    expect(blankDraft("Tacos", 3.9).baseServings).toBe(3.9);
+    expect(blankDraft("Tacos", 0.5).baseServings).toBe(1);
+    expect(blankDraft("Tacos", 40).baseServings).toBe(24);
+    expect(blankDraft("Tacos", 0).baseServings).toBe(4);
+    expect(blankDraft("Tacos", NaN).baseServings).toBe(4);
   });
   it("survives a reload with no ingredients yet, though the API still needs one", () => {
-    const saved = { tab: "paste", query: "", paste: "", saveFavorite: true, draft: blankDraft("Tacos") };
+    const saved = { tab: "paste", query: "", paste: "", saveFavorite: true, draft: blankDraft("Tacos", 3.9) };
     expect(parseSavedAddMeal(saved)?.draft?.name).toBe("Tacos");
     expect(parseSavedAddMeal(saved)?.draft?.ingredients).toEqual([]);
-    expect(RecipeDraftSchema.safeParse(blankDraft("Tacos")).success).toBe(false);
+    expect(RecipeDraftSchema.safeParse(blankDraft("Tacos", 3.9)).success).toBe(false);
   });
 });
 

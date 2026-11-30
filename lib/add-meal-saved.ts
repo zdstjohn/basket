@@ -37,14 +37,16 @@ const MAX_NAME = 120;
 
 /**
  * A meal started by hand, with only its name ("Type it myself"): no AI, no network. The one empty-name guard:
- * the name is trimmed (and cut to 120 characters), and an empty one is refused.
+ * the name is trimmed (and cut to 120 characters), and an empty one is refused. It starts at the household's own
+ * servings, so amounts typed for the family are not scaled (within the draft's 1–24; 4 when there is no one yet).
  */
-export function blankDraft(name: string): RecipeDraft {
+export function blankDraft(name: string, servings: number): RecipeDraft {
   const clean = name.trim().slice(0, MAX_NAME).trim();
   if (!clean) throw new RangeError('A meal needs a name');
+  const base = Number.isFinite(servings) && servings > 0 ? Math.min(24, Math.max(1, servings)) : 4;
   return {
     name: clean,
-    baseServings: 4,
+    baseServings: base,
     ingredients: [],
     vegSwap: null,
     sourceUrl: null,

@@ -262,6 +262,9 @@ export function RecipePage({
                     );
                   })}
                 </ul>
+                {draft.ingredients.length === 0 && (
+                  <p className="mt-2 text-small text-ink-soft">Add at least one ingredient to add this dinner.</p>
+                )}
                 <button type="button" onClick={() => setEditing(true)} className={`${quietLink} mt-1`}>
                   Edit ingredients
                 </button>

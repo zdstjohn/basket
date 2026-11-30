@@ -59,6 +59,14 @@ const today = {
   facts_checked_at: null,
 };
 
+describe('saveMeal needs an ingredient', () => {
+  it('refuses a meal with no ingredients (a typed-by-hand draft before its first line) and writes nothing', async () => {
+    const { sb, inserted } = mockClient();
+    await expect(saveMeal(sb, 'h', { ...draft, ingredients: [], isFavorite: true })).rejects.toThrow('at least one ingredient');
+    expect(inserted).toEqual([]);
+  });
+});
+
 describe('saveMeal and person_changes', () => {
   it('saves the choices made on the draft with the meal', async () => {
     const { sb, inserted } = mockClient();

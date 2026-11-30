@@ -74,7 +74,7 @@ export async function setMealFacts(
   mealId: string,
   patch: { totalMinutes: number | null; method: CookMethod | null; makeAhead: boolean },
 ): Promise<MealRow> {
-  const method = patch.method !== null && patch.method in METHOD_LABEL ? patch.method : null;
+  const method = patch.method !== null && Object.hasOwn(METHOD_LABEL, patch.method) ? patch.method : null;
   return updateMeal(sb, mealId, {
     total_minutes: cleanMinutes(patch.totalMinutes),
     method,
@@ -116,6 +116,8 @@ function factColumns(draft: { [K in keyof MealFacts]?: unknown }) {
 }
 
 export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft): Promise<MealRow> {
+  // A meal typed by hand can be stored as a draft with no lines yet, but never saved as a meal without one.
+  if (!Array.isArray(draft.ingredients) || draft.ingredients.length === 0) throw new Error('A meal needs at least one ingredient');
   // A change that names someone's allergy is dropped here, as setPersonChanges refuses it: an allergy is only warned about.
   const wanted = draft.personChanges ?? [];
   const rows = await allergiesOf(sb, wanted);

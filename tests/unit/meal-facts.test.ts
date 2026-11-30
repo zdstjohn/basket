@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { setMealFacts, toFacts } from '@/lib/db/queries/meals';
 import type { MealRow } from '@/lib/db/rows';
 import { alsoSaved } from '@/lib/domain/method';
+import { siteName } from '@/lib/recipes/sites';
 import type { MealFacts } from '@/lib/domain/types';
 
 const none: MealFacts = {
@@ -100,5 +101,21 @@ describe('setMealFacts', () => {
       from: () => ({ update: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: null, error: { message: 'no' } }) }) }) }) }),
     };
     await expect(setMealFacts(sb as never, 'm1', { totalMinutes: 30, method: null, makeAhead: false })).rejects.toThrow('no');
+  });
+});
+
+describe('siteName', () => {
+  it('names a known site, a subdomain of one too', () => {
+    expect(siteName('https://www.budgetbytes.com/fake-taco-bowls')).toBe('Budget Bytes');
+    expect(siteName('https://recipes.allrecipes.com/x')).toBe('Allrecipes');
+  });
+  it('falls back to the host, without www', () => {
+    expect(siteName('https://www.example.com/soup')).toBe('example.com');
+    expect(siteName('https://cooking.example.org/soup')).toBe('cooking.example.org');
+  });
+  it('is null for a bad link or none', () => {
+    expect(siteName('not a url')).toBeNull();
+    expect(siteName('')).toBeNull();
+    expect(siteName(null)).toBeNull();
   });
 });

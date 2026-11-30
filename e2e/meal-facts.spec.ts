@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createHousehold } from "./helpers/household";
+import { createHousehold, FAMILY } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
@@ -64,7 +64,7 @@ test("a recipe's time, method and rating show on the draft and the meal, and can
   const ahead = editor.getByRole("checkbox", { name: "Can be made ahead" });
   await ahead.check();
   const save = editor.getByRole("button", { name: "Save" });
-  await atLeast44(minutes, slow, editor.getByRole("button", { name: "Stovetop" }), save);
+  await atLeast44(minutes, slow, editor.getByRole("button", { name: "Stovetop" }), ahead, save);
   await noSidewaysScroll(page);
   await save.click();
   await expect(editor).toBeHidden();
@@ -93,7 +93,15 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   await atLeast44(typeIt);
   await typeIt.click();
   const name = page.getByLabel("What’s it called?");
+  // The button that was tapped is gone; focus moves to the field in its place, and back again.
+  await expect(name).toBeFocused();
   await expect(page.getByLabel("Recipe text or link")).toHaveCount(0);
+  const back = page.getByRole("button", { name: "Paste a recipe instead" });
+  await atLeast44(back);
+  await back.click();
+  await expect(page.getByLabel("Recipe text or link")).toBeFocused();
+  await typeIt.click();
+  await expect(name).toBeFocused();
   const start = page.getByRole("button", { name: "Start" });
   await expect(start).toBeDisabled();
   await name.fill("Grilled cheese");
@@ -116,7 +124,8 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   await row.getByLabel("Amount").fill("8");
   await row.getByLabel("Unit").fill("each");
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Bread" })).toBeVisible();
+  // Typed for this family, so not scaled: 8 stays 8.
+  await expect(page.getByRole("listitem").filter({ hasText: "Bread" })).toContainText("8");
   await expect(add).toBeEnabled();
   await add.click();
   await expect(page).toHaveURL(/\/week$/);
@@ -134,4 +143,36 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   await noSidewaysScroll(page);
 
   expect(draftCalls).toEqual([]);
+});
+
+test("a typed-by-hand meal gets the allergy check too, and an empty one says what it needs", async ({ page }) => {
+  await createHousehold(page, "type-it-allergy", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
+
+  await page.goto("/week/add?day=wed&slot=dinner");
+  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Type it myself" }).click();
+  await page.getByLabel("What’s it called?").fill("Satay noodles");
+  await page.getByRole("button", { name: "Start" }).click();
+
+  // Cancel leaves an empty list: a hint says why nothing can be added yet.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Add at least one ingredient to add this dinner.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add to Wednesday" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Edit ingredients" }).click();
+  const row = page.getByRole("group", { name: "Ingredient 1" });
+  await row.getByLabel("Name").fill("peanut butter");
+  await row.getByLabel("Amount").fill("0.5");
+  await row.getByLabel("Unit").fill("cup");
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Add at least one ingredient to add this dinner.")).toHaveCount(0);
+
+  const box = page.getByTestId("allergy-box");
+  await expect(box).toContainText("Peanut allergy: Son");
+  await expect(box).toContainText("check every label");
+  await expect(page.getByRole("button", { name: "Add to Wednesday", exact: true })).toHaveCount(0);
+  const anyway = page.getByRole("button", { name: "Add to Wednesday anyway" });
+  await expect(anyway).toBeEnabled();
+  await anyway.click();
+  await expect(page).toHaveURL(/\/week$/);
 });
