@@ -1,5 +1,5 @@
 import { matchFood } from "@/lib/domain/families";
-import { findFlags, ingredientNames, type Flag } from "@/lib/domain/flags";
+import { ingredientNames, swapAllergyFlags, type Flag } from "@/lib/domain/flags";
 import { eatersOf } from "@/lib/domain/scaling";
 import type { Meal, Person, Role, SwapIdea } from "@/lib/domain/types";
 
@@ -30,5 +30,5 @@ export function eatersLeft(flag: Flag, meal: Meal, people: Person[]): number {
 
 /** The allergy flags a food would raise if it went on the shared list. A swap that has any is not allowed from the swap sheet. */
 export function allergyHits(swap: SwapIdea | null, people: Person[]): Flag[] {
-  return swap ? findFlags([swap.canonical], people).filter((f) => f.kind === "allergy") : [];
+  return swapAllergyFlags(swap, people);
 }

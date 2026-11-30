@@ -15,7 +15,7 @@ import { Stepper } from "@/components/ui/Stepper";
 import { ErrorBanner } from "@/components/ui/states";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
+import { AllergySwapError, setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
 import { setWeekMeal } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
@@ -106,8 +106,9 @@ export function MealSheet({
     try {
       await action();
       await onChanged();
-    } catch {
-      setError({ message: failure, retry: () => void run(action, failure) });
+    } catch (e) {
+      // A swap refused for an allergy says why; trying again would only be refused again.
+      setError({ message: e instanceof AllergySwapError ? e.message : failure, retry: () => void run(action, failure) });
     } finally {
       setBusy(false);
     }

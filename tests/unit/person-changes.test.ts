@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PersonChangeSchema } from '@/lib/ai/schemas';
-import { setPersonChanges, toMeal } from '@/lib/db/queries/meals';
+import { AllergySwapError, setPersonChanges, toMeal } from '@/lib/db/queries/meals';
 import type { MealRow } from '@/lib/db/rows';
 import { isAllergyChange } from '@/lib/domain/flags';
 import type { PersonChange } from '@/lib/domain/types';
@@ -52,7 +52,7 @@ describe('an allergy is never left out or swapped', () => {
     const sb = {
       from: (table: string) => {
         calls.push(table);
-        if (table === 'people') return { select: () => ({ in: async () => ({ data: people, error: null }) }) };
+        if (table === 'people') return { select: async () => ({ data: people, error: null }) };
         return { update: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: row([]), error: null }) }) }) }) };
       },
     };
@@ -67,6 +67,23 @@ describe('an allergy is never left out or swapped', () => {
   it('setPersonChanges saves a won’t-eat change', async () => {
     const { sb, calls } = fakeSb([{ id: 'son', allergies: ['tree nuts'] }]);
     await setPersonChanges(sb, 'm1', [good]);
+    expect(calls).toContain('meals');
+  });
+
+  const walnuts = { canonical: 'walnuts', amountPerServing: 0.25, unit: 'cup', role: 'pantry' as const };
+  const swapIn = (swap: typeof zucchini | typeof walnuts): PersonChange => ({ personId: 'daughter-4', food: 'mushrooms', action: 'swap', swap });
+
+  it('setPersonChanges refuses a swap-in food that is anyone’s allergy, by family, and writes nothing', async () => {
+    // Daughter (4) won't eat mushrooms; walnuts would go on the one shared list, and Son is allergic to tree nuts.
+    const { sb, calls } = fakeSb([{ id: 'daughter-4', allergies: [] }, { id: 'son', allergies: ['tree nuts'] }]);
+    const err = await setPersonChanges(sb, 'm1', [swapIn(walnuts)]).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AllergySwapError);
+    expect((err as Error).message).toBe('Walnuts matches an allergy in your household, so it can’t be swapped in. Pick something else, and check every label.');
+    expect(calls).not.toContain('meals');
+  });
+  it('setPersonChanges saves a swap-in food nobody is allergic to', async () => {
+    const { sb, calls } = fakeSb([{ id: 'daughter-4', allergies: [] }, { id: 'son', allergies: ['tree nuts'] }]);
+    await setPersonChanges(sb, 'm1', [swapIn(zucchini)]);
     expect(calls).toContain('meals');
   });
 });

@@ -79,6 +79,14 @@ function mergeSame(list: Built[], wide: boolean): Built[] {
   return out;
 }
 
+/**
+ * The allergy flags a swapped-in food would raise: it goes on the one shared list, so anyone's allergy counts.
+ * The swap sheet and the meal queries both refuse a swap that has any.
+ */
+export function swapAllergyFlags(swap: { canonical: string } | null | undefined, people: Person[]): Flag[] {
+  return swap ? findFlags([swap.canonical], people).filter((f) => f.kind === 'allergy') : [];
+}
+
 /** True when a change names one of this person's allergies, in either direction ("almonds" for "tree nuts"). */
 export function isAllergyChange(change: PersonChange, person: Person): boolean {
   return (person.allergies ?? []).some((a) => matchFood(a, change.food, { wide: true }) !== null

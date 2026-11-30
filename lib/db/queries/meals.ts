@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
-import { isAllergyChange } from '@/lib/domain/flags';
+import { isAllergyChange, swapAllergyFlags } from '@/lib/domain/flags';
 import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 
@@ -84,16 +84,37 @@ export async function setMealFacts(
 
 type AllergyRow = { id: string; allergies: string[] | null };
 
-/** The people named by these changes, with their allergies. */
-async function allergiesOf(sb: Sb, changes: PersonChange[]): Promise<AllergyRow[]> {
+/**
+ * Everyone's allergies: the household's people, or with no household given, every person this user can read
+ * (row-level security keeps that to their own household). Not read when there are no changes to check.
+ */
+async function allergiesOf(sb: Sb, changes: PersonChange[], householdId?: string): Promise<AllergyRow[]> {
   if (changes.length === 0) return [];
-  const ids = [...new Set(changes.map((c) => c.personId))];
-  const { data, error } = await sb.from('people').select('id, allergies').in('id', ids);
+  const all = sb.from('people').select('id, allergies');
+  const { data, error } = await (householdId ? all.eq('household_id', householdId) : all);
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as AllergyRow[]) : [];
 }
 
 const asPerson = (r: AllergyRow): Person => ({ id: r.id, name: '', age: 0, diet: 'none', appetite: 1, dislikes: [], allergies: r.allergies ?? [] });
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A swapped-in food that matches someone's allergy. Refused, as the swap sheet refuses it; phones on older code may still send one. */
+export class AllergySwapError extends Error {
+  constructor(readonly food: string) {
+    super(`${capital(food)} matches an allergy in your household, so it can’t be swapped in. Pick something else, and check every label.`);
+    this.name = 'AllergySwapError';
+  }
+}
+
+/** Throws AllergySwapError for the first swap whose food is on anyone's allergy list (same matching as the swap sheet). */
+function refuseAllergySwaps(changes: PersonChange[], rows: AllergyRow[]): void {
+  const people = rows.map(asPerson);
+  for (const c of changes) {
+    if (c.action === 'swap' && c.swap && swapAllergyFlags(c.swap, people).length > 0) throw new AllergySwapError(c.swap.canonical);
+  }
+}
 
 type MealsInsert = Database['public']['Tables']['meals']['Insert'];
 
@@ -120,11 +141,13 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
   if (!Array.isArray(draft.ingredients) || draft.ingredients.length === 0) throw new Error('A meal needs at least one ingredient');
   // A change that names someone's allergy is dropped here, as setPersonChanges refuses it: an allergy is only warned about.
   const wanted = draft.personChanges ?? [];
-  const rows = await allergiesOf(sb, wanted);
+  const rows = await allergiesOf(sb, wanted, householdId);
   const kept = wanted.filter((c) => {
     const row = rows.find((r) => r.id === c.personId);
     return !row || !isAllergyChange(c, asPerson(row));
   });
+  // A food swapped in that is anyone's allergy is refused, and nothing is saved.
+  refuseAllergySwaps(kept, rows);
   const { data, error } = await sb
     .from('meals')
     .insert({
@@ -170,7 +193,7 @@ export function withoutChange(changes: PersonChange[], personId: string, food: s
 
 /**
  * Saves who leaves out or swaps what. A change for a food the person is allergic to is refused:
- * an allergy is never left out or swapped, only warned about.
+ * an allergy is never left out or swapped, only warned about. So is a swap that brings in anyone's allergy.
  */
 export async function setPersonChanges(sb: Sb, mealId: string, changes: PersonChange[]): Promise<MealRow> {
   const clean = changes.map((c) => PersonChangeSchema.parse(c));
@@ -179,6 +202,7 @@ export async function setPersonChanges(sb: Sb, mealId: string, changes: PersonCh
     const row = rows.find((r) => r.id === c.personId);
     if (row && isAllergyChange(c, asPerson(row))) throw new Error(`${c.food} is an allergy, so it can’t be left out or swapped`);
   }
+  refuseAllergySwaps(clean, rows);
   return updateMeal(sb, mealId, { person_changes: clean as unknown as Database['public']['Tables']['meals']['Update']['person_changes'] });
 }
 

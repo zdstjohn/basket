@@ -12,7 +12,7 @@ import type { RecipeDraft } from "@/lib/ai/schemas";
 import { createBrowserClient } from "@/lib/db/client";
 import { updateHousehold, listPeople } from "@/lib/db/queries/household";
 import { listAlwaysHave } from "@/lib/db/queries/list";
-import { getMeals, listMealsBySource, saveMeal, setMealPhoto, toMeal } from "@/lib/db/queries/meals";
+import { AllergySwapError, getMeals, listMealsBySource, saveMeal, setMealPhoto, toMeal } from "@/lib/db/queries/meals";
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "@/lib/db/queries/weeks";
 import type { Household, MealRow } from "@/lib/db/rows";
@@ -328,8 +328,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
         }
       }
       await putOnDay(savedMealId.current);
-    } catch {
-      setError("We couldn’t add that. Try again.");
+    } catch (e) {
+      setError(e instanceof AllergySwapError ? e.message : "We couldn’t add that. Try again.");
       setAdding(false);
     }
   }

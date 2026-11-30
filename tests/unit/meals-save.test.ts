@@ -4,7 +4,7 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { fakeSpoonacular } from '@/lib/recipes/search/fake';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
-import { saveMeal } from '@/lib/db/queries/meals';
+import { AllergySwapError, saveMeal } from '@/lib/db/queries/meals';
 import type { PersonChange } from '@/lib/domain/types';
 
 // A chainable stand-in for the Supabase query builder (as in household-queries.test.ts).
@@ -87,6 +87,24 @@ describe('saveMeal and person_changes', () => {
     const sonOut: PersonChange = { personId: 'son', food: 'mushrooms', action: 'leave_out' };
     await saveMeal(sb, 'h', { ...draft, personChanges: [nuts, sonOut, leaveOut], isFavorite: true });
     expect((inserted[0] as { person_changes: unknown }).person_changes).toEqual([sonOut, leaveOut]);
+  });
+});
+
+describe('saveMeal refuses a swap-in food that is anyone’s allergy', () => {
+  const walnuts = { canonical: 'walnuts', amountPerServing: 0.25, unit: 'cup', role: 'pantry' as const };
+  const zucchini = { canonical: 'zucchini', amountPerServing: 0.25, unit: 'each', role: 'produce' as const };
+  const household = [{ id: 'daughter-4', allergies: [] }, { id: 'son', allergies: ['tree nuts'] }];
+  it('throws a clear error and writes nothing', async () => {
+    const { sb, inserted } = mockClient(household);
+    const swap: PersonChange = { personId: 'daughter-4', food: 'mushrooms', action: 'swap', swap: walnuts };
+    await expect(saveMeal(sb, 'h', { ...draft, personChanges: [swap], isFavorite: true })).rejects.toBeInstanceOf(AllergySwapError);
+    expect(inserted).toEqual([]);
+  });
+  it('saves a swap nobody is allergic to', async () => {
+    const { sb, inserted } = mockClient(household);
+    const swap: PersonChange = { personId: 'daughter-4', food: 'mushrooms', action: 'swap', swap: zucchini };
+    await saveMeal(sb, 'h', { ...draft, personChanges: [swap], isFavorite: true });
+    expect((inserted[0] as { person_changes: unknown }).person_changes).toEqual([swap]);
   });
 });
 
