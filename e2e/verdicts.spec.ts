@@ -295,14 +295,22 @@ test("layout: the card and its sheet fit at 360px, with every control at least 4
   await page.reload();
   await expect(card(page)).toBeVisible();
 
+  // Measured once the sheet has stopped moving: mid-slide a 44px target can read 43.99997. The 0.01px allowance is the
+  // same float noise, which the layout audit also rounds away.
+  const MIN = 44 - 0.01;
   const fits = async (scope: ReturnType<Page["locator"]>) => {
+    await expect
+      .poll(() => page.evaluate(() => document
+            .getAnimations()
+            .filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime as number)).length))
+      .toBe(0);
     const width = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, win: window.innerWidth }));
     expect(width.doc).toBeLessThanOrEqual(width.win);
     for (const b of [...(await scope.getByRole("button").all()), ...(await scope.getByRole("radio").all())]) {
       const box = await b.boundingBox();
       if (!box) continue;
-      expect(box.width, await b.innerText()).toBeGreaterThanOrEqual(44);
-      expect(box.height, await b.innerText()).toBeGreaterThanOrEqual(44);
+      expect(box.width, await b.innerText()).toBeGreaterThanOrEqual(MIN);
+      expect(box.height, await b.innerText()).toBeGreaterThanOrEqual(MIN);
       expect(box.x + box.width).toBeLessThanOrEqual(width.win + 0.5);
     }
   };
