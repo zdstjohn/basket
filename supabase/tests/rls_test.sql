@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(265);
+select plan(270);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -706,6 +706,12 @@ select is((select appetite from public.people where name = 'P-A'), 0.75::numeric
 select lives_ok($q$insert into public.people (household_id, name, updated_at) values ((select v::uuid from t_kv where k = 'HA'), 'Guest', '2000-01-01')$q$, '0019 a person can be added');
 select ok((select updated_at > '2001-01-01' from public.people where name = 'Guest'), '0019 a new person''s updated_at is the database''s, not the client''s');
 delete from public.people where name = 'Guest';
+-- 0019: each won't-eat food and each allergy is 1 to 40 characters, in the database too.
+select throws_ok($q$update public.people set dislikes = array['olives', repeat('x', 41)] where name = 'P-A'$q$, '23514', null, '0019 a won''t-eat food over 40 characters is refused');
+select throws_ok($q$update public.people set allergies = array['']::text[] where name = 'P-A'$q$, '23514', null, '0019 an empty allergy is refused');
+select throws_ok($q$update public.people set allergies = array['   ']::text[] where name = 'P-A'$q$, '23514', null, '0019 an allergy of only spaces is refused');
+select throws_ok($q$insert into public.people (household_id, name, allergies) values ((select v::uuid from t_kv where k = 'HA'), 'Guest', array[repeat('y', 41)])$q$, '23514', null, '0019 a new person with an allergy over 40 characters is refused');
+select lives_ok($q$update public.people set dislikes = array[repeat('x', 40)], allergies = array['tree nuts'] where name = 'P-A'$q$, '0019 40 characters is allowed');
 reset role;
 
 select * from finish();

@@ -24,3 +24,30 @@ drop trigger if exists people_touch on public.people;
 create trigger people_touch
   before insert or update on public.people
   for each row execute function public.people_touch();
+
+-- ---------------------------------------------------------------------------
+-- Each won't-eat food and each allergy is 1 to 40 characters (the app's own cap), in the database too.
+-- An array's elements need a trigger: a check cannot look inside. Fires on insert and update only, so rows
+-- already stored are not re-read when this is applied. Checked before applying on production (2026-11-30):
+-- 5 people, no entry blank or over 40 characters, so every existing row also passes on its next save.
+-- To re-check:
+--   select id from public.people p where exists (
+--     select 1 from unnest(p.dislikes || p.allergies) f
+--     where f is null or btrim(f) = '' or char_length(f) > 40);
+-- ---------------------------------------------------------------------------
+create or replace function public.people_food_lists_check() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if exists (
+    select 1 from unnest(new.dislikes || new.allergies) as f(food)
+    where food is null or btrim(food) = '' or char_length(food) > 40
+  ) then
+    raise exception 'each won''t-eat food and allergy is 1 to 40 characters' using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists people_food_lists_check on public.people;
+create trigger people_food_lists_check
+  before insert or update of dislikes, allergies on public.people
+  for each row execute function public.people_food_lists_check();
