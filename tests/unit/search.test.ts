@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const search = vi.fn();
 const fetchPage = vi.fn();
@@ -186,10 +186,16 @@ describe('steps and facts on options', () => {
     expect(clampOption({ ...huge, steps: [] })!.steps).toEqual([]);
   });
 
-  it('flattens HowToSection steps from the page, in order', async () => {
-    delete process.env.RECIPE_SEARCH_FAKE;
+  beforeEach(() => {
     search.mockReset();
     fetchPage.mockReset();
+    delete process.env.RECIPE_SEARCH_FAKE;
+  });
+  afterEach(() => {
+    delete process.env.RECIPE_SEARCH_FAKE;
+  });
+
+  it('flattens HowToSection steps from the page, in order', async () => {
     search.mockResolvedValue([{ url: 'https://www.delish.com/r', title: 't' }]);
     fetchPage.mockResolvedValue(
       `<script type="application/ld+json">${JSON.stringify({
@@ -207,10 +213,14 @@ describe('steps and facts on options', () => {
     expect(o.steps).toEqual(['Melt the butter.', 'Whisk in flour.', 'Boil the pasta.']);
   });
 
-  it('the fake Chicken tacos carries two stovetop steps', async () => {
-    process.env.RECIPE_SEARCH_FAKE = '1';
-    const o = (await searchSites('tacos')).find((x) => x.title === 'Chicken tacos')!;
-    expect(o.steps).toEqual(['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.']);
-    delete process.env.RECIPE_SEARCH_FAKE;
+  describe('with RECIPE_SEARCH_FAKE=1', () => {
+    beforeEach(() => {
+      process.env.RECIPE_SEARCH_FAKE = '1';
+    });
+
+    it('the fake Chicken tacos carries two stovetop steps', async () => {
+      const o = (await searchSites('tacos')).find((x) => x.title === 'Chicken tacos')!;
+      expect(o.steps).toEqual(['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.']);
+    });
   });
 });

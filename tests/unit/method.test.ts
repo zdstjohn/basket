@@ -44,6 +44,8 @@ describe('cleaners', () => {
     expect(cleanSteps([])).toBeNull();
     expect(cleanSteps(['<p></p>', '   '])).toBeNull();
     expect(cleanSteps(['Melt the <b>butter</b>.', 'Mix<br>well.'])).toEqual(['Melt the butter.', 'Mix well.']);
+    expect(cleanSteps(['Cook ( about 5 minutes ) until soft.', 'Mélangez !', 'Fry <i>briefly</i> !']))
+      .toEqual(['Cook ( about 5 minutes ) until soft.', 'Mélangez !', 'Fry briefly !']);
     expect(cleanSteps('nope')).toBeNull();
   });
 

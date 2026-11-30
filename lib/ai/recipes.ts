@@ -1,4 +1,5 @@
 import 'server-only';
+import type { z } from 'zod';
 import type { IngredientLine, MealFacts, Person } from '@/lib/domain/types';
 import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { eatsRole } from '@/lib/domain/portions';
@@ -68,6 +69,18 @@ function pageFacts(
 ): MealFacts {
   const facts = cleanFacts(raw);
   return { ...facts, method: cookMethod(title, facts.steps) };
+}
+
+/**
+ * The facts a draft keeps from a search option. Spoonacular's terms allow storing only its id, title and image, so
+ * its steps, minutes and likes are shown on the card while browsing but never carried into a saved meal; its
+ * method comes from the title alone.
+ */
+function optionFacts(option: RecipeOption): MealFacts {
+  if (option.source === 'spoonacular') {
+    return { ...cleanFacts({}), method: cookMethod(option.title, null) };
+  }
+  return pageFacts(option.title, option);
 }
 
 const clampServings = (n: number | null): number => Math.min(24, Math.max(1, Math.round(n ?? 4)));
@@ -154,15 +167,14 @@ export async function draftFromOption(
       structured: option.structured,
       sourceUrl: option.url,
       photo: { url: option.image, credit: option.site, creditUrl: option.url },
-      facts: pageFacts(option.title, option),
+      facts: optionFacts(option),
     },
     people,
     opts.onUsage,
   );
 }
 
-type TextRecipe = { name: string; baseServings: number; ingredients: IngredientLine[]; vegSwap: RecipeDraft['vegSwap'];
-  steps: string[] | null; totalMinutes: number | null };
+type TextRecipe = z.infer<typeof TextRecipeSchema>;
 
 /**
  * A pasted whole recipe, read with its steps. A long recipe can run past the output limit; then it is read once
@@ -191,7 +203,7 @@ async function readPastedRecipe(value: string, wantSwap: boolean, opts: DraftOpt
     schema: TextRecipeNoStepsSchema,
     system:
       `${SYSTEM} The user pastes a whole recipe. Return name, baseServings (how many it serves, 4 if unstated), ` +
-      `ingredients, sourceUrl null and photo null. Do not copy the cooking steps. ${swapRule(wantSwap)}`,
+      `ingredients. Do not copy the cooking steps. ${swapRule(wantSwap)}`,
     prompt: value,
     onUsage: parseReporter(opts.onUsage),
   });

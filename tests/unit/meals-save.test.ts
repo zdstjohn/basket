@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { draftFromOption } from '@/lib/ai/recipes';
+import { familyOfFive } from '@/lib/fixtures/household';
+import { fakeSpoonacular } from '@/lib/recipes/search/fake';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import { saveMeal } from '@/lib/db/queries/meals';
@@ -108,5 +111,32 @@ describe('saveMeal and the meal facts', () => {
     const { sb, inserted } = mockClient();
     await saveMeal(sb, 'h', { ...draft, isFavorite: true, method: 'microwave' as never, totalMinutes: 4320 });
     expect(inserted[0]).toMatchObject({ method: null, total_minutes: null, facts_checked_at: null });
+  });
+});
+
+describe('a meal saved from a Spoonacular option', () => {
+  it('stores no steps, minutes or likes (its terms allow only id, title and image); method from the title alone', async () => {
+    process.env.AI_FAKE = '1';
+    const [spoon] = await fakeSpoonacular('tacos');
+    const option = {
+      ...spoon, title: 'Slow cooker chicken tacos', totalMinutes: 35, likes: 340,
+      steps: ['Bake the chicken at 400°F.', 'Warm the tortillas.'],
+    };
+    const d = await draftFromOption(option, familyOfFive);
+    expect(d).toMatchObject({ steps: null, totalMinutes: null, likes: null, rating: null, ratingCount: null, method: 'slow_cooker' });
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...d, isFavorite: true });
+    expect(inserted[0]).toMatchObject({
+      steps: null, total_minutes: null, likes: null, rating: null, rating_count: null, method: 'slow_cooker', facts_checked_at: null,
+    });
+    const plain = await draftFromOption({ ...option, title: 'Chicken tacos' }, familyOfFive);
+    expect(plain.method).toBeNull(); // the steps say "Bake", but they are not ours to read
+  });
+
+  it('a big-site option keeps its facts', async () => {
+    process.env.AI_FAKE = '1';
+    const [spoon] = await fakeSpoonacular('tacos');
+    const d = await draftFromOption({ ...spoon, source: 'sites', totalMinutes: 35, steps: ['Bake at 400°F.'] }, familyOfFive);
+    expect(d).toMatchObject({ steps: ['Bake at 400°F.'], totalMinutes: 35, method: 'oven' });
   });
 });

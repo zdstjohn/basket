@@ -23,8 +23,15 @@ const TAG = /<\/?[a-z][^<>]*>/gi;
 /** One step as text: tags stripped, whitespace collapsed, at most 1,000 characters (never half a surrogate pair). */
 function cleanStep(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  // A tag becomes a space (so "a<br>b" stays two words), and a space a tag left before punctuation goes.
-  let s = raw.replace(TAG, ' ').replace(/\s+/g, ' ').replace(/ ([.,;:!?)])/g, '$1').trim();
+  // A tag becomes a mark first. A mark beside a space, at either end or before punctuation goes; any other becomes a
+  // space ("Mix<br>well." stays two words). Spaces the page wrote itself, such as "( about 5 minutes )", stay.
+  let s = raw
+    .replace(/\u0000/g, '')
+    .replace(TAG, '\u0000')
+    .replace(/[\s\u0000]+/g, (run) => (/\s/.test(run) ? ' ' : '\u0000'))
+    .replace(/^\u0000|\u0000$|\u0000(?=[.,;:!?)])/g, '')
+    .replace(/\u0000/g, ' ')
+    .trim();
   if (s.length > MAX_STEP_CHARS) {
     s = s.slice(0, MAX_STEP_CHARS);
     if (/[\uD800-\uDBFF]$/.test(s)) s = s.slice(0, -1);
