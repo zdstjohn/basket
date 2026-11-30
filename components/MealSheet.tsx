@@ -20,7 +20,7 @@ import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
 import { setWeekMeal } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
-import { findFlags, flagAmount, ingredientNames } from "@/lib/domain/flags";
+import { flagAmount, mealFlags } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { Person, PersonChange } from "@/lib/domain/types";
@@ -92,7 +92,7 @@ export function MealSheet({
   const override = weekMeal.servings_override === null ? null : Number(weekMeal.servings_override);
   const extra = override === null ? 0 : Math.max(0, Math.round((override - base) * 10) / 10);
   const domainMeal = toMeal(meal);
-  const flags = people.length === 0 ? [] : findFlags(ingredientNames(domainMeal), people);
+  const flags = people.length === 0 ? [] : mealFlags(domainMeal, people);
   const asTile = demoted || photoVerdict("hero", meal.photo_width) === "demote";
   const target = override ?? base;
   const scaled = people.length === 0 ? [] : scaleMeal(domainMeal, people, override ?? undefined);

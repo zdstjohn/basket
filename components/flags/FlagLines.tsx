@@ -1,6 +1,6 @@
 import { TriangleAlert } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import { allergyCopy, findFlags, flagCopy, ingredientNames, type Flag } from "@/lib/domain/flags";
+import { allergyCopy, findFlags, flagCopy, ingredientNames, mealFlags, type Flag } from "@/lib/domain/flags";
 import type { Meal, Person } from "@/lib/domain/types";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 
@@ -44,7 +44,8 @@ function linesFor(flags: Flag[], people: Person[]): Line[] {
 
 /** The flags for a recipe option or a saved meal; nothing until people are known. */
 export function flagsOf(src: RecipeOption | Meal, people: Person[]): Flag[] {
-  return people.length === 0 ? [] : findFlags(ingredientNames(src), people);
+  if (people.length === 0) return [];
+  return "vegSwap" in src ? mealFlags(src, people) : findFlags(ingredientNames(src), people);
 }
 
 /** For a card's name: ", Tree nut allergy: Daughter (4). Lists almonds. Check labels." or "". */

@@ -14,7 +14,7 @@ import { Qty } from "@/components/ui/Qty";
 import { SkeletonLines } from "@/components/ui/states";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { familiesFor, matchFood } from "@/lib/domain/families";
-import { findFlags, flagAmount, ingredientNames, type Flag } from "@/lib/domain/flags";
+import { flagAmount, mealFlags, type Flag } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, PersonChange, Quantity } from "@/lib/domain/types";
@@ -40,7 +40,7 @@ export function draftAsMeal(draft: RecipeDraft): Meal {
 
 /** Flags for a draft: its own lines plus the picked option's own lines, in case the parse step renamed or dropped one. */
 export function draftFlags(draft: RecipeDraft, people: Person[], optionNames: string[] = []): Flag[] {
-  return findFlags([...ingredientNames(draftAsMeal(draft)), ...optionNames], people);
+  return mealFlags(draftAsMeal(draft), people, optionNames);
 }
 
 /** "tree nut" for a line an allergy flag names, from the family it belongs to (or the typed word); null when none does. */

@@ -145,13 +145,32 @@ type Named = { ingredients: string[]; structured?: { canonical: string }[] | nul
 
 /** What to check people's foods against: a meal's canonical names, its vegetarian swap and the foods people swapped in, or a recipe option's names. */
 export function ingredientNames(src: Named | Meal): string[] {
-  if ('vegSwap' in src) {
-    const meal = src as Meal;
-    const swappedIn = (meal.personChanges ?? []).flatMap((c) => (c.action === 'swap' && c.swap ? [c.swap.canonical] : []));
-    return [...meal.ingredients.map((i) => i.canonical), ...(meal.vegSwap ? [meal.vegSwap.canonical] : []), ...swappedIn];
-  }
+  if ('vegSwap' in src) return [...recipeNames(src as Meal), ...swappedInNames(src as Meal)];
   const o = src as Named;
   return o.structured && o.structured.length > 0 ? o.structured.map((s) => s.canonical) : o.ingredients;
+}
+
+/** The meal's own lines and its vegetarian swap. */
+function recipeNames(meal: Meal): string[] {
+  return [...meal.ingredients.map((i) => i.canonical), ...(meal.vegSwap ? [meal.vegSwap.canonical] : [])];
+}
+
+/** The foods people had swapped in for them. */
+function swappedInNames(meal: Meal): string[] {
+  return (meal.personChanges ?? []).flatMap((c) => (c.action === 'swap' && c.swap ? [c.swap.canonical] : []));
+}
+
+/**
+ * A meal's flags. Allergies are checked against everything that goes on the list, swapped-in foods too.
+ * Won't-eat only against the recipe's own lines: a swapped-in food is only in the portions of the people it was
+ * swapped in for, so a "leave them out" for anyone else could change nothing on the list. `extra` are more names
+ * to check for both (a picked option's own lines).
+ */
+export function mealFlags(meal: Meal, people: Person[], extra: string[] = []): Flag[] {
+  return [
+    ...findFlags([...ingredientNames(meal), ...extra], people).filter((f) => f.kind === 'allergy'),
+    ...findFlags([...recipeNames(meal), ...extra], people).filter((f) => f.kind === 'dislike'),
+  ];
 }
 
 /** "8 oz": the recipe's own amount of the first matching ingredient ("2" for unit 'each'); '' when none. */
