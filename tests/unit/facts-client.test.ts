@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MealRow } from '@/lib/db/rows';
-import { fillFacts, isFetching, mealsNeedingFacts, postFacts } from '@/lib/list/facts-client';
+import { fillFacts, isFetching, mealsNeedingFacts, postFacts, SlowDown } from '@/lib/list/facts-client';
 
 const meal = (id: string, over: Partial<MealRow> = {}) =>
   ({ id, source_url: 'https://www.example.com/r', facts_checked_at: null, steps: null, ...over }) as MealRow;
@@ -88,5 +88,61 @@ describe('facts client', () => {
     expect(await fillFacts(['t1', 't2'])).toBe(0);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     fetchSpy.mockRestore();
+  });
+});
+
+describe('facts client after a 429', () => {
+  const t0 = new Date('2027-01-01T12:00:00Z').getTime();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const refused = (headers: Record<string, string>) => new Response(JSON.stringify({ error: 'slow_down' }), { status: 429, headers });
+  const waitOf = async (headers: Record<string, string>) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(refused(headers));
+    const err = await postFacts('w').catch((e: unknown) => e);
+    fetchSpy.mockRestore();
+    expect(err).toBeInstanceOf(SlowDown);
+    return (err as SlowDown).ms;
+  };
+
+  it('reads how long to wait from retry-after: seconds or a date, a minute when missing or odd, an hour at most', async () => {
+    expect(await waitOf({ 'retry-after': '600' })).toBe(600_000);
+    expect(await waitOf({ 'retry-after': new Date(t0 + 90_000).toUTCString() })).toBe(90_000);
+    expect(await waitOf({})).toBe(60_000);
+    expect(await waitOf({ 'retry-after': 'soon' })).toBe(60_000);
+    expect(await waitOf({ 'retry-after': '-5' })).toBe(60_000);
+    expect(await waitOf({ 'retry-after': '86400' })).toBe(3_600_000);
+  });
+
+  it('asks nothing at all until then, and then asks again, the refused meal first', async () => {
+    const post = vi.fn().mockRejectedValueOnce(new SlowDown(600_000)).mockResolvedValue({ found: true });
+    expect(await fillFacts(['u1', 'u2'], post)).toBe(0);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(t0 + 599_000);
+    expect(await fillFacts(['u1', 'u2', 'u3'], post)).toBe(0);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(t0 + 601_000);
+    expect(await fillFacts(['u1', 'u2'], post)).toBe(2);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(['u1', 'u1', 'u2']);
+  });
+
+  it('a fill waiting behind the refused one asks nothing either', async () => {
+    vi.setSystemTime(t0 + 10_000_000);
+    let refuse!: (e: unknown) => void;
+    const post = vi.fn<(id: string) => Promise<{ found: boolean }>>()
+      .mockImplementationOnce(() => new Promise((_, r) => (refuse = r)))
+      .mockResolvedValue({ found: true });
+    const first = fillFacts(['v1'], post);
+    const second = fillFacts(['v2'], post);
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    refuse(new SlowDown(60_000));
+    expect(await first).toBe(0);
+    expect(await second).toBe(0);
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });

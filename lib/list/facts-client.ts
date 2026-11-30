@@ -12,6 +12,29 @@ const fetching = new Set<string>();
 const listeners = new Set<() => void>();
 /** The fill that is running now; another call waits for it, so only one request is ever out. */
 let running: Promise<void> | null = null;
+/** After a 429, nothing is asked before this time (ms since the epoch), on any screen, for this visit. */
+let slowedUntil = 0;
+
+const DEFAULT_WAIT_MS = 60_000;
+const MAX_WAIT_MS = 3_600_000;
+
+/** The server said "too many reads": wait `ms` before asking again. */
+export class SlowDown extends Error {
+  constructor(readonly ms: number) {
+    super('slow_down');
+    this.name = 'SlowDown';
+  }
+}
+
+/** Retry-After as seconds or an HTTP date; a minute when it is missing or makes no sense, an hour at most. */
+function waitFrom(retryAfter: string | null): number {
+  if (retryAfter !== null) {
+    const text = retryAfter.trim();
+    const ms = /^\d+$/.test(text) ? Number(text) * 1000 : Date.parse(text) - Date.now();
+    if (Number.isFinite(ms) && ms > 0) return Math.min(ms, MAX_WAIT_MS);
+  }
+  return DEFAULT_WAIT_MS;
+}
 
 const emit = () => {
   for (const l of listeners) l();
@@ -22,15 +45,15 @@ export function mealsNeedingFacts(rows: Needs[]): string[] {
   return rows.filter((m) => m.source_url && m.facts_checked_at === null && m.steps === null).map((m) => m.id);
 }
 
-/** Asks the server to read one meal's recipe page. Throws when the request got no answer (offline) or a 429. */
+/** Asks the server to read one meal's recipe page. Throws when the request got no answer (offline), or SlowDown on a 429. */
 export async function postFacts(id: string): Promise<{ found: boolean }> {
   const res = await fetch('/api/meals/facts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mealId: id }),
   });
-  // Too many reads this hour: stop like a network error, so the rest are asked about on a later visit.
-  if (res.status === 429) throw new Error('slow_down');
+  // Too many reads this hour: stop, and wait as long as the server says.
+  if (res.status === 429) throw new SlowDown(waitFrom(res.headers.get('retry-after')));
   if (!res.ok) return { found: false };
   try {
     const body = (await res.json()) as { found?: unknown };
@@ -42,14 +65,21 @@ export async function postFacts(id: string): Promise<{ found: boolean }> {
 
 /**
  * Browser only. Fills in facts for at most three of `ids` not yet asked about, one at a time, stopping at the first
- * network error (or 429); the meals it never reached may be asked about later. Resolves to how many were found;
+ * network error (or 429); the meals it never reached may be asked about later. After a 429 it asks nothing until the
+ * server's Retry-After has passed, and the refused meal is asked again then. Resolves to how many were found;
  * never rejects.
  */
 export async function fillFacts(ids: string[], post = postFacts): Promise<number> {
+  if (Date.now() < slowedUntil) return 0;
   const picked = ids.filter((id) => !attempted.has(id) && !reserved.has(id)).slice(0, MAX_PER_CALL);
   if (picked.length === 0) return 0;
   for (const id of picked) reserved.add(id);
   while (running) await running;
+  // The fill this one waited for may have been told to slow down.
+  if (Date.now() < slowedUntil) {
+    for (const id of picked) reserved.delete(id);
+    return 0;
+  }
   let release!: () => void;
   running = new Promise<void>((r) => (release = r));
   let found = 0;
@@ -61,7 +91,11 @@ export async function fillFacts(ids: string[], post = postFacts): Promise<number
       emit();
       try {
         if ((await post(id)).found) found++;
-      } catch {
+      } catch (e) {
+        if (e instanceof SlowDown) {
+          slowedUntil = Date.now() + e.ms;
+          attempted.delete(id); // refused, not read: it is asked about again once the wait is over
+        }
         break;
       } finally {
         fetching.delete(id);
