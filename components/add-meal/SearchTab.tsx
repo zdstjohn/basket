@@ -82,6 +82,7 @@ export function SearchTab({
   hideResults,
   week,
   people,
+  made,
   onNeedWeek,
   picking,
   onPick,
@@ -97,6 +98,8 @@ export function SearchTab({
   week: { foods: string[]; otherMeals: number } | null;
   /** The household; null until loaded, and then no card shows a flag. */
   people: Person[] | null;
+  /** Source link → "You’ve made this. …" for recipes the household has eaten before. */
+  made: Map<string, string>;
   /** Called when "Fits this week" is chosen, so the week is only read when it is wanted. */
   onNeedWeek: () => void;
   picking: boolean;
@@ -304,17 +307,18 @@ export function SearchTab({
                       const flags = flagsByOption.get(o) ?? [];
                       const lines = cardLines({
                         shares: !!sharesLine(shared),
-                        made: false,
+                        made: made.has(o.url),
                         allergy: flags.some((f) => f.kind === "allergy"),
                         dislike: flags.some((f) => f.kind === "dislike"),
                       });
                       const shares = lines.includes("shares") ? sharesLine(shared) : null;
+                      const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
                       return (
                         <li key={o.url}>
                           <button
                             type="button"
                             data-testid="result-card"
-                            aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${shares ? `, ${shares}` : ""}${people ? cardFlagText(o, people) : ""}`}
+                            aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
                             disabled={picking}
                             onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
                             className="block w-full rounded-md bg-surface text-left text-ink bk-press"
@@ -337,6 +341,11 @@ export function SearchTab({
                                 {o.site}
                               </span>
                               <MetaLine loved={m.loved} line={m.line} shares={shares} />
+                              {madeLine && (
+                                <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
+                                  {madeLine}
+                                </span>
+                              )}
                               {people && <FlagLines flags={flags} people={people} />}
                             </span>
                           </button>

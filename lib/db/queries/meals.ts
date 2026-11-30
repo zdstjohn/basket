@@ -300,3 +300,17 @@ export async function listFavorites(
   if (error) throw new Error(error.message);
   return filterFavorites(data ?? [], opts);
 }
+
+/** Every saved meal of the household that has a link (favorite or not), for the search cards' "You’ve made this." */
+export async function listMealsBySource(
+  sb: Sb,
+  householdId: string,
+): Promise<{ id: string; source_url: string; times_planned: number }[]> {
+  const { data, error } = await sb
+    .from('meals')
+    .select('id, source_url, times_planned')
+    .eq('household_id', householdId)
+    .not('source_url', 'is', null);
+  if (error) throw new Error(error.message);
+  return (data ?? []).flatMap((r) => (r.source_url ? [{ id: r.id, source_url: r.source_url, times_planned: r.times_planned }] : []));
+}

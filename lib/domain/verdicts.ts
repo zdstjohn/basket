@@ -132,3 +132,28 @@ export function orderFavorites<T extends { id: string }>(rows: T[], verdicts: Ve
     .sort((x, y) => x.k - y.k || x.i - y.i)
     .map((x) => x.r);
 }
+
+/**
+ * The search card's "You’ve made this." line for each saved meal with a link and a dinner before today,
+ * keyed by its exact `source_url`. When two saved meals share a link, the one eaten most recently speaks for it.
+ */
+export function madeLines(
+  meals: { id: string; source_url: string | null }[],
+  verdicts: Verdict[],
+  dinners: Dinner[],
+  today: string,
+): Map<string, string> {
+  const best = new Map<string, { id: string; had: string }>();
+  for (const m of meals) {
+    if (!m.source_url) continue;
+    const had = lastHad(dinners, m.id, today);
+    if (!had) continue;
+    const prev = best.get(m.source_url);
+    if (!prev || had > prev.had) best.set(m.source_url, { id: m.id, had });
+  }
+  const out = new Map<string, string>();
+  for (const [url, { id, had }] of best) {
+    out.set(url, searchLine({ verdict: latestAnswer(verdicts, id), lastHad: had }));
+  }
+  return out;
+}

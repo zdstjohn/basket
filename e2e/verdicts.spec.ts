@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
-import { clientFor } from "./helpers/db";
+import { clientFor, seedPastDinner } from "./helpers/db";
 import { getOrCreateWeek, setWeekMeal } from "../lib/db/queries/weeks";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { todayIn, weekStartFor, type Day } from "../lib/domain/weeks";
@@ -38,6 +38,17 @@ async function seedDinner(email: string, name: string, daysAgo: number) {
 }
 
 const card = (page: Page) => page.getByTestId("verdict-card");
+const monthDay = (ymd: string) =>
+  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
+const TACOS_URL = "https://www.allrecipes.com/recipe/fake-chicken-tacos";
+
+/** The verdict rows as the database has them. "Saved." shows before the write lands, so callers poll this. */
+async function verdictRows(sb: Awaited<ReturnType<typeof clientFor>>) {
+  const { data } = await sb.from("meal_verdicts").select("eaten_on, status, votes").order("eaten_on");
+  return (data ?? []).map((r) => ({ ...r, votes: Object.values((r.votes ?? {}) as Record<string, string>).sort() }));
+}
+
+const favoriteRow = (page: Page, name: string) => page.getByTestId("favorite-row").filter({ hasText: name });
 
 test("how was dinner: one tap for everyone, then Saved, then the card is gone for good", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
@@ -57,11 +68,10 @@ test("how was dinner: one tap for everyone, then Saved, then the card is gone fo
   await expect(card(page)).toHaveCount(0);
   await page.screenshot({ path: `${shots}/verdict-saved.png` });
 
-  // One row for the dinner, everybody up.
-  const { data } = await sb.from("meal_verdicts").select("eaten_on, status, votes");
-  expect(data).toHaveLength(1);
-  expect(data![0]).toMatchObject({ eaten_on: date, status: "answered" });
-  expect(Object.values(data![0].votes as Record<string, string>)).toEqual(["up", "up", "up", "up", "up"]);
+  // One row for the dinner, everybody up. ("Saved." shows at once; the write lands just after.)
+  await expect
+    .poll(() => verdictRows(sb))
+    .toEqual([{ eaten_on: date, status: "answered", votes: ["up", "up", "up", "up", "up"] }]);
 
   // "Saved." lets go after about six seconds, and the dinner is not asked about again.
   await expect(saved).toHaveCount(0, { timeout: 12_000 });
@@ -121,8 +131,7 @@ test("not everyone: an answer for each person, the live line, Save, and Change",
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByTestId("verdict-saved")).toContainText("Saved. Tuscan white bean soup: 3 of 4 liked it · 1 didn’t try.");
-  const { data } = await sb.from("meal_verdicts").select("votes");
-  expect(Object.values(data![0].votes as Record<string, string>).sort()).toEqual(["down", "skip", "up", "up", "up"]);
+  await expect.poll(async () => (await verdictRows(sb)).map((r) => r.votes)).toEqual([["down", "skip", "up", "up", "up"]]);
 
   // Change reopens the sheet with what was saved, and the new answer replaces the old one.
   await page.getByTestId("verdict-saved").getByRole("button", { name: "Change" }).click();
@@ -132,9 +141,10 @@ test("not everyone: an answer for each person, the live line, Save, and Change",
   await again.getByRole("radiogroup", { name: "Son" }).getByRole("radio", { name: "Liked it" }).click();
   await again.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("verdict-saved")).toContainText("Saved. Everyone liked Tuscan white bean soup.");
-  const { data: after } = await sb.from("meal_verdicts").select("votes");
-  expect(after).toHaveLength(1);
-  expect(Object.values(after![0].votes as Record<string, string>)).toEqual(["up", "up", "up", "up", "up"]);
+  // The words change at the tap; the sheet closes only once the write is in. The row is read after that, and polled,
+  // since reading it straight after the words could still find the first answer.
+  await expect(again).toHaveCount(0);
+  await expect.poll(async () => (await verdictRows(sb)).map((r) => r.votes)).toEqual([["up", "up", "up", "up", "up"]]);
 });
 
 test("the meal sheet remembers: Last time, and Change", async ({ page }) => {
@@ -159,8 +169,7 @@ test("the meal sheet remembers: Last time, and Change", async ({ page }) => {
   await change.getByRole("radiogroup", { name: "Dad" }).getByRole("radio", { name: "Liked it" }).click();
   await change.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByTestId("last-time")).toHaveText("Last time: Everyone liked it");
-  const { data } = await sb.from("meal_verdicts").select("eaten_on");
-  expect(data).toEqual([{ eaten_on: date }]);
+  await expect.poll(async () => (await verdictRows(sb)).map((r) => r.eaten_on)).toEqual([date]);
 });
 
 test("skip: the card goes, the skip is kept, and it does not come back", async ({ page }) => {
@@ -179,6 +188,8 @@ test("nothing to ask: tonight's dinner and an old one show no card, and the week
   const email = await createHousehold(page);
   await seedDinner(email, "Tonight soup", 0);
   await seedDinner(email, "Old soup", 5);
+  // Four days back is past the three days the card asks for.
+  await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 4 });
   await page.reload();
   await expect(page.getByRole("region", { name: "Dinners" })).toBeVisible();
   await expect(page.getByTestId(/^day-row-/).first()).toBeVisible();
@@ -218,18 +229,34 @@ test("no signal: both answers are off and the card says so", async ({ page, cont
 
 test("two phones: one answers, and the other phone's card goes without a reload", async ({ page, browser }) => {
   const email = await createHousehold(page);
-  await seedDinner(email, "Tuscan white bean soup", 1);
+  const { sb, meal } = await seedDinner(email, "Tuscan white bean soup", 1);
   const partner = await joinAsPartner(page, browser);
   try {
     await page.goto("/week");
     await expect(card(page)).toBeVisible();
     await expect(card(partner.page)).toBeVisible();
-    // The other phone has to be listening before the answer goes in.
+    // The other phone has to be listening before the answer goes in. "Live" is the channel saying it joined; the
+    // database's change feed can take a moment longer to start sending, and an answer written in that moment is never
+    // delivered. So a harmless write (the meal's own name again) goes first, and the test waits until the other phone
+    // has re-read the verdicts because of it: from then on its feed is known to be flowing.
     await expect(partner.page.locator("[data-live=on]")).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const reread = partner.page
+            .waitForRequest((r) => r.url().includes("/rest/v1/meal_verdicts") && r.method() === "GET", { timeout: 2000 })
+            .then(() => true, () => false);
+          await sb.from("meals").update({ name: "Tuscan white bean soup" }).eq("id", meal.id);
+          return reread;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    await expect(card(partner.page)).toBeVisible();
 
     await card(page).getByRole("button", { name: "Everyone liked it" }).click();
     await expect(page.getByTestId("verdict-saved")).toContainText("Saved.");
-    await expect(card(partner.page)).toHaveCount(0);
+    await expect(card(partner.page)).toHaveCount(0, { timeout: 5000 });
     await expect(partner.page.getByTestId("verdict-saved")).toHaveCount(0);
   } finally {
     await partner.context.close();
@@ -261,7 +288,8 @@ test("both phones answer the same dinner: one row, no error on either", async ({
   }
 });
 
-test("layout: the card and its sheet fit, with every control at least 44px", async ({ page }) => {
+test("layout: the card and its sheet fit at 360px, with every control at least 44px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   const email = await createHousehold(page);
   await seedDinner(email, "Slow-cooker three-bean chili with cornbread dumplings and quick-pickled red onions", 1);
   await page.reload();
@@ -270,7 +298,7 @@ test("layout: the card and its sheet fit, with every control at least 44px", asy
   const fits = async (scope: ReturnType<Page["locator"]>) => {
     const width = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, win: window.innerWidth }));
     expect(width.doc).toBeLessThanOrEqual(width.win);
-    for (const b of await scope.getByRole("button").all()) {
+    for (const b of [...(await scope.getByRole("button").all()), ...(await scope.getByRole("radio").all())]) {
       const box = await b.boundingBox();
       if (!box) continue;
       expect(box.width, await b.innerText()).toBeGreaterThanOrEqual(44);
@@ -281,4 +309,139 @@ test("layout: the card and its sheet fit, with every control at least 44px", asy
   await fits(card(page));
   await card(page).getByRole("button", { name: "Not everyone" }).click();
   await fits(page.getByRole("dialog"));
+});
+
+test("Favorites in words: Everyone liked it, with the day it was last had", async ({ page }) => {
+  const email = await createHousehold(page);
+  const { date } = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 1 });
+  await page.reload();
+
+  await expect(card(page)).toContainText(`How was ${weekday(date)}’s dinner?`);
+  await expect(card(page)).toContainText("Chicken tacos");
+  await card(page).getByRole("button", { name: "Everyone liked it" }).click();
+  await expect(page.getByTestId("verdict-saved")).toContainText("Saved.");
+  await expect(card(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Dinners" })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+
+  await page.goto("/favorites");
+  await expect(favoriteRow(page, "Chicken tacos").getByTestId("favorite-made")).toHaveText(
+    `Everyone liked it · last had ${monthDay(date)}`,
+  );
+});
+
+test("Favorites in words: 4 of 5, and the meal sheet's Last time and Change", async ({ page }, testInfo) => {
+  const shots = `e2e/screenshots/${testInfo.project.name}`;
+  const email = await createHousehold(page);
+  const { date } = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 1 });
+  // The same meal is on tonight too, so it can be opened from the week.
+  await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 0 });
+  await page.reload();
+
+  await card(page).getByRole("button", { name: "Not everyone" }).click();
+  const sheet = page.getByRole("dialog", { name: "Chicken tacos" });
+  for (const name of ["Dad", "Mom", "Son", "Daughter (6)", "Daughter (4)"]) {
+    await expect(sheet.getByRole("radiogroup", { name, exact: true }).getByRole("radio", { name: "Liked it" })).toBeChecked();
+  }
+  await sheet.getByRole("radiogroup", { name: "Daughter (4)" }).getByRole("radio", { name: "Didn’t like" }).click();
+  await expect(sheet.locator("[aria-live=polite]")).toHaveText("4 of 5 liked it");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  await page.goto("/favorites");
+  await expect(favoriteRow(page, "Chicken tacos").getByTestId("favorite-made")).toHaveText(
+    `4 of 5 liked it · last had ${monthDay(date)}`,
+  );
+  await page.screenshot({ path: `${shots}/favorites-verdict.png` });
+
+  await page.goto("/week");
+  const today = DAY_IDS[new Date(`${addDays(date, 1)}T00:00:00Z`).getUTCDay()];
+  await page.getByTestId(`day-row-${today}`).getByRole("button", { name: /Chicken tacos/ }).first().click();
+  const meal = page.getByRole("dialog", { name: "Chicken tacos" });
+  await expect(meal.getByTestId("last-time")).toHaveText("Last time: 4 of 5 liked it");
+  await meal.getByRole("button", { name: "Change", exact: true }).click();
+  const change = page.getByRole("dialog").last();
+  await change.getByRole("radiogroup", { name: "Daughter (4)" }).getByRole("radio", { name: "Liked it" }).click();
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(meal.getByTestId("last-time")).toHaveText("Last time: Everyone liked it");
+});
+
+test("Favorites in words: a skipped dinner is still made once", async ({ page }) => {
+  const email = await createHousehold(page);
+  const { date } = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 1 });
+  await page.reload();
+  await card(page).getByRole("button", { name: "Skip" }).click();
+  await expect(card(page)).toHaveCount(0);
+  const sb = await clientFor(email);
+  await expect.poll(async () => (await verdictRows(sb)).map((r) => r.status)).toEqual(["skipped"]);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Dinners" })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+
+  await page.goto("/favorites");
+  await expect(favoriteRow(page, "Chicken tacos").getByTestId("favorite-made")).toHaveText(
+    `Made 1 time · last had ${monthDay(date)}`,
+  );
+});
+
+test("a meal most disliked twice goes to the end of Favorites, and search still says how it went", async ({ page }, testInfo) => {
+  const shots = `e2e/screenshots/${testInfo.project.name}`;
+  const email = await createHousehold(page);
+  const sb = await clientFor(email);
+  const household = (await getMyHousehold(sb))!;
+  // An older favorite that was never answered: newest first would put the tacos above it.
+  const { error } = await sb.from("meals").insert({ household_id: household.id, name: "Lemon orzo", base_servings: 4, is_favorite: true });
+  if (error) throw new Error(error.message);
+  const older = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 2, sourceUrl: TACOS_URL });
+  const newer = await seedPastDinner(email, { mealName: "Chicken tacos", daysAgo: 1, sourceUrl: TACOS_URL });
+  expect(newer.mealId).toBe(older.mealId);
+  await page.reload();
+
+  // Yesterday is asked first, then the day before; three of five didn't like it each time.
+  for (const date of [newer.date, older.date]) {
+    await expect(card(page)).toContainText(`How was ${weekday(date)}’s dinner?`);
+    await card(page).getByRole("button", { name: "Not everyone" }).click();
+    const sheet = page.getByRole("dialog", { name: "Chicken tacos" });
+    for (const name of ["Dad", "Mom", "Son"]) {
+      await sheet.getByRole("radiogroup", { name, exact: true }).getByRole("radio", { name: "Didn’t like" }).click();
+    }
+    await expect(sheet.locator("[aria-live=polite]")).toHaveText("2 of 5 liked it");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId("verdict-saved")).toContainText("Saved. Chicken tacos: 2 of 5 liked it.");
+    // "Saved." lets go at the next tap anywhere else, and the next dinner is asked about.
+    await page.getByRole("heading", { name: "This week" }).click();
+    await expect(page.getByTestId("verdict-saved")).toHaveCount(0);
+  }
+  await expect(card(page)).toHaveCount(0);
+  await expect
+    .poll(async () => (await verdictRows(sb)).map((r) => [r.eaten_on, r.status, r.votes.join(" ")]))
+    .toEqual([
+      [older.date, "answered", "down down down up up"],
+      [newer.date, "answered", "down down down up up"],
+    ]);
+
+  await page.goto("/favorites");
+  const rows = page.getByTestId("favorite-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.last()).toContainText("Chicken tacos");
+  await expect(rows.last().getByTestId("favorite-made")).toHaveText(`2 of 5 liked it · last had ${monthDay(newer.date)}`);
+  await expect(rows.first()).toContainText("Lemon orzo");
+  // A search keeps the saved order.
+  await page.getByLabel("Search favorites").fill("taco");
+  await expect(rows).toHaveCount(1);
+
+  const today = DAY_IDS[new Date(`${addDays(newer.date, 1)}T00:00:00Z`).getUTCDay()];
+  await page.goto(`/week/add?day=${today}&slot=dinner`);
+  await page.getByLabel(/What.s for dinner\?/).fill("tacos");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const result = page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ });
+  await expect(result.getByTestId("result-made")).toHaveText(
+    `You’ve made this. 2 of 5 liked it · last had ${monthDay(newer.date)}`,
+  );
+  await expect(result).toHaveAccessibleName(/You’ve made this\. 2 of 5 liked it/);
+  // Only a recipe this household has eaten says so.
+  await expect(page.getByTestId("result-made")).toHaveCount(1);
+  await page.screenshot({ path: `${shots}/search-made.png` });
 });

@@ -15,9 +15,12 @@ import { createBrowserClient } from "@/lib/db/client";
 import { listPeople } from "@/lib/db/queries/household";
 import { listItemStores, listPrices } from "@/lib/db/queries/list";
 import { filterFavorites, listFavorites, mealPhotoSrcs, toMeal, type FavoriteFilter } from "@/lib/db/queries/meals";
+import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import type { Household, MealRow } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { scaleMeal } from "@/lib/domain/scaling";
+import { lastHad, latestAnswer, mealLine, orderFavorites, type Dinner, type Verdict } from "@/lib/domain/verdicts";
+import { todayIn } from "@/lib/domain/weeks";
 import type { Person } from "@/lib/domain/types";
 import { favoritesCosts, storeFor, toPriceMap, type PriceRow } from "@/lib/list/prices";
 import { subscribeHousehold } from "@/lib/realtime";
@@ -34,7 +37,25 @@ interface Pricing {
   prices: PriceRow[];
 }
 
-const made = (n: number) => (n === 0 ? "Not made yet" : n === 1 ? "Made 1 time" : `Made ${n} times`);
+interface History {
+  verdicts: Verdict[];
+  dinners: Dinner[];
+}
+
+/** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
+function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
+  return (
+    <span data-testid="favorite-made" className="line-clamp-2 text-label text-ink-soft">
+      <strong className="font-semibold text-ink">{strong}</strong>
+      {rest && (
+        <>
+          {" · "}
+          <span className="whitespace-nowrap">{rest}</span>
+        </>
+      )}
+    </span>
+  );
+}
 
 /** The household's saved meals: search, filter chips and a "+" on every row. Used on Favorites and in Add a meal. */
 export function FavoritesBrowser({
@@ -64,6 +85,22 @@ export function FavoritesBrowser({
   const [people, setPeople] = useState<Person[]>([]);
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [warning, setWarning] = useState<{ meal: MealRow; flags: Flag[] } | null>(null);
+  // How dinners went. Read apart from the list: if it fails, rows keep "Made N times" in the saved order.
+  const [history, setHistory] = useState<History | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([listVerdicts(sb, household.id), listDinnerDates(sb, household.id)])
+      .then(([verdicts, dinners]) => {
+        if (alive) setHistory({ verdicts, dinners });
+      })
+      .catch(() => {
+        // The rows simply say what they said before.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sb, household.id, attempt]);
 
   useEffect(() => {
     let run = 0;
@@ -123,10 +160,14 @@ export function FavoritesBrowser({
   );
   const costs = priced?.costs;
 
-  const shown = useMemo(
-    () => (rows ? filterFavorites(rows, { q, filter: chip === "all" ? undefined : chip, costs }) : []),
-    [rows, q, chip, costs],
-  );
+  const shown = useMemo(() => {
+    if (!rows) return [];
+    const narrowed = filterFavorites(rows, { q, filter: chip === "all" ? undefined : chip, costs });
+    // Liked first and retired last, only on the plain list: a search or another chip keeps its own order.
+    return history && chip === "all" && !q.trim() ? orderFavorites(narrowed, history.verdicts) : narrowed;
+  }, [rows, q, chip, costs, history]);
+
+  const today = useMemo(() => todayIn(household.time_zone), [household.time_zone]);
 
   const flagsById = useMemo(
     () => new Map<string, Flag[]>((rows ?? []).map((r) => [r.id, flagsOf(toMeal(r), people)])),
@@ -232,6 +273,11 @@ export function FavoritesBrowser({
           {shown.map((m) => {
             const tag = mealTag(toMeal(m));
             const flags = flagsById.get(m.id) ?? [];
+            const line = mealLine({
+              verdict: history ? latestAnswer(history.verdicts, m.id) : null,
+              lastHad: history ? lastHad(history.dinners, m.id, today) : null,
+              timesPlanned: m.times_planned,
+            });
             return (
               <li key={m.id} data-testid="favorite-row">
                 <MealTile
@@ -240,9 +286,9 @@ export function FavoritesBrowser({
                   preview={m.photo_preview}
                   width={m.photo_width}
                   hint={false}
-                  note={made(m.times_planned)}
                   lines={
                     <>
+                      <MadeLine strong={line.strong} rest={line.rest} />
                       {tag && <span className="block text-label text-ink-soft">{TAGS[tag]}</span>}
                       <FlagLines flags={flags} people={people} />
                     </>

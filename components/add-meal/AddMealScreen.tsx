@@ -12,13 +12,15 @@ import type { RecipeDraft } from "@/lib/ai/schemas";
 import { createBrowserClient } from "@/lib/db/client";
 import { updateHousehold, listPeople } from "@/lib/db/queries/household";
 import { listAlwaysHave } from "@/lib/db/queries/list";
-import { getMeals, saveMeal, setMealPhoto, toMeal } from "@/lib/db/queries/meals";
+import { getMeals, listMealsBySource, saveMeal, setMealPhoto, toMeal } from "@/lib/db/queries/meals";
+import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "@/lib/db/queries/weeks";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { ingredientNames } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
+import { madeLines } from "@/lib/domain/verdicts";
 import type { Meal, Person } from "@/lib/domain/types";
-import { weekStartFor, type Day } from "@/lib/domain/weeks";
+import { todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { watchPeople } from "@/lib/people-watch";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
@@ -110,6 +112,22 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [household.week_start, household.time_zone, day, slot]);
+
+  // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
+  const [made, setMade] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => {
+    let alive = true;
+    Promise.all([listMealsBySource(sb, household.id), listVerdicts(sb, household.id), listDinnerDates(sb, household.id)])
+      .then(([meals, verdicts, dinners]) => {
+        if (alive) setMade(madeLines(meals, verdicts, dinners, todayIn(household.time_zone)));
+      })
+      .catch(() => {
+        // No made lines; the search works as before.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sb, household.id, household.time_zone]);
 
   const peopleWatch = useRef<{ retry: () => void } | null>(null);
   const loadPeople = useCallback(() => peopleWatch.current?.retry(), []);
@@ -364,6 +382,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
             hideResults={!!draft || !!pending}
             week={week}
             people={people}
+            made={made}
             onNeedWeek={wantWeek}
             picking={picking}
             onPick={(o, img) => void pick(o, img)}
