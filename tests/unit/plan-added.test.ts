@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Night } from '@/lib/domain/plan';
-import { ADDED_KEY, ADDED_MS, clearAdded, markAdded, mergeAdded, readAdded, stillToAdd } from '@/lib/plan/added';
+import { ADDED_KEY, ADDED_MS, changedWeek, clearAdded, markAdded, mergeAdded, readAdded, saveNotice, stillToAdd } from '@/lib/plan/added';
 
 function memory(): Storage {
   const m = new Map<string, string>();
@@ -117,5 +117,42 @@ describe('a save that failed part way (I1)', () => {
   it('a night left open on the first try and added on the retry is no longer said as left open', () => {
     const second = { added: [{ id: 'n3', day: 'fri' as const, mealId: 'm3' }], skipped: [], alreadyPlanned: [], dropped: [] };
     expect(mergeAdded(first, second).dropped).toEqual([]);
+  });
+});
+
+describe('after a save that failed part way: what the screen says (R1, R2)', () => {
+  const draft = (day: Night['day']): Night => ({ day, kind: 'draft', mealId: `m-${day}`, isNew: true, points: [], addsCents: null });
+  const soFar = { added: [{ id: 'n1', day: 'tue' as const, mealId: 'm1' }], skipped: [], alreadyPlanned: [], dropped: [] };
+
+  it('the added summary, and the failed night while it is still drafted', () => {
+    const n = saveNotice({ error: true, failed: ['wed'], nights: [draft('wed')], soFar });
+    expect(n.summary).toEqual({ strong: 'Added 1 dinner.', rest: null });
+    expect(n.error).toBe('Wednesday didn’t save. Try again.');
+  });
+
+  it('the failed night left open (or gone): no error, so Use is never stuck under a stale banner', () => {
+    const open: Night[] = [{ day: 'wed', kind: 'open', why: 'chosen' }];
+    expect(saveNotice({ error: true, failed: ['wed'], nights: open, soFar }).error).toBeNull();
+    expect(saveNotice({ error: true, failed: ['wed'], nights: [], soFar }).error).toBeNull();
+    expect(saveNotice({ error: true, failed: ['wed'], nights: open, soFar }).summary).not.toBeNull();
+  });
+
+  it('only the failed nights still drafted are named', () => {
+    const nights: Night[] = [draft('wed'), { day: 'fri', kind: 'open', why: 'chosen' }];
+    expect(saveNotice({ error: true, failed: ['wed', 'fri'], nights, soFar }).error).toBe('Wednesday didn’t save. Try again.');
+  });
+
+  it('nothing added: the plain line; any other failure: the plain line; no error: nothing', () => {
+    expect(saveNotice({ error: true, failed: ['wed'], nights: [draft('wed')], soFar: null })).toEqual({ summary: null, error: 'That didn’t save. Try again.' });
+    expect(saveNotice({ error: true, failed: [], nights: [draft('wed')], soFar: null }).error).toBe('That didn’t save. Try again.');
+    expect(saveNotice({ error: false, failed: [], nights: [draft('wed')], soFar: null })).toEqual({ summary: null, error: null });
+  });
+
+  it('the week is reloaded when any night was added, skipped or already planned', () => {
+    const none = { added: [], skipped: [], alreadyPlanned: [], dropped: ['mon' as const] };
+    expect(changedWeek(none)).toBe(false);
+    expect(changedWeek({ ...none, added: soFar.added })).toBe(true);
+    expect(changedWeek({ ...none, skipped: ['thu'] })).toBe(true);
+    expect(changedWeek({ ...none, alreadyPlanned: ['thu'] })).toBe(true);
   });
 });

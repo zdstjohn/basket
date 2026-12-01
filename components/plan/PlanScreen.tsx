@@ -9,7 +9,7 @@ import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
 import {
-  addedLine, budgetSwapLine, meterNote, notSavedLine, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+  budgetSwapLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
 } from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
@@ -111,9 +111,8 @@ export function PlanScreen({ household }: { household: Household }) {
   const [whyDay, setWhyDay] = useState<Day | null>(null);
   const why = whyDay ? draftOn(plan, whyDay) : null;
   const showBar = state === "ready" && session !== null;
-  // A save that failed part way: what went in, said above the line for the nights that didn't save (I1).
-  const soFar = plan.addedSoFar;
-  const partial = soFar && soFar.added.length > 0 ? addedLine({ ...soFar, added: soFar.added.map((a) => a.day) }) : null;
+  // After a try that failed: what went in (above the bar) and the error (in it). R1, R4.
+  const { summary: partial, error: saveLine } = plan.saveNotice;
   const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : toAddLine(drafted);
 
   return (
@@ -194,6 +193,17 @@ export function PlanScreen({ household }: { household: Household }) {
                 <PlanNight key={d} {...nightProps(plan, d, setWhyDay)} />
               ))}
             </ol>
+
+            {/* What a save that failed part way did put on the week. The live region stays mounted, so the words put
+                into it are read out; it sits above the bar, which at 360 px has no room for it beside the error. */}
+            <div role="status" data-testid="plan-added-so-far">
+              {partial && (
+                <p className="rounded-md bg-sunk p-3 text-small text-ink">
+                  <strong className="font-bold">{partial.strong}</strong>
+                  {partial.rest ? ` ${partial.rest}` : ""}
+                </p>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -203,13 +213,7 @@ export function PlanScreen({ household }: { household: Household }) {
           <div className="mt-auto" />
           <div className={barBottom}>
             <div className="flex flex-col gap-2 pb-2">
-              {plan.saveError && partial && (
-                <p role="status" className="rounded-md bg-sunk p-3 text-small text-ink">
-                  <strong className="font-bold">{partial.strong}</strong>
-                  {partial.rest ? ` ${partial.rest}` : ""}
-                </p>
-              )}
-              {plan.saveError && <ErrorBanner message={partial ? notSavedLine(plan.failedDays) : PLAN_COPY.saveFailed} />}
+              {saveLine && <ErrorBanner message={saveLine} />}
               <Button
                 variant="main"
                 className="disabled:opacity-45"

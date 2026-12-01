@@ -24,7 +24,7 @@ import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
-import { markAdded, mergeAdded, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
+import { changedWeek, markAdded, mergeAdded, saveNotice, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
 import { clearStored, loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
 import {
@@ -457,8 +457,10 @@ export function usePlanDraft(household: Household) {
         soFar.current = merged;
         setAddedSoFar(merged);
         setFailedDays(e.result.failed);
-        // The nights that went in now show as planned.
-        if (e.result.added.length > 0) void reload();
+        // This week gets the Added line and Undo now, even if the person leaves; a later success restamps it (R1).
+        if (merged.added.length > 0) markAdded(merged);
+        // Nights that went in, or were found taken, show as planned, and the use line stops counting them (R2).
+        if (changedWeek(noteOf(e.result))) void reload();
       } else {
         setFailedDays([]);
       }
@@ -514,9 +516,8 @@ export function usePlanDraft(household: Household) {
     use: addToWeek,
     saving,
     saveError,
-    /** After a save that failed part way: what went in, and the new-recipe nights that didn't save. */
-    addedSoFar,
-    failedDays,
+    /** After a try that failed: the dinners that went in, and the error to show (none once its nights are gone). */
+    saveNotice: saveNotice({ error: saveError, failed: failedDays, nights: session?.nights ?? [], soFar: addedSoFar }),
     tryAnother,
     leaveOpen,
     setNewCount,
