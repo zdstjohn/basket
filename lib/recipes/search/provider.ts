@@ -36,7 +36,10 @@ export interface RecipeOption {
   servings: number | null;
   ingredients: string[];
   structured: IngredientLine[] | null;
-  /** The cooking steps, for the saved meal only: never logged, cached or put in a prompt. [] when none. */
+  /**
+   * The cooking steps, for the saved meal only: never logged, cached or put in a prompt. [] when none. The phone's
+   * draft keeps them for the day (Add a meal's draft, and Plan my week's), so the meal saved from it has them.
+   */
   steps: string[];
 }
 

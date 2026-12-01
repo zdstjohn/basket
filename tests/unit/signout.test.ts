@@ -24,6 +24,12 @@ describe("clearDeviceData", () => {
     expect([...s.data.keys()]).toEqual(["basket:look"]);
   });
 
+  it("removes Plan my week's stored draft and its new-recipes count", async () => {
+    const s = storage(["plan:h1:2026-11-29", "basket:plan-new-count", "basket:look", "planner"]);
+    await clearDeviceData({ storage: s, cacheStorage: null, worker: null });
+    expect([...s.data.keys()]).toEqual(["basket:look", "planner"]);
+  });
+
   it("deletes the saved page and tells the service worker to clear", async () => {
     const del = vi.fn(async () => true);
     const post = vi.fn();

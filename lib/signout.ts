@@ -3,7 +3,8 @@ import { LIST_KEY_PATTERN } from '@/lib/list/offline';
 /** The service worker's cache of the list page (see public/sw.js). */
 export const SW_CACHE = 'basket-offline-v1';
 
-const OWN_KEYS = [LIST_KEY_PATTERN, /^add-meal:/];
+// Plan my week: the day's draft (plan:<household>:<week>) and the new-recipes count (basket:plan-new-count).
+const OWN_KEYS = [LIST_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/];
 
 interface Deps {
   storage?: Pick<Storage, 'key' | 'length' | 'removeItem'> | null;
