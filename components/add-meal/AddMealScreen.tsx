@@ -57,6 +57,13 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   const [paste, setPaste] = useState("");
   const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
+  // The ingredient editor on the recipe page is open: nothing can be added until Done keeps (or Cancel drops) its rows.
+  const [editing, setEditing] = useState(false);
+  /** A new draft (or none): a meal with no ingredients yet (typed by hand) opens with the editor. */
+  const openDraft = useCallback((next: RecipeDraft | null) => {
+    setDraft(next);
+    setEditing(!!next && next.ingredients.length === 0);
+  }, []);
   const [saveFavorite, setSaveFavorite] = useState(true);
   // A meal typed by hand before the household loaded starts at 4 servings; once people arrive it takes the household's,
   // once. Kept beside the draft, so a reload keeps waiting. Pasted text has no source link either, so this is its own flag.
@@ -103,7 +110,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
       // Text typed before the page woke up is newer than the saved draft's.
       setQuery((q) => q || saved.query);
       setPaste((p) => p || saved.paste);
-      setDraft(saved.draft);
+      openDraft(saved.draft);
       setRestoredWords(saved.draft ? saved.matched : []);
       setSaveFavorite(saved.saveFavorite);
       setServingsPending(saved.servingsPending === true);
@@ -111,7 +118,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     setWeekStart(start);
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [household.week_start, household.time_zone, day, slot]);
+  }, [household.week_start, household.time_zone, day, slot, openDraft]);
 
   // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
   const [made, setMade] = useState<Map<string, string>>(() => new Map());
@@ -235,7 +242,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     readToken.current += 1;
     setPending(null);
     setPicking(false);
-    setDraft(null);
+    openDraft(null);
     setServingsPending(false);
     setOptionNames([]);
     setRestoredWords([]);
@@ -263,7 +270,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     try {
       const next = await draftFromOption(option);
       if (readToken.current !== token) return;
-      setDraft(next);
+      openDraft(next);
       setServingsPending(false);
       setOptionNames(ingredientNames(option));
       setRestoredWords([]);
@@ -346,7 +353,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   /** "Type it myself": no AI and no network, so it works at the cap, offline, and before the household has loaded. */
   function startTyped(name: string) {
     startOver();
-    setDraft(blankDraft(name, people ? householdServings(people) : undefined));
+    openDraft(blankDraft(name, people ? householdServings(people) : undefined));
     setServingsPending(people === null);
   }
 
@@ -366,7 +373,9 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   );
   // Nothing can be added until the recipe and the household (for the allergy check) have both arrived,
   // and a meal typed by hand has at least one ingredient.
-  const cantAdd = !draft || draft.ingredients.length === 0 || !weekStart || people === null;
+  // and the ingredient editor is closed (rows typed there count only once Done keeps them).
+  const cantAdd = !draft || draft.ingredients.length === 0 || !weekStart || people === null || editing;
+  const editHint = showPage && !!draft && editing;
 
   return (
     <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
@@ -399,7 +408,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
         {tab === "paste" && <PasteTab
             value={paste}
             onChange={setPaste}
-            onDraft={setDraft}
+            onDraft={openDraft}
             onStart={startOver}
             onTyped={startTyped}
           />}
@@ -428,8 +437,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
           onIngredients={(ingredients) => draft && setDraft({ ...draft, ingredients })}
           onChanges={(personChanges) => draft && setDraft({ ...draft, personChanges })}
           optionNames={checkNames}
-          // A meal typed by hand starts with no ingredients: the editor opens at once.
-          startEditing={!!draft && draft.ingredients.length === 0}
+          editing={editing}
+          onEditing={setEditing}
           servingsPending={servingsPending}
           saveFavorite={saveFavorite}
           onSaveFavorite={setSaveFavorite}
@@ -450,17 +459,36 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
       <div className="mt-auto" />
       {showPage && (
         <div className={barBottom}>
+          {editHint && (
+            <p id="add-edit-hint" className="mb-2 text-small text-ink-soft">
+              Tap Done to keep your changes.
+            </p>
+          )}
           {hasAllergy ? (
             <div className="grid gap-2">
               <Button variant="main" onClick={dismiss}>
                 Pick a different dinner
               </Button>
-              <Button variant="ghost" disabled={cantAdd} busy={adding} busyLabel="Adding…" onClick={() => void addDraft()}>
+              <Button
+                variant="ghost"
+                disabled={cantAdd}
+                aria-describedby={editHint ? "add-edit-hint" : undefined}
+                busy={adding}
+                busyLabel="Adding…"
+                onClick={() => void addDraft()}
+              >
                 Add to {label} anyway
               </Button>
             </div>
           ) : (
-            <Button variant="main" disabled={cantAdd} busy={adding} busyLabel="Adding…" onClick={() => void addDraft()}>
+            <Button
+              variant="main"
+              disabled={cantAdd}
+              aria-describedby={editHint ? "add-edit-hint" : undefined}
+              busy={adding}
+              busyLabel="Adding…"
+              onClick={() => void addDraft()}
+            >
               Add to {label}
             </Button>
           )}

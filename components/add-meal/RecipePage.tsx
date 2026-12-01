@@ -73,7 +73,8 @@ export function RecipePage({
   onIngredients,
   onChanges,
   optionNames,
-  startEditing = false,
+  editing,
+  onEditing,
   servingsPending = false,
   saveFavorite,
   onSaveFavorite,
@@ -95,8 +96,12 @@ export function RecipePage({
   onChanges: (changes: PersonChange[]) => void;
   /** The picked recipe's own ingredient lines (kept in memory only), checked beside the draft's. */
   optionNames?: string[];
-  /** Opens the ingredient editor at once. */
-  startEditing?: boolean;
+  /**
+   * The ingredient editor is open. Held by the screen, not here: while it is open the screen's Add bar is off, so rows
+   * typed but not yet kept with Done (an allergen among them) can never be skipped by adding.
+   */
+  editing: boolean;
+  onEditing: (open: boolean) => void;
   /** A meal typed by hand before the household loaded: written for the family, how many is not known yet. */
   servingsPending?: boolean;
   saveFavorite: boolean;
@@ -104,7 +109,6 @@ export function RecipePage({
   /** The photo's box: the end point the photo grows into from its card. */
   heroRef: RefObject<HTMLDivElement | null>;
 }) {
-  const [editing, setEditing] = useState(startEditing);
   // A photo too small to lead the page (or none) is a tile inside the gutter; tracked per link so a new photo gets a new try.
   const [smallSrc, setSmallSrc] = useState<string | null>(null);
 
@@ -233,9 +237,9 @@ export function RecipePage({
                 servings={servingsPending ? null : draft.baseServings}
                 onDone={(next) => {
                   onIngredients(next);
-                  setEditing(false);
+                  onEditing(false);
                 }}
-                onCancel={() => setEditing(false)}
+                onCancel={() => onEditing(false)}
               />
             ) : (
               <>
@@ -268,7 +272,7 @@ export function RecipePage({
                 {draft.ingredients.length === 0 && (
                   <p className="mt-2 text-small text-ink-soft">Add at least one ingredient to add this dinner.</p>
                 )}
-                <button type="button" onClick={() => setEditing(true)} className={`${quietLink} mt-1`}>
+                <button type="button" onClick={() => onEditing(true)} className={`${quietLink} mt-1`}>
                   Edit ingredients
                 </button>
               </>

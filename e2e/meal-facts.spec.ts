@@ -177,6 +177,50 @@ test("a typed-by-hand meal gets the allergy check too, and an empty one says wha
   await expect(page).toHaveURL(/\/week$/);
 });
 
+test("rows still in the open ingredient editor can't be skipped by adding: Add waits for Done, then the allergy shows", async ({ page }) => {
+  await createHousehold(page, "type-it-open-editor", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
+
+  await page.goto("/week/add?day=wed&slot=dinner");
+  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Type it myself" }).click();
+  await page.getByLabel("What’s it called?").fill("Satay noodles");
+  await page.getByRole("button", { name: "Start" }).click();
+
+  const row1 = page.getByRole("group", { name: "Ingredient 1" });
+  await row1.getByLabel("Name").fill("rice noodles");
+  await row1.getByLabel("Amount").fill("8");
+  await row1.getByLabel("Unit").fill("oz");
+  await page.getByRole("button", { name: "Done" }).click();
+  const add = page.getByRole("button", { name: "Add to Wednesday", exact: true });
+  await expect(add).toBeEnabled();
+  const hint = page.getByText("Tap Done to keep your changes.");
+  await expect(hint).toHaveCount(0);
+
+  // Open the editor again and type an allergen without tapping Done: nothing can be added.
+  await page.getByRole("button", { name: "Edit ingredients" }).click();
+  await page.getByRole("button", { name: "+ Add ingredient" }).click();
+  const row2 = page.getByRole("group", { name: "Ingredient 2" });
+  await row2.getByLabel("Name").fill("peanut butter");
+  await row2.getByLabel("Amount").fill("0.5");
+  await row2.getByLabel("Unit").fill("cup");
+  await expect(add).toBeDisabled();
+  await expect(hint).toBeVisible();
+  await expect(add).toHaveAccessibleDescription("Tap Done to keep your changes.");
+  await expect(page.getByTestId("allergy-box")).toHaveCount(0);
+  await atLeast44(add);
+
+  // Done keeps the row: the allergy warning shows and adding goes the long way round.
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(hint).toHaveCount(0);
+  const box = page.getByTestId("allergy-box");
+  await expect(box).toContainText("Peanut allergy: Son");
+  await expect(box).toContainText("check every label");
+  await expect(add).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pick a different dinner" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Add to Wednesday anyway" })).toBeEnabled();
+  await noSidewaysScroll(page);
+});
+
 test("Type it myself never waits for the household; once it loads, the servings follow it", async ({ page }) => {
   await createHousehold(page, "type-it-offline");
   const people = (url: URL) => url.pathname.endsWith("/rest/v1/people");
