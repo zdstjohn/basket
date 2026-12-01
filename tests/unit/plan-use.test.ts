@@ -207,6 +207,81 @@ describe('addDraftToWeek', () => {
     expect(ops.filter(isUpsert)).toHaveLength(0);
   });
 
+  describe('M1: the week as it is now', () => {
+    const held = (id: string, day: string, mealId: string, o: { slot?: string; leftover_of?: string | null; servings_override?: number | null } = {}) => ({
+      id, week_id: 'w1', household_id: 'h1', day, slot: o.slot ?? 'dinner', meal_id: mealId,
+      servings_override: o.servings_override ?? null, leftover_of: o.leftover_of ?? null,
+    });
+    /** Takes every row it is given, and reads the week back as `week`. */
+    const withWeek = (week: ReturnType<typeof held>[]) => stub((op) => {
+      if (isUpsert(op)) {
+        const rows = op.payload as { day: string; meal_id: string }[];
+        return { data: rows.map((r, i) => ({ id: `n${i}`, day: r.day, meal_id: r.meal_id })) };
+      }
+      if (op.table === 'week_meals' && op.verb === 'select') return { data: week };
+      return undefined;
+    });
+
+    it('a drafted dinner already cooked on another night is left out; leftovers and other slots do not count', async () => {
+      const { sb, ops } = withWeek([
+        held('r1', 'wed', 'm1'),
+        held('r2', 'sat', 'm3', { leftover_of: 'r0' }),
+        held('r3', 'sat', 'm2', { slot: 'lunch' }),
+      ]);
+      const res = await addDraftToWeek(sb, opts([draft('fri', 'm1'), draft('tue', 'm3'), draft('thu', 'm2')]));
+      expect(ops.some((o) => o.table === 'week_meals' && o.verb === 'select' && o.filters.some(([f, k, v]) => f === 'eq' && k === 'week_id' && v === 'w1'))).toBe(true);
+      expect(upserted(ops)).toEqual([[['tue', 'm3'], ['thu', 'm2']]]);
+      expect(res.dropped).toEqual(['fri']);
+    });
+
+    it('a doubled cooking night counts as cooked', async () => {
+      const { sb, ops } = withWeek([held('r1', 'wed', 'm1', { servings_override: 8 })]);
+      const res = await addDraftToWeek(sb, opts([draft('fri', 'm1')]));
+      expect(ops.filter(isUpsert)).toHaveLength(0);
+      expect(res.dropped).toEqual(['fri']);
+    });
+
+    it('a new recipe whose saved copy is already on another night is left out, and not saved again', async () => {
+      listMealsBySource.mockResolvedValue([{ id: 'm3', source_url: 'https://cook.example.com/tacos', times_planned: 1 }]);
+      const r = recipe('Tacos', 'https://cook.example.com/tacos');
+      const id = 'new:https://cook.example.com/tacos';
+      const { sb, ops } = withWeek([held('r1', 'wed', 'm3')]);
+      const res = await addDraftToWeek(sb, opts([draft('tue', 'm1'), draft('thu', id, true)], [[id, r]]));
+      expect(saveMeal).not.toHaveBeenCalled();
+      expect(upserted(ops)).toEqual([[['tue', 'm1']]]);
+      expect(res.dropped).toEqual(['thu']);
+    });
+
+    it('the same dinner on the same night is left to the insert (already planned), not dropped', async () => {
+      const { sb } = withWeek([held('r1', 'tue', 'm1')]);
+      const res = await addDraftToWeek(sb, opts([draft('tue', 'm1')]));
+      expect(res.dropped).toEqual([]);
+    });
+
+    it('a failed week read fails the add: nothing is saved or written', async () => {
+      const r = recipe('Tacos', 'https://cook.example.com/tacos');
+      const id = 'new:https://cook.example.com/tacos';
+      const { sb, ops } = stub((op) => (op.table === 'week_meals' && op.verb === 'select' ? { error: { message: 'offline' } } : undefined));
+      await expect(addDraftToWeek(sb, opts([draft('tue', 'm1'), draft('thu', id, true)], [[id, r]]))).rejects.toThrow('offline');
+      expect(saveMeal).not.toHaveBeenCalled();
+      expect(ops.filter(isUpsert)).toHaveLength(0);
+    });
+  });
+
+  it('M2: a week read-back that fails after rows went in throws a SaveFailedError carrying them, with no night failed', async () => {
+    const { sb } = stub((op) => {
+      if (isUpsert(op)) return { data: [{ id: 'n0', day: 'tue', meal_id: 'm1' }] };
+      // The read-back asks for the nights the insert did not take; the fresh week read does not.
+      if (op.table === 'week_meals' && op.verb === 'select' && op.filters.some(([f]) => f === 'in')) return { error: { message: 'lookup' } };
+      return undefined;
+    });
+    const err = await addDraftToWeek(sb, opts([draft('mon', 'm2'), draft('tue', 'm1'), draft('wed', 'm3')])).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(SaveFailedError);
+    expect((err as InstanceType<typeof SaveFailedError>).result).toEqual({
+      added: [{ id: 'n0', day: 'tue', mealId: 'm1' }], skipped: [], alreadyPlanned: [], dropped: ['mon'], failed: [],
+    });
+  });
+
   it('a success says no night failed', async () => {
     const { sb } = client();
     const res = await addDraftToWeek(sb, opts([draft('tue', 'm1')]));

@@ -43,6 +43,21 @@ export interface AddResult {
   alreadyPlanned: Day[];
 }
 
+/**
+ * The insert went in, but reading the taken nights back did not finish (the read failed, or a night changed mid-save).
+ * `result` holds what is known: the rows this call inserted, which Undo can take off, and the nights found so far.
+ * A retry is safe: the insert never replaces.
+ */
+export class AddUnfinishedError extends Error {
+  constructor(
+    message: string,
+    readonly result: AddResult,
+  ) {
+    super(message);
+    this.name = 'AddUnfinishedError';
+  }
+}
+
 interface HeldRow {
   id: string;
   day: string;
@@ -92,6 +107,7 @@ export async function addWeekMeals(
   const skipped: Day[] = [];
   const already = new Set<string>();
   let vanished = false;
+  let readFailed: string | null = null;
   if (missing.length > 0) {
     const { data: held, error: readErr } = await sb
       .from('week_meals')
@@ -99,9 +115,9 @@ export async function addWeekMeals(
       .eq('week_id', o.weekId)
       .eq('slot', o.slot)
       .in('day', missing);
-    if (readErr) throw new Error(readErr.message);
+    if (readErr) readFailed = readErr.message;
     const heldByDay = new Map(((held ?? []) as HeldRow[]).map((h) => [h.day, h]));
-    for (const day of missing) {
+    for (const day of readErr ? [] : missing) {
       const h = heldByDay.get(day);
       // The insert was refused because the night is taken, so a row is expected; none means it changed mid-save.
       if (!h) vanished = true;
@@ -118,10 +134,12 @@ export async function addWeekMeals(
     console.error('times_planned bump failed', e instanceof Error ? e.message : String(e));
   }
 
-  if (vanished) throw new Error('A night changed while saving. Try again.');
-
   const added = days.map((d) => byDay.get(d)).filter((a) => a !== undefined);
-  return { added, skipped, alreadyPlanned: days.filter((d) => already.has(d)) };
+  const result: AddResult = { added, skipped, alreadyPlanned: days.filter((d) => already.has(d)) };
+  // Rows may have gone in: the error carries them, so they are said and can be undone (M2).
+  if (readFailed !== null) throw new AddUnfinishedError(readFailed, result);
+  if (vanished) throw new AddUnfinishedError('A night changed while saving. Try again.', result);
+  return result;
 }
 
 export interface UndoResult {

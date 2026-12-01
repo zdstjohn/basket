@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
-import { PLAN_COLUMNS, UndoFailedError, addWeekMeals, listPlanMeals, removeWeekMeals } from '@/lib/db/queries/plan';
+import { AddUnfinishedError, PLAN_COLUMNS, UndoFailedError, addWeekMeals, listPlanMeals, removeWeekMeals } from '@/lib/db/queries/plan';
 import { stub, type Op } from '../helpers/sb-stub';
 
 type Sb = SupabaseClient<Database>;
@@ -188,6 +188,31 @@ describe('addWeekMeals', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { sb } = stub((op) => (isUpsert(op) ? { data: [] } : isReadBack(op) ? { data: [] } : undefined));
     await expect(addWeekMeals(sb, { ...base, rows })).rejects.toThrow();
+  });
+
+  it('M2: a read-back that fails after rows went in throws an error carrying them, and still bumps them', async () => {
+    const { sb, ops } = stub((op) => {
+      if (isUpsert(op)) return { data: [{ id: 'n0', day: 'mon', meal_id: 'm1' }] };
+      if (isReadBack(op)) return { error: { message: 'lookup' } };
+      if (op.table === 'meals' && op.verb === 'select') return { data: [{ id: 'm1', times_planned: 2 }] };
+      return undefined;
+    });
+    const err = await addWeekMeals(sb, { ...base, rows }).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(AddUnfinishedError);
+    expect((err as AddUnfinishedError).message).toBe('lookup');
+    expect((err as AddUnfinishedError).result).toEqual({ added: [{ id: 'n0', day: 'mon', mealId: 'm1' }], skipped: [], alreadyPlanned: [] });
+    expect(ops.some((o) => o.table === 'meals' && o.verb === 'update')).toBe(true);
+  });
+
+  it('M2: a night that vanished mid-save throws an error carrying what went in and what was found', async () => {
+    const { sb } = stub((op) => {
+      if (isUpsert(op)) return { data: [{ id: 'n0', day: 'mon', meal_id: 'm1' }] };
+      if (isReadBack(op)) return { data: [{ id: 'old', day: 'tue', meal_id: 'other', servings_override: null, leftover_of: null }] };
+      return undefined;
+    });
+    const err = await addWeekMeals(sb, { ...base, rows }).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(AddUnfinishedError);
+    expect((err as AddUnfinishedError).result).toEqual({ added: [{ id: 'n0', day: 'mon', mealId: 'm1' }], skipped: ['tue'], alreadyPlanned: [] });
   });
 
   it('writes nothing for no rows, and refuses the same night twice', async () => {

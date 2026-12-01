@@ -451,7 +451,8 @@ export function usePlanDraft(household: Household) {
       markAdded(mergeAdded(soFar.current, noteOf(result)));
       router.replace("/week");
     } catch (e) {
-      // The draft stays, and so does every recipe already saved: Try again adds the rest.
+      // The draft stays, and so does every recipe already saved: Try again adds the rest. A SaveFailedError also
+      // comes when the week insert went in but its read-back did not finish (M2): what went in is said, with Undo.
       if (e instanceof SaveFailedError) {
         const merged = mergeAdded(soFar.current, noteOf(e.result));
         soFar.current = merged;
