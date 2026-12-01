@@ -68,7 +68,6 @@ const MEAT_P = phrases(MEAT);
 const NOT_MEAT_P = phrases(NOT_MEAT);
 const MEAT_FREE_P = phrases(MEAT_FREE);
 const VEG_PROTEIN_P = phrases(VEG_PROTEIN);
-const PRODUCE_P = phrases(PRODUCE);
 const CUT_VEG = phrases(CUT_VEG_WORDS);
 
 /** Start positions where `phrase` sits in `tokens`, none of its words blanked. */
