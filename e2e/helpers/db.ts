@@ -2,6 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/db/types";
 import { getOrCreateWeek } from "../../lib/db/queries/weeks";
 import { tacos } from "../../lib/fixtures/tacos";
+import { PLAN_FACTS } from "../../lib/fixtures/plan";
+import type { CookMethod, Meal } from "../../lib/domain/types";
 import { todayIn, weekStartFor, type Day } from "../../lib/domain/weeks";
 import { addDays } from "../../lib/week/format";
 
@@ -77,4 +79,38 @@ export async function seedPastDinner(
     .upsert({ household_id: household.id, week_id: week.id, day, slot: "dinner", meal_id: meal.id }, { onConflict: "week_id,day,slot" });
   if (error) throw new Error(error.message);
   return { mealId: meal.id, date };
+}
+
+/**
+ * Saves these meals as favorites for the test user's household (the user's own session), with facts. Returns ids by name.
+ * Time and method come from `PLAN_FACTS` unless given. The facts are marked checked, so the week never tries to read
+ * a page for them.
+ */
+export async function seedFavorites(
+  email: string,
+  meals: { meal: Meal; minutes?: number | null; method?: CookMethod | null; regular?: boolean }[],
+): Promise<Record<string, string>> {
+  const sb = await clientFor(email);
+  const { data: household, error: hError } = await sb.from("households").select("id").single();
+  if (hError) throw new Error(hError.message);
+  const { data, error } = await sb
+    .from("meals")
+    .insert(
+      meals.map(({ meal, minutes, method, regular }) => ({
+        household_id: household.id,
+        name: meal.name,
+        base_servings: meal.baseServings,
+        ingredients: meal.ingredients as never,
+        veg_swap: (meal.vegSwap ?? null) as never,
+        everyone_vegetarian: meal.everyoneVegetarian,
+        is_favorite: true,
+        is_regular: regular ?? false,
+        total_minutes: minutes === undefined ? (PLAN_FACTS[meal.id]?.minutes ?? null) : minutes,
+        method: method === undefined ? (PLAN_FACTS[meal.id]?.method ?? null) : method,
+        facts_checked_at: new Date().toISOString(),
+      })),
+    )
+    .select("id, name");
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).map((r) => [r.name, r.id]));
 }
