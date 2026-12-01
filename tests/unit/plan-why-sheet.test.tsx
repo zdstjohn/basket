@@ -116,6 +116,19 @@ describe("WhySheet", () => {
     expect(text()).not.toContain("instead.");
   });
 
+  it("M11: no swap box for someone whose own swap replaces the vegetarian swap", () => {
+    const own: Meal = {
+      ...meal,
+      personChanges: [{ personId: "p1", food: "kidney beans", action: "swap", swap: { canonical: "tofu", amountPerServing: 0.25, unit: "lb", role: "veg_protein" } }],
+    };
+    render({ meal: pm({ meal: own }) });
+    expect(text()).not.toContain("kidney beans instead.");
+    const son: Person = { id: "p3", name: "Son", age: 8, diet: "vegetarian", appetite: 1, dislikes: [] };
+    render({ meal: pm({ meal: own }), people: [mom, dad, son] });
+    expect(text()).toContain("Son: kidney beans instead.");
+    expect(text()).not.toContain("Mom and Son");
+  });
+
   it("the full recipe opens in a new tab; no link without one", () => {
     render();
     const a = [...document.querySelectorAll("a")].find((x) => x.textContent?.includes("Open the full recipe"))!;

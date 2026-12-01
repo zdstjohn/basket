@@ -9,6 +9,7 @@ import { Photo } from "@/components/ui/Photo";
 import { factsLine } from "@/lib/domain/method";
 import type { Night } from "@/lib/domain/plan";
 import { PLAN_COPY, whyLists, type WordsCtx } from "@/lib/domain/plan-words";
+import { hasChange } from "@/lib/domain/scaling";
 import type { Person } from "@/lib/domain/types";
 import type { Day } from "@/lib/domain/weeks";
 import { quietLink } from "@/lib/ui";
@@ -49,8 +50,10 @@ function WhyBody({ day, night, meal, people, ctx, onTryAnother, onLeaveOpen, aft
   const close = useSheetClose();
   const { forIt, against } = whyLists(night.points, ctx);
   const facts = factsLine(meal.facts, meal.site);
-  const swappers = swapPeople(meal.meal, people);
-  const swap = swappers.length > 0 ? meal.meal.vegSwap : null;
+  // Like the card's own line (dayNote): someone with their own change on the swap's food is not named here (M11).
+  const vegSwap = meal.meal.vegSwap;
+  const swappers = vegSwap ? swapPeople(meal.meal, people).filter((p) => !hasChange(meal.meal, p, vegSwap.canonical)) : [];
+  const swap = swappers.length > 0 ? vegSwap : null;
   const leave = (act: () => void) => {
     after(act);
     close();

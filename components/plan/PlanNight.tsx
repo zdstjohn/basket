@@ -131,9 +131,9 @@ export function PlanNight(props: PlanNightProps) {
         <DayLabel day={day} busy={props.busy} />
         <DraftTag />
       </span>
+      {/* No aria-label: it would hide the reason and the swap line from screen readers (M12). */}
       <button
         type="button"
-        aria-label={`${dayName(day)}: ${props.name}. Why this dinner`}
         onClick={props.onWhy}
         className="flex min-h-11 w-full items-start gap-3 rounded-sm text-left bk-press"
       >
@@ -143,6 +143,7 @@ export function PlanNight(props: PlanNightProps) {
           <span className="break-words text-label font-semibold text-ink">{props.reason}</span>
           {props.note && <span className="break-words text-label text-ink-soft">{props.note}</span>}
         </span>
+        <span className="sr-only">. Why this dinner</span>
       </button>
       <span className="flex items-center justify-between gap-2">
         <Button
