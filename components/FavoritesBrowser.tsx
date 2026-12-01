@@ -23,6 +23,7 @@ import { lastHad, latestAnswer, mealLine, orderFavorites, type Dinner, type Verd
 import { todayIn } from "@/lib/domain/weeks";
 import type { Person } from "@/lib/domain/types";
 import { favoritesCosts, storeFor, toPriceMap, type PriceRow } from "@/lib/list/prices";
+import { singleFlight } from "@/lib/list/single-flight";
 import { subscribeHousehold } from "@/lib/realtime";
 import type { Flag } from "@/lib/domain/flags";
 import { ghostButton } from "@/lib/ui";
@@ -106,9 +107,12 @@ export function FavoritesBrowser({
     };
   }, [sb, household.id, slot, attempt]);
 
+  // One load at a time (as on the week): changes that arrive while one is out make one more load, not one each.
+  const [flight] = useState(() => singleFlight());
+
   useEffect(() => {
     let run = 0;
-    async function load() {
+    async function loadOnce() {
       const mine = ++run;
       let shown: MealRow[] | null = null;
       try {
@@ -140,13 +144,14 @@ export function FavoritesBrowser({
       // Outside the try and not awaited, so a failed backfill never hides the list. Realtime brings in what it writes.
       if (shown) void fillFacts(mealsNeedingFacts(shown));
     }
+    const load = () => flight.run(loadOnce);
     void load();
     const stop = subscribeHousehold(household.id, ["meals", "people"], () => void load());
     return () => {
       run++;
       stop();
     };
-  }, [sb, household.id, showChips, attempt]);
+  }, [sb, household.id, showChips, attempt, flight]);
 
   const storeOf = useMemo(
     () => (canonical: string, role: Parameters<typeof storeFor>[1]) =>
