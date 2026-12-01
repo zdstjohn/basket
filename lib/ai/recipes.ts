@@ -5,6 +5,7 @@ import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { eatsRole } from '@/lib/domain/portions';
 import { fetchRecipePage } from '@/lib/recipes/import-url';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
+import { isSpoonacularUrl } from '@/lib/recipes/url';
 import { searchRecipes } from '@/lib/recipes/search';
 import type { RecipeOption, RecipeSource, SearchMeter } from '@/lib/recipes/search/provider';
 import { generateStructured, UnreadableError, type UsageReport } from './provider';
@@ -235,7 +236,10 @@ export async function draftFromText(
         structured: null,
         sourceUrl: value,
         photo: recipe.image ? { url: recipe.image, credit: host, creditUrl: value } : null,
-        facts: pageFacts(recipe.name, { ...recipe, likes: null }),
+        // A Spoonacular page is kept as its id, title and image only, as a search option from it is (optionFacts).
+        facts: isSpoonacularUrl(value)
+          ? { ...cleanFacts({}), method: cookMethod(recipe.name, null) }
+          : pageFacts(recipe.name, { ...recipe, likes: null }),
       },
       people,
       opts.onUsage,

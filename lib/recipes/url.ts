@@ -8,3 +8,17 @@ export function httpUrl(value: unknown, base?: string): string | null {
     return null;
   }
 }
+
+/**
+ * A page on spoonacular.com or one of its subdomains (never a site whose name merely ends in "spoonacular.com").
+ * Spoonacular's terms let a meal keep only its id, title and image, so such a page's steps, minutes and rating are
+ * never read into a meal: by the facts backfill or by a pasted link. A link that does not parse is not one.
+ */
+export function isSpoonacularUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
+    return host === 'spoonacular.com' || host.endsWith('.spoonacular.com');
+  } catch {
+    return false;
+  }
+}

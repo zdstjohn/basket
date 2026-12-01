@@ -177,6 +177,41 @@ describe('draftFromOption / draftFromText', () => {
   });
 });
 
+describe('a pasted recipe link', () => {
+  const ldPage = `<script type="application/ld+json">${JSON.stringify({
+    '@type': 'Recipe',
+    name: 'Baked chicken tacos',
+    recipeIngredient: ['1 lb chicken thighs', '12 corn tortillas'],
+    recipeInstructions: [{ '@type': 'HowToStep', text: 'Bake at 400F for 20 minutes.' }],
+    totalTime: 'PT35M',
+    aggregateRating: { ratingValue: 4.4, ratingCount: 90 },
+  })}</script>`;
+
+  it.each(['https://spoonacular.com/recipes/baked-chicken-tacos-123', 'https://www.spoonacular.com/r/1', 'https://SPOONACULAR.com./x'])(
+    'from Spoonacular (%s) keeps none of its steps, minutes or rating; the method comes from the title alone',
+    async (url) => {
+      fetchRecipePage.mockResolvedValue(ldPage);
+      const d = await draftFromText(url, familyOfFive);
+      expect(d.name).toBe('Baked chicken tacos');
+      expect(d.steps).toBeNull();
+      expect(d.totalMinutes).toBeNull();
+      expect(d.rating).toBeNull();
+      expect(d.ratingCount).toBeNull();
+      expect(d.likes).toBeNull();
+      expect(d.method).toBe('oven'); // "Baked" in the title
+    },
+  );
+
+  it('from any other site keeps the page facts', async () => {
+    fetchRecipePage.mockResolvedValue(ldPage);
+    const d = await draftFromText('https://notspoonacular.com/tacos', familyOfFive);
+    expect(d.steps).toEqual(['Bake at 400F for 20 minutes.']);
+    expect(d.totalMinutes).toBe(35);
+    expect(d.rating).toBe(4.4);
+    expect(d.ratingCount).toBe(90);
+  });
+});
+
 describe('POST /api/recipes/search', () => {
   it('429 when the gate says slow or busy, without searching', async () => {
     for (const [why, error] of [['slow', 'slow_down'], ['busy', 'busy']] as const) {

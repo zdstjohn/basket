@@ -5,6 +5,7 @@ import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { fetchRecipePage, ImportError } from '@/lib/recipes/import-url';
 import { takeFactsSlot } from '@/lib/recipes/facts-limit';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
+import { httpUrl, isSpoonacularUrl } from '@/lib/recipes/url';
 import type { Database } from '@/lib/db/types';
 
 // One 8 s page fetch and a few database calls.
@@ -21,13 +22,8 @@ const unavailable = () => NextResponse.json({ error: 'unavailable' }, { status: 
 
 /** Only the meal's own recipe page is read: a Spoonacular page (or a link that does not parse) counts as no link. */
 function readableLink(url: string | null): string | null {
-  if (!url) return null;
-  try {
-    const host = new URL(url).hostname.toLowerCase().replace(/\.$/, '');
-    return host === 'spoonacular.com' || host.endsWith('.spoonacular.com') ? null : url;
-  } catch {
-    return null;
-  }
+  if (!url || !httpUrl(url)) return null;
+  return isSpoonacularUrl(url) ? null : url;
 }
 
 /**
