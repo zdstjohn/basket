@@ -151,5 +151,14 @@ describe("ListRow", () => {
     row({ product: rec(offer({}, { name: "Whole Milk", brand: "Organic Valley" })), organicTag: true });
     expect(q('[data-testid="organic-tag"]')).not.toBeNull();
   });
-});
 
+  it("says a row is using it up", () => {
+    row({ item: item({ key: "zucchini", canonical: "zucchini", role: "produce", haveIt: true, usingUp: ["zucchini"] }) });
+    expect(host.textContent).toContain("· using it up");
+  });
+
+  it("a plain have-it row is not using it up", () => {
+    row({ item: item({ haveIt: true }) });
+    expect(host.textContent).not.toContain("using it up");
+  });
+});

@@ -121,6 +121,7 @@ export function ListRow({
           <span className="block text-label text-ink-soft">
             <Need parts={item.parts} />
             {item.alwaysHave ? " · always have" : ""}
+            {item.usingUp ? " · using it up" : ""}
             {item.outsideBudget && !skipped ? " · outside budget" : ""}
           </span>
           {productLine ? (

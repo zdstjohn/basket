@@ -9,6 +9,7 @@ import {
   setEstimate, setItemState, setItemStates, setItemStore, type ItemState,
 } from "@/lib/db/queries/list";
 import { getMeals } from "@/lib/db/queries/meals";
+import { listUseUp } from "@/lib/db/queries/use-up";
 import { cookedNights } from "@/lib/domain/leftovers";
 import { weekEntries } from "@/lib/list/entries";
 import { getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks";
@@ -38,6 +39,8 @@ import {
   type PriceRow, type PriceSource,
 } from "@/lib/list/prices";
 import { subscribeHousehold } from "@/lib/realtime";
+import { coveringFoods } from "@/lib/use-up/match";
+import { putBack, OfflineError } from "@/lib/use-up/put-back";
 
 /** Everything the list is built from. This is also what is cached for offline use. */
 export interface ListInputs {
@@ -59,6 +62,8 @@ export interface ListInputs {
   weekId?: string;
   /** The household's "Prefer organic" switch; an older cache has none (off). */
   preferOrganic?: boolean;
+  /** This week's use-it-up foods; an older cache has none. */
+  useUp?: string[];
 }
 
 /** The list for this week, or null when what is held belongs to another week (or none is chosen). */
@@ -146,8 +151,20 @@ export function buildList(raw: ListInputs) {
     estimateFor: (c, q, s) => (guessing(s) ? estimateFor(prices, c, q, s) : null),
     userCents: (c, q, s) => userCentsFor(prices, c, q, s),
   });
+  // A food the household is using up this week counts as "I have it", so it isn't bought again. When in doubt it is
+  // bought: an always-have row, and a row the weekly staples buy too, are never covered (coveringFoods already
+  // leaves pantry and frozen rows alone). A row with the stored flag is covered too, so one "I need it" clears both.
+  const useUp = raw.useUp ?? [];
+  const listed =
+    useUp.length === 0
+      ? built
+      : built.map((i) => {
+          if (i.alwaysHave || i.sources.includes("Staples")) return i;
+          const foods = coveringFoods(useUp, i);
+          return foods.length > 0 ? { ...i, haveIt: true, usingUp: foods } : i;
+        });
   const products: Record<string, Recommendation> = {};
-  const items = built.map((i) => {
+  const items = listed.map((i) => {
     if (!productMode || i.store !== "fred_meyer") return i;
     const row = matches.get(i.canonical);
     if (!row) return i;
@@ -267,7 +284,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
       await flushPending();
       const locationId = household.kroger_location_id ?? null;
-      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic] = await Promise.all([
+      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp] = await Promise.all([
         listWeekMeals(sb, weekId),
         listPeople(sb, household.id),
         listStaples(sb, household.id),
@@ -280,6 +297,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         // Read fresh on every load (realtime reloads on a households change), so another phone turning the
         // switch off is seen here without a page reload.
         locationId ? getPreferOrganic(sb, household.id) : Promise.resolve(null),
+        listUseUp(sb, weekId),
       ]);
       const meals = new Map((await getMeals(sb, [...new Set(cookedNights(weekMeals).map((m) => m.meal_id))])).map((m) => [m.id, m]));
       if (run !== latest.current) return;
@@ -299,6 +317,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         choices,
         locationId,
         preferOrganic: preferOrganic ?? household.prefer_organic,
+        useUp,
       });
       setOffline(false);
       setError(false);
@@ -321,7 +340,7 @@ export function useWeekList(household: Household, weekId: string | null) {
     void load();
     const stop = subscribeHousehold(
       household.id,
-      ["week_meals", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice"],
+      ["week_meals", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up"],
       () => void load(),
       setLive,
     );
@@ -537,6 +556,40 @@ export function useWeekList(household: Household, weekId: string | null) {
   );
   const update = useCallback((itemKey: string, patch: ItemPatch) => updateMany([itemKey], patch), [updateMany]);
 
+  /**
+   * "I need it". A row a use-it-up food covers goes back on the list by taking its foods off Use it up (and its stored
+   * "I have it" flag, if it has one). That is never queued: the offline queue only knows list flags, so with no signal
+   * nothing is sent and this throws OfflineError. Any other row clears its flag as before.
+   */
+  const needIt = useCallback(
+    async (item: ListItem) => {
+      if (!item.usingUp) return update(item.key, { have_it: false });
+      const current = rawRef.current;
+      if (!weekId || !current) throw new Error("refused");
+      const foods = item.usingUp;
+      try {
+        await putBack(
+          sb,
+          {
+            weekId,
+            foods,
+            storedFlag: !!foldItemState(current.itemState)[item.key]?.have_it,
+            offline: (typeof navigator !== "undefined" && navigator.onLine === false) || offline,
+          },
+          () => update(item.key, { have_it: false }),
+        );
+      } catch (e) {
+        // The foods may be off already (only the flag failed): show what the server has.
+        if (!(e instanceof OfflineError)) void load();
+        throw e;
+      }
+      latest.current++; // a load already under way would bring the foods back
+      setRaw((r) => (r ? { ...r, useUp: (r.useUp ?? []).filter((f) => !foods.includes(f)) } : r));
+      void load();
+    },
+    [sb, weekId, offline, update, load],
+  );
+
   /** How many packages to buy of a food this week; null goes back to what the list works out. */
   const setPackCount = useCallback(
     (item: ListItem, count: number | null) => update(item.key, { pack_count: clampPackCount(count) }),
@@ -644,6 +697,7 @@ export function useWeekList(household: Household, weekId: string | null) {
     stalePrices,
     update,
     updateMany,
+    needIt,
     setPackCount,
     chooseProduct,
     searchWith,

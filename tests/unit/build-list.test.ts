@@ -3,6 +3,8 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { soup } from '@/lib/fixtures/soup';
 import type { Meal, PersonChange } from '@/lib/domain/types';
 import { listTotals } from '@/lib/domain/list';
+import { mergeFlags, writeFlags } from '@/lib/list/state';
+import { reviewLines } from '@/lib/list/review';
 import type { Candidate } from '@/lib/domain/packages';
 import { parseSize } from '@/lib/kroger/size';
 import type { ItemState } from '@/lib/db/queries/list';
@@ -288,5 +290,109 @@ describe('buildList with Prefer organic', () => {
     expect(buildList(base({ matches: [ownRow], choices: own, preferOrganic: true })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
     const chosen: Choice[] = [{ canonical: 'black beans', upc: '0000000000003', searchTerm: null }];
     expect(buildList(base({ matches, choices: chosen, preferOrganic: true })).products['black beans'].pick?.candidate.upc).toBe('0000000000003');
+  });
+});
+
+describe('buildList with this week’s use-it-up foods', () => {
+  const ZUC = match('zucchini', [cand('0000000000021', '1 lb', 199, { soldBy: 'WEIGHT' })]);
+  const NOODLES = match('zucchini noodles', [cand('0000000000022', '10 oz', 349)]);
+  const dinner = (ingredients: Meal['ingredients']): Meal => ({
+    id: 'use-up-dinner', name: 'Use-up dinner', baseServings: 4, ingredients, vegSwap: null, everyoneVegetarian: false, isFavorite: false,
+  });
+  const zucWeek = dinner([
+    { canonical: 'zucchini', amount: 16, unit: 'oz', role: 'produce' },
+    { canonical: 'zucchini noodles', amount: 10, unit: 'oz', role: 'produce' },
+  ]);
+  const week = (over: Partial<ListInputs> = {}): ListInputs =>
+    base({ entries: [{ meal: zucWeek, servings: null }], people: familyOfFive, matches: [...all, ZUC, NOODLES], ...over });
+  const guess = (over: Partial<ListInputs> = {}): ListInputs =>
+    week({ locationId: null, prices: [price('zucchini', 'ai', 1), price('zucchini noodles', 'ai', 2)], ...over });
+
+  it('marks the row a food covers "I have it", using it up, and leaves the longer name to buy', () => {
+    const b = buildList(week({ useUp: ['zucchini'] }));
+    expect(byKey(b, 'zucchini').haveIt).toBe(true);
+    expect(byKey(b, 'zucchini').usingUp).toEqual(['zucchini']);
+    expect(byKey(b, 'zucchini noodles').haveIt).toBe(false);
+    expect(byKey(b, 'zucchini noodles').usingUp).toBeUndefined();
+  });
+  it('drops the total by exactly the covered row’s price, guessing', () => {
+    const before = buildList(guess({ useUp: [] }));
+    const after = buildList(guess({ useUp: ['zucchini'] }));
+    const cents = byKey(after, 'zucchini').estimateCents!;
+    expect(cents).toBeGreaterThan(0);
+    expect(cents).toBe(byKey(before, 'zucchini').estimateCents);
+    expect(listTotals(after.items).totalCents).toBe(listTotals(before.items).totalCents - cents);
+  });
+  it('drops the total by exactly the covered row’s price, with real products', () => {
+    const before = buildList(week({ useUp: [] }));
+    const after = buildList(week({ useUp: ['zucchini'] }));
+    const cents = byKey(after, 'zucchini').estimateCents!;
+    expect(cents).toBeGreaterThan(0);
+    expect(after.products['zucchini'].pick?.totalCents).toBe(cents);
+    expect(listTotals(after.items).totalCents).toBe(listTotals(before.items).totalCents - cents);
+  });
+  it('the total goes back up once the food is off Use it up ("I need it")', () => {
+    const covered = buildList(week({ useUp: ['zucchini'] }));
+    const back = buildList(week({ useUp: [] }));
+    expect(byKey(back, 'zucchini').haveIt).toBe(false);
+    expect(listTotals(back.items).totalCents).toBe(listTotals(covered.items).totalCents + byKey(covered, 'zucchini').estimateCents!);
+  });
+  it('sends no zucchini to the cart', () => {
+    const b = buildList(week({ useUp: ['zucchini'] }));
+    const { lines } = reviewLines(b.items, b.products);
+    expect(lines.map((l) => l.canonical)).not.toContain('zucchini');
+    expect(lines.map((l) => l.canonical)).toContain('zucchini noodles');
+  });
+  it('no foods (or an older cache with none) builds today’s list', () => {
+    const old = week();
+    delete old.useUp;
+    const none = buildList(old);
+    expect(none).toEqual(buildList(week({ useUp: [] })));
+    expect(none.items.some((i) => 'usingUp' in i)).toBe(false);
+    expect(buildList(base()).items.some((i) => 'usingUp' in i)).toBe(false);
+  });
+  it('an always-have row is never using it up', () => {
+    const b = buildList(week({ alwaysHave: ['zucchini'], useUp: ['zucchini'] }));
+    expect(byKey(b, 'zucchini').haveIt).toBe(true);
+    expect(byKey(b, 'zucchini').usingUp).toBeUndefined();
+  });
+  it('a row with Staples among its sources stays to buy', () => {
+    const milkWeek = dinner([{ canonical: 'milk', amount: 1, unit: 'cup', role: 'dairy' }]);
+    const b = buildList(
+      base({
+        entries: [{ meal: milkWeek, servings: null }],
+        people: familyOfFive,
+        staples: [{ canonical: 'milk', amount: 1, unit: 'gallon', role: 'dairy' }],
+        useUp: ['milk'],
+      }),
+    );
+    expect(byKey(b, 'milk').sources).toContain('Staples');
+    expect(byKey(b, 'milk').sources).toContain('Use-up dinner');
+    expect(byKey(b, 'milk').haveIt).toBe(false);
+    expect(byKey(b, 'milk').usingUp).toBeUndefined();
+  });
+  it('a pantry row stays to buy', () => {
+    const canWeek = dinner([{ canonical: 'diced tomatoes', amount: 1, unit: 'can', role: 'pantry' }]);
+    const tomatoes = buildList(base({ entries: [{ meal: canWeek, servings: null }], people: familyOfFive, staples: [], useUp: ['tomatoes'] }));
+    expect(byKey(tomatoes, 'diced tomatoes').haveIt).toBe(false);
+    expect(byKey(tomatoes, 'diced tomatoes').usingUp).toBeUndefined();
+    const same = buildList(base({ entries: [{ meal: canWeek, servings: null }], people: familyOfFive, staples: [], useUp: ['diced tomatoes'] }));
+    expect(byKey(same, 'diced tomatoes').haveIt).toBe(false);
+  });
+  it('a row already flagged "I have it" is using it up too, so one "I need it" clears both', () => {
+    const b = buildList(week({ itemState: { zucchini: flags({ have_it: true }) }, useUp: ['zucchini'] }));
+    expect(byKey(b, 'zucchini').haveIt).toBe(true);
+    expect(byKey(b, 'zucchini').usingUp).toEqual(['zucchini']);
+  });
+  it('only the foods that cover the row are named on it', () => {
+    const pepperWeek = dinner([{ canonical: 'bell pepper', amount: 2, unit: 'each', role: 'produce' }]);
+    const b = buildList(base({ entries: [{ meal: pepperWeek, servings: null }], people: familyOfFive, staples: [], useUp: ['pepper', 'bell peppers'] }));
+    expect(byKey(b, 'bell pepper').usingUp).toEqual(['bell peppers']);
+  });
+  it('writes no "I have it" flag for a covered row when another flag is tapped', () => {
+    const raw = week({ useUp: ['zucchini'] });
+    expect(byKey(buildList(raw), 'zucchini').haveIt).toBe(true);
+    const merged = mergeFlags(raw.itemState, ['zucchini'], { outside_budget: true })['zucchini'];
+    expect(writeFlags(merged, { outside_budget: true })).toEqual({ have_it: false, checked: false, outside_budget: true });
   });
 });

@@ -26,6 +26,8 @@ import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
 import { prefersReducedMotion } from "@/lib/motion/motion";
 import { barAboveNav } from "@/lib/ui";
+import { OfflineError } from "@/lib/use-up/put-back";
+import { backOnLine, USE_UP_COPY } from "@/lib/use-up/words";
 import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 
 const PANEL = "list-panel";
@@ -101,6 +103,9 @@ export function ListScreen({ household }: { household: Household }) {
   const toCheck = useMemo(() => keysToCheck(items, store, checked), [items, store, checked]);
   const [undo, setUndo] = useState<{ keys: string[]; id: number } | null>(null);
   const undoId = useRef(0);
+  // What "I need it" on a row being used up said: back on the list, or no signal to send it.
+  const [useUpToast, setUseUpToast] = useState<{ message: string; tone: "ok" | "bad"; id: number } | null>(null);
+  const useUpToastId = useRef(0);
 
   // The status line under the tabs. "Saved" is said only when every change made offline went through.
   const [net, setNet] = useState({ offline: false, refusalsThen: 0 });
@@ -151,6 +156,20 @@ export function ListScreen({ household }: { household: Household }) {
       retryRef.current = fn;
       setProblem("save");
     }
+  }
+
+  /** "I need it" on a row a use-it-up food covers. Offline nothing is sent and Retry could not help, so the toast says so instead. */
+  function needIt(item: (typeof items)[number]) {
+    void run(async () => {
+      try {
+        await list.needIt(item);
+      } catch (e) {
+        if (!(e instanceof OfflineError)) throw e;
+        setUseUpToast({ message: USE_UP_COPY.offlineNeedIt, tone: "bad", id: ++useUpToastId.current });
+        return;
+      }
+      setUseUpToast({ message: backOnLine(item.canonical), tone: "ok", id: ++useUpToastId.current });
+    });
   }
 
   /** Runs a swap-sheet action with the sheet's buttons held; a failure is said in the sheet or under the list. */
@@ -341,6 +360,16 @@ export function ListScreen({ household }: { household: Household }) {
         />
       )}
 
+      {useUpToast && (
+        <Toast
+          key={useUpToast.id}
+          message={useUpToast.message}
+          tone={useUpToast.tone}
+          onDone={() => setUseUpToast(null)}
+          testId="use-up-back"
+        />
+      )}
+
       {open && (
         <ListSheet
           item={open}
@@ -351,6 +380,7 @@ export function ListScreen({ household }: { household: Household }) {
             if (next) setSwapKey(next);
           }}
           onHave={(have) => void run(() => list.update(open.key, { have_it: have }), true)}
+          onNeed={() => needIt(open)}
           onMove={(s) => void run(() => list.moveItem(open, s))}
           onPrice={(cents) => list.setPrice(open, cents)}
           hasProduct={!!products[open.key]?.pick}

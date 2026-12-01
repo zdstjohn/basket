@@ -22,6 +22,8 @@ type Props = {
   /** Called once the sheet has finished closing, however it was closed. */
   onClose: () => void;
   onHave: (have: boolean) => void;
+  /** "I need it" on a row with usingUp calls this instead of onHave(false): the row's foods come off Use it up. */
+  onNeed?: () => void;
   onMove: (store: Store) => void;
   /** Saves the price; throws when it can't. The sheet closes itself after a save that went through. */
   onPrice: (cents: number) => Promise<void>;
@@ -52,7 +54,7 @@ function ListSheetBody(props: Props) {
   const close = useSheetClose();
   // Once an action is chosen the sheet keeps showing what it showed, so the labels don't flip while it leaves.
   const [leaving, setLeaving] = useState<Pick<Props, "item" | "hasProduct" | "canSwap" | "canFind" | "product"> | null>(null);
-  const { onHave, onMove, onPrice, onBudget, onSwap } = props;
+  const { onHave, onNeed, onMove, onPrice, onBudget, onSwap } = props;
   const { item, hasProduct = false, canSwap = false, canFind = false, product = null } = leaving ?? props;
   const go = (act: () => void) => {
     setLeaving({ item: props.item, hasProduct: props.hasProduct, canSwap: props.canSwap, canFind: props.canFind, product: props.product });
@@ -118,7 +120,7 @@ function ListSheetBody(props: Props) {
             {item.alwaysHave ? (
               <p className="py-3 text-small text-ink-soft">It’s on your always-have list. Take it off in Household to buy it.</p>
             ) : (
-              <button type="button" className={action} onClick={() => go(() => onHave(!item.haveIt))}>
+              <button type="button" className={action} onClick={() => go(() => (item.usingUp && onNeed ? onNeed() : onHave(!item.haveIt)))}>
                 {item.haveIt ? "I need it" : "I have it"}
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>

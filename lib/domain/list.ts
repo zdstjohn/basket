@@ -19,6 +19,8 @@ export interface ListItem {
   alwaysHave: boolean;
   outsideBudget: boolean;
   sources: string[];
+  /** The use-it-up foods that cover this row this week (Task 2's coveringFoods); absent when none. */
+  usingUp?: string[];
 }
 
 const STORES: Store[] = ['fred_meyer', 'amazon', 'costco'];
