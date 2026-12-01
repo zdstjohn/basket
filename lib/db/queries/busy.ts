@@ -29,23 +29,25 @@ const same = (a: Day[], b: Day[]): boolean => a.length === b.length && a.every((
 export async function setBusyChoice(sb: Sb, householdId: string, weekId: string, day: Day, choice: BusyChoice): Promise<BusyLists> {
   const before = await readBusy(sb, householdId, weekId);
   const after = withChoice(before.every, before.thisWeek, day, choice);
-  const writes: { gains: boolean; run: () => PromiseLike<{ error: { message: string } | null }> }[] = [];
+  const writes: { gains: boolean; run: () => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }> }[] = [];
   if (!same(before.every, after.every)) {
     writes.push({
       gains: after.every.includes(day),
-      run: () => sb.from('households').update({ busy_days: after.every }).eq('id', householdId),
+      run: () => sb.from('households').update({ busy_days: after.every }).eq('id', householdId).select('id'),
     });
   }
   if (!same(before.thisWeek, after.thisWeek)) {
     writes.push({
       gains: after.thisWeek.includes(day),
-      run: () => sb.from('weeks').update({ busy_days: after.thisWeek }).eq('id', weekId),
+      run: () => sb.from('weeks').update({ busy_days: after.thisWeek }).eq('id', weekId).select('id'),
     });
   }
   writes.sort((a, b) => Number(b.gains) - Number(a.gains));
   for (const w of writes) {
-    const { error } = await w.run();
+    const { data, error } = await w.run();
     if (error) throw new Error(error.message);
+    // Row-level security turns a write it refuses into an update of no rows, not an error: that did not save either.
+    if (!data || data.length === 0) throw new Error('That didn’t save.');
   }
   return after;
 }

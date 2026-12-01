@@ -159,7 +159,7 @@ export function WeekScreen({ household }: { household: Household }) {
       const cook = cookNightOf(data.weekMeals, wm);
       // With its cooking night missing from the week, the note is the meal's name alone.
       const note = cook ? leftoverRowNote(meal.name, cook.day as Day) : meal.name;
-      return { meal, name: "Leftovers", favorite: false, photo, note, tileNote: note, lines, flags };
+      return { meal, name: "Leftovers", favorite: false, leftover: true, photo, note, tileNote: note, lines, flags };
     }
     const servingsOverride = wm.servings_override === null ? null : Number(wm.servings_override);
     const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
@@ -168,6 +168,7 @@ export function WeekScreen({ household }: { household: Household }) {
       meal,
       name: meal.name,
       favorite: meal.is_favorite,
+      leftover: false,
       photo,
       note,
       // A tile keeps what is different about the night (leftovers, a person's change), not the "everyone" default.
@@ -337,6 +338,7 @@ export function WeekScreen({ household }: { household: Household }) {
         lines={info.lines}
         favorite={info.favorite}
         busy={busy}
+        noteLines={info.leftover ? 3 : 2}
         onOpen={() => void openDinner(d).catch(() => {})}
         imgRef={widthRef(meal.id)}
       />

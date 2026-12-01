@@ -13,7 +13,7 @@ interface Op {
 type Result = { data: unknown; error: { message: string } | null };
 
 /** A stand-in for the Supabase builder: records each operation; reads answer from the two lists. */
-function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number) {
+function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number, emptyUpdate?: number) {
   const ops: Op[] = [];
   let updates = 0;
   const sb = {
@@ -27,7 +27,12 @@ function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number) {
             if (prop === 'then') {
               const res: Result = { data: null, error: null };
               if (op.verb === 'select') res.data = { busy_days: table === 'households' ? (lists.every ?? null) : (lists.week ?? null) };
-              else if (failUpdate === ++updates) res.error = { message: 'boom' };
+              else {
+                const n = ++updates;
+                if (failUpdate === n) res.error = { message: 'boom' };
+                // An update the row-level rules do not let through changes no row and returns none.
+                else res.data = emptyUpdate === n ? [] : [{ id: 'row' }];
+              }
               return (resolve: (v: unknown) => unknown) => resolve(res);
             }
             return (...args: unknown[]) => {
@@ -95,6 +100,16 @@ describe('setBusyChoice', () => {
   it('rejects when the first update fails and makes no second', async () => {
     const { sb, writes } = stub({ every: ['tue'], week: ['thu'] }, 1);
     await expect(setBusyChoice(sb, 'h1', 'w1', 'thu', 'every')).rejects.toThrow('boom');
+    expect(writes()).toHaveLength(1);
+  });
+  it('asks the update for the changed row', async () => {
+    const { sb, writes } = stub({ every: ['tue'], week: [] });
+    await setBusyChoice(sb, 'h1', 'w1', 'thu', 'week');
+    expect(writes()[0].filters).toContainEqual(['select', 'id']);
+  });
+  it('rejects an update that changed no row, and makes no second write', async () => {
+    const { sb, writes } = stub({ every: [], week: ['thu'] }, undefined, 1);
+    await expect(setBusyChoice(sb, 'h1', 'w1', 'thu', 'every')).rejects.toThrow();
     expect(writes()).toHaveLength(1);
   });
 });

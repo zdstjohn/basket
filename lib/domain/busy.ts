@@ -55,23 +55,27 @@ export function busySummary(every: Day[], thisWeek: Day[], weekDays: Day[]): str
   return 'No busy nights.';
 }
 
-export type QuickReason = 'minutes' | 'slow_cooker' | 'make_ahead';
+export type QuickReason = 'minutes' | 'slow_cooker' | 'no_cook' | 'make_ahead';
 
 /** `method` is a plain string so this file does not wait for phase (a)'s CookMethod type. */
 export function quickReason(f: { totalMinutes: number | null; method: string | null; makeAhead: boolean }): QuickReason | null {
   if (f.totalMinutes !== null && f.totalMinutes >= 1 && f.totalMinutes <= QUICK_MINUTES) return 'minutes';
   if (f.method === 'slow_cooker') return 'slow_cooker';
+  // Nothing to cook is quick whatever the recipe says its time is (that time is often chilling or soaking).
+  if (f.method === 'no_cook') return 'no_cook';
   if (f.makeAhead) return 'make_ahead';
   return null;
 }
 
 export function titleSaysMakeAhead(title: string): boolean {
-  const t = title.toLowerCase().replace(/-/g, ' ');
+  // Any dash (hyphen, non-breaking hyphen, en and em dashes, minus and their full-width forms) reads as a space.
+  const t = title.toLowerCase().replace(/[\p{Pd}\u2212]/gu, ' ');
   return ['make ahead', 'overnight', 'freezer'].some((w) => t.includes(w));
 }
 
 export const QUICK_LABEL: Record<QuickReason, string | null> = {
   minutes: null,
   slow_cooker: 'Slow cooker',
+  no_cook: 'No cooking',
   make_ahead: 'Make ahead',
 };

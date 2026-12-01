@@ -56,6 +56,8 @@ export function BusyNightsSheet({
       await onChanged();
     } catch {
       setFailed(true);
+      // Show what the database holds now (the other phone may have changed a night in between).
+      await onChanged().catch(() => undefined);
     } finally {
       setShown(null);
       setPending(null);
@@ -78,7 +80,8 @@ export function BusyNightsSheet({
                 options={CHOICES}
                 value={busyChoice(d, lists.every, lists.thisWeek)}
                 onChange={(choice) => void choose(d, choice)}
-                disabled={offline || pending === d}
+                // One write at a time: every night waits while one is saving (it reads both lists fresh first).
+                disabled={offline || pending !== null}
               />
             </div>
           </div>

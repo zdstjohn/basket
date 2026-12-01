@@ -25,6 +25,7 @@ export function MealTile({
   imgRef,
   hint,
   busy = false,
+  noteLines = 2,
 }: {
   name: string;
   photo: string | null;
@@ -41,6 +42,8 @@ export function MealTile({
   hint?: boolean;
   /** A busy night: the word "Busy" under the day stamp (color never carries it alone). */
   busy?: boolean;
+  /** How many lines the note may take before it is clamped: 3 for a leftovers night, whose note is all it says. */
+  noteLines?: 2 | 3;
 }) {
   const body = (
     <>
@@ -56,14 +59,14 @@ export function MealTile({
           className="rounded-t-md"
         />
         {stamp && (
-          <span
-            className={`absolute left-1.5 top-1.5 rounded-xs bg-surface px-1 py-0.5 text-label bk-caps ${
-              stampTone === "tonight" ? "text-accent" : "text-ink"
-            }`}
-          >
-            {stamp}
+          <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-0.5">
+            <span
+              className={`rounded-xs bg-surface px-1 py-0.5 text-label bk-caps ${stampTone === "tonight" ? "text-accent" : "text-ink"}`}
+            >
+              {stamp}
+            </span>
             {busy && (
-              <span aria-hidden="true" className="block text-ink-soft">
+              <span aria-hidden="true" className="rounded-xs bg-surface px-1 py-0.5 text-label text-ink-soft">
                 Busy
               </span>
             )}
@@ -73,7 +76,7 @@ export function MealTile({
       <span className="block px-2.5 py-2">
         <span className="line-clamp-2 break-words text-small font-semibold">{name}</span>
         {busy && <span className="sr-only">, busy night</span>}
-        {note && <span className="line-clamp-2 text-label text-ink-soft">{note}</span>}
+        {note && <span className={`${noteLines === 3 ? "line-clamp-3" : "line-clamp-2"} text-label text-ink-soft`}>{note}</span>}
         {lines}
         {favorite && (
           <span className="mt-1 block text-ink">
