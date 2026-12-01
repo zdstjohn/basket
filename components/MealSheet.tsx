@@ -6,7 +6,6 @@ import { AllergyBox } from "@/components/flags/AllergyBox";
 import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
 import { leftoverFailure } from "@/components/leftovers/errors";
 import { NightPicker } from "@/components/leftovers/NightPicker";
-import { useOnline } from "@/components/leftovers/useOnline";
 import { DislikeBox } from "@/components/flags/DislikeBox";
 import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
@@ -16,6 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { Qty } from "@/components/ui/Qty";
 import { ErrorBanner } from "@/components/ui/states";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AllergySwapError, setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
@@ -106,7 +106,7 @@ export function MealSheet({
   }
   const base = householdServings(people);
   const override = weekMeal.servings_override === null ? null : Number(weekMeal.servings_override);
-  const online = useOnline();
+  const online = !useOffline();
   const [view, setView] = useState<"main" | "pick">("main");
   // Focus goes back to the button that opened the picker (Cook double, or Change once it is doubled).
   const opener = useRef<HTMLButtonElement>(null);
@@ -203,6 +203,8 @@ export function MealSheet({
           choices={choices}
           takenNames={takenNames}
           swapLine={swapDoubleLine(domainMeal, people)}
+          flags={flags}
+          people={people}
           initial={defaultChoice(choices)}
           busy={busy}
           error={pickError}
@@ -292,7 +294,7 @@ export function MealSheet({
           </section>
         )}
 
-        <CookDoubleRow state={state} disabled={busy} offline={!online} buttonRef={opener} onOpen={() => setView("pick")} />
+        <CookDoubleRow state={state} disabled={busy || base <= 0} offline={!online} buttonRef={opener} onOpen={() => setView("pick")} />
 
         <label className={`${ghostButton} bk-focus-within cursor-pointer`}>
           Change photo

@@ -60,7 +60,13 @@ export async function listDinnerDates(
   if (weeksError) throw new Error(weeksError.message);
   if (!weeks || weeks.length === 0) return [];
 
-  let mq = sb.from('week_meals').select('week_id, day, meal_id, slot, servings_override').eq('household_id', householdId).eq('slot', slot);
+  // A leftovers night is not a dinner of its own: it is asked about, and counted as made, on its cooking night.
+  let mq = sb
+    .from('week_meals')
+    .select('week_id, day, meal_id, slot, servings_override')
+    .eq('household_id', householdId)
+    .eq('slot', slot)
+    .is('leftover_of', null);
   if (opts.since) mq = mq.in('week_id', weeks.map((w) => w.id));
   // Bounded even with no `since` (Favorites, Add a meal): the newest rows first. week_meals has no date of its own, and a
   // dinner is planned close to when it is eaten, so the order it was saved in stands for its date; 2,000 dinners is

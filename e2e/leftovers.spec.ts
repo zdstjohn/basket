@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHousehold, joinAsPartner } from "./helpers/household";
+import { createHousehold, FAMILY, joinAsPartner, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { addFromSearch } from "./helpers/flows-a";
@@ -395,3 +395,38 @@ test("a dinner that is gone is explained on the week once the sheet closes", asy
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByTestId("week-notice")).toHaveCount(0);
 });
+
+test("a leftovers night keeps the allergy warning: on its tile, in the picker and on its sheet, with no leave-out or swap", async ({ page }) => {
+  test.slow(test.info().project.name === "iphone-17"); // onboarding five people with lists, a search and two sheets
+  const allergic: PersonInput[] = FAMILY.map((p) => (p.name === "Daughter" && p.age === 4 ? { ...p, allergies: ["tree nuts"] } : p));
+  await createHousehold(page, "leftovers-allergy", allergic);
+  await page.goto("/week/add?day=wed&slot=dinner");
+  await page.getByLabel(/What.s for dinner\?/).fill("soup");
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: /^Broccolini quinoa pilaf with toasted almonds · Example Kitchen/ }).click();
+  await page.getByRole("button", { name: "Add to Wednesday anyway" }).click();
+  await expect(page).toHaveURL(/\/week$/);
+
+  await open(page, "wed");
+  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  // The picker carries the same warning, read-only, above its main button; there is no extra gate.
+  const warning = picker(page).getByTestId("allergy-box");
+  await expect(warning).toContainText("check every label");
+  const main = picker(page).getByRole("button", { name: "Cook double", exact: true });
+  expect((await warning.boundingBox())!.y).toBeLessThan((await main.boundingBox())!.y);
+  await night(page, "Friday").click();
+  await main.click();
+  await expect(page.getByTestId("cook-double")).toContainText("Leftovers on Friday");
+  await page.getByRole("button", { name: "Close" }).click();
+
+  const friday = dayRow(page, "fri");
+  await expect(friday).toContainText("Leftovers");
+  await expect(friday).toContainText("Broccolini quinoa pilaf with toasted almonds, from Wednesday");
+  await expect(friday).toContainText("Tree nut allergy: Daughter (4)");
+
+  await open(page, "fri");
+  await expect(sheet(page).getByTestId("allergy-box")).toContainText("check every label");
+  await expect(sheet(page).getByRole("button", { name: /^(Leave|Swap) / })).toHaveCount(0);
+  expect(await sheet(page).innerText()).not.toMatch(/\bsafe\b|nut-free/i);
+});
+

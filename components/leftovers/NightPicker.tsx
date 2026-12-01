@@ -2,11 +2,14 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
+import { AllergyBox } from "@/components/flags/AllergyBox";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { RadioRows } from "@/components/ui/RadioRows";
 import { ErrorBanner } from "@/components/ui/states";
+import type { Flag } from "@/lib/domain/flags";
 import type { NightChoice } from "@/lib/domain/leftovers";
+import type { Person } from "@/lib/domain/types";
 import type { Day } from "@/lib/domain/weeks";
 import { dayName } from "@/lib/week/format";
 import { BEST_WITHIN, choiceSub, lastNightLine, pickerIntro, tintLines } from "@/lib/week/leftover-copy";
@@ -26,6 +29,8 @@ export function NightPicker({
   choices,
   takenNames,
   swapLine,
+  flags = [],
+  people = [],
   initial,
   busy,
   error,
@@ -40,6 +45,9 @@ export function NightPicker({
   choices: NightChoice[];
   takenNames: Record<string, string>;
   swapLine: string | null;
+  /** The meal's flags: an allergy among them shows the allergy box, read-only, above the main button. */
+  flags?: Flag[];
+  people?: Person[];
   initial: Day | null;
   busy: boolean;
   error: string | null;
@@ -110,6 +118,8 @@ export function NightPicker({
         )}
         {message && <ErrorBanner message={message} />}
         <p className="text-small text-ink-soft">{BEST_WITHIN}</p>
+        {/* No extra gate: the dinner is already planned, and cooking double only makes more of it. */}
+        <AllergyBox flags={flags} people={people} className="" />
         <Button variant="main" busy={busy} disabled={takenNow} onClick={() => onConfirm(selected)}>
           {intro.action}
         </Button>

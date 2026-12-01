@@ -26,6 +26,7 @@ const gte = vi.fn();
 const limit = vi.fn();
 const eq = vi.fn();
 const inFn = vi.fn();
+const isFn = vi.fn();
 
 // A chainable stand-in for the Supabase query builder: filters record their call and return the builder;
 // awaiting it resolves to the table's canned result.
@@ -39,6 +40,7 @@ function stub(tables: Record<string, Result | (() => Promise<Result>)>) {
       limit: (...a: unknown[]) => (limit(...a), builder),
       eq: (...a: unknown[]) => (eq(...a), builder),
       in: (...a: unknown[]) => (inFn(...a), builder),
+      is: (...a: unknown[]) => (isFn(table, ...a), builder),
       upsert: (...a: unknown[]) => upsert(...a),
       insert: (...a: unknown[]) => insert(...a),
       then: (resolve: (v: Result) => unknown, reject: (e: unknown) => unknown) =>
@@ -64,7 +66,7 @@ const row: VerdictRow = {
 const D = { mealId: "m", date: "2026-11-25" };
 
 beforeEach(() => {
-  for (const f of [upsert, insert, order, gte, limit, eq, inFn, getMeals, mealPhotoSrcs]) f.mockReset();
+  for (const f of [upsert, insert, order, gte, limit, eq, inFn, isFn, getMeals, mealPhotoSrcs]) f.mockReset();
   upsert.mockResolvedValue({ error: null });
   insert.mockResolvedValue({ error: null });
 });
@@ -115,6 +117,16 @@ describe("reading verdicts", () => {
 });
 
 describe("dinner dates", () => {
+  it("never reads a leftovers night as a dinner (it is asked about and counted on its cooking night)", async () => {
+    const sb = stub({
+      weeks: { data: [{ id: "w", week_start: "2026-11-22" }], error: null },
+      week_meals: { data: [{ week_id: "w", day: "wed", meal_id: "m", slot: "dinner", servings_override: 7.6 }], error: null },
+    });
+    expect(await listDinnerDates(sb, "h")).toEqual([{ mealId: "m", date: "2026-11-25", leftovers: true }]);
+    expect(isFn).toHaveBeenCalledWith("week_meals", "leftover_of", null);
+    await listDinnerDates(sb, "h", { since: "2026-11-20" });
+    expect(isFn).toHaveBeenCalledTimes(2);
+  });
   it("turns week rows into dated dinners", async () => {
     const sb = stub({
       weeks: { data: [{ id: "w", week_start: "2026-11-22" }], error: null },

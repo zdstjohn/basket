@@ -167,6 +167,8 @@ function failWrite(error: WriteError): never {
  */
 export async function cookDouble(sb: Sb, cook: WeekMeal, servings: number, leftoverDay: Day | null): Promise<void> {
   if (cook.leftover_of) throw new Error('A leftovers night cannot be doubled');
+  // Twice nothing is nothing: an empty household has no amount to double, and 0 would read as a leftovers night.
+  if (!(servings > 0)) throw new Error('Cook double needs more than 0 servings');
   const { data: done, error: upErr } = await sb
     .from('week_meals')
     .update({ servings_override: servings })

@@ -92,6 +92,12 @@ describe('cookDouble', () => {
     expect(ops.some((o) => o.verb === 'upsert')).toBe(false);
   });
 
+  it.each([0, -1, Number.NaN])('refuses %s servings and writes nothing', async (servings) => {
+    const { sb, ops } = stub();
+    await expect(cookDouble(sb, cook, servings, 'fri')).rejects.toThrow();
+    expect(ops).toEqual([]);
+  });
+
   const existing = row('left', 'fri', { leftover_of: 'cook', meal_id: 'm-cook', servings_override: 0 });
   const withRow = (op: Op) => (op.verb === 'select' ? { data: existing } : undefined);
 

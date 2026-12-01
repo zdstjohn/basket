@@ -6,14 +6,16 @@ import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Photo } from "@/components/ui/Photo";
 import { ErrorBanner } from "@/components/ui/states";
+import { AllergyBox } from "@/components/flags/AllergyBox";
 import { leftoverFailure } from "@/components/leftovers/errors";
 import { NightPicker } from "@/components/leftovers/NightPicker";
-import { useOnline } from "@/components/leftovers/useOnline";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMeal } from "@/lib/db/queries/meals";
 import { cookDouble, DinnerGoneError, moveLeftover, removeLeftover } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
+import { mealFlags } from "@/lib/domain/flags";
 import { defaultChoice, doubleServings, nightChoices } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import type { Person } from "@/lib/domain/types";
@@ -55,7 +57,7 @@ export function LeftoverSheet({
   onNotice?: (text: string) => void;
   onChanged: () => Promise<void>;
 }) {
-  const online = useOnline();
+  const online = !useOffline();
   const [view, setView] = useState<"main" | "pick">("main");
   // Focus goes back to "Move to another night" when the picker is left without moving.
   const opener = useRef<HTMLButtonElement>(null);
@@ -70,7 +72,11 @@ export function LeftoverSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const day = leftover.day as Day;
-  const swapLine = swapDoubleLine(toMeal(meal), people);
+  const domainMeal = toMeal(meal);
+  const swapLine = swapDoubleLine(domainMeal, people);
+  // The same food for the same people: the same allergy warning as its cooking night. Read-only here (no dismiss,
+  // no leave-out or swap): the choice was made on the cooking night and already shaped what was bought.
+  const flags = people.length === 0 ? [] : mealFlags(domainMeal, people);
   const daysBefore = cook ? weekDays.indexOf(day) - weekDays.indexOf(cook.day as Day) : 0;
   const copy = cook ? leftoverSheetCopy(meal.name, day, cook.day as Day, daysBefore, swapLine) : null;
 
@@ -111,6 +117,8 @@ export function LeftoverSheet({
           choices={choices}
           takenNames={takenNames}
           swapLine={swapLine}
+          flags={flags}
+          people={people}
           initial={defaultChoice(choices)}
           busy={busy}
           error={error}
@@ -149,6 +157,7 @@ export function LeftoverSheet({
                 {copy && <p className="text-small text-ink-soft">{copy.when}</p>}
               </div>
             </div>
+            <AllergyBox flags={flags} people={people} className="" />
             <p className="text-body text-ink">{copy ? copy.nothing : `Nothing to buy for ${dayName(day)}.`}</p>
             {cook && (
               <button ref={opener} type="button" disabled={busy || !online} onClick={() => setView("pick")} className={`${ghostButton} w-full`}>
