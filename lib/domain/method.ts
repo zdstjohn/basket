@@ -154,3 +154,18 @@ export function alsoSaved(f: MealFacts, source: string | null): string | null {
   const from = source ? `, from ${source}` : '';
   return `${what}${from}.${steps ? ' Only your household sees the steps.' : ''}`;
 }
+
+/** The parts of a meal's facts the household sets by hand. */
+export type HandFacts = Pick<MealFacts, 'totalMinutes' | 'method' | 'makeAhead'>;
+
+/**
+ * What the facts sheet changed from what it opened with. Only these are written, so a value the backfill wrote while
+ * the sheet was open (a method, a time) stays unless the household changed that very field.
+ */
+export function changedFacts(opened: HandFacts, now: HandFacts): Partial<HandFacts> {
+  const out: Partial<HandFacts> = {};
+  if (now.totalMinutes !== opened.totalMinutes) out.totalMinutes = now.totalMinutes;
+  if (now.method !== opened.method) out.method = now.method;
+  if (now.makeAhead !== opened.makeAhead) out.makeAhead = now.makeAhead;
+  return out;
+}

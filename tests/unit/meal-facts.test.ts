@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { setMealFacts, toFacts } from '@/lib/db/queries/meals';
 import type { MealRow } from '@/lib/db/rows';
-import { alsoSaved } from '@/lib/domain/method';
+import { alsoSaved, changedFacts } from '@/lib/domain/method';
 import { siteName } from '@/lib/recipes/sites';
 import type { MealFacts } from '@/lib/domain/types';
 
@@ -96,6 +96,18 @@ describe('setMealFacts', () => {
     await setMealFacts(sb, 'm1', { totalMinutes: 30, method: 'oven', makeAhead: false });
     expect(Object.keys(patches[0] as object).sort()).toEqual(['make_ahead', 'method', 'total_minutes']);
   });
+  it('writes only the fields it is given: a backfilled method stays when only the minutes are saved', async () => {
+    const { sb, patches } = fakeSb();
+    await setMealFacts(sb, 'm1', { totalMinutes: 25 });
+    await setMealFacts(sb, 'm1', { method: 'grill' });
+    await setMealFacts(sb, 'm1', { makeAhead: true, totalMinutes: 0 });
+    expect(patches).toEqual([{ total_minutes: 25 }, { method: 'grill' }, { total_minutes: null, make_ahead: true }]);
+  });
+  it('writes nothing when nothing changed', async () => {
+    const { sb, patches } = fakeSb();
+    expect(await setMealFacts(sb, 'm1', {})).toBeNull();
+    expect(patches).toEqual([]);
+  });
   it('fails loudly when the update fails', async () => {
     const sb = {
       from: () => ({ update: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: null, error: { message: 'no' } }) }) }) }) }),
@@ -117,5 +129,21 @@ describe('siteName', () => {
     expect(siteName('not a url')).toBeNull();
     expect(siteName('')).toBeNull();
     expect(siteName(null)).toBeNull();
+  });
+});
+
+describe('changedFacts', () => {
+  // The sheet opened before the backfill wrote a method: what it opened with is all it knows.
+  const opened: MealFacts = { ...none };
+  it('only the minutes when only the minutes were changed', () => {
+    expect(changedFacts(opened, { totalMinutes: 25, method: null, makeAhead: false })).toEqual({ totalMinutes: 25 });
+  });
+  it('each field that differs from what the sheet opened with, a cleared one too', () => {
+    const was: MealFacts = { ...none, totalMinutes: 40, method: 'oven', makeAhead: true };
+    expect(changedFacts(was, { totalMinutes: 40, method: null, makeAhead: false })).toEqual({ method: null, makeAhead: false });
+    expect(changedFacts(was, { totalMinutes: null, method: 'oven', makeAhead: true })).toEqual({ totalMinutes: null });
+  });
+  it('nothing when nothing changed', () => {
+    expect(changedFacts(opened, { totalMinutes: null, method: null, makeAhead: false })).toEqual({});
   });
 });

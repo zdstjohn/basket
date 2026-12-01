@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { Check } from "@/components/ui/Check";
 import { TextField } from "@/components/ui/Field";
 import { ErrorBanner } from "@/components/ui/states";
-import { alsoSaved, cleanMinutes, METHOD_LABEL } from "@/lib/domain/method";
+import { alsoSaved, changedFacts, cleanMinutes, METHOD_LABEL } from "@/lib/domain/method";
 import type { CookMethod, MealFacts } from "@/lib/domain/types";
 import { ghostButton } from "@/lib/ui";
 
-export type FactsPatch = { totalMinutes: number | null; method: CookMethod | null; makeAhead: boolean };
+/** The fields the household changed in the sheet; any left out are not written. */
+export type FactsPatch = Partial<{ totalMinutes: number | null; method: CookMethod | null; makeAhead: boolean }>;
 
 const METHODS = Object.entries(METHOD_LABEL) as [CookMethod, string][];
 const chosenChip =
@@ -30,6 +31,8 @@ export function MealFactsSheet({
   onSave: (patch: FactsPatch) => Promise<void>;
   onClose: () => void;
 }) {
+  // What the sheet opened with: the fields are compared to this, not to a later `facts` (a backfill landing meanwhile).
+  const [opened] = useState(facts);
   const [minutes, setMinutes] = useState(facts.totalMinutes === null ? "" : String(facts.totalMinutes));
   const [method, setMethod] = useState<CookMethod | null>(facts.method);
   const [makeAhead, setMakeAhead] = useState(facts.makeAhead);
@@ -51,7 +54,8 @@ export function MealFactsSheet({
     setBusy(true);
     setFailed(false);
     try {
-      await onSave({ totalMinutes: total, method, makeAhead });
+      // Only what was changed here: a time or method the backfill wrote while the sheet was open stays.
+      await onSave(changedFacts(opened, { totalMinutes: total, method, makeAhead }));
       onClose();
     } catch {
       setFailed(true);

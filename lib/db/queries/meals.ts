@@ -70,18 +70,24 @@ export function toFacts(row: MealRow): MealFacts {
   });
 }
 
-/** The time and method the household set by hand. Minutes go through cleanMinutes; anything outside 1–2,880 is no time. */
+/**
+ * The time and method the household set by hand. Only the fields given are written (the facts sheet passes what it
+ * changed), so a backfill that landed while the sheet was open keeps what it wrote. Nothing given, nothing written:
+ * null. Minutes go through cleanMinutes; anything outside 1–2,880 is no time.
+ */
 export async function setMealFacts(
   sb: Sb,
   mealId: string,
-  patch: { totalMinutes: number | null; method: CookMethod | null; makeAhead: boolean },
-): Promise<MealRow> {
-  const method = patch.method !== null && Object.hasOwn(METHOD_LABEL, patch.method) ? patch.method : null;
-  return updateMeal(sb, mealId, {
-    total_minutes: cleanMinutes(patch.totalMinutes),
-    method,
-    make_ahead: patch.makeAhead === true,
-  });
+  patch: { totalMinutes?: number | null; method?: CookMethod | null; makeAhead?: boolean },
+): Promise<MealRow | null> {
+  const update: Database['public']['Tables']['meals']['Update'] = {};
+  if (patch.totalMinutes !== undefined) update.total_minutes = cleanMinutes(patch.totalMinutes);
+  if (patch.method !== undefined) {
+    update.method = patch.method !== null && Object.hasOwn(METHOD_LABEL, patch.method) ? patch.method : null;
+  }
+  if (patch.makeAhead !== undefined) update.make_ahead = patch.makeAhead === true;
+  if (Object.keys(update).length === 0) return null;
+  return updateMeal(sb, mealId, update);
 }
 
 type AllergyRow = { id: string; name?: string | null; age?: number | null; allergies: string[] | null; dislikes?: string[] | null };
