@@ -310,13 +310,15 @@ export function MealSheet({
             label="A regular"
             describedBy={regularNote}
             onChange={(on) => {
+              // One save at a time (M10); a failed save snaps back to what was showing before this tap.
+              if (busy) return;
               setRegular(on);
               void run(async () => {
                 setRegular(on);
                 try {
                   await updateMeal(sb, meal.id, regularPatch(on));
                 } catch (e) {
-                  setRegular(saved);
+                  setRegular(!on);
                   throw e;
                 }
               }, "That didn’t save. Try again.");

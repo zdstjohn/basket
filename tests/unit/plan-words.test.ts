@@ -40,7 +40,8 @@ describe('reasonLine', () => {
     ['shares, several foods', [pt('shares', { foods: ['peppers', 'celery'], day: 'sun' })], {}, 'Uses Sunday’s peppers and celery'],
     ['shares, one food', [pt('shares', { foods: ['cilantro'], day: 'sun' })], {}, 'Uses Sunday’s cilantro'],
     ['rested', [pt('rested', { lastHad: '2026-11-08' })], {}, 'Not had since Nov 8'],
-    ['rested, never had', [pt('rested', { lastHad: null })], {}, 'Not made yet'],
+    // M7: "never had" only means no dinner date is on record, so it is never said; the line falls back.
+    ['rested, never had', [pt('rested', { lastHad: null })], {}, 'A favorite'],
     ['favorite', [pt('favorite')], {}, 'A favorite'],
     ['fallback', [], {}, 'A favorite'],
     ['only the first two', [pt('rested', { lastHad: '2026-11-08' }), pt('favorite'), pt('regular'), pt('shares', { foods: ['rice'], day: 'mon' })], {}, 'A regular · Uses Monday’s rice'],
@@ -78,6 +79,7 @@ describe('whyLists', () => {
     ['new alone', [pt('new')], {}, ['New to you'], []],
     ['rested', [pt('rested', { lastHad: '2026-11-08' })], {}, ['Not had since Nov 8'], []],
     ['rested, a new recipe says nothing about never', [pt('new'), pt('rested', { lastHad: null })], {}, ['New to you'], []],
+    ['M7: rested with no dinner on record says nothing about never', [pt('rested', { lastHad: null })], {}, [], []],
     ['cost', [pt('cost', { cents: 1900, points: -6 })], { drafted: 1 }, [], ['Adds about $19']],
     ['cost, the most of the four', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 4 }, [], ['Adds about $19, the most of the four']],
     ['cost, the most of the two', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 2 }, [], ['Adds about $19, the most of the two']],
@@ -179,12 +181,12 @@ describe('addedLine', () => {
     ['skipped and dropped', { ...none, added: ['mon'], skipped: ['wed'], dropped: ['thu'] }, {
       strong: 'Added 1 dinner.', rest: 'Wednesday already had one, so we left it. Thursday was left open.',
     }],
-    ['same dinner already there, one', { ...none, added: ['mon'], alreadyPlanned: ['wed'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday was already planned.' }],
-    ['same dinner already there, two', { ...none, added: ['mon'], alreadyPlanned: ['wed', 'fri'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday and Friday were already planned.' }],
+    ['same dinner already there, one', { ...none, added: ['mon'], alreadyPlanned: ['wed'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday already had this dinner, so we left it.' }],
+    ['same dinner already there, two', { ...none, added: ['mon'], alreadyPlanned: ['wed', 'fri'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday and Friday already had these dinners, so we left them.' }],
     ['everything together', { added: ['mon'], skipped: ['tue'], alreadyPlanned: ['wed'], dropped: ['thu'] }, {
-      strong: 'Added 1 dinner.', rest: 'Tuesday already had one, so we left it. Wednesday was already planned. Thursday was left open.',
+      strong: 'Added 1 dinner.', rest: 'Tuesday already had one, so we left it. Wednesday already had this dinner, so we left it. Thursday was left open.',
     }],
-    ['nothing added but a night was already planned', { ...none, alreadyPlanned: ['wed'] }, { strong: 'Nothing was added.', rest: 'Wednesday was already planned.' }],
+    ['nothing added but a night was already planned', { ...none, alreadyPlanned: ['wed'] }, { strong: 'Nothing was added.', rest: 'Wednesday already had this dinner, so we left it.' }],
     ['nothing added', { ...none, skipped: ['wed'] }, { strong: 'Nothing was added.', rest: 'Wednesday already had one, so we left it.' }],
     ['nothing at all', none, { strong: 'Nothing was added.', rest: 'Every night already had a dinner.' }],
   ])('%s', (_n, input, want) => {
@@ -196,9 +198,9 @@ describe('addedLine', () => {
 
 describe('undoFailedLine', () => {
   it.each<[string, { removed: ('mon' | 'wed' | 'fri')[]; failed: ('mon' | 'wed' | 'fri')[] }, string]>([
-    ['some removed, one failed', { removed: ['mon', 'wed'], failed: ['fri'] }, 'Took out Monday and Wednesday. Friday may still be planned.'],
-    ['some removed, two failed', { removed: ['mon'], failed: ['wed', 'fri'] }, 'Took out Monday. Wednesday and Friday may still be planned.'],
-    ['none removed', { removed: [], failed: ['wed'] }, 'Nothing was taken out. Wednesday may still be planned.'],
+    ['some removed, one failed', { removed: ['mon', 'wed'], failed: ['fri'] }, 'Took out Monday and Wednesday. Friday may still be planned. Try Undo again.'],
+    ['some removed, two failed', { removed: ['mon'], failed: ['wed', 'fri'] }, 'Took out Monday. Wednesday and Friday may still be planned. Try Undo again.'],
+    ['none removed', { removed: [], failed: ['wed'] }, 'Nothing was taken out. Wednesday may still be planned. Try Undo again.'],
     ['nothing failed', { removed: ['mon'], failed: [] }, 'Took out Monday.'],
     ['nothing at all', { removed: [], failed: [] }, 'We couldn’t undo that. Try again.'],
   ])('%s', (_n, input, want) => {

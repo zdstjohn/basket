@@ -215,7 +215,6 @@ describe('timing', () => {
     const t0 = performance.now();
     for (let i = 0; i < runs; i++) weekCost(raw, seven);
     const ms = (performance.now() - t0) / runs;
-    console.log(`weekCost, 7 dinners + staples, product mode: ${ms.toFixed(3)} ms per run`);
     expect(Number.isFinite(ms)).toBe(true);
   });
 });

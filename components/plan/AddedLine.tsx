@@ -25,7 +25,9 @@ export function AddedLine({
   onUndone: (kept: Day[]) => void;
   onChanged: () => Promise<void>;
 }) {
+  // `gone`: Undo finished. `expired`: the minute is up, but the line stays while Undo runs or its error shows (M9).
   const [gone, setGone] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The dinners still to take off: all of them, until an Undo fails part way.
@@ -35,11 +37,11 @@ export function AddedLine({
 
   // The line leaves when the note is a minute old.
   useEffect(() => {
-    const id = setTimeout(() => setGone(true), Math.max(0, note.at + ADDED_MS - Date.now()));
+    const id = setTimeout(() => setExpired(true), Math.max(0, note.at + ADDED_MS - Date.now()));
     return () => clearTimeout(id);
   }, [note.at]);
 
-  if (gone) return null;
+  if (gone || (expired && !busy && !error)) return null;
   const { strong, rest } = addedLine({ ...note, added: note.added.map((a) => a.day) });
 
   async function undo() {

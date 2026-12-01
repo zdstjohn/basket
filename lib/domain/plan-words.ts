@@ -77,11 +77,11 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
   if (shares && (shares.foods?.length ?? 0) > 0) {
     parts.push(`Uses ${shares.day ? `${dayName(shares.day)}’s ` : ''}${sharedFoods(shares)}`);
   }
+  // No dinner date on record never means "not made yet": the family may have cooked it for years before the app (M7).
   const rested = find(points, 'rested');
   if (rested) {
     const had = rested.lastHad === undefined ? ctx.lastHad : rested.lastHad;
     if (had) parts.push(`Not had since ${monthDay(had)}`);
-    else if (!isNew) parts.push('Not made yet');
   }
   if (has(points, 'favorite')) parts.push('A favorite');
 
@@ -112,7 +112,6 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   if (rested) {
     const had = rested.lastHad === undefined ? ctx.lastHad : rested.lastHad;
     if (had) forIt.push(`Not had since ${monthDay(had)}`);
-    else if (!isNew) forIt.push('Not made yet');
   }
 
   const cost = find(points, 'cost');
@@ -191,7 +190,8 @@ export function addedLine(r: { added: Day[]; skipped: Day[]; dropped: Day[]; alr
     rest.push(`${days(r.skipped)} already had one, so we left ${r.skipped.length === 1 ? 'it' : 'them'}.`);
   }
   if (r.alreadyPlanned.length > 0) {
-    rest.push(`${days(r.alreadyPlanned)} ${r.alreadyPlanned.length === 1 ? 'was' : 'were'} already planned.`);
+    const one = r.alreadyPlanned.length === 1;
+    rest.push(`${days(r.alreadyPlanned)} already had ${one ? 'this dinner' : 'these dinners'}, so we left ${one ? 'it' : 'them'}.`);
   }
   if (r.dropped.length > 0) {
     rest.push(`${days(r.dropped)} ${r.dropped.length === 1 ? 'was' : 'were'} left open.`);
@@ -209,7 +209,7 @@ export function undoFailedLine(r: { removed: Day[]; failed: Day[] }): string {
   if (r.removed.length === 0 && r.failed.length === 0) return PLAN_COPY.undoFailed;
   const out: string[] = [];
   out.push(r.removed.length > 0 ? `Took out ${days(r.removed)}.` : 'Nothing was taken out.');
-  if (r.failed.length > 0) out.push(`${days(r.failed)} may still be planned.`);
+  if (r.failed.length > 0) out.push(`${days(r.failed)} may still be planned. Try Undo again.`);
   return out.join(' ');
 }
 

@@ -122,6 +122,40 @@ describe("AddedLine", () => {
     expect(line()).toBeNull();
   });
 
+  it("says an already-planned night in words, and never hands it to Undo", async () => {
+    vi.mocked(removeWeekMeals).mockResolvedValue({ removed: ["mon"], kept: [], failed: [] });
+    const n = note({ added: [{ id: "r1", day: "mon", mealId: "m1" }], skipped: [], alreadyPlanned: ["wed", "fri"] });
+    await show(n);
+    expect(line()?.textContent).toContain("Added 1 dinner.");
+    expect(line()?.textContent).toContain("Wednesday and Friday already had these dinners, so we left them.");
+    await act(async () => undo()!.click());
+    expect(removeWeekMeals).toHaveBeenCalledTimes(1);
+    expect(removeWeekMeals).toHaveBeenCalledWith({}, [{ id: "r1", day: "mon", mealId: "m1" }]);
+  });
+
+  it("M9: never expires while an Undo failure is shown", async () => {
+    vi.mocked(removeWeekMeals).mockRejectedValueOnce(
+      new UndoFailedError("boom", { removed: ["mon", "tue"], kept: [], failed: ["thu"] }),
+    );
+    await show(note());
+    await act(async () => undo()!.click());
+    expect(line()?.textContent).toContain("Took out Monday and Tuesday. Thursday may still be planned. Try Undo again.");
+    await act(async () => vi.advanceTimersByTime(ADDED_MS * 2));
+    expect(line()?.textContent).toContain("Thursday may still be planned. Try Undo again.");
+    expect(undo()).toBeDefined();
+  });
+
+  it("M9: never expires while Undo is running", async () => {
+    let finish: (v: { removed: ("mon" | "tue" | "thu")[]; kept: never[]; failed: never[] }) => void = () => {};
+    vi.mocked(removeWeekMeals).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await show(note());
+    await act(async () => undo()!.click());
+    await act(async () => vi.advanceTimersByTime(ADDED_MS * 2));
+    expect(line()).not.toBeNull();
+    await act(async () => finish({ removed: ["mon", "tue", "thu"], kept: [], failed: [] }));
+    expect(line()).toBeNull();
+  });
+
   it("is gone 60 s after the note was made", async () => {
     await show(note());
     expect(line()).not.toBeNull();

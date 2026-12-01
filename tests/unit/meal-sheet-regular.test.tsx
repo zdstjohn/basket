@@ -87,6 +87,19 @@ describe("MealSheet: A regular", () => {
     expect(toggle()?.checked).toBe(true);
   });
 
+  it("M10: a second tap while the first is saving does nothing", async () => {
+    let finish: (row: MealRow) => void = () => {};
+    vi.mocked(updateMeal).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await open(false);
+    await act(async () => toggle()!.click());
+    await act(async () => toggle()!.click());
+    expect(updateMeal).toHaveBeenCalledTimes(1);
+    expect(updateMeal).toHaveBeenCalledWith({}, "m1", { is_regular: true });
+    expect(toggle()?.checked).toBe(true);
+    await act(async () => finish(mealOf(true)));
+    expect(toggle()?.checked).toBe(true);
+  });
+
   it("a failed save snaps it back and says so", async () => {
     vi.mocked(updateMeal).mockRejectedValue(new Error("offline"));
     await open(false);

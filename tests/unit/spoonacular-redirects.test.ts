@@ -1,7 +1,7 @@
 // The owner's rule on the live paths: a page that redirects into spoonacular.com gives no facts. The backfill and
 // Big sites never request spoonacular.com at all; a pasted link may (title and image only), judged by its final address.
 // These run the real guarded fetch, with only the network (undici) and DNS mocked.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 const { lookup, netFetch, getUser, getMyHousehold, single, search } = vi.hoisted(() => ({
   lookup: vi.fn(),
@@ -63,6 +63,8 @@ const toSpoon = (location = 'https://spoonacular.com/recipes/baked-chicken-tacos
   new Response(null, { status: 302, headers: { location } });
 const requested = () => netFetch.mock.calls.map((c) => String(c[0]));
 
+let quietErrors: MockInstance<typeof console.error>;
+
 beforeEach(() => {
   vi.clearAllMocks();
   patches.length = 0;
@@ -72,8 +74,9 @@ beforeEach(() => {
   lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
   getUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
   getMyHousehold.mockResolvedValue({ id: 'h1' });
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  quietErrors = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
+afterEach(() => quietErrors.mockRestore());
 
 describe('a page that redirects into spoonacular.com', () => {
   it('the facts backfill never requests spoonacular.com and stores no facts', async () => {
