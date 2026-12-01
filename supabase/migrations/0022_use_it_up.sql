@@ -2,6 +2,8 @@
 -- Only adds: one table with two indexes, one trigger function and its trigger, row-level security with three policies,
 -- grants, and the table in the realtime publication. Depends on nothing after 0020 (it uses weeks (id, household_id)
 -- from 0001). Safe to run twice: it is applied by hand on the live database, which holds data.
+-- The three policies are `to authenticated`, as the repo's others are; they are dropped and created again, so a re-run
+-- also brings an earlier copy of this file up to date.
 -- Since 0009, new tables get no default grants, so the grants below are the only access: signed-in members may read,
 -- add and remove their own household's foods (no update: a food is added or taken off), and anon gets nothing.
 -- The 12-food trigger locks the week row as the signed-in member (for no key update). That relies on members holding
@@ -60,15 +62,15 @@ grant select, insert, delete on public.week_use_up to authenticated;
 
 drop policy if exists week_use_up_select on public.week_use_up;
 create policy week_use_up_select on public.week_use_up
-  for select using (public.is_member(household_id));
+  for select to authenticated using (public.is_member(household_id));
 
 drop policy if exists week_use_up_insert on public.week_use_up;
 create policy week_use_up_insert on public.week_use_up
-  for insert with check (public.is_member(household_id));
+  for insert to authenticated with check (public.is_member(household_id));
 
 drop policy if exists week_use_up_delete on public.week_use_up;
 create policy week_use_up_delete on public.week_use_up
-  for delete using (public.is_member(household_id));
+  for delete to authenticated using (public.is_member(household_id));
 
 do $$
 begin

@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(338);
+select plan(339);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -900,9 +900,11 @@ select pg_temp.act_as(null);
 select throws_ok($q$select * from public.week_use_up$q$, '42501', null, '0022 anon cannot read use-it-up foods');
 reset role;
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'week_use_up'), '0022 week_use_up is in the realtime publication');
-select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.week_use_up_limit()'::regprocedure)
+select ok((select 'search_path=""' = any(proconfig) and not prosecdef from pg_catalog.pg_proc where oid = 'public.week_use_up_limit()'::regprocedure)
           and not has_function_privilege('anon', 'public.week_use_up_limit()', 'execute') and not has_function_privilege('authenticated', 'public.week_use_up_limit()', 'execute') and not has_function_privilege('public', 'public.week_use_up_limit()', 'execute'),
-          '0022 week_use_up_limit runs with an empty search_path and nobody can call it directly');
+          '0022 week_use_up_limit runs as the caller, with an empty search_path, and nobody can call it directly');
+select ok((select count(*) = 3 and bool_and(roles = '{authenticated}'::name[]) from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'week_use_up'),
+          '0022 the three week_use_up policies apply to signed-in members only');
 
 select * from finish();
 rollback;
