@@ -770,6 +770,8 @@ describe('use it up', () => {
   it('a fixed night takes the food: ratatouille on Sunday leaves no drafted dinner the point', () => {
     const fixed = [{ day: 'sun' as Day, meal: ratatouille, sourceUrl: null, foods: freshFoods(ratatouille) }];
     const nights = planWeek(input({ open: ['wed', 'fri'], fixed, pool: [cand(zucchiniPasta), cand(pilaf)], usesUp: zucchiniOnly }));
+    // Both open nights are drafted, so the loop below always has something to check.
+    expect(nights.filter((n) => n.kind === 'draft').map((n) => n.day)).toEqual(['wed', 'fri']);
     for (const n of nights) {
       if (n.kind !== 'draft') continue;
       expect(point(n.points, 'use_up')).toBeUndefined();

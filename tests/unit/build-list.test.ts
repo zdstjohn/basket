@@ -389,7 +389,7 @@ describe('buildList with this week’s use-it-up foods', () => {
     const b = buildList(base({ entries: [{ meal: pepperWeek, servings: null }], people: familyOfFive, staples: [], useUp: ['pepper', 'bell peppers'] }));
     expect(byKey(b, 'bell pepper').usingUp).toEqual(['bell peppers']);
   });
-  it('writes no "I have it" flag for a covered row when another flag is tapped', () => {
+  it('regression guard: writes no "I have it" flag for a covered row when another flag is tapped (mergeFlags reads stored state, never the built row)', () => {
     const raw = week({ useUp: ['zucchini'] });
     expect(byKey(buildList(raw), 'zucchini').haveIt).toBe(true);
     const merged = mergeFlags(raw.itemState, ['zucchini'], { outside_budget: true })['zucchini'];

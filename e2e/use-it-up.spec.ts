@@ -618,6 +618,23 @@ test("toasts: Check off all, then I need it: the newest toast wins", async ({ pa
   await page.screenshot({ path: `e2e/screenshots/${testInfo.project.name}/use-up-toasts.png` });
 });
 
+test("a food with a double quote and brackets can be taken off, and stays off", async ({ page }) => {
+  await createHousehold(page, "useup-quote");
+  await openUseUp(page);
+  await addFood(page, '6" tortillas (soft)');
+  await addFood(page, '"crusty" bread');
+  await expect(chips(page)).toHaveCount(2);
+  await removeChip(page, '6" tortillas (soft)').click();
+  await removeChip(page, '"crusty" bread').click();
+  await expect(chips(page)).toHaveCount(0);
+  await expect(page.getByText("That didn’t save. Try again.")).toHaveCount(0);
+  // Gone from the database too, not only from the screen.
+  await page.reload();
+  // The empty sentence shows only once this week's foods have loaded, so the count below is not read too early.
+  await expect(page.getByText("Add what won’t last, and we’ll find dinners that use it.")).toBeVisible();
+  await expect(chips(page)).toHaveCount(0);
+});
+
 test("opened offline: the foods come from the list's copy, read-only, with no dinners", async ({ page, context }) => {
   const email = await createHousehold(page, "useup-cold");
   await seedFavorites(email, [{ meal: ratatouille }]);
