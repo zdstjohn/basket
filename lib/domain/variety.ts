@@ -134,6 +134,17 @@ function contains(ws: readonly string[], phrase: Phrase): boolean {
   return false;
 }
 
+/** A mark followed by one of these words is not the mark: olive oil is in nearly every recipe, olives are not. */
+const NOT_MARK_BEFORE: ReadonlyMap<string, ReadonlySet<string>> = new Map([['olive', new Set(['oil'])]]);
+
+function hasMark(ws: readonly string[], mark: Phrase): boolean {
+  const not = NOT_MARK_BEFORE.get(mark[mark.length - 1]);
+  for (let i = 0; i < ws.length; i++) {
+    if (startsAt(ws, i, mark) && !(not && not.has(ws[i + mark.length]))) return true;
+  }
+  return false;
+}
+
 export function cuisineOf(m: { name: string; ingredients: IngredientLine[] }): Cuisine | null {
   const name = plainWords(m.name);
   for (const [cuisine, list] of NAME_WORDS) {
@@ -142,7 +153,7 @@ export function cuisineOf(m: { name: string; ingredients: IngredientLine[] }): C
   // Ingredients: two different marks, and strictly more than any other cuisine.
   const lines = m.ingredients.map((l) => plainWords(l.canonical));
   const counts = INGREDIENT_MARKS.map(([cuisine, marks]) =>
-    [cuisine, marks.filter((mark) => lines.some((ws) => contains(ws, mark))).length] as const);
+    [cuisine, marks.filter((mark) => lines.some((ws) => hasMark(ws, mark))).length] as const);
   const best = Math.max(...counts.map(([, n]) => n));
   if (best < 2) return null;
   const top = counts.filter(([, n]) => n === best);

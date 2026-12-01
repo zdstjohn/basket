@@ -1,0 +1,575 @@
+import { describe, expect, it } from 'vitest';
+import { quickReason } from '@/lib/domain/busy';
+import {
+  budgetPass,
+  inRunning,
+  noSwapPeople,
+  placeNew,
+  planWeek,
+  POINTS,
+  scoreNight,
+  total,
+  tryAnother,
+  urlKey,
+  type Night,
+  type PlanCandidate,
+  type PlanInput,
+  type Point,
+} from '@/lib/domain/plan';
+import type { Meal, Person } from '@/lib/domain/types';
+import type { Dinner, Verdict } from '@/lib/domain/verdicts';
+import type { Day } from '@/lib/domain/weeks';
+import { words } from '@/lib/domain/words';
+import { familyOfFive } from '@/lib/fixtures/household';
+import {
+  almondCurry, chickenBake, chili, eggScramble, falafel, jambalaya, pilaf, PLAN_FACTS, PLAN_MEALS, ratatouille, soup,
+} from '@/lib/fixtures/plan';
+import { swapPeople } from '@/lib/week/note';
+
+const WEEK: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const TODAY = '2026-11-29';
+
+const freshFoods = (meal: Meal): string[] =>
+  meal.ingredients.filter((i) => i.role !== 'pantry').map((i) => words(i.canonical).join(' '));
+
+function cand(meal: Meal, over: Partial<PlanCandidate> = {}): PlanCandidate {
+  const facts = PLAN_FACTS[meal.id] ?? { minutes: null, method: null };
+  return {
+    meal,
+    sourceUrl: null,
+    regular: false,
+    quick: quickReason({ totalMinutes: facts.minutes, method: facts.method, makeAhead: false }),
+    minutes: facts.minutes,
+    foods: freshFoods(meal),
+    isNew: false,
+    loved: 0,
+    ...over,
+  };
+}
+
+function newCand(meal: Omit<Meal, 'id'>, url: string, over: Partial<PlanCandidate> = {}): PlanCandidate {
+  return cand({ ...meal, id: `new:${urlKey(url)}`, isFavorite: false }, { sourceUrl: url, isNew: true, loved: 4, ...over });
+}
+
+type Over = Partial<PlanInput> & { prices?: Record<string, number>; unpriced?: string[] };
+type TestInput = PlanInput & { sets: Set<string> };
+
+function input(over: Over = {}): TestInput {
+  const { prices = {}, unpriced = [], ...rest } = over;
+  const sets = new Set<string>();
+  return {
+    days: WEEK,
+    open: [],
+    fixed: [],
+    busy: [],
+    pool: [],
+    people: familyOfFive,
+    verdicts: [],
+    dinners: [],
+    today: TODAY,
+    budget: { targetCents: 20000, cushionCents: 2000 },
+    fresh: [],
+    newCount: 0,
+    rejected: {},
+    leftOpen: [],
+    cost(extra: Meal[]) {
+      sets.add(extra.map((m) => m.id).sort().join('|'));
+      return { cents: 15000 + extra.reduce((sum, m) => sum + (prices[m.id] ?? 1000), 0), unpriced: new Set(unpriced) };
+    },
+    ...rest,
+    sets,
+  };
+}
+
+/** An answer from the family of five: `liked` up, then `tried − liked` down, the rest didn't try. */
+function verdict(mealId: string, liked: number, tried: number, eatenOn = '2026-10-01'): Verdict {
+  const votes = Object.fromEntries(familyOfFive.map((p, i) => [p.id, i < liked ? 'up' : i < tried ? 'down' : 'skip'] as const));
+  return { mealId, eatenOn, status: 'answered', votes };
+}
+
+const picks = (nights: Night[]): [Day, string][] =>
+  nights.map((n) => [n.day, n.kind === 'draft' ? n.mealId : `open:${n.why}`]);
+const draft = (nights: Night[], day: Day): Extract<Night, { kind: 'draft' }> => {
+  const n = nights.find((x) => x.day === day);
+  if (!n || n.kind !== 'draft') throw new Error(`no draft on ${day}`);
+  return n;
+};
+const point = (points: Point[], key: Point['key']): Point | undefined => points.find((p) => p.key === key);
+const notFavorite = (m: Meal, id = m.id): Meal => ({ ...m, id, isFavorite: false });
+
+describe('planWeek', () => {
+  it('fills every open night and never touches a fixed one', () => {
+    const nights = planWeek(input({ open: ['mon', 'wed'], fixed: [{ day: 'sun', meal: ratatouille, sourceUrl: null, foods: [] }], pool: [cand(falafel), cand(pilaf), cand(soup)] }));
+    expect(nights.map((n) => [n.day, n.kind])).toEqual([['mon', 'draft'], ['wed', 'draft']]);
+  });
+
+  it('never offers a dinner with an allergen, through its swap or a swapped-in food too', () => {
+    const people = familyOfFive.map((p) => (p.id === 'daughter-4' ? { ...p, allergies: ['tree nuts'] } : p));
+    const swapNuts = { ...jambalaya, id: 'j2', vegSwap: { canonical: 'cashews', amountPerServing: 1, unit: 'oz', role: 'pantry' as const } };
+    expect(planWeek(input({ open: ['mon'], people, pool: [cand(almondCurry), cand(swapNuts)] }))).toEqual([{ day: 'mon', kind: 'open', why: 'none_left' }]);
+  });
+
+  it('never offers a dinner whose food swapped in for one person has an allergen', () => {
+    const people = familyOfFive.map((p) => (p.id === 'son' ? { ...p, allergies: ['tree nuts'] } : p));
+    const swapped: Meal = {
+      ...falafel,
+      id: 'f2',
+      personChanges: [{ personId: 'dad', food: 'chickpeas', action: 'swap', swap: { canonical: 'walnuts', amountPerServing: 1, unit: 'oz', role: 'pantry' } }],
+    };
+    expect(planWeek(input({ open: ['mon'], people, pool: [cand(swapped)] }))).toEqual([{ day: 'mon', kind: 'open', why: 'none_left' }]);
+  });
+});
+
+describe('the two-week rule and regulars', () => {
+  const nineDaysAgo: Dinner[] = [{ mealId: 'soup', date: '2026-11-20' }];
+
+  it('leaves out a dinner had 9 days ago', () => {
+    expect(picks(planWeek(input({ open: ['mon'], dinners: nineDaysAgo, pool: [cand(soup)] })))).toEqual([['mon', 'open:none_left']]);
+  });
+
+  it('keeps a regular had 9 days ago, rested one whole week', () => {
+    const nights = planWeek(input({ open: ['mon'], dinners: nineDaysAgo, pool: [cand(soup, { regular: true })] }));
+    expect(picks(nights)).toEqual([['mon', 'soup']]);
+    expect(point(draft(nights, 'mon').points, 'regular')).toEqual({ key: 'regular', points: 6 });
+    expect(point(draft(nights, 'mon').points, 'rested')).toEqual({ key: 'rested', points: 1, lastHad: '2026-11-20' });
+  });
+
+  it('counts this week’s future nights as had', () => {
+    expect(picks(planWeek(input({ open: ['mon'], dinners: [{ mealId: 'soup', date: '2026-12-03' }], pool: [cand(soup)] }))))
+      .toEqual([['mon', 'open:none_left']]);
+  });
+
+  it('lands a regular at most once a week', () => {
+    const nights = planWeek(input({ open: ['mon', 'wed', 'fri'], pool: [cand(pilaf, { regular: true }), cand(soup)] }));
+    expect(picks(nights)).toEqual([['mon', 'pilaf'], ['wed', 'soup'], ['fri', 'open:none_left']]);
+  });
+
+  it('caps rested at eight weeks and gives four for never had', () => {
+    const long = scoreNight(cand(soup), 'mon', new Map(), input({ dinners: [{ mealId: 'soup', date: '2026-01-04' }] }));
+    expect(point(long, 'rested')).toEqual({ key: 'rested', points: 8, lastHad: '2026-01-04' });
+    expect(point(scoreNight(cand(soup), 'mon', new Map(), input()), 'rested')).toEqual({ key: 'rested', points: 4, lastHad: null });
+  });
+});
+
+describe('verdicts', () => {
+  it('leaves out a retired dinner (two answers of 1 of 5 liked)', () => {
+    const verdicts = [verdict('soup', 1, 5, '2026-10-01'), verdict('soup', 1, 5, '2026-10-20')];
+    expect(inRunning(cand(soup), input({ verdicts }))).toBe(false);
+    expect(picks(planWeek(input({ open: ['mon'], verdicts, pool: [cand(soup)] })))).toEqual([['mon', 'open:none_left']]);
+  });
+
+  it('5 of 5 liked (+30) beats an unanswered favorite (+12)', () => {
+    const nights = planWeek(input({ open: ['mon'], verdicts: [verdict('soup', 5, 5)], pool: [cand(falafel), cand(soup)] }));
+    expect(picks(nights)).toEqual([['mon', 'soup']]);
+    expect(point(draft(nights, 'mon').points, 'all_liked')).toEqual({ key: 'all_liked', points: 30 });
+  });
+
+  it('3 of 5 liked (+20) beats an unanswered favorite', () => {
+    const nights = planWeek(input({ open: ['mon'], verdicts: [verdict('soup', 3, 5)], pool: [cand(falafel), cand(soup)] }));
+    expect(picks(nights)).toEqual([['mon', 'soup']]);
+    expect(point(draft(nights, 'mon').points, 'most_liked')).toEqual({ key: 'most_liked', points: 20 });
+  });
+
+  it('an unanswered favorite (+12) beats a favorite whose last answer was 1 of 5 liked', () => {
+    const verdicts = [verdict('falafel', 1, 5)];
+    const nights = planWeek(input({ open: ['mon'], verdicts, pool: [cand(falafel), cand(soup)] }));
+    expect(picks(nights)).toEqual([['mon', 'soup']]);
+    expect(point(draft(nights, 'mon').points, 'favorite')).toEqual({ key: 'favorite', points: 12 });
+    const pts = scoreNight(cand(falafel), 'mon', new Map(), input({ verdicts }));
+    expect(pts.filter((p) => ['all_liked', 'most_liked', 'favorite'].includes(p.key))).toEqual([]);
+  });
+
+  it('2 of 4 liked counts as most (+20), even for a meal that is not a favorite', () => {
+    const notFav = notFavorite(soup);
+    const verdicts = [verdict('soup', 2, 4)];
+    expect(inRunning(cand(notFav), input({ verdicts }))).toBe(true);
+    expect(point(scoreNight(cand(notFav), 'mon', new Map(), input({ verdicts })), 'most_liked')).toEqual({ key: 'most_liked', points: 20 });
+  });
+
+  it('leaves out a meal that is neither a favorite nor liked by most', () => {
+    expect(inRunning(cand(notFavorite(soup)), input())).toBe(false);
+    expect(inRunning(cand(notFavorite(soup)), input({ verdicts: [verdict('soup', 1, 4)] }))).toBe(false);
+  });
+});
+
+describe('busy nights', () => {
+  it('gives a busy night only something quick, and none_quick when nothing is', () => {
+    const nights = planWeek(input({ open: ['mon'], busy: ['mon'], verdicts: [verdict('falafel', 5, 5)], pool: [cand(falafel), cand(chili)] }));
+    expect(picks(nights)).toEqual([['mon', 'chili']]);
+    expect(point(draft(nights, 'mon').points, 'quick')).toEqual({ key: 'quick', points: 0, quick: 'slow_cooker' });
+    expect(picks(planWeek(input({ open: ['mon'], busy: ['mon'], pool: [cand(falafel)] })))).toEqual([['mon', 'open:none_quick']]);
+    expect(picks(planWeek(input({ open: ['mon'], busy: ['mon'], pool: [] })))).toEqual([['mon', 'open:none_left']]);
+  });
+
+  it('fills busy nights first: pilaf goes to Thursday, soup to Monday', () => {
+    const nights = planWeek(input({ open: ['mon', 'thu'], busy: ['thu'], verdicts: [verdict('pilaf', 5, 5)], pool: [cand(pilaf), cand(soup)] }));
+    expect(picks(nights)).toEqual([['mon', 'soup'], ['thu', 'pilaf']]);
+  });
+});
+
+describe('variety', () => {
+  const liked = [verdict('soup', 5, 5), verdict('chili', 5, 5)];
+
+  it('never puts the same protein two nights running when there is another choice', () => {
+    const nights = planWeek(input({ open: ['mon', 'tue'], verdicts: liked, pool: [cand(soup), cand(chili), cand(falafel)] }));
+    expect(picks(nights)).toEqual([['mon', 'chili'], ['tue', 'falafel']]);
+  });
+
+  it('still uses the same protein when nothing else is left, and says so', () => {
+    const nights = planWeek(input({ open: ['mon', 'tue'], verdicts: liked, pool: [cand(soup), cand(chili)] }));
+    expect(picks(nights)).toEqual([['mon', 'chili'], ['tue', 'soup']]);
+    expect(point(draft(nights, 'tue').points, 'same_protein')).toEqual({ key: 'same_protein', points: -100, protein: 'beans', side: 'before' });
+    expect(point(draft(nights, 'mon').points, 'same_protein')).toEqual({ key: 'same_protein', points: -100, protein: 'beans', side: 'after' });
+  });
+
+  it('sets no protein rule from a leftovers night beside it', () => {
+    const pool = [cand(chili), cand(falafel)];
+    const besideSoup = planWeek(input({ open: ['tue'], verdicts: liked, fixed: [{ day: 'mon', meal: soup, sourceUrl: null, foods: freshFoods(soup) }], pool }));
+    expect(picks(besideSoup)).toEqual([['tue', 'falafel']]);
+    const besideLeftovers = planWeek(input({ open: ['tue'], verdicts: liked, fixed: [{ day: 'mon', meal: null, sourceUrl: null, foods: [] }], pool }));
+    expect(picks(besideLeftovers)).toEqual([['tue', 'chili']]);
+    expect(point(draft(besideLeftovers, 'tue').points, 'same_protein')).toBeUndefined();
+  });
+
+  it('never compares across the week’s ends', () => {
+    const pts = scoreNight(cand(chili), 'sun', new Map(), input({ fixed: [{ day: 'sat', meal: soup, sourceUrl: null, foods: [] }] }));
+    expect(point(pts, 'same_protein')).toBeUndefined();
+  });
+
+  it('marks the same kind of cooking beside it', () => {
+    const pts = scoreNight(cand(falafel), 'mon', new Map([['tue', cand(ratatouille)]]), input());
+    expect(point(pts, 'same_cuisine')).toEqual({ key: 'same_cuisine', points: -60, cuisine: 'mediterranean', side: 'after' });
+  });
+});
+
+describe('shares', () => {
+  it('scores shared fresh food, and pantry basics don’t count', () => {
+    const fixed = [{ day: 'sun' as Day, meal: ratatouille, sourceUrl: null, foods: freshFoods(ratatouille) }];
+    const pts = scoreNight(cand({ ...jambalaya, ingredients: [...jambalaya.ingredients, { canonical: 'olive oil', amount: 1, unit: 'tbsp', role: 'pantry' }] }), 'mon', new Map(), input({ fixed }));
+    expect(point(pts, 'shares')).toEqual({ key: 'shares', points: 10, foods: ['bell pepper', 'celery'], day: 'sun' });
+  });
+
+  it('caps shares at fifteen and names three foods', () => {
+    const many: Meal = { ...ratatouille, id: 'r2' };
+    const pts = scoreNight(cand(ratatouille), 'mon', new Map([['wed', cand(many)]]), input());
+    expect(point(pts, 'shares')).toEqual({ key: 'shares', points: 15, foods: ['eggplant', 'zucchini', 'bell pepper'], day: 'wed' });
+  });
+});
+
+describe('won’t eat', () => {
+  const people: Person[] = familyOfFive.map((p) => {
+    if (p.id === 'dad') return { ...p, dislikes: ['bell pepper', 'celery'] };
+    if (p.id === 'son') return { ...p, dislikes: ['celery'] };
+    if (p.id === 'daughter-6') return { ...p, dislikes: ['andouille sausage'] };
+    return p;
+  });
+
+  it('counts each person once, the first two at −8', () => {
+    const pts = scoreNight(cand(jambalaya), 'mon', new Map(), input({ people })).filter((p) => p.key === 'wont_eat');
+    expect(pts).toEqual([
+      { key: 'wont_eat', points: -8, people: ['dad'], foods: ['bell pepper'] },
+      { key: 'wont_eat', points: -8, people: ['son'], foods: ['celery'] },
+      { key: 'wont_eat', points: 0, people: ['daughter-6'], foods: ['andouille sausage'] },
+    ]);
+  });
+
+  it('is gone once a change is saved', () => {
+    const changed: Meal = {
+      ...jambalaya,
+      personChanges: [
+        { personId: 'son', food: 'celery', action: 'leave_out' },
+        { personId: 'daughter-6', food: 'andouille sausage', action: 'leave_out' },
+        { personId: 'dad', food: 'bell pepper', action: 'leave_out' },
+      ],
+    };
+    const pts = scoreNight(cand(changed), 'mon', new Map(), input({ people })).filter((p) => p.key === 'wont_eat');
+    expect(pts).toEqual([{ key: 'wont_eat', points: -8, people: ['dad'], foods: ['celery'] }]);
+  });
+});
+
+describe('no swap (P10)', () => {
+  const bake: Meal = { ...chickenBake, vegSwap: null };
+  const bake2: Meal = { ...bake, id: 'chicken-bake-2', name: 'Chicken thigh bake two' };
+
+  it('names the vegetarian with no swap on a meat dinner', () => {
+    expect(noSwapPeople(bake, familyOfFive).map((p) => p.id)).toEqual(['mom']);
+  });
+
+  it('names nobody when the dinner has a vegetarian swap', () => {
+    expect(noSwapPeople(jambalaya, familyOfFive)).toEqual([]);
+  });
+
+  it('names nobody once a swap is saved for her', () => {
+    const swapped: Meal = { ...bake, personChanges: [{ personId: 'mom', food: 'boneless chicken thighs', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }] };
+    expect(noSwapPeople(swapped, familyOfFive)).toEqual([]);
+  });
+
+  it('names nobody for a pescatarian at a fish dinner', () => {
+    const people = familyOfFive.map((p) => (p.id === 'mom' ? { ...p, diet: 'pescatarian' as const } : p));
+    const salmon: Meal = { ...bake, id: 'salmon', name: 'Salmon bake', ingredients: [{ canonical: 'salmon fillets', amount: 2, unit: 'lb', role: 'fish' }] };
+    expect(noSwapPeople(salmon, people)).toEqual([]);
+  });
+
+  it('names nobody for an everyone-vegetarian dinner', () => {
+    expect(noSwapPeople({ ...bake, everyoneVegetarian: true }, familyOfFive)).toEqual([]);
+  });
+
+  it('matches swapPeople, less anyone with a saved swap', () => {
+    const people = familyOfFive.map((p) => (p.id === 'son' ? { ...p, diet: 'vegetarian' as const } : p));
+    expect(noSwapPeople(bake, people)).toEqual(swapPeople(bake, people));
+    const sonSwap: Meal = { ...bake, personChanges: [{ personId: 'son', food: 'chicken thighs', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }] };
+    expect(noSwapPeople(sonSwap, people)).toEqual(swapPeople(sonSwap, people).filter((p) => p.id !== 'son'));
+    expect(noSwapPeople(sonSwap, people).map((p) => p.id)).toEqual(['mom']);
+  });
+
+  it('a no-swap dinner loses to any other in-running dinner', () => {
+    const nights = planWeek(input({ open: ['mon'], verdicts: [verdict('chicken-bake', 5, 5)], pool: [cand(bake, { regular: true }), cand(pilaf)] }));
+    expect(picks(nights)).toEqual([['mon', 'pilaf']]);
+    const pts = scoreNight(cand(bake), 'mon', new Map(), input());
+    expect(point(pts, 'no_swap')).toEqual({ key: 'no_swap', points: -50, people: ['mom'] });
+  });
+
+  it('drafts at most one no-swap night when the other nights have other choices', () => {
+    // The chickpea stew sits between two chickpea dinners, so on points alone both bakes would win.
+    const stew: Meal = { ...falafel, id: 'stew', name: 'Chickpea stew', ingredients: [{ canonical: 'chickpeas', amount: 2, unit: 'can', role: 'veg_protein' }, { canonical: 'spinach', amount: 1, unit: 'bunch', role: 'produce' }] };
+    const fixed = [
+      { day: 'sun' as Day, meal: falafel, sourceUrl: null, foods: [] },
+      { day: 'tue' as Day, meal: falafel, sourceUrl: null, foods: [] },
+      { day: 'thu' as Day, meal: falafel, sourceUrl: null, foods: [] },
+    ];
+    const verdicts = [verdict('chicken-bake', 5, 5), verdict('chicken-bake-2', 5, 5)];
+    const nights = planWeek(input({ open: ['mon', 'wed'], fixed, verdicts, pool: [cand(bake), cand(bake2), cand(stew)] }));
+    expect(picks(nights)).toEqual([['mon', 'chicken-bake'], ['wed', 'stew']]);
+  });
+
+  it('drafts both when nothing else is left, each naming Mom', () => {
+    const verdicts = [verdict('chicken-bake', 5, 5), verdict('chicken-bake-2', 5, 5)];
+    const nights = planWeek(input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(bake2)] }));
+    expect(picks(nights)).toEqual([['mon', 'chicken-bake'], ['wed', 'chicken-bake-2']]);
+    expect(point(draft(nights, 'mon').points, 'no_swap')).toEqual({ key: 'no_swap', points: -50, people: ['mom'] });
+    expect(point(draft(nights, 'wed').points, 'no_swap')).toEqual({ key: 'no_swap', points: -50, people: ['mom'] });
+  });
+});
+
+describe('money', () => {
+  it('charges what the dinner adds', () => {
+    const nights = planWeek(input({ open: ['mon'], pool: [cand(falafel)], prices: { falafel: 1300 } }));
+    expect(draft(nights, 'mon').addsCents).toBe(1300);
+    expect(point(draft(nights, 'mon').points, 'cost')).toEqual({ key: 'cost', points: -4, cents: 1300 });
+  });
+
+  it('gives no amount when the dinner’s own food is unpriced', () => {
+    const nights = planWeek(input({ open: ['mon'], pool: [cand(falafel)], unpriced: ['chickpeas'] }));
+    expect(draft(nights, 'mon').addsCents).toBeNull();
+    expect(point(draft(nights, 'mon').points, 'cost')).toBeUndefined();
+  });
+
+  it('marks over budget and over the cushion, never both', () => {
+    const over = scoreNight(cand(falafel), 'mon', new Map(), input({ prices: { falafel: 5500 } }));
+    expect(point(over, 'over_budget')).toEqual({ key: 'over_budget', points: -10 });
+    expect(point(over, 'over_cushion')).toBeUndefined();
+    const way = scoreNight(cand(falafel), 'mon', new Map(), input({ prices: { falafel: 7500 } }));
+    expect(point(way, 'over_cushion')).toEqual({ key: 'over_cushion', points: -40 });
+    expect(point(way, 'over_budget')).toBeUndefined();
+  });
+});
+
+describe('budgetPass', () => {
+  const pricey = ['a', 'b', 'c', 'd', 'e'].map((x) => cand({ ...falafel, id: `pricey-${x}`, name: `Pricey ${x}`, ingredients: [{ canonical: `pricey food ${x}`, amount: 1, unit: 'each', role: 'produce' }] }));
+  const cheap = ['a', 'b', 'c', 'd', 'e'].map((x) => cand({ ...falafel, id: `cheap-${x}`, name: `Cheap ${x}`, ingredients: [{ canonical: `cheap food ${x}`, amount: 1, unit: 'each', role: 'produce' }] }));
+  const prices = Object.fromEntries(pricey.map((c) => [c.meal.id, 3000]));
+  const days: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+  const drafted: Night[] = days.map((day, i) => ({ day, kind: 'draft', mealId: pricey[i].meal.id, isNew: false, points: [], addsCents: null }));
+  const base = (): TestInput => input({ open: days, pool: [...pricey, ...cheap], prices });
+
+  it('trades the priciest night for a cheaper one, at most three times', () => {
+    const { nights, swapped } = budgetPass(base(), drafted, []);
+    expect(swapped).toEqual(['mon', 'tue', 'wed']);
+    expect(picks(nights)).toEqual([['mon', 'cheap-a'], ['tue', 'cheap-b'], ['wed', 'cheap-c'], ['thu', 'pricey-d'], ['fri', 'pricey-e']]);
+    expect(draft(nights, 'mon').addsCents).toBe(1000);
+    expect(draft(nights, 'thu').addsCents).toBe(3000);
+  });
+
+  it('never touches a frozen day, and reports the swapped days', () => {
+    const { nights, swapped } = budgetPass(base(), drafted, ['mon', 'wed']);
+    expect(swapped).toEqual(['tue', 'thu', 'fri']);
+    expect(draft(nights, 'mon').mealId).toBe('pricey-a');
+    expect(draft(nights, 'wed').mealId).toBe('pricey-c');
+  });
+
+  it('does nothing while the week is within the cushion', () => {
+    const { swapped } = budgetPass(input({ open: days, pool: [...pricey, ...cheap] }), drafted, []);
+    expect(swapped).toEqual([]);
+  });
+
+  it('gives the same picks when the week is already past the cushion with no drafts, every candidate at −40', () => {
+    const pool = [cand(falafel), cand(pilaf), cand(soup), cand(chili), cand(ratatouille)];
+    const open: Day[] = ['mon', 'tue', 'wed'];
+    const plain = planWeek(input({ open, pool }));
+    const broke = planWeek(input({ open, pool, budget: { targetCents: 10000, cushionCents: 2000 } }));
+    expect(picks(broke)).toEqual(picks(plain));
+    expect(picks(planWeek(input({ open, pool, budget: { targetCents: 10000, cushionCents: 2000 } })))).toEqual(picks(broke));
+    for (const n of broke) expect(point((n as Extract<Night, { kind: 'draft' }>).points, 'over_cushion')).toEqual({ key: 'over_cushion', points: -40 });
+  });
+});
+
+describe('new recipes', () => {
+  const lentil = newCand({ name: 'Red lentil soup', baseServings: 4, ingredients: [{ canonical: 'red lentils', amount: 1, unit: 'cup', role: 'veg_protein' }, { canonical: 'carrots', amount: 2, unit: 'each', role: 'produce' }], vegSwap: null, everyoneVegetarian: false, isFavorite: false }, 'https://example.com/red-lentil-soup');
+  const quickLentil = { ...lentil, quick: 'minutes' as const, minutes: 20 };
+  const verdicts = [verdict('soup', 5, 5), verdict('falafel', 3, 5)];
+  const pool = [cand(pilaf), cand(soup), cand(falafel)];
+  const open: Day[] = ['mon', 'tue', 'wed'];
+
+  it('goes on the weakest free night, never on a busy night unless quick', () => {
+    const nights = planWeek(input({ open, busy: ['tue'], verdicts, pool, fresh: [lentil], newCount: 1 }));
+    expect(picks(nights)).toEqual([['mon', 'soup'], ['tue', 'pilaf'], ['wed', lentil.meal.id]]);
+    expect(draft(nights, 'wed').isNew).toBe(true);
+    expect(point(draft(nights, 'wed').points, 'new')).toEqual({ key: 'new', points: 18 });
+    const fast = planWeek(input({ open, busy: ['tue'], verdicts, pool, fresh: [quickLentil], newCount: 1 }));
+    expect(picks(fast)).toEqual([['mon', 'soup'], ['tue', lentil.meal.id], ['wed', 'falafel']]);
+  });
+
+  it('places none when newCount is 0 or fresh is empty', () => {
+    const none = picks(planWeek(input({ open, busy: ['tue'], verdicts, pool })));
+    expect(picks(planWeek(input({ open, busy: ['tue'], verdicts, pool, fresh: [lentil], newCount: 0 })))).toEqual(none);
+    expect(picks(planWeek(input({ open, busy: ['tue'], verdicts, pool, fresh: [], newCount: 2 })))).toEqual(none);
+  });
+
+  it('never places a new recipe with an allergen', () => {
+    const people = familyOfFive.map((p) => (p.id === 'son' ? { ...p, allergies: ['tree nuts'] } : p));
+    const nutty = newCand({ ...almondCurry }, 'https://example.com/almond-curry');
+    const nights = planWeek(input({ open, verdicts, pool, people, fresh: [nutty], newCount: 1 }));
+    expect(nights.some((n) => n.kind === 'draft' && n.isNew)).toBe(false);
+    expect(placeNew(input({ open, verdicts, pool, people, fresh: [nutty], newCount: 1 }), nights)).toEqual(nights);
+  });
+
+  it('leaves out a new recipe already planned under another spelling of its link', () => {
+    const saved: Meal = { ...notFavorite(soup, 'saved-lentil'), name: 'Red lentil soup' };
+    const fixed = [{ day: 'sun' as Day, meal: saved, sourceUrl: 'https://Example.com/red-lentil-soup/', foods: [] }];
+    const again = newCand({ ...lentil.meal }, 'https://example.com/red-lentil-soup#comments');
+    expect(urlKey('https://Example.com/red-lentil-soup/')).toBe(urlKey('https://example.com/red-lentil-soup#comments'));
+    expect(inRunning(again, input({ fixed }))).toBe(false);
+    const nights = planWeek(input({ open, verdicts, pool, fixed, fresh: [again], newCount: 1 }));
+    expect(nights.some((n) => n.kind === 'draft' && n.isNew)).toBe(false);
+  });
+
+  it('places one recipe per night, up to newCount', () => {
+    const second = newCand({ ...lentil.meal, name: 'Black bean tacos' }, 'https://example.com/tacos');
+    const nights = planWeek(input({ open, verdicts, pool, fresh: [lentil, second], newCount: 2 }));
+    expect(nights.filter((n) => n.kind === 'draft' && n.isNew).map((n) => (n as { mealId: string }).mealId).sort())
+      .toEqual([lentil.meal.id, second.meal.id].sort());
+  });
+});
+
+describe('urlKey', () => {
+  it.each([
+    ['https://Example.COM/Soup/', 'https://example.com/Soup'],
+    ['https://example.com/soup#step-2', 'https://example.com/soup'],
+    ['https://example.com/soup/?id=4', 'https://example.com/soup/?id=4'],
+    ['https://example.com/', 'https://example.com'],
+    ['not a link/', 'not a link'],
+  ])('%s → %s', (url, key) => {
+    expect(urlKey(url)).toBe(key);
+  });
+});
+
+describe('try another and keep', () => {
+  const verdicts = [verdict('soup', 5, 5), verdict('falafel', 5, 5), verdict('ratatouille', 3, 5)];
+  const pool = [cand(soup), cand(falafel), cand(ratatouille), cand(eggScramble)];
+
+  it('changes only that night and never brings back a passed-over dinner', () => {
+    const base = input({ open: ['mon', 'wed'], verdicts, pool });
+    const first = planWeek(base);
+    expect(picks(first)).toEqual([['mon', 'falafel'], ['wed', 'soup']]);
+    const second = tryAnother(base, first, 'mon');
+    expect(picks(second)).toEqual([['mon', 'ratatouille'], ['wed', 'soup']]);
+    const third = tryAnother(input({ open: ['mon', 'wed'], verdicts, pool, rejected: { mon: ['falafel'] } }), second, 'mon');
+    expect(picks(third)).toEqual([['mon', 'egg-scramble'], ['wed', 'soup']]);
+  });
+
+  it('keeps the pick with exhausted when nothing is left, and clears it once another night frees a dinner', () => {
+    const quickPool = [cand(pilaf), cand(chili), cand(falafel)];
+    const quickVerdicts = [verdict('pilaf', 5, 5), verdict('chili', 5, 5)];
+    const base = input({ open: ['mon', 'tue'], busy: ['mon'], verdicts: quickVerdicts, pool: quickPool });
+    const first = planWeek(base);
+    expect(picks(first)).toEqual([['mon', 'pilaf'], ['tue', 'chili']]);
+    const stuck = tryAnother(base, first, 'mon');
+    expect(picks(stuck)).toEqual([['mon', 'pilaf'], ['tue', 'chili']]);
+    expect(draft(stuck, 'mon').exhausted).toBe(true);
+    const after = tryAnother(input({ open: ['mon', 'tue'], busy: ['mon'], verdicts: quickVerdicts, pool: quickPool, rejected: { mon: ['pilaf'] } }), stuck, 'tue');
+    expect(picks(after)).toEqual([['mon', 'pilaf'], ['tue', 'falafel']]);
+    expect(draft(after, 'mon').exhausted).toBeUndefined();
+  });
+
+  it('lets a new-recipe night re-pick an unused fresh recipe or a saved meal', () => {
+    const fresh = [1, 2].map((n) => newCand({ ...soup, name: `New soup ${n}`, ingredients: [{ canonical: `new food ${n}`, amount: 1, unit: 'each', role: 'produce' }] }, `https://example.com/new-${n}`));
+    const base = input({ open: ['mon'], verdicts, pool: [cand(soup)], fresh, newCount: 1 });
+    const first = planWeek(base);
+    expect(picks(first)).toEqual([['mon', fresh[0].meal.id]]);
+    const second = tryAnother(base, first, 'mon');
+    expect(draft(second, 'mon').mealId).toBe('soup');
+    // With soup passed over too, the other fresh recipe comes up.
+    const third = tryAnother(input({ open: ['mon'], verdicts, pool: [cand(soup)], fresh, newCount: 1, rejected: { mon: ['soup'] } }), first, 'mon');
+    expect(draft(third, 'mon').mealId).toBe(fresh[1].meal.id);
+    expect(draft(third, 'mon').isNew).toBe(true);
+  });
+
+  it('keeps a night left open open', () => {
+    const base = input({ open: ['mon', 'wed'], verdicts, pool, leftOpen: ['mon'] });
+    const nights = planWeek(base);
+    expect(nights[0]).toEqual({ day: 'mon', kind: 'open', why: 'chosen' });
+    expect(planWeek(base, nights)[0]).toEqual({ day: 'mon', kind: 'open', why: 'chosen' });
+    expect(picks(nights)).toEqual([['mon', 'open:chosen'], ['wed', 'falafel']]);
+    // Once it is no longer left open, it is filled again; Wednesday's kept pick stays.
+    expect(picks(planWeek(input({ open: ['mon', 'wed'], verdicts, pool }), nights))).toEqual([['mon', 'soup'], ['wed', 'falafel']]);
+  });
+
+  it('keeps a kept night, drops one whose day got planned, re-picks one whose meal gained an allergen', () => {
+    const first = planWeek(input({ open: ['mon', 'wed'], verdicts, pool }));
+    expect(picks(first)).toEqual([['mon', 'falafel'], ['wed', 'soup']]);
+    // A better dinner arrives: kept nights stay.
+    const better = cand(jambalaya);
+    const kept = planWeek(input({ open: ['mon', 'wed'], verdicts: [...verdicts, verdict('jambalaya', 5, 5)], pool: [better, ...pool] }), first);
+    expect(picks(kept)).toEqual([['mon', 'falafel'], ['wed', 'soup']]);
+    // Wednesday got planned on the other phone.
+    const planned = planWeek(input({ open: ['mon'], fixed: [{ day: 'wed', meal: ratatouille, sourceUrl: null, foods: [] }], verdicts, pool }), first);
+    expect(picks(planned)).toEqual([['mon', 'falafel']]);
+    // Dad is now allergic to chickpeas: Monday's falafel is re-picked, Wednesday stays.
+    const people = familyOfFive.map((p) => (p.id === 'dad' ? { ...p, allergies: ['chickpeas'] } : p));
+    const repicked = planWeek(input({ open: ['mon', 'wed'], verdicts, pool, people }), first);
+    expect(picks(repicked)).toEqual([['mon', 'ratatouille'], ['wed', 'soup']]);
+  });
+});
+
+describe('cost is asked sparingly', () => {
+  it('prices at most 80 distinct sets for a 40-meal pool over seven nights', () => {
+    const pool = Array.from({ length: 40 }, (_, i) => cand({
+      ...pilaf,
+      id: `m${String(i).padStart(2, '0')}`,
+      name: `Meal ${String(i).padStart(2, '0')}`,
+      ingredients: [{ canonical: `food ${i}`, amount: 1, unit: 'each', role: 'produce' }],
+    }));
+    const i = input({ open: WEEK, pool });
+    const nights = planWeek(i);
+    expect(nights.filter((n) => n.kind === 'draft')).toHaveLength(7);
+    expect(i.sets.size).toBeLessThanOrEqual(80);
+  });
+});
+
+describe('edges', () => {
+  it('gives the same output for the same input', () => {
+    const make = (): TestInput => input({ open: ['mon', 'tue', 'wed', 'thu'], busy: ['tue'], pool: PLAN_MEALS.map((m) => cand(m)) });
+    expect(planWeek(make())).toEqual(planWeek(make()));
+  });
+
+  it('gives [] for empty input and none_left for an open night with an empty pool', () => {
+    expect(planWeek(input({ days: [] }))).toEqual([]);
+    expect(planWeek(input())).toEqual([]);
+    expect(planWeek(input({ open: ['mon'] }))).toEqual([{ day: 'mon', kind: 'open', why: 'none_left' }]);
+  });
+
+  it('adds up points', () => {
+    expect(total([])).toBe(0);
+    expect(total([{ key: 'regular', points: 6 }, { key: 'no_swap', points: POINTS.noSwap }])).toBe(-44);
+  });
+});

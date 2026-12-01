@@ -42,6 +42,8 @@ describe('cuisineOf', () => {
     ['Tuscan white bean soup', [line('cannellini beans', 'veg_protein')], 'italian'],
     ['Shrimp étouffée', [line('shrimp', 'fish')], 'cajun'],
     ['Weeknight bowls', [line('jalapeños', 'produce'), line('cumin', 'pantry')], 'mexican'],
+    ['Weeknight bowls', [line('olive oil', 'pantry'), line('cucumbers', 'produce')], null],
+    ['Weeknight bowls', [line('kalamata olives', 'produce'), line('cucumbers', 'produce')], 'mediterranean'],
   ])('%s → %s', (name, ingredients, expected) => {
     expect(cuisineOf({ name, ingredients })).toBe(expected);
   });
