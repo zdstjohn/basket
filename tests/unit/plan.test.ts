@@ -779,6 +779,25 @@ describe('use it up', () => {
     expect(point(draft(alone, 'wed').points, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
   });
 
+  it('a fixed night before today takes nothing: Monday’s spinach is eaten, Wednesday on gets the point', () => {
+    const spinach = (id: string, name: string): Meal => ({
+      ...pilaf, id, name, ingredients: [{ canonical: 'spinach', amount: 1, unit: 'bag', role: 'produce' }, { canonical: 'quinoa', amount: 1, unit: 'cup', role: 'pantry' }],
+    });
+    const usesSpinach = (m: Meal): string[] => (m.ingredients.some((i) => i.canonical === 'spinach') ? ['spinach'] : []);
+    const fixed = [{ day: 'mon' as Day, meal: spinach('spinach-mon', 'Spinach bake'), sourceUrl: null, foods: ['spinach'] }];
+    const nights = planWeek(input({
+      today: '2026-12-02', pastNights: ['sun', 'mon', 'tue'], open: ['wed', 'thu'], fixed,
+      pool: [cand(spinach('spinach-pie', 'Spinach pie')), cand(pilaf)], usesUp: usesSpinach,
+    }));
+    expect(picks(nights)).toEqual([['wed', 'spinach-pie'], ['thu', 'pilaf']]);
+    expect(point(draft(nights, 'wed').points, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['spinach'] });
+    const todayOn = planWeek(input({
+      today: '2026-12-02', pastNights: ['sun'], open: ['wed', 'thu'], fixed,
+      pool: [cand(spinach('spinach-pie', 'Spinach pie')), cand(pilaf)], usesUp: usesSpinach,
+    }));
+    expect(point(draft(todayOn, 'wed').points, 'use_up')).toBeUndefined();
+  });
+
   it('a fixed night that uses none of the foods takes nothing, and a leftovers night takes nothing', () => {
     const fixed = [
       { day: 'sun' as Day, meal: pilaf, sourceUrl: null, foods: freshFoods(pilaf) },

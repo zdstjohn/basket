@@ -115,6 +115,11 @@ export function planBase(o: {
     today: o.today,
     budget: o.budget,
     cost: o.cost,
-    ...(useUp.length > 0 ? { usesUp: (meal: Meal) => usesFoods(mealLines(meal), useUp) } : {}),
+    ...(useUp.length > 0
+      ? {
+        usesUp: (meal: Meal) => usesFoods(mealLines(meal), useUp),
+        pastNights: o.days.filter((d) => dinnerDate(o.weekStart, d) < o.today),
+      }
+      : {}),
   };
 }

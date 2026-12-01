@@ -73,6 +73,8 @@ export interface PlanBase {
   cost(extra: Meal[]): { cents: number; unpriced: ReadonlySet<string> };
   /** The use-it-up foods this dinner uses (lib/plan supplies it); absent: none. */
   usesUp?(meal: Meal): string[];
+  /** Nights before today (lib/plan supplies them): their fixed dinners are eaten and take no use-it-up food. */
+  pastNights?: Day[];
 }
 
 export interface PlanInput extends PlanBase {
@@ -201,14 +203,20 @@ function neighbourMeal(ctx: Ctx, day: Day, others: Chosen): Meal | null {
   return others.get(day)?.meal ?? null;
 }
 
-/** The use-it-up foods `c` would use on `day` that no fixed night and no earlier chosen night already uses. */
+/**
+ * The use-it-up foods `c` would use on `day` that no fixed night from today on and no earlier chosen night already
+ * uses. A listed food is still in the fridge now, so a dinner already eaten this week never takes it.
+ */
 function usesUpHere(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen): string[] {
   if (!ctx.input.usesUp) return [];
   const mine = ctx.usesUp(c.meal);
   if (mine.length === 0) return [];
   const { days, fixed } = ctx.input;
   const taken = new Set<string>();
-  for (const f of fixed) if (f.meal) for (const food of ctx.usesUp(f.meal)) taken.add(food);
+  const past = ctx.input.pastNights ?? [];
+  for (const f of fixed) {
+    if (f.meal && !past.includes(f.day)) for (const food of ctx.usesUp(f.meal)) taken.add(food);
+  }
   const at = days.indexOf(day);
   for (const [d, o] of others) {
     const j = days.indexOf(d);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RecipeDraft } from '@/lib/ai/schemas';
 import type { MealRow } from '@/lib/db/rows';
+import { planWeek } from '@/lib/domain/plan';
 import { daysOfWeek } from '@/lib/domain/weeks';
 import { jambalaya } from '@/lib/fixtures/plan';
 import { tacos } from '@/lib/fixtures/tacos';
@@ -166,6 +167,25 @@ describe('planBase and use it up', () => {
       personChanges: [{ personId: 'mom', food: 'chicken thighs', action: 'swap' as const, swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'block', role: 'veg_protein' as const } }],
     };
     expect(baseWith(['tofu']).usesUp!(momSwap)).toEqual(['tofu']);
+  });
+
+  it('mid-week: a dinner eaten before today takes no food, and the earliest night from today on gets it', () => {
+    const line = (canonical: string, role: 'produce' | 'pantry') => ({ canonical, amount: 1, unit: 'each', role });
+    const row = (id: string, name: string, ingredients: ReturnType<typeof line>[]): MealRow =>
+      ({ ...tacosRow, id, name, ingredients: ingredients as unknown as MealRow['ingredients'], veg_swap: null, is_favorite: true });
+    const bake = row('spinach-bake', 'Spinach bake', [line('spinach', 'produce'), line('quinoa', 'pantry')]);
+    const pie = row('spinach-pie', 'Spinach pie', [line('spinach', 'produce'), line('flour', 'pantry')]);
+    const salad = row('kale-salad', 'A kale salad', [line('kale', 'produce')]);
+    const base = planBase({
+      days: SUN, weekStart: '2026-11-29', today: '2026-12-02', slot: 'dinner', weekMeals: [wm('a', 'mon', bake.id)],
+      weekMealRows: new Map([[bake.id, bake]]), pool: [bake, pie, salad], people: [], verdicts: [], dinners: [], busy: [],
+      budget: { targetCents: 15000, cushionCents: 2000 }, cost, useUp: ['spinach'],
+    });
+    expect(base.pastNights).toEqual(['sun', 'mon', 'tue']);
+    const nights = planWeek({ ...base, fresh: [], newCount: 0, rejected: {}, leftOpen: [] });
+    const wed = nights.find((n) => n.day === 'wed');
+    expect(wed?.kind === 'draft' && wed.mealId).toBe('spinach-pie');
+    expect(wed?.kind === 'draft' && wed.points.find((p) => p.key === 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['spinach'] });
   });
 
   it('sets no usesUp with no foods, or none given', () => {
