@@ -270,14 +270,18 @@ test("the dinner sheet lists ingredients scaled for the household", async ({ pag
   await expect(sheet.getByRole("button", { name: "Close" })).toHaveCount(1);
 });
 
-test("with leftovers set, the sheet scales to the override", async ({ page }) => {
+test("cooking double, the sheet scales to the override", async ({ page }) => {
+  // Phase (b) replaced the leftovers stepper with Cook double: the doubled amount is the override the sheet scales to.
   const sheet = await openTacos(page);
   const base = await servingsIn(sheet);
-  await sheet.getByRole("button", { name: "More leftovers" }).click();
-  await expect(sheet.getByText("Leftovers: +1 serving")).toBeVisible();
-  await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base + 1, 0);
-  await sheet.getByRole("button", { name: "Fewer leftovers" }).click();
-  await expect(sheet.getByText("Leftovers: +0 servings")).toBeVisible();
+  await sheet.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await sheet.getByTestId("night-picker").locator("label", { hasText: "No set night" }).click();
+  await sheet.getByTestId("night-picker").getByRole("button", { name: "Cook double", exact: true }).click();
+  await expect(sheet.getByTestId("cook-double")).toContainText("Cooking double");
+  await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base * 2, 0);
+  await sheet.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
+  await sheet.getByRole("button", { name: "Back to the usual amount" }).click();
+  await expect(sheet.getByTestId("cook-double")).toContainText("Leftovers night");
   await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base, 0);
 });
 

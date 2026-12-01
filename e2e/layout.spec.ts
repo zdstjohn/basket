@@ -150,6 +150,8 @@ test("layout: the cook double picker and the leftovers sheet fit", async ({ page
   await addFromSearch(page, { day: "wed", query: "tacos", pick: "Chicken tacos · Allrecipes" });
 
   await page.getByTestId("day-row-wed").getByRole("button").click();
+  // The photo grows into the sheet first, so wait for the dialog before measuring it.
+  await expect(page.getByTestId("cook-double")).toBeVisible();
   expect(await dialogProblems(page), "meal sheet").toEqual([]);
   await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
   await expect(page.getByTestId("night-picker")).toBeVisible();
