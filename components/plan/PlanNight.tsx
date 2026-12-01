@@ -85,7 +85,7 @@ export function PlanNight(props: PlanNightProps) {
     return <QuietRow day={day} photo={props.photo} name={props.mealName} title={LEFTOVERS} note={props.note} />;
   }
   if (props.kind === "past") {
-    return <QuietRow day={day} title="Nothing planned" />;
+    return <QuietRow day={day} title={PLAN_COPY.nothingPlanned} />;
   }
 
   if (props.kind === "open") {

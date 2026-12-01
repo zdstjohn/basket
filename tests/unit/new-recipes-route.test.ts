@@ -213,6 +213,35 @@ describe('POST /api/plan/new-recipes', () => {
     expect(spoonRecorded()).toBe(1);
   });
 
+  it('exclude: skips the phone’s found and spent recipes before reading any page', async () => {
+    answers([lead('spent'), lead('held'), lead('fresh')]);
+    fetchRecipePageAt.mockImplementation(async (url: string) => ({
+      html: page(['1 lb chicken thighs', '1 cup long grain rice', '1 onion']),
+      finalUrl: url,
+    }));
+    const res = await POST(req({
+      cuisines: ['italian'], want: 1,
+      exclude: ['https://budgetbytes.com/spent', 'http://www.budgetbytes.com/held/'],
+    }));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { options: { title: string }[] };
+    expect(body.options.map((o) => o.title)).toEqual(['Lead fresh']);
+    const read = fetchRecipePageAt.mock.calls.map((c) => c[0]);
+    expect(read).not.toContain('https://www.budgetbytes.com/spent');
+    expect(read).not.toContain('https://www.budgetbytes.com/held');
+    // Spoonacular still gets only the cuisines and the offset.
+    expect(Object.keys(popularMains.mock.calls[0][0] as object).sort()).toEqual(['cuisines', 'meter', 'offset']);
+  });
+
+  it('exclude: at most 50 plain strings; anything else is a 400 before any search', async () => {
+    const tooMany = Array.from({ length: 51 }, (_, i) => `https://budgetbytes.com/${i}`);
+    expect((await POST(req({ cuisines: [], want: 1, exclude: tooMany }))).status).toBe(400);
+    expect((await POST(req({ cuisines: [], want: 1, exclude: [{ name: 'Mom' }] }))).status).toBe(400);
+    expect((await POST(req({ cuisines: [], want: 1, exclude: 'https://budgetbytes.com/x' }))).status).toBe(400);
+    expect(popularMains).not.toHaveBeenCalled();
+    expect((await POST(req({ cuisines: [], want: 1, exclude: tooMany.slice(0, 50) }))).status).toBe(200);
+  });
+
   it('a failed database read after the gate is a 502, billing nothing that was not sent', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     listMealsBySource.mockRejectedValue(new Error('db down'));

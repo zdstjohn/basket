@@ -15,19 +15,22 @@ import { busyDays } from "@/lib/domain/busy";
 import { mealFlags } from "@/lib/domain/flags";
 import { urlKey, type Fixed, type PlanBase } from "@/lib/domain/plan";
 import type { Meal, MealFacts, Person } from "@/lib/domain/types";
-import { CUISINES, cuisineOf, type Cuisine } from "@/lib/domain/variety";
-import { latestAnswer, summarize, type Dinner, type Verdict } from "@/lib/domain/verdicts";
+import type { Cuisine } from "@/lib/domain/variety";
+import type { Dinner, Verdict } from "@/lib/domain/verdicts";
 import { daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
-import { retryWithBackoff, singleFlight } from "@/lib/list/single-flight";
+import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
 import { loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
+import {
+  decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines, withMatches,
+} from "@/lib/plan/flow";
 import { canUse, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { siteName } from "@/lib/recipes/sites";
-import { buildList, useWeekList, type ListInputs } from "@/lib/useWeekList";
+import { buildList, useWeekList } from "@/lib/useWeekList";
 
 export interface PlanMeal {
   meal: Meal;
@@ -50,46 +53,6 @@ interface Pool {
 
 /** At most this many foods are looked up at Fred Meyer in one draft session. */
 const MAX_FOODS = 120;
-/** New recipes are asked for at most once a minute. */
-const ASK_GAP_MS = 60_000;
-
-const matchKey = (m: Pick<MatchRow, "locationId" | "canonical">): string => `${m.locationId}|${m.canonical}`;
-
-/** The list's inputs with the searches fetched here folded in: the newer `fetchedAt` wins. */
-function withMatches(raw: ListInputs, fetched: ReadonlyMap<string, MatchRow>): ListInputs {
-  if (fetched.size === 0) return raw;
-  const byKey = new Map((raw.matches ?? []).map((m) => [matchKey(m), m]));
-  for (const [k, f] of fetched) {
-    const old = byKey.get(k);
-    if (!old || f.fetchedAt > old.fetchedAt) byKey.set(k, f);
-  }
-  return { ...raw, matches: [...byKey.values()] };
-}
-
-/** Something to plan from: a favorite, or a meal most of the family liked last time. */
-function plannable(pool: Pool): boolean {
-  return pool.rows.some((r) => {
-    if (r.is_favorite) return true;
-    const a = latestAnswer(pool.verdicts, r.id);
-    if (!a) return false;
-    const { liked, tried } = summarize(a);
-    return liked > 0 && liked * 2 >= tried;
-  });
-}
-
-/** The pool's three most common kinds of cooking, most first (ties in the usual order). */
-function topCuisines(base: PlanBase): Cuisine[] {
-  const counts = new Map<Cuisine, number>();
-  for (const c of base.pool) {
-    const k = cuisineOf(c.meal);
-    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  return [...counts]
-    .sort((a, b) => b[1] - a[1] || CUISINES.indexOf(a[0]) - CUISINES.indexOf(b[0]))
-    .slice(0, 3)
-    .map(([k]) => k);
-}
-
 const draftFacts = (d: RecipeDraft): MealFacts => ({
   steps: d.steps,
   totalMinutes: d.totalMinutes,
@@ -122,9 +85,8 @@ function freshMeal({ option, draft }: FreshEntry): PlanMeal {
   };
 }
 
-/** A failed draft call that means "stop asking now"; any other failure moves on to the next recipe. */
-const stops = (e: unknown): boolean =>
-  e instanceof ApiFailure && (e.kind === "cap" || e.kind === "slow" || e.kind === "busy" || e.kind === "source_limit" || e.kind === "unauthorized");
+/** How long the skeleton waits for the week, the pool and the list inputs before offering Try again. */
+const LOAD_WAIT_MS = 10_000;
 
 /** The first draft never runs a budget step of its own: the one pass (P4) runs when prices land. */
 const unlimited = (base: PlanBase): PlanBase => ({
@@ -137,6 +99,7 @@ export function usePlanDraft(household: Household) {
   const list = useWeekList(household, data?.week.id ?? null);
   const offline = useOffline();
   const [session, dispatch] = useReducer(step, null);
+  const hasSession = session !== null;
 
   const slot = household.slots[0] ?? "dinner";
   const days = useMemo(() => daysOfWeek(household.week_start as Day), [household.week_start]);
@@ -148,7 +111,8 @@ export function usePlanDraft(household: Household) {
   // keeps what is held (P7), so a draft on screen never blanks.
   const [pool, setPool] = useState<Pool | null>(null);
   const [flight] = useState(() => singleFlight());
-  const readOk = useRef(false);
+  // The last read failed. Shown (with Try again) while there is no draft; never retried silently (I2).
+  const [poolFailed, setPoolFailed] = useState(false);
   const readPool = useCallback(
     () =>
       flight.run(async () => {
@@ -160,30 +124,17 @@ export function usePlanDraft(household: Household) {
           ]);
           const photos = await mealPhotoSrcs(sb, rows);
           setPool((prev) => (prev && rows.length === 0 ? prev : { rows, verdicts, dinners, photos }));
-          readOk.current = true;
+          setPoolFailed(false);
         } catch {
-          readOk.current = false;
+          setPoolFailed(true);
         }
       }),
     [flight, sb, household.id, slot],
   );
 
-  // The first read, tried again with backoff while it fails; then once more each time the household changes.
+  // The first read; then once more each time the household changes. Try again reads it again.
   useEffect(() => {
-    let cancel: (() => void) | null = null;
-    let alive = true;
-    void readPool().then(() => {
-      if (alive && !readOk.current) {
-        cancel = retryWithBackoff(async () => {
-          await readPool();
-          return readOk.current;
-        });
-      }
-    });
-    return () => {
-      alive = false;
-      cancel?.();
-    };
+    void readPool();
   }, [readPool]);
   const seenChanges = useRef(changes);
   useEffect(() => {
@@ -219,7 +170,7 @@ export function usePlanDraft(household: Household) {
     });
   }, [data, pool, cost, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
 
-  const empty = pool !== null && !plannable(pool);
+  const empty = pool !== null && !plannable(pool.rows, pool.verdicts);
 
   // What every event and late answer reads: the latest of everything, never a value from an older render.
   const latest = useRef({ session, base, data, pool, raw, offline, empty });
@@ -232,6 +183,15 @@ export function usePlanDraft(household: Household) {
   // brings nothing new sends nothing.
   const sent = useRef<{ data: unknown; pool: unknown; raw: unknown }>({ data: null, pool: null, raw: null });
   const ready = !!base && !!data && !empty;
+
+  // The skeleton waits at most 10 s for the week, the pool and the list inputs; then Try again (I2).
+  const [waitedOut, setWaitedOut] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (ready || hasSession) return;
+    const t = setTimeout(() => setWaitedOut(true), LOAD_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [ready, hasSession, attempt]);
   useEffect(() => {
     if (session || !ready) return;
     const t = setTimeout(() => {
@@ -250,7 +210,6 @@ export function usePlanDraft(household: Household) {
   }, [session, ready, household.id, household.time_zone]);
 
   // Re-read on change: the week or the pool came back with something new.
-  const hasSession = session !== null;
   useEffect(() => {
     if (!hasSession || !base || !data || !pool) return;
     if (sent.current.data === data && sent.current.pool === pool) return;
@@ -338,19 +297,24 @@ export function usePlanDraft(household: Household) {
   const lastAsk = useRef(-Infinity);
   const [wake, setWake] = useState(0);
 
-  const find = useCallback(async (want: Count, epoch: number, cuisines: Cuisine[]) => {
+  const find = useCallback(async (want: Count, epoch: number, cuisines: Cuisine[], exclude: string[]) => {
     const failed = () => dispatch({ type: "newFailed", epoch });
+    // Past the 12 s limit, or after Start over, nothing more is drafted: the answer would be dropped (I3).
+    const wanted = () => stillWanted(latest.current.session, epoch);
     try {
       if (want === 0 || latest.current.offline) return failed();
-      const { options } = await newRecipes(cuisines, want);
+      const { options } = await newRecipes(cuisines, want, exclude);
       const entries: FreshEntry[] = [];
       for (const option of options) {
-        if (entries.length >= want) break; // the spare is never drafted unless one above fell through
+        if (entries.length >= want || !wanted()) break; // the spare is never drafted unless one above fell through
+        const s = latest.current.session;
+        // A recipe already found or spent in this draft is never drafted again.
+        if (s && freshLeads([option], s).length === 0) continue;
         let draft: RecipeDraft;
         try {
           draft = await draftFromOption(option);
         } catch (e) {
-          if (stops(e)) break;
+          if (e instanceof ApiFailure && stopsDrafting(e.kind)) break;
           continue;
         }
         const people: Person[] = latest.current.data?.people ?? [];
@@ -358,37 +322,40 @@ export function usePlanDraft(household: Household) {
         entries.push({ option, draft });
       }
       const b = latest.current.base;
+      if (!wanted()) return;
       if (entries.length === 0 || !b) return failed();
       dispatch({ type: "newArrived", base: b, epoch, entries, now: Date.now() });
     } catch {
       failed();
     } finally {
       asking.current = false;
+      // Look again: an ask held back while this one was out (a raise, or the one after Start over) goes now.
+      setWake((n) => n + 1);
     }
   }, []);
 
   // A layout effect, so "Finding something new…" replaces the night before the first paint of the draft.
   useLayoutEffect(() => {
     void wake;
-    const s = session;
-    if (!s || !base || s.newCount === 0 || offline || empty || asking.current) return;
-    if (s.newCount <= s.fresh.length) return;
-    if (!personAsked.current && (!autoAsk.current || s.spent.length > 0)) return;
-    const now = Date.now();
-    const wait = lastAsk.current + ASK_GAP_MS - now;
-    if (wait > 0) {
-      const t = setTimeout(() => setWake((n) => n + 1), wait);
+    const d = decideAsk({
+      session, base, offline, empty, asking: asking.current,
+      personAsked: personAsked.current, autoAsk: autoAsk.current, lastAsk: lastAsk.current, now: Date.now(),
+    });
+    if (d.kind === "wait") {
+      const t = setTimeout(() => setWake((n) => n + 1), d.ms);
       return () => clearTimeout(t);
     }
-    const ev: SessionEvent = { type: "newAsked", base, epoch: s.epoch, now };
-    const next = step(s, ev);
-    if (next === s || next === null) return; // nothing to find, or already finding
+    if (d.kind === "skip") {
+      if (d.settled) personAsked.current = false;
+      return;
+    }
+    if (!session || !base) return;
     autoAsk.current = false;
     personAsked.current = false;
-    lastAsk.current = now;
+    lastAsk.current = d.event.now;
     asking.current = true;
-    dispatch(ev);
-    void find(Math.min(3, next.findingDays.length) as Count, s.epoch, topCuisines(base));
+    dispatch(d.event);
+    void find(d.want, session.epoch, topCuisines(base.pool), excludeKeys(session));
   }, [session, base, offline, empty, wake, find]);
 
   // "Finding something new…" gives up after 12 s; the saved picks under it stand.
@@ -410,17 +377,23 @@ export function usePlanDraft(household: Household) {
   const setNewCount = useCallback(
     (n: Count) => {
       writeNewCount(n);
-      if (n > (latest.current.session?.newCount ?? 0)) personAsked.current = true;
+      // Only a raise asks; lowering the count forgets an earlier raise (I1).
+      personAsked.current = n > (latest.current.session?.newCount ?? 0);
       withBase((base) => ({ type: "setCount", base, n }));
     },
     [withBase],
   );
   const startOver = useCallback(() => {
     autoAsk.current = true;
-    withBase((base) => ({ type: "startOver", base }));
+    // Before the first prices land, Start over plans as the first draft does: P4's one pass is still to come (M1).
+    const priced = latest.current.session?.priced === true;
+    withBase((base) => ({ type: "startOver", base: priced ? base : unlimited(base) }));
   }, [withBase]);
   const listReload = list.reload;
   const retry = useCallback(() => {
+    setWaitedOut(false);
+    setPoolFailed(false);
+    setAttempt((n) => n + 1);
     void reload();
     void readPool();
     void listReload();
@@ -434,17 +407,15 @@ export function usePlanDraft(household: Household) {
     return { cents: base.cost(drafted).cents, unpriced: items.filter((i) => !i.haveIt && i.estimateCents === null).length };
   }, [raw, base, drafted]);
 
-  const state: "loading" | "ready" | "empty" | "error" | "offline" = !data
-    ? error || offline
-      ? offline
-        ? "offline"
-        : "error"
-      : "loading"
-    : session
-      ? "ready"
-      : empty
-        ? "empty"
-        : "loading";
+  const state = screenState({
+    hasSession: session !== null,
+    hasData: !!data,
+    weekError: error,
+    offline,
+    empty,
+    inputsFailed: (pool === null && poolFailed) || (listRaw === null && list.error),
+    timedOut: waitedOut && !ready,
+  });
 
   const weekMeals: WeekMeal[] = data?.weekMeals ?? [];
   const fixed: Fixed[] = base?.fixed ?? [];

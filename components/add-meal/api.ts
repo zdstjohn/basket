@@ -68,9 +68,12 @@ export const searchRecipes = (query: string, source: RecipeSource) =>
 export const identifyDish = (image: string, source: RecipeSource) =>
   post<IdentifyResult>("/api/recipes/identify", { image, source });
 
-/** Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). */
-export const newRecipes = (cuisines: Cuisine[], want: 1 | 2 | 3) =>
-  post<{ options: RecipeOption[] }>("/api/plan/new-recipes", { cuisines, want });
+/**
+ * Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). `exclude` holds the
+ * links (urlKey) already found or spent in this draft. Nothing about people is sent.
+ */
+export const newRecipes = (cuisines: Cuisine[], want: 1 | 2 | 3, exclude: string[] = []) =>
+  post<{ options: RecipeOption[] }>("/api/plan/new-recipes", exclude.length > 0 ? { cuisines, want, exclude } : { cuisines, want });
 
 export const draftFromOption = (option: RecipeOption) =>
   post<RecipeDraft>("/api/meals/draft", { mode: "option", option });

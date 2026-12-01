@@ -229,6 +229,7 @@ describe('PLAN_COPY', () => {
       nothingToBuy: 'nothing to buy',
       leftOpen: 'Left open',
       swapTail: ' It goes on the list too.',
+      nothingPlanned: 'Nothing planned',
     });
     seen(...Object.values(PLAN_COPY));
   });
