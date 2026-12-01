@@ -141,6 +141,13 @@ export function WeekScreen({ household }: { household: Household }) {
   const forDay = (d: Day) => data?.weekMeals.find((m) => m.day === d && m.slot === slot) ?? null;
   const open = openDay && data ? forDay(openDay) : null;
   const openMeal = open && data ? (data.meals.get(open.meal_id) ?? null) : null;
+  // A sheet whose row is gone (taken off here or on the other phone) is closed for good, so a dinner that later
+  // lands on that night does not open a sheet by itself.
+  // Set during render (React re-renders at once, before painting), as React's docs advise over an effect.
+  if (openDay !== null && data && open === null) {
+    setOpenDay(null);
+    setGrown(false);
+  }
   const mealNames = Object.fromEntries([...(data?.meals ?? [])].map(([id, m]) => [id, m.name]));
   const busyDays = data ? allBusyDays(data.busy.every, data.busy.thisWeek) : [];
 
@@ -407,14 +414,17 @@ export function WeekScreen({ household }: { household: Household }) {
           </Link>
         </div>
 
-        {notice && (
-          <div className="bk-gutter mt-2">
-            <div role="status" data-testid="week-notice" className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
-              <p className="min-w-0 flex-1">{notice}</p>
-              <IconButton icon={X} size={18} label="Dismiss" onClick={() => setNotice(null)} />
+        {/* The live region stays mounted, so a notice put into it is read out. */}
+        <div role="status" data-testid="week-status">
+          {notice && (
+            <div className="bk-gutter mt-2">
+              <div data-testid="week-notice" className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
+                <p className="min-w-0 flex-1">{notice}</p>
+                <IconButton icon={X} size={18} label="Dismiss" onClick={() => setNotice(null)} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {data && card && data.people.length > 0 && (
           <VerdictCard

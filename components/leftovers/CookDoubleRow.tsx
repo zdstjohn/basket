@@ -30,7 +30,14 @@ export function CookDoubleRow({
             <p className="text-small font-semibold text-ink">{box.head}</p>
             <p className="text-small text-ink-soft">{box.sub}</p>
           </div>
-          <button ref={buttonRef} type="button" disabled={disabled || offline} onClick={onOpen} className={`${ghostButton} shrink-0`}>
+          <button
+            ref={buttonRef}
+            type="button"
+            aria-label="Change leftovers night"
+            disabled={disabled || offline}
+            onClick={onOpen}
+            className={`${ghostButton} shrink-0`}
+          >
             Change
           </button>
         </section>

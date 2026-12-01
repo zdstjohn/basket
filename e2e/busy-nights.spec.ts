@@ -237,7 +237,7 @@ test("a night marked busy on one phone shows on the other without a reload", asy
   await expect(b.locator('[data-live="on"]')).toBeAttached();
   await expect(busyLine(b)).toContainText("Busy nights: Tue and Thu");
 
-  await busyLine(page).getByRole("button", { name: "Change" }).click();
+  await busyLine(page).getByRole("button", { name: "Change busy nights", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Busy nights" });
   await sheet.getByRole("radiogroup", { name: "Friday" }).getByRole("radio", { name: "This week" }).click();
   await expect(sheet).toContainText("Every Tuesday, and this Thursday and Friday.");

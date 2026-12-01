@@ -67,7 +67,7 @@ export function BusyNightsSheet({
   return (
     <Sheet label="Busy nights" title="Busy nights" onClose={onClose}>
       <div className="flex flex-col gap-3 px-4 pb-6">
-        <p className="text-small text-ink-soft">Busy nights get quick dinners: 30 minutes or less, slow cooker, or make-ahead.</p>
+        <p className="text-small text-ink-soft">Busy nights get quick dinners: 30 minutes or less, no-cook, slow cooker, or make-ahead.</p>
 
         {weekDays.map((d) => (
           <div key={d} className="flex items-center gap-3">

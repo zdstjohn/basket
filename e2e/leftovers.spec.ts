@@ -180,7 +180,7 @@ test("cook double with no set night, and back to the usual amount", async ({ pag
   await backToWeek(page);
 
   await open(page, "wed");
-  await page.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
+  await page.getByTestId("cook-double").getByRole("button", { name: "Change leftovers night", exact: true }).click();
   await picker(page).getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByTestId("cook-double").getByRole("button", { name: "Change" })).toBeFocused();
   await page.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
@@ -395,11 +395,14 @@ test("a dinner that is gone is explained on the week once the sheet closes", asy
   await setWeekMeal(sb, week.id, "wed", "dinner", null);
   await picker(page).getByRole("button", { name: "Cook double", exact: true }).click();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(page.getByTestId("week-notice")).toHaveRole("status");
+  // The notice is put into a live region that was already there, so it is read out.
+  await expect(page.getByTestId("week-status")).toHaveRole("status");
+  await expect(page.getByTestId("week-status").getByTestId("week-notice")).toBeVisible();
   await expect(page.getByTestId("week-notice")).toContainText("That dinner is gone.");
   await expect(dayRow(page, "wed")).toContainText("Add dinner");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByTestId("week-notice")).toHaveCount(0);
+  await expect(page.getByTestId("week-status")).toBeAttached();
 });
 
 test("a leftovers night keeps the allergy warning: on its tile, in the picker and on its sheet, with no leave-out or swap", async ({ page }) => {
