@@ -1102,6 +1102,15 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 - the "Slow cooker" / "Make ahead" line on result cards (the design's green; the live build uses ink with a clock icon, owner to rule);
 - the "more take longer" line under a quick-only list, and its "Show all N".
 
+**Phase (c) rollout list** (added 2026-12-01 by family phase (c) Task 13). Each of these is shot and checked in Butter and in Cast Iron:
+- the "Plan my week" button on This week;
+- the draft screen, with its drafted, already-planned, leftovers, left-open, finding and exhausted rows;
+- the budget swap line;
+- the New recipes control;
+- the Why this dinner sheet;
+- the "Added" line with Undo;
+- the "A regular" row on the dinner sheet.
+
 - [ ] **Step 1: Inventory.** From the seven `design.md` lists and the three legacy list files, write the table of what is left (file, phase, kind, owner stream) into the task report **before changing anything**. If it is more than about fifteen files, tell the controller: the work splits cleanly in two by folder (planning side and shopping-and-household side) and can run as two helpers with the same ownership rule as Streams A and B.
 - [ ] **Step 2: Add the screens** to `e2e/screens/later.ts` (with `setup` for states that need data: a cook-mode step with a timer running, a reminder permission denied, a plan draft, a sale list, a lunchbox with picks) and to `proof/shoot.spec.ts`'s state list.
 - [ ] **Step 3: Write the failing tests**, in the phase's own spec files:

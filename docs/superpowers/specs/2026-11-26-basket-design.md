@@ -24,6 +24,7 @@ Zdstjohn and his wife want the weekly grocery job to shrink to: pick the week's 
 ### Non-goals (v1)
 - Automatic checkout or payment (no store API allows it; also never wanted without approval).
 - Meal suggestions/recommendation engine (AI only turns the user's meals into ingredients).
+- 2026-12: Plan my week (family phase c) drafts from the household's own favorites with plain rules; see docs/superpowers/specs/2026-11-26-family-phase-c-design.md.
 - Nutrition or calorie tracking (portion scaling only).
 - Quantity-level pantry inventory (simple "have it" and "always have" toggles).
 - Native Android/iOS apps (installable web app covers both).

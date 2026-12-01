@@ -62,4 +62,4 @@
 - T9 Kroger: unpriceable AI rows re-offered every session, string date compare, old store's prices kept up to 24 h after a store change, no overall deadline, one log line per failing item.
 - T10 Find my dish: stale photo on tab switch mid-lookup, inert checkbox with a custom photo, `getElementById`, no body size limit before auth (Vercel caps bodies at 4.5 MB anyway), three-word retry can't broaden.
 - T11: vacuous pinned-control check, service worker untested in WebKit, safe areas not emulated (tonight's real-iPhone check is the test), trim not in `waitUntil`, eviction order.
-
+- Plan my week (phase c): Plan next week from Saturday (needs a next-week view); share a draft between phones; saved cuisine and protein tags if the word lists prove weak; Cook double as a Plan my week reason; variety for the vegetarian swap (Mom can get black beans three nights running: the rule reads only the main protein).
