@@ -1,6 +1,6 @@
 import { personLabel } from '@/lib/domain/flags';
-import { eatsRole, householdServings } from '@/lib/domain/portions';
-import { hasChange, liveChanges } from '@/lib/domain/scaling';
+import { householdServings } from '@/lib/domain/portions';
+import { hasChange, liveChanges, meatSkippers } from '@/lib/domain/scaling';
 import type { Meal, Person, Role } from '@/lib/domain/types';
 
 const isProtein = (role: Role): boolean => role === 'meat' || role === 'fish';
@@ -12,9 +12,7 @@ export function hasMeatOrFish(meal: Meal): boolean {
 
 /** People who eat none of the meat/fish in this meal: they get the swap (same rule as scaleMeal). */
 export function swapPeople(meal: Meal, people: Person[]): Person[] {
-  if (!hasMeatOrFish(meal)) return [];
-  const roles = [...new Set(meal.ingredients.filter((i) => isProtein(i.role)).map((i) => i.role))];
-  return people.filter((p) => roles.every((r) => !eatsRole(p.diet, r)));
+  return meatSkippers(meal, people);
 }
 
 export function joinNames(people: Person[]): string {

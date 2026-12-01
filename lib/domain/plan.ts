@@ -1,45 +1,39 @@
 // Plan my week's scorer: picks a dinner for each open night with plain points. Pure: cost comes in as an argument,
 // the clock is never read, nothing throws on empty input, and the same input always gives the same nights.
 import type { QuickReason } from './busy';
-import { matchFood } from './families';
-import { ingredientNames, isAllergyChange, mealFlags, type Flag } from './flags';
-import { eatsRole } from './portions';
+import { ingredientNames, mealFlags, type Flag } from './flags';
+import { hasListedSwap, meatSkippers } from './scaling';
 import type { Meal, Person } from './types';
 import { cuisineOf, mainProtein, type Cuisine, type Protein } from './variety';
 import { isRetired, lastHad, latestAnswer, summarize, type Dinner, type Verdict } from './verdicts';
 import type { Day } from './weeks';
 
-/** A link compared without its hash, query-free trailing slash or case of the host: also used by discover.ts. */
+/**
+ * A link compared without its hash, query-free trailing slash, case of the host, a leading `www.`, or http versus
+ * https: also used by discover.ts.
+ */
 export function urlKey(url: string): string {
   const raw = url.trim();
   try {
     const u = new URL(raw);
     const path = u.search === '' && u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
-    return `${u.protocol}//${u.host}${path === '/' && u.search === '' ? '' : path}${u.search}`;
+    const protocol = u.protocol === 'http:' ? 'https:' : u.protocol;
+    const host = u.host.replace(/^www\./, '');
+    return `${protocol}//${host}${path === '/' && u.search === '' ? '' : path}${u.search}`;
   } catch {
     const noHash = raw.split('#')[0];
     return noHash.includes('?') ? noHash : noHash.replace(/\/+$/, '');
   }
 }
 
-const isProteinRole = (role: string): boolean => role === 'meat' || role === 'fish';
-
-/** A swap saved for this person on one of the meal's meat or fish lines. */
-function hasSwapFor(meal: Meal, person: Person): boolean {
-  const lines = meal.ingredients.filter((i) => isProteinRole(i.role));
-  return (meal.personChanges ?? []).some((c) => c.personId === person.id && c.action === 'swap' && !!c.swap
-    && !isAllergyChange(c, person) && lines.some((l) => matchFood(c.food, l.canonical) !== null));
-}
-
 /**
  * People who eat none of the dinner's meat or fish (same rule as lib/week/note.ts swapPeople) and have no swap:
- * no vegSwap, no personChanges swap for them. [] for a meatless or everyone-vegetarian dinner.
+ * no vegSwap, and no personChanges swap for them that the list buys (`hasListedSwap`: a swap on a food they are
+ * never served, such as the meat itself, does not count). [] for a meatless or everyone-vegetarian dinner.
  */
 export function noSwapPeople(meal: Meal, people: Person[]): Person[] {
-  if (meal.everyoneVegetarian || meal.vegSwap) return [];
-  const roles = [...new Set(meal.ingredients.filter((i) => isProteinRole(i.role)).map((i) => i.role))];
-  if (roles.length === 0) return [];
-  return people.filter((p) => roles.every((r) => !eatsRole(p.diet, r)) && !hasSwapFor(meal, p));
+  if (meal.vegSwap) return [];
+  return meatSkippers(meal, people).filter((p) => !hasListedSwap(meal, p, people));
 }
 
 export interface PlanCandidate {
@@ -103,6 +97,8 @@ interface Ctx {
   running(c: PlanCandidate): boolean;
   noSwap(c: PlanCandidate): Person[];
   flags(c: PlanCandidate): Flag[];
+  /** Fixed nights whose dinner has no swap for someone: they count toward the one-night limit. */
+  fixedNoSwap: number;
   protein(m: Meal): Protein | null;
   cuisine(m: Meal): Cuisine | null;
 }
@@ -133,6 +129,7 @@ function context(input: PlanInput): Ctx {
     running: memo((c: PlanCandidate) => runs(c, input, flags(c))),
     noSwap: memo((c: PlanCandidate) => noSwapPeople(c.meal, input.people)),
     flags,
+    fixedNoSwap: input.fixed.filter((f) => f.meal !== null && noSwapPeople(f.meal, input.people).length > 0).length,
     protein: memo((m: Meal) => mainProtein(m)),
     cuisine: memo((m: Meal) => cuisineOf(m)),
   };
@@ -340,8 +337,9 @@ function eligible(ctx: Ctx, day: Day, others: Chosen, exclude: ReadonlySet<strin
   return source.filter((c) => !used.has(c.meal.id) && !exclude.has(c.meal.id) && ctx.running(c) && (!busy || c.quick !== null));
 }
 
+/** The week already holds its no-swap night: a fixed one or another drafted one. */
 const holdsNoSwap = (ctx: Ctx, others: Chosen): boolean => {
-  let n = 0;
+  let n = ctx.fixedNoSwap;
   for (const c of others.values()) if (ctx.noSwap(c).length > 0) n++;
   return n >= POINTS.noSwapNights;
 };
@@ -428,18 +426,24 @@ function finish(ctx: Ctx, s: State, extraRejected: Partial<Record<Day, string[]>
 // ---------------------------------------------------------------------------------------------------------------
 // planWeek and its steps
 
-function placeNewIn(ctx: Ctx, s: State): void {
+/** Fresh recipes best first, with the same no-swap penalty the nights use: a stable sort, so ties keep their order. */
+function freshOrder(ctx: Ctx): PlanCandidate[] {
+  const key = (c: PlanCandidate): number => (ctx.noSwap(c).length > 0 ? POINTS.noSwap : 0);
+  return ctx.input.fresh.map((c, i) => ({ c, i })).sort((a, b) => key(b.c) - key(a.c) || a.i - b.i).map((x) => x.c);
+}
+
+function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): void {
   const { input } = ctx;
   if (input.newCount <= 0 || input.fresh.length === 0) return;
   let count = [...s.chosen.values()].filter((c) => c.isNew).length;
   const used = new Set([...s.chosen.values()].map((c) => c.meal.id));
-  for (const f of input.fresh) {
+  for (const f of freshOrder(ctx)) {
     if (count >= input.newCount) break;
     if (used.has(f.meal.id) || !ctx.running(f)) continue;
     let best: { day: Day; total: number } | null = null;
     for (const day of s.order) {
       const cur = s.chosen.get(day);
-      if (!cur || cur.isNew) continue;
+      if (!cur || cur.isNew || kept.has(day)) continue;
       if (input.busy.includes(day) && f.quick === null) continue;
       if (rejectedOn(input, day).has(f.meal.id)) continue;
       const others = without(s.chosen, day);
@@ -530,7 +534,7 @@ export function planWeek(input: PlanInput, keep: Night[] = []): Night[] {
   }
 
   // 5. New recipes, unless every night was kept.
-  if (busyFirst.length > 0) placeNewIn(ctx, s);
+  if (busyFirst.length > 0) placeNewIn(ctx, s, kept);
 
   // 6. Money.
   budgetIn(ctx, s, kept);

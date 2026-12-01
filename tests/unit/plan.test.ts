@@ -299,9 +299,20 @@ describe('no swap (P10)', () => {
     expect(noSwapPeople(jambalaya, familyOfFive)).toEqual([]);
   });
 
-  it('names nobody once a swap is saved for her', () => {
+  it('still names her for a swap the list ignores (on a meat line she is never served)', () => {
     const swapped: Meal = { ...bake, personChanges: [{ personId: 'mom', food: 'boneless chicken thighs', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }] };
-    expect(noSwapPeople(swapped, familyOfFive)).toEqual([]);
+    expect(noSwapPeople(swapped, familyOfFive).map((p) => p.id)).toEqual(['mom']);
+    const pts = scoreNight(cand(swapped), 'mon', new Map(), input());
+    expect(point(pts, 'no_swap')).toEqual({ key: 'no_swap', points: -50, people: ['mom'] });
+  });
+
+  it('names nobody once a swap the list honours is saved for her', () => {
+    const withPotatoes: Meal = {
+      ...bake,
+      ingredients: [...bake.ingredients, { canonical: 'potatoes', amount: 2, unit: 'lb', role: 'produce' }],
+      personChanges: [{ personId: 'mom', food: 'potatoes', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }],
+    };
+    expect(noSwapPeople(withPotatoes, familyOfFive)).toEqual([]);
   });
 
   it('names nobody for a pescatarian at a fish dinner', () => {
@@ -314,12 +325,70 @@ describe('no swap (P10)', () => {
     expect(noSwapPeople({ ...bake, everyoneVegetarian: true }, familyOfFive)).toEqual([]);
   });
 
-  it('matches swapPeople, less anyone with a saved swap', () => {
+  it('matches swapPeople, less anyone with a swap the list honours', () => {
     const people = familyOfFive.map((p) => (p.id === 'son' ? { ...p, diet: 'vegetarian' as const } : p));
     expect(noSwapPeople(bake, people)).toEqual(swapPeople(bake, people));
-    const sonSwap: Meal = { ...bake, personChanges: [{ personId: 'son', food: 'chicken thighs', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }] };
-    expect(noSwapPeople(sonSwap, people)).toEqual(swapPeople(sonSwap, people).filter((p) => p.id !== 'son'));
-    expect(noSwapPeople(sonSwap, people).map((p) => p.id)).toEqual(['mom']);
+    // A swap on the chicken is never bought (he is not served chicken), so he is still named.
+    const ignored: Meal = { ...bake, personChanges: [{ personId: 'son', food: 'chicken thighs', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }] };
+    expect(noSwapPeople(ignored, people)).toEqual(swapPeople(ignored, people));
+    expect(noSwapPeople(ignored, people).map((p) => p.id)).toEqual(['mom', 'son']);
+    const honoured: Meal = {
+      ...bake,
+      ingredients: [...bake.ingredients, { canonical: 'potatoes', amount: 2, unit: 'lb', role: 'produce' }],
+      personChanges: [{ personId: 'son', food: 'potatoes', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }],
+    };
+    expect(noSwapPeople(honoured, people)).toEqual(swapPeople(honoured, people).filter((p) => p.id !== 'son'));
+  });
+
+  it('counts a fixed no-swap night toward the one-night limit', () => {
+    const fixed = [
+      { day: 'wed' as Day, meal: falafel, sourceUrl: null, foods: [] },
+      { day: 'fri' as Day, meal: falafel, sourceUrl: null, foods: [] },
+    ];
+    const stew: Meal = { ...falafel, id: 'stew', name: 'Chickpea stew', ingredients: [{ canonical: 'chickpeas', amount: 2, unit: 'can', role: 'veg_protein' }, { canonical: 'spinach', amount: 1, unit: 'bunch', role: 'produce' }] };
+    const base = { open: ['thu'] as Day[], verdicts: [verdict('chicken-bake-2', 5, 5)], pool: [cand(bake2), cand(stew)] };
+    // On points alone the bake wins Thursday, between two chickpea dinners.
+    expect(picks(planWeek(input({ ...base, fixed })))).toEqual([['thu', 'chicken-bake-2']]);
+    // With a no-swap dinner already planned on Tuesday, Thursday takes the other choice.
+    const withBake = [...fixed, { day: 'tue' as Day, meal: bake, sourceUrl: null, foods: [] }];
+    expect(picks(planWeek(input({ ...base, fixed: withBake })))).toEqual([['thu', 'stew']]);
+  });
+
+  describe('stricter once a night has a dinner', () => {
+    const verdicts = [verdict('chicken-bake', 5, 5), verdict('chicken-bake-2', 5, 5)];
+    const night = (day: Day, mealId: string, exhausted = false): Night =>
+      (exhausted ? { day, kind: 'draft', mealId, isNew: false, points: [], addsCents: null, exhausted: true }
+        : { day, kind: 'draft', mealId, isNew: false, points: [], addsCents: null });
+
+    it('Try another never brings a second no-swap night: it keeps the pick and sets exhausted', () => {
+      const base = input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(bake2), cand(pilaf)] });
+      const after = tryAnother(base, [night('mon', 'chicken-bake'), night('wed', 'pilaf')], 'wed');
+      expect(picks(after)).toEqual([['mon', 'chicken-bake'], ['wed', 'pilaf']]);
+      expect(draft(after, 'wed').exhausted).toBe(true);
+    });
+
+    it('the exhausted recheck does not count a no-swap dinner as an alternative', () => {
+      const base = input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(bake2), cand(pilaf)] });
+      const after = tryAnother(base, [night('mon', 'chicken-bake'), night('wed', 'pilaf', true)], 'mon');
+      // Monday moves to the other bake; the freed bake is no alternative for Wednesday.
+      expect(picks(after)).toEqual([['mon', 'chicken-bake-2'], ['wed', 'pilaf']]);
+      expect(draft(after, 'wed').exhausted).toBe(true);
+    });
+
+    it('budgetPass never trades in a second no-swap night', () => {
+      const pricey = cand({ ...pilaf, id: 'pricey', name: 'Pricey pilaf' });
+      const base = input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(bake2), pricey], prices: { pricey: 9000 } });
+      const { nights, swapped } = budgetPass(base, [night('mon', 'chicken-bake'), night('wed', 'pricey')], ['mon']);
+      expect(swapped).toEqual([]);
+      expect(picks(nights)).toEqual([['mon', 'chicken-bake'], ['wed', 'pricey']]);
+    });
+
+    it('placeNew never puts a no-swap recipe beside another no-swap night', () => {
+      const newBake = newCand({ ...bake }, 'https://example.com/new-bake');
+      const base = input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(pilaf)], fresh: [newBake], newCount: 1 });
+      const after = placeNew(base, [night('mon', 'chicken-bake'), night('wed', 'pilaf')]);
+      expect(picks(after)).toEqual([['mon', newBake.meal.id], ['wed', 'pilaf']]);
+    });
   });
 
   it('a no-swap dinner loses to any other in-running dinner', () => {
@@ -453,6 +522,19 @@ describe('new recipes', () => {
     expect(nights.some((n) => n.kind === 'draft' && n.isNew)).toBe(false);
   });
 
+  it('never puts a new recipe on a kept night', () => {
+    const keptVerdicts = [verdict('soup', 5, 5)];
+    const kept: Night[] = [{ day: 'wed', kind: 'draft', mealId: 'falafel', isNew: false, points: [], addsCents: null }];
+    const nights = planWeek(input({ open: ['mon', 'wed'], verdicts: keptVerdicts, pool: [cand(soup), cand(falafel)], fresh: [lentil], newCount: 1 }), kept);
+    expect(picks(nights)).toEqual([['mon', lentil.meal.id], ['wed', 'falafel']]);
+  });
+
+  it('places a meatless or swappable new recipe before one with no swap for Mom', () => {
+    const noSwapNew = newCand({ ...chickenBake, vegSwap: null, name: 'Loved chicken bake' }, 'https://example.com/loved-bake', { loved: 5 });
+    const nights = planWeek(input({ open, verdicts, pool, fresh: [noSwapNew, lentil], newCount: 1 }));
+    expect(nights.filter((n) => n.kind === 'draft' && n.isNew).map((n) => (n as { mealId: string }).mealId)).toEqual([lentil.meal.id]);
+  });
+
   it('places one recipe per night, up to newCount', () => {
     const second = newCand({ ...lentil.meal, name: 'Black bean tacos' }, 'https://example.com/tacos');
     const nights = planWeek(input({ open, verdicts, pool, fresh: [lentil, second], newCount: 2 }));
@@ -468,6 +550,9 @@ describe('urlKey', () => {
     ['https://example.com/soup/?id=4', 'https://example.com/soup/?id=4'],
     ['https://example.com/', 'https://example.com'],
     ['not a link/', 'not a link'],
+    ['http://example.com/soup', 'https://example.com/soup'],
+    ['https://www.example.com/soup', 'https://example.com/soup'],
+    ['http://WWW.Example.com/Soup/#top', 'https://example.com/Soup'],
   ])('%s → %s', (url, key) => {
     expect(urlKey(url)).toBe(key);
   });

@@ -48,6 +48,22 @@ export function liveChanges(meal: Meal, people: Person[]): PersonChange[] {
 }
 
 /**
+ * People who eat none of the meal's meat or fish: the people the vegetarian swap is for (the rule `scaleMeal` uses).
+ * [] for a meal with no meat or fish, or one everyone eats as vegetarian.
+ */
+export function meatSkippers(meal: Meal, people: Person[]): Person[] {
+  if (meal.everyoneVegetarian) return [];
+  const roles = [...new Set(meal.ingredients.map((i) => i.role).filter((r) => r === 'meat' || r === 'fish'))];
+  if (roles.length === 0) return [];
+  return people.filter((p) => roles.every((r) => !eatsRole(p.diet, r)));
+}
+
+/** True when the list buys a swap for this person: a `swap` change of theirs that `liveChanges` keeps. */
+export function hasListedSwap(meal: Meal, person: Person, people: Person[]): boolean {
+  return liveChanges(meal, people).some((c) => c.personId === person.id && c.action === 'swap' && !!c.swap);
+}
+
+/**
  * The one rule for who eats a line: people who eat its role (the diet rule) and have no change
  * whose food matches it. `scaleMeal`, `changeNotes` and the cut-to count all call this.
  */
