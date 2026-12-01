@@ -6,6 +6,13 @@
 -- Apply BEFORE deploying the code that uses it, in one transaction: `psql -1 -v ON_ERROR_STOP=1 -f 0020_family_phase_b.sql`
 -- (the file has no begin/commit of its own, because `supabase db push` and `supabase start` already run each migration
 -- in a transaction). The app that reads leftover_of and busy_days must not go live before these columns exist.
+-- The lock_timeout below makes the alter tables give up after 5 s instead of queueing behind a long transaction and
+-- blocking the live app; if it gives up, nothing was applied, so run it again a little later.
+-- After applying by hand, record it so a later `supabase db push` does not replay it (a replay is harmless, but tidy):
+--   insert into supabase_migrations.schema_migrations (version, name) values ('0020', 'family_phase_b') on conflict do nothing;
+-- Check with `select busy_days from public.weeks limit 1;` before deploying.
+
+set local lock_timeout = '5s';
 
 alter table public.households
   add column if not exists busy_days text[] not null default '{}'

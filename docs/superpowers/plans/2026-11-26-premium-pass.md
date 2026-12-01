@@ -1095,7 +1095,7 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 - the night picker, both as "Cook double" and as "Move the leftovers";
 - the Leftovers row on the week;
 - the leftovers sheet;
-- the "Busy" word on day rows, and "+ Add a quick dinner";
+- the "Busy" chip on the week's tiles, and "Add a quick dinner" with its Plus icon on an empty busy night;
 - the busy line under the week;
 - the busy nights sheet (seven segmented rows);
 - the busy banner on Add a meal, with its on/off control;
