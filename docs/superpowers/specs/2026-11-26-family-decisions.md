@@ -12,3 +12,10 @@
 - M13: when one dinner has several allergens, name each allergy with its people: "Tree nuts: Daughter (4) · Sesame: Grandma Bernadette-Marguerite". This is a safety clarity change to the approved artboard 12; the owner is told.
 - Swap copy "Adds zucchini to the list" (no amounts), and the six first-swap guesses pinned in Task 2, are accepted.
 - Spoonacular terms on storing steps: the controller checks before a2 (Task 10 Step 6); the fallback is to keep the link and credit only.
+
+## Phases b-h (owner, 20:02)
+- All 60 screens for phases b, c, e, d, f, g, h are APPROVED as drawn (canvas 50edaf90, pages b-h).
+- All 28 design questions: use the designers' recommended answer (each phase's questions.md, the option marked "recommended").
+- h: both, the usuals first (h1), then day-by-day (h2).
+- d: a real sale is at least 10% under the median of what the product actually cost in earlier weeks (sale price if it had one, else regular), not the regular tag.
+- Controller rulings from the designer reports: c's weekly price collection moves to d (c Q1 = A). The b branch is family-b, cut from fm-cart. Cron names are shared by d and g (cron_ok, cron_secret, app_url, CRON_SECRET, /api/cron/*); whichever ships first sets them up. c's artboard 04 copy uses "It goes on the list too." (no pronoun stored).

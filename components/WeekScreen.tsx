@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChevronRight, History } from "lucide-react";
+import { ChevronRight, History, X } from "lucide-react";
 import { BudgetSentence } from "@/components/BudgetSentence";
+import { BusyLine } from "@/components/busy/BusyLine";
+import { BusyNightsSheet } from "@/components/busy/BusyNightsSheet";
 import { FlagLines } from "@/components/flags/FlagLines";
+import { LeftoverSheet } from "@/components/leftovers/LeftoverSheet";
 import { MealSheet } from "@/components/MealSheet";
 import { MealTile } from "@/components/MealTile";
 import { Sheet } from "@/components/Sheet";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
@@ -22,7 +25,9 @@ import { useWeekList } from "@/lib/useWeekList";
 import { copyWeek } from "@/lib/db/queries/weeks";
 import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
+import { busyDays as allBusyDays } from "@/lib/domain/busy";
 import { findFlags, ingredientNames } from "@/lib/domain/flags";
+import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import { useFlipList } from "@/lib/motion/flip";
@@ -33,6 +38,7 @@ import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { barAboveNav, quietLink } from "@/lib/ui";
 import { dayShort, formatWeekRange } from "@/lib/week/format";
+import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
@@ -75,6 +81,9 @@ export function WeekScreen({ household }: { household: Household }) {
   const [confirming, setConfirming] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busyOpen, setBusyOpen] = useState(false);
 
   // Meals whose photo turned out too small for a hero this session, and the widths already written back.
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
@@ -131,27 +140,42 @@ export function WeekScreen({ household }: { household: Household }) {
   const forDay = (d: Day) => data?.weekMeals.find((m) => m.day === d && m.slot === slot) ?? null;
   const open = openDay && data ? forDay(openDay) : null;
   const openMeal = open && data ? (data.meals.get(open.meal_id) ?? null) : null;
+  const mealNames = Object.fromEntries([...(data?.meals ?? [])].map(([id, m]) => [id, m.name]));
+  const busyDays = data ? allBusyDays(data.busy.every, data.busy.thisWeek) : [];
 
   const today = todayIn(household.time_zone);
   const tonight = data ? (days.find((d) => dinnerDate(data.week.week_start, d) === today) ?? null) : null;
 
-  /** What a day shows: its meal, the allergy lines to keep in view, the note and the photo. */
+  /** What a day shows: its name, the allergy lines to keep in view, the note and the photo. A leftovers night is named "Leftovers". */
   const dayInfo = (d: Day) => {
     const wm = forDay(d);
     const meal = wm && data ? data.meals.get(wm.meal_id) : null;
     if (!wm || !meal || !data) return null;
     const domain = toMeal(meal);
     const flags = data.people.length > 0 ? findFlags(ingredientNames(domain), data.people).filter((f) => f.kind === "allergy") : [];
+    const lines = flags.length > 0 ? <FlagLines flags={flags} people={data.people} onPhoto={false} /> : null;
+    const photo = data.photos[meal.id] ?? null;
+    if (isLeftover(wm)) {
+      const cook = cookNightOf(data.weekMeals, wm);
+      // With its cooking night missing from the week, the note is the meal's name alone.
+      const note = cook ? leftoverRowNote(meal.name, cook.day as Day) : meal.name;
+      return { meal, name: "Leftovers", favorite: false, photo, note, tileNote: note, lines, flags };
+    }
+    const servingsOverride = wm.servings_override === null ? null : Number(wm.servings_override);
+    const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
+    const note = dayNote(domain, data.people, servingsOverride, meal.source_url, double);
     return {
       meal,
-      photo: data.photos[meal.id] ?? null,
-      note: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override), meal.source_url),
+      name: meal.name,
+      favorite: meal.is_favorite,
+      photo,
+      note,
       // A tile keeps what is different about the night (leftovers, a person's change), not the "everyone" default.
-      tileNote: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override), meal.source_url)
+      tileNote: note
         .split(" · ")
         .filter((part) => part !== "Everyone vegetarian" && part !== "Everyone eats this")
         .join(" · "),
-      lines: flags.length > 0 ? <FlagLines flags={flags} people={data.people} onPhoto={false} /> : null,
+      lines,
       flags,
     };
   };
@@ -227,7 +251,10 @@ export function WeekScreen({ household }: { household: Household }) {
   async function openDinner(d: Day) {
     // A second tap before the sheet is there (a double tap) does nothing; a tap while a transition plays is still a tap.
     if (open || pending.current) return;
-    const from = photoBoxOf(d);
+    setNotice(null);
+    // A leftovers night opens its own sheet, which has no photo to grow into: it just slides up.
+    const leftoverNight = forDay(d);
+    const from = leftoverNight && isLeftover(leftoverNight) ? null : photoBoxOf(d);
     if (!from || prefersReducedMotion() || !supportsViewTransitions()) {
       setGrown(false);
       setOpenDay(d);
@@ -294,12 +321,13 @@ export function WeekScreen({ household }: { household: Household }) {
 
   const tile = (d: Day) => {
     const info = dayInfo(d);
-    if (!info || !data) return <OpenDay day={d} slot={slot} tonight={d === tonight} wide={d === tonight} />;
+    const busy = busyDays.includes(d);
+    if (!info || !data) return <OpenDay day={d} slot={slot} tonight={d === tonight} wide={d === tonight} busy={busy} />;
     const { meal } = info;
     const isTonight = d === tonight;
     return (
       <MealTile
-        name={meal.name}
+        name={info.name}
         photo={info.photo}
         preview={meal.photo_preview}
         width={meal.photo_width}
@@ -307,7 +335,8 @@ export function WeekScreen({ household }: { household: Household }) {
         stampTone={isTonight ? "tonight" : "day"}
         note={info.tileNote}
         lines={info.lines}
-        favorite={meal.is_favorite}
+        favorite={info.favorite}
+        busy={busy}
         onOpen={() => void openDinner(d).catch(() => {})}
         imgRef={widthRef(meal.id)}
       />
@@ -345,14 +374,15 @@ export function WeekScreen({ household }: { household: Household }) {
         {data && heroDay && tonightInfo && (
           <TonightHero
             day={heroDay}
-            name={tonightInfo.meal.name}
+            name={tonightInfo.name}
             photo={tonightInfo.photo}
             preview={tonightInfo.meal.photo_preview}
             width={tonightInfo.meal.photo_width}
             credit={tonightInfo.meal.photo_credit}
             note={tonightInfo.note}
             lines={tonightInfo.flags.length > 0 ? <FlagLines flags={tonightInfo.flags} people={data.people} onPhoto /> : null}
-            favorite={tonightInfo.meal.is_favorite}
+            favorite={tonightInfo.favorite}
+            busy={busyDays.includes(heroDay)}
             onOpen={() => void openDinner(heroDay).catch(() => {})}
             reveal={revealProps(HERO)}
             onDemote={() => demote(tonightInfo.meal.id)}
@@ -371,6 +401,15 @@ export function WeekScreen({ household }: { household: Household }) {
             <Icon icon={ChevronRight} size={18} />
           </Link>
         </div>
+
+        {notice && (
+          <div className="bk-gutter mt-2">
+            <div role="status" data-testid="week-notice" className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
+              <p className="min-w-0 flex-1">{notice}</p>
+              <IconButton icon={X} size={18} label="Dismiss" onClick={() => setNotice(null)} />
+            </div>
+          </div>
+        )}
 
         {data && card && data.people.length > 0 && (
           <VerdictCard
@@ -416,6 +455,7 @@ export function WeekScreen({ household }: { household: Household }) {
               })}
             </div>
           )}
+          {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
         </section>
       </div>
 
@@ -433,7 +473,28 @@ export function WeekScreen({ household }: { household: Household }) {
         </ButtonLink>
       </div>
 
-      {data && openDay && open && openMeal && (
+      {data && openDay && open && openMeal && isLeftover(open) && (
+        <LeftoverSheet
+          sb={sb}
+          leftover={open}
+          cook={cookNightOf(data.weekMeals, open)}
+          meal={openMeal}
+          photo={data.photos[openMeal.id] ?? null}
+          people={data.people}
+          nights={data.weekMeals}
+          mealNames={mealNames}
+          weekDays={days}
+          busyDays={busyDays}
+          onClose={() => {
+            setOpenDay(null);
+            setGrown(false);
+          }}
+          onNotice={setNotice}
+          onChanged={reload}
+        />
+      )}
+
+      {data && openDay && open && openMeal && !isLeftover(open) && (
         <MealSheet
           sb={sb}
           householdId={household.id}
@@ -442,12 +503,29 @@ export function WeekScreen({ household }: { household: Household }) {
           day={openDay}
           photo={data.photos[openMeal.id] ?? null}
           people={data.people}
+          nights={data.weekMeals}
+          mealNames={mealNames}
+          weekDays={days}
+          busyDays={busyDays}
           enter={grown ? "none" : "slide"}
           onGrownClose={grown ? () => void closeDinner() : undefined}
           onClose={() => {
             setOpenDay(null);
             setGrown(false);
           }}
+          onNotice={setNotice}
+          onChanged={reload}
+        />
+      )}
+
+      {data && busyOpen && (
+        <BusyNightsSheet
+          sb={sb}
+          householdId={household.id}
+          weekId={data.week.id}
+          weekDays={days}
+          busy={data.busy}
+          onClose={() => setBusyOpen(false)}
           onChanged={reload}
         />
       )}

@@ -24,6 +24,7 @@ export function MealTile({
   trailing,
   imgRef,
   hint,
+  busy = false,
 }: {
   name: string;
   photo: string | null;
@@ -38,6 +39,8 @@ export function MealTile({
   trailing?: ReactNode;
   imgRef?: Ref<HTMLImageElement>;
   hint?: boolean;
+  /** A busy night: the word "Busy" under the day stamp (color never carries it alone). */
+  busy?: boolean;
 }) {
   const body = (
     <>
@@ -59,11 +62,17 @@ export function MealTile({
             }`}
           >
             {stamp}
+            {busy && (
+              <span aria-hidden="true" className="block text-ink-soft">
+                Busy
+              </span>
+            )}
           </span>
         )}
       </span>
       <span className="block px-2.5 py-2">
         <span className="line-clamp-2 break-words text-small font-semibold">{name}</span>
+        {busy && <span className="sr-only">, busy night</span>}
         {note && <span className="line-clamp-2 text-label text-ink-soft">{note}</span>}
         {lines}
         {favorite && (

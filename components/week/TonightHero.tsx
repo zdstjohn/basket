@@ -28,6 +28,7 @@ export function TonightHero({
   onDemote,
   imgRef,
   reveal,
+  busy = false,
 }: {
   day: Day;
   name: string;
@@ -43,6 +44,8 @@ export function TonightHero({
   imgRef?: Ref<HTMLImageElement>;
   /** The open reveal, on the words only: the photo never fades or moves, so the largest paint is not held back. */
   reveal?: { className: string; style?: CSSProperties; onAnimationEnd?: (e: AnimationEvent<HTMLElement>) => void };
+  /** A busy night: the word "Busy" under the label (color never carries it alone). */
+  busy?: boolean;
 }) {
   return (
     <div data-testid={`day-row-${day}`} data-tonight>
@@ -68,7 +71,13 @@ export function TonightHero({
             className={`relative block px-4 pb-3 pt-12 ${reveal?.className ?? ""}`}
           >
             <span className="block text-label bk-caps text-on-photo-accent">Tonight · {dayName(day)}</span>
+            {busy && (
+              <span aria-hidden="true" className="block text-label text-on-photo">
+                Busy
+              </span>
+            )}
             <span className="mt-0.5 line-clamp-2 break-words font-display text-title text-on-photo">{name}</span>
+            {busy && <span className="sr-only">, busy night</span>}
             {lines}
             {(note || credit) && (
               <span className="mt-0.5 flex justify-between gap-2 text-label text-on-photo">

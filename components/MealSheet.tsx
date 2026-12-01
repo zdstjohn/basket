@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark, ChevronRight, X } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
+import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
+import { leftoverFailure } from "@/components/leftovers/errors";
+import { NightPicker } from "@/components/leftovers/NightPicker";
+import { useOnline } from "@/components/leftovers/useOnline";
 import { DislikeBox } from "@/components/flags/DislikeBox";
 import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
@@ -11,16 +15,16 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { Qty } from "@/components/ui/Qty";
-import { Stepper } from "@/components/ui/Stepper";
 import { ErrorBanner } from "@/components/ui/states";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AllergySwapError, setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
-import { setWeekMeal } from "@/lib/db/queries/weeks";
+import { cookDouble, DinnerGoneError, setWeekMeal, usualAmount } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
 import { flagAmount, mealFlags } from "@/lib/domain/flags";
+import { cookState, defaultChoice, doubleServings, nightChoices } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { Person, PersonChange } from "@/lib/domain/types";
@@ -32,6 +36,7 @@ import { siteName } from "@/lib/recipes/sites";
 import { servingsText } from "@/lib/text/typography";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
+import { swapDoubleLine, takeOffNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 
 /** A planned dinner opened from the week: photo, link to the recipe, leftovers, favorite, take it off. */
@@ -43,7 +48,12 @@ export function MealSheet({
   day,
   photo,
   people,
+  nights,
+  mealNames,
+  weekDays,
+  busyDays,
   onClose,
+  onNotice,
   onChanged,
   enter = "slide",
   onGrownClose,
@@ -55,7 +65,13 @@ export function MealSheet({
   day: Day;
   photo: string | null;
   people: Person[];
+  nights: WeekMeal[];
+  mealNames: Record<string, string>;
+  weekDays: Day[];
+  busyDays: Day[];
   onClose: () => void;
+  /** A line for the week to show once this sheet is gone (e.g. the dinner vanished). */
+  onNotice?: (text: string) => void;
   onChanged: () => Promise<void>;
   /** "none" when the photo grew into the sheet (a view transition), so the sheet does not also slide. */
   enter?: "slide" | "none";
@@ -90,7 +106,20 @@ export function MealSheet({
   }
   const base = householdServings(people);
   const override = weekMeal.servings_override === null ? null : Number(weekMeal.servings_override);
-  const extra = override === null ? 0 : Math.max(0, Math.round((override - base) * 10) / 10);
+  const online = useOnline();
+  const [view, setView] = useState<"main" | "pick">("main");
+  // Focus goes back to the button that opened the picker (Cook double, or Change once it is doubled).
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasPicking = useRef(false);
+  useEffect(() => {
+    if (view === "pick") wasPicking.current = true;
+    else if (wasPicking.current) {
+      wasPicking.current = false;
+      opener.current?.focus();
+    }
+  }, [view]);
+  const state = cookState(weekMeal, nights, base);
+  const leftoverNight = state.kind === "double" ? state.night : null;
   const domainMeal = toMeal(meal);
   const flags = people.length === 0 ? [] : mealFlags(domainMeal, people);
   const asTile = demoted || photoVerdict("hero", meal.photo_width) === "demote";
@@ -126,11 +155,32 @@ export function MealSheet({
       await setMealPhoto(sb, meal.id, { path });
     }, "We couldn’t save that photo. Try again.");
 
-  const setLeftovers = (n: number) =>
-    run(
-      () => setWeekMeal(sb, weekMeal.week_id, day, weekMeal.slot, meal.id, n > 0 ? base + n : null),
-      "We couldn’t change that. Try again.",
-    );
+  const choices = nightChoices({ cookDay: day, slot: weekMeal.slot, weekDays, rows: nights, busy: busyDays, cookId: weekMeal.id });
+  const takenNames: Record<string, string> = {};
+  for (const c of choices) if (c.taken === "dinner" && c.takenMealId) takenNames[c.day] = mealNames[c.takenMealId] ?? "A dinner";
+  const [pickError, setPickError] = useState<string | null>(null);
+
+  /** Runs a leftovers change from the picker; on success the sheet goes back to the main view (the done box is the confirmation). */
+  async function changeLeftovers(action: () => Promise<void>, picked: Day | null) {
+    setBusy(true);
+    setPickError(null);
+    try {
+      await action();
+      await onChanged();
+      setView("main");
+    } catch (e) {
+      // The other phone may have changed the week: rebuild the choices from fresh rows.
+      await onChanged().catch(() => undefined);
+      if (e instanceof DinnerGoneError) {
+        onNotice?.(e.message);
+        onClose();
+        return;
+      }
+      setPickError(leftoverFailure(e, picked, "We couldn’t change that. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // A failed save throws, so the sheet says so and stays open. A failed reload after it does not: the save held,
   // so the sheet closes and the week shows its own "Couldn’t load this week." (realtime also brings the change).
@@ -142,6 +192,31 @@ export function MealSheet({
   // Leave out or swap saves at once, so a favorite remembers it.
   const saveChanges = (next: PersonChange[]) =>
     run(async () => void (await setPersonChanges(sb, meal.id, next)), "We couldn’t change that. Try again.");
+
+  if (view === "pick") {
+    return (
+      <Sheet label={meal.name} enter={enter} onClose={onClose}>
+        <NightPicker
+          mode="cook"
+          mealName={meal.name}
+          cookDay={day}
+          choices={choices}
+          takenNames={takenNames}
+          swapLine={swapDoubleLine(domainMeal, people)}
+          initial={defaultChoice(choices)}
+          busy={busy}
+          error={pickError}
+          showUsual={state.kind !== "usual"}
+          onConfirm={(picked) => void changeLeftovers(() => cookDouble(sb, weekMeal, doubleServings(base), picked), picked)}
+          onUsual={() => void changeLeftovers(() => usualAmount(sb, weekMeal), null)}
+          onBack={() => {
+            setPickError(null);
+            setView("main");
+          }}
+        />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet label={meal.name} enter={enter} onClose={onClose}>
@@ -167,7 +242,7 @@ export function MealSheet({
           {credit && <p className="text-label text-ink-soft">Photo: {credit}</p>}
         </div>
 
-        <p className="text-small text-ink">{dayNote(domainMeal, people, override, meal.source_url)}</p>
+        <p className="text-small text-ink">{dayNote(domainMeal, people, override, meal.source_url, state.kind === "double")}</p>
         <AllergyBox flags={flags} people={people} className="" />
         {flags.filter((f) => f.kind === "dislike").map((f) => (
           <DislikeBox
@@ -217,21 +292,7 @@ export function MealSheet({
           </section>
         )}
 
-        {/* CookDoubleRow (a later plan) goes here, just before the controls. */}
-
-        <div className="flex items-center justify-between gap-3 border-y border-line py-2">
-          <p className="text-small font-semibold">Leftovers: +{servingsText(extra)}</p>
-          <Stepper
-            value={extra}
-            min={0}
-            max={12}
-            fewerLabel="Fewer leftovers"
-            moreLabel="More leftovers"
-            onChange={(n) => {
-              if (!busy) void setLeftovers(n);
-            }}
-          />
-        </div>
+        <CookDoubleRow state={state} disabled={busy} offline={!online} buttonRef={opener} onOpen={() => setView("pick")} />
 
         <label className={`${ghostButton} bk-focus-within cursor-pointer`}>
           Change photo
@@ -257,18 +318,21 @@ export function MealSheet({
           <Icon icon={Bookmark} size={18} />
           {meal.is_favorite ? "Remove from favorites" : "Save as a favorite"}
         </Button>
-        <Button
-          variant="danger"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              await setWeekMeal(sb, weekMeal.week_id, day, weekMeal.slot, null);
-              onClose();
-            }, "We couldn’t take that off. Try again.")
-          }
-        >
-          Take off {dayName(day)}
-        </Button>
+        <div className="flex flex-col gap-1">
+          {takeOffNote(leftoverNight) && <p className="text-small text-ink-soft">{takeOffNote(leftoverNight)}</p>}
+          <Button
+            variant="danger"
+            disabled={busy || !online}
+            onClick={() =>
+              void run(async () => {
+                await setWeekMeal(sb, weekMeal.week_id, day, weekMeal.slot, null);
+                onClose();
+              }, "We couldn’t take that off. Try again.")
+            }
+          >
+            Take off {dayName(day)}
+          </Button>
+        </div>
         {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry ?? undefined} />}
       </div>
       {editingFacts && (

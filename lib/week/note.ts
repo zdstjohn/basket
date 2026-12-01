@@ -39,8 +39,15 @@ export function changeNotes(meal: Meal, people: Person[]): string[] {
 /**
  * The line under a meal on the week: who eats something else, and leftovers. `sourceUrl` is the meal's link: a meal
  * typed by hand with a line still "Other" may be meat, so it gets no vegetarian line (see `unsureVegetarian`).
+ * `double` is true when the night is cooking double (a leftovers night follows it); the note then says "cooking double".
  */
-export function dayNote(meal: Meal, people: Person[], servingsOverride: number | null, sourceUrl: string | null = null): string {
+export function dayNote(
+  meal: Meal,
+  people: Person[],
+  servingsOverride: number | null,
+  sourceUrl: string | null = null,
+  double = false,
+): string {
   let main: string | null;
   if (!hasMeatOrFish(meal)) {
     main = unsureVegetarian(meal, sourceUrl) ? null : 'Everyone vegetarian';
@@ -56,9 +63,13 @@ export function dayNote(meal: Meal, people: Person[], servingsOverride: number |
     else if (meal.vegSwap) main = `${joinNames(skipping)}: ${meal.vegSwap.canonical} instead`;
     else main = `${joinNames(skipping)}: no swap yet`;
   }
-  const extra =
-    servingsOverride === null ? 0 : Math.round((servingsOverride - householdServings(people)) * 10) / 10;
-  const parts = [...(main === null ? [] : [main]), ...(extra > 0 ? [`+${num(extra)} for leftovers`] : []), ...changeNotes(meal, people)];
+  const household = householdServings(people);
+  const isDouble =
+    household > 0 &&
+    (double || (servingsOverride !== null && Math.abs(servingsOverride - 2 * household) <= 0.06));
+  const extra = servingsOverride === null ? 0 : Math.round((servingsOverride - household) * 10) / 10;
+  const servingsNote = isDouble ? ['cooking double'] : extra > 0 ? [`+${num(extra)} for leftovers`] : [];
+  const parts = [...(main === null ? [] : [main]), ...servingsNote, ...changeNotes(meal, people)];
   return parts.join(' · ');
 }
 

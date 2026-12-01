@@ -8,15 +8,19 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   options: { id: T; label: string }[];
   value: T;
   onChange: (id: T) => void;
+  /** Looks and reads as disabled but keeps focus (aria-disabled), and ignores taps and arrow keys. */
+  disabled?: boolean;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function move(from: number, step: number) {
+    if (disabled) return;
     const next = (from + step + options.length) % options.length;
     onChange(options[next].id);
     refs.current[next]?.focus();
@@ -35,8 +39,11 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={on}
+            aria-disabled={disabled || undefined}
             tabIndex={on || (i === 0 && !options.some((x) => x.id === value)) ? 0 : -1}
-            onClick={() => onChange(o.id)}
+            onClick={() => {
+              if (!disabled) onChange(o.id);
+            }}
             onKeyDown={(e) => {
               if (e.key === "ArrowRight" || e.key === "ArrowDown") {
                 e.preventDefault();
