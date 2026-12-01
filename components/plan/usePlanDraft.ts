@@ -24,14 +24,14 @@ import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
-import { markAdded } from "@/lib/plan/added";
+import { markAdded, mergeAdded, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
 import { clearStored, loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
 import {
   decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines, withMatches,
 } from "@/lib/plan/flow";
 import { canUse, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
-import { addDraftToWeek } from "@/lib/plan/use";
+import { addDraftToWeek, SaveFailedError } from "@/lib/plan/use";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { siteName } from "@/lib/recipes/sites";
 import { buildList, useWeekList } from "@/lib/useWeekList";
@@ -409,12 +409,19 @@ export function usePlanDraft(household: Household) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  // A save that failed part way (I1): the nights that went in, and the new recipes that didn't save. A failed save
+  // is never said as "left open": those nights stay in the draft, and Use this week adds just what is left.
+  const [addedSoFar, setAddedSoFar] = useState<AddedSoFar | null>(null);
+  const [failedDays, setFailedDays] = useState<Day[]>([]);
+  const soFar = useRef<AddedSoFar | null>(null);
   const usingNow = useRef(false);
   // Recipes saved by an earlier try, before the `saved` event has reached the session: a retry never saves twice.
   const savedNow = useRef<Record<string, string>>({});
   const addToWeek = useCallback(async () => {
     const { session: s, data: d, offline: off } = latest.current;
-    if (usingNow.current || !s || !d || off || !canUse(s) || !s.nights.some((n) => n.kind === "draft")) return;
+    if (usingNow.current || !s || !d || off || !canUse(s)) return;
+    const nights = stillToAdd(s.nights, soFar.current);
+    if (!nights.some((n) => n.kind === "draft")) return;
     usingNow.current = true;
     setSaving(true);
     setSaveError(false);
@@ -422,6 +429,7 @@ export function usePlanDraft(household: Household) {
     const fresh = new Map(
       s.fresh.map((f) => [`new:${urlKey(f.option.url)}`, { ...f.draft, sourceUrl: f.draft.sourceUrl ?? f.option.url }] as const),
     );
+    const noteOf = (r: AddedSoFar): AddedSoFar => ({ added: r.added, skipped: r.skipped, alreadyPlanned: r.alreadyPlanned, dropped: r.dropped });
     try {
       const result = await addDraftToWeek(sb, {
         householdId: household.id,
@@ -429,7 +437,7 @@ export function usePlanDraft(household: Household) {
         weekStart: d.week.week_start,
         today: todayIn(household.time_zone),
         slot,
-        nights: s.nights,
+        nights,
         fresh,
         savedByUrl: { ...s.savedByUrl, ...savedNow.current },
         onSaved: (url, mealId) => {
@@ -439,15 +447,26 @@ export function usePlanDraft(household: Household) {
       });
       used.current = true;
       clearStored(household.id, d.week.week_start);
-      markAdded({ added: result.added, skipped: result.skipped, alreadyPlanned: result.alreadyPlanned, dropped: result.dropped });
+      // One note for every try, so Undo on This week takes off every dinner this draft added.
+      markAdded(mergeAdded(soFar.current, noteOf(result)));
       router.replace("/week");
-    } catch {
+    } catch (e) {
       // The draft stays, and so does every recipe already saved: Try again adds the rest.
+      if (e instanceof SaveFailedError) {
+        const merged = mergeAdded(soFar.current, noteOf(e.result));
+        soFar.current = merged;
+        setAddedSoFar(merged);
+        setFailedDays(e.result.failed);
+        // The nights that went in now show as planned.
+        if (e.result.added.length > 0) void reload();
+      } else {
+        setFailedDays([]);
+      }
       setSaveError(true);
       setSaving(false);
       usingNow.current = false;
     }
-  }, [sb, household.id, household.time_zone, slot, router]);
+  }, [sb, household.id, household.time_zone, slot, router, reload]);
 
   // ---------------------------------------------------------------------------------------------------------------
   // What the screen shows.
@@ -495,6 +514,9 @@ export function usePlanDraft(household: Household) {
     use: addToWeek,
     saving,
     saveError,
+    /** After a save that failed part way: what went in, and the new-recipe nights that didn't save. */
+    addedSoFar,
+    failedDays,
     tryAnother,
     leaveOpen,
     setNewCount,

@@ -17,8 +17,21 @@ import { draftMeal } from './inputs';
 type Sb = SupabaseClient<Database>;
 
 export interface AddDraftResult extends AddResult {
-  /** Drafted nights left out: gone by, a dinner deleted or changed since, or a new recipe that didn't save. */
+  /** Drafted nights left out for good: gone by, or a dinner deleted or changed since. */
   dropped: Day[];
+  /** New-recipe nights whose save failed. Never "left open": the add throws a SaveFailedError carrying them. */
+  failed: Day[];
+}
+
+/**
+ * A new recipe didn't save. Every other night has been through the one insert (`result.added`); the failed nights
+ * stay in the draft so the person can Use again for just those. A write failure always reaches the person.
+ */
+export class SaveFailedError extends Error {
+  constructor(readonly result: AddDraftResult) {
+    super('A new recipe didn’t save');
+    this.name = 'SaveFailedError';
+  }
 }
 
 type DraftNight = Extract<Night, { kind: 'draft' }>;
@@ -45,6 +58,7 @@ export async function addDraftToWeek(
   },
 ): Promise<AddDraftResult> {
   const dropped: Day[] = [];
+  const failed: Day[] = [];
 
   // 1. A night already gone by is never written.
   const live: DraftNight[] = [];
@@ -65,6 +79,8 @@ export async function addDraftToWeek(
     getMeals(sb, ids),
     news.length > 0 ? listMealsBySource(sb, o.householdId) : Promise.resolve([]),
   ]);
+  // A household always has someone: no people read back is a failed read, so the allergy check never passes by default.
+  if (people.length === 0) throw new Error('No people read back');
   const byId = new Map<string, MealRow>(rows.map((r) => [r.id, r]));
 
   // A copy saved on the other phone (or by an earlier try) is reused by its link, any spelling. One more read for
@@ -98,10 +114,13 @@ export async function addDraftToWeek(
     if (!r) {
       try {
         r = await saveMeal(sb, o.householdId, { ...draft, isFavorite: false });
-      } catch {
-        dropped.push(n.day);
+      } catch (e) {
+        console.error('plan: a new recipe did not save', e instanceof Error ? e.message : String(e));
+        failed.push(n.day);
         continue;
       }
+      // Known from here on: the same recipe on another night is reused, never saved twice in one call.
+      byId.set(r.id, r);
     }
     if (o.savedByUrl[key] !== r.id) {
       o.savedByUrl[key] = r.id;
@@ -120,5 +139,11 @@ export async function addDraftToWeek(
     slot: o.slot,
     rows: [...write].sort(([a], [b]) => order(a) - order(b)).map(([day, mealId]) => ({ day, mealId })),
   });
-  return { ...result, dropped: dropped.sort((a, b) => order(a) - order(b)) };
+  const out: AddDraftResult = {
+    ...result,
+    dropped: dropped.sort((a, b) => order(a) - order(b)),
+    failed: failed.sort((a, b) => order(a) - order(b)),
+  };
+  if (failed.length > 0) throw new SaveFailedError(out);
+  return out;
 }

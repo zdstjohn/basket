@@ -22,7 +22,7 @@ vi.mock('@/lib/db/queries/meals', async (orig) => ({
   saveMeal: (sb: unknown, h: string, d: Record<string, unknown>) => saveMeal(sb, h, d),
 }));
 
-const { addDraftToWeek } = await import('@/lib/plan/use');
+const { addDraftToWeek, SaveFailedError } = await import('@/lib/plan/use');
 
 // ---------------------------------------------------------------------------------------------------------------
 // Fixtures. The week starts on Sunday 29 Nov; today is Tuesday 1 Dec, so Sunday and Monday are past.
@@ -180,13 +180,57 @@ describe('addDraftToWeek', () => {
     expect(savedByUrl).toEqual({ 'https://cook.example.com/tacos': 'saved1' });
   });
 
-  it('a new-recipe save failure drops that night; the others are still added', async () => {
+  it('a new-recipe save failure: the others are still added, then it throws with that night as failed, never "left open"', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     saveMeal.mockRejectedValue(new Error('network'));
     const r = recipe('Tacos', 'https://cook.example.com/tacos');
     const { sb, ops } = client();
-    const res = await addDraftToWeek(sb, opts([draft('tue', 'm1'), draft('wed', 'new:https://cook.example.com/tacos', true)], [['new:https://cook.example.com/tacos', r]]));
+    const err = await addDraftToWeek(sb, opts([draft('tue', 'm1'), draft('wed', 'new:https://cook.example.com/tacos', true)], [['new:https://cook.example.com/tacos', r]]))
+      .then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(SaveFailedError);
+    const res = (err as InstanceType<typeof SaveFailedError>).result;
     expect(upserted(ops)).toEqual([[['tue', 'm1']]]);
-    expect(res.dropped).toEqual(['wed']);
+    expect(res.added.map((a) => a.day)).toEqual(['tue']);
+    expect(res.failed).toEqual(['wed']);
+    expect(res.dropped).toEqual([]);
+  });
+
+  it('a new-recipe save failure with nothing else to add throws too, and writes nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    saveMeal.mockRejectedValue(new Error('network'));
+    const r = recipe('Tacos', 'https://cook.example.com/tacos');
+    const { sb, ops } = client();
+    const err = await addDraftToWeek(sb, opts([draft('wed', 'new:https://cook.example.com/tacos', true)], [['new:https://cook.example.com/tacos', r]]))
+      .then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(SaveFailedError);
+    expect((err as InstanceType<typeof SaveFailedError>).result).toMatchObject({ added: [], failed: ['wed'], dropped: [] });
+    expect(ops.filter(isUpsert)).toHaveLength(0);
+  });
+
+  it('a success says no night failed', async () => {
+    const { sb } = client();
+    const res = await addDraftToWeek(sb, opts([draft('tue', 'm1')]));
+    expect(res.failed).toEqual([]);
+  });
+
+  it('one recipe on two nights is saved once in one call', async () => {
+    const r = recipe('Tacos', 'https://cook.example.com/tacos');
+    const id = 'new:https://cook.example.com/tacos';
+    const { sb, ops } = client();
+    await addDraftToWeek(sb, opts([draft('wed', id, true), draft('thu', id, true)], [[id, r]]));
+    expect(saveMeal).toHaveBeenCalledTimes(1);
+    expect(upserted(ops)).toEqual([[['wed', 'saved1'], ['thu', 'saved1']]]);
+  });
+
+  it('an empty people read is a failed read: nothing is saved or written', async () => {
+    listPeople.mockResolvedValue([]);
+    const r = recipe('Tacos', 'https://cook.example.com/tacos');
+    const { sb, ops } = client();
+    await expect(
+      addDraftToWeek(sb, opts([draft('tue', 'm2'), draft('wed', 'new:https://cook.example.com/tacos', true)], [['new:https://cook.example.com/tacos', r]])),
+    ).rejects.toThrow();
+    expect(saveMeal).not.toHaveBeenCalled();
+    expect(ops.filter(isUpsert)).toHaveLength(0);
   });
 
   it('a retry with the same savedByUrl makes no second saveMeal call', async () => {

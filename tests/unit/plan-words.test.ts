@@ -4,7 +4,7 @@ import type { Person } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import {
   PLAN_COPY, addedLine, addsLine, budgetSwapLine, entryLine, exhaustedLine, meterNote, openWhy, reasonLine,
-  undoFailedLine, undoneLine, useLine, whyLists, type WordsCtx,
+  notSavedLine, toAddLine, undoFailedLine, undoneLine, whyLists, type WordsCtx,
 } from '@/lib/domain/plan-words';
 
 const person = (id: string, name: string, age = 30): Person => ({ id, name, age, diet: 'none', appetite: 1, dislikes: [] });
@@ -126,9 +126,12 @@ describe('short lines', () => {
     ['addsLine null', addsLine(null), 'Not priced yet'],
     ['entryLine plural', entryLine(4), 'Fills the 4 open nights. Nothing is saved until you say so.'],
     ['entryLine singular', entryLine(1), 'Fills the 1 open night. Nothing is saved until you say so.'],
-    ['useLine plural', useLine(4), 'Adds 4 dinners. You can change any of them after.'],
-    ['useLine singular', useLine(1), 'Adds 1 dinner. You can change it after.'],
-    ['useLine none', useLine(0), 'Nothing to add yet.'],
+    ['toAddLine plural', toAddLine(4), 'Adds 4 dinners. You can change any of them after.'],
+    ['toAddLine singular', toAddLine(1), 'Adds 1 dinner. You can change it after.'],
+    ['toAddLine none', toAddLine(0), 'Nothing to add yet.'],
+    ['notSavedLine one', notSavedLine(['wed']), 'Wednesday didn’t save. Try again.'],
+    ['notSavedLine two', notSavedLine(['wed', 'fri']), 'Wednesday and Friday didn’t save. Try again.'],
+    ['notSavedLine none', notSavedLine([]), 'That didn’t save. Try again.'],
     ['budgetSwapLine none', budgetSwapLine([]), null],
     ['budgetSwapLine one', budgetSwapLine(['wed']), 'Swapped Wednesday for a cheaper dinner to stay on budget.'],
     ['budgetSwapLine two', budgetSwapLine(['wed', 'fri']), 'Swapped Wednesday and Friday for cheaper dinners to stay on budget.'],

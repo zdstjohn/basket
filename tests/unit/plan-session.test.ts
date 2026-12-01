@@ -9,7 +9,9 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { chili, eggScramble, falafel, jambalaya, pilaf, PLAN_FACTS, ratatouille, soup } from '@/lib/fixtures/plan';
 import { freshFoods } from '@/lib/plan/inputs';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
-import { canUse, FINDING_MS, inputOf, step, toStored, type FreshEntry, type Session, type SessionEvent } from '@/lib/plan/session';
+import {
+  canUse, FINDING_MS, inputOf, noNewLine, step, toStored, type FreshEntry, type Session, type SessionEvent,
+} from '@/lib/plan/session';
 
 const WEEK: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const TODAY = '2026-11-29';
@@ -653,6 +655,148 @@ const task9Rows: Row[] = [
 
 describe('Task 9: R1 and R3', () => {
   it.each(task9Rows.map((r) => [r.name, r] as const))('%s', (_name, r) => {
+    r.check(trace(r.start(), r.script));
+  });
+});
+
+
+const task10Rows: Row[] = [
+  {
+    name: 'I2: a search that comes back empty says "No new recipe this time"',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newFailed', epoch: 0 },
+    ],
+    check: ([, , end]) => {
+      expect(end.noneWhy).toBe('searched');
+      expect(noNewLine(end)).toBe(true);
+    },
+  },
+  {
+    name: 'I2: never asked yet: no line',
+    start: () => load(1),
+    script: [],
+    check: ([s]) => {
+      expect(s.noneWhy).toBeNull();
+      expect(noNewLine(s)).toBe(false);
+    },
+  },
+  {
+    name: 'I2: straight after the budget pass trades the new recipe away: traded, no line',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: PRICEY() },
+    ],
+    check: (states) => {
+      const end = last(states);
+      expect(end.newState).toBe('none');
+      expect(end.noneWhy).toBe('traded');
+      expect(noNewLine(end)).toBe(false);
+    },
+  },
+  {
+    name: 'I2: a raise after the swap that finds nothing says it',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: PRICEY() },
+      { type: 'setCount', base: PRICEY(), n: 2 },
+      { type: 'newAsked', base: PRICEY(), epoch: 0, now: 20_000 },
+      { type: 'newFailed', epoch: 0 },
+    ],
+    check: (states) => {
+      const end = last(states);
+      expect(states[5].newState).toBe('finding');
+      expect(end.newState).toBe('none');
+      expect(end.noneWhy).toBe('searched');
+      expect(noNewLine(end)).toBe(true);
+    },
+  },
+  {
+    name: 'I2: a raise after the swap that times out says it too',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: PRICEY() },
+      { type: 'setCount', base: PRICEY(), n: 2 },
+      { type: 'newAsked', base: PRICEY(), epoch: 0, now: 20_000 },
+      { type: 'tick', now: 20_000 + FINDING_MS },
+    ],
+    check: (states) => expect(noNewLine(last(states))).toBe(true),
+  },
+  {
+    name: 'I2: Start over after the swap resets the reason: no "No new recipe" line',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: PRICEY() },
+      { type: 'startOver', base: PRICEY() },
+    ],
+    check: (states) => {
+      const end = last(states);
+      expect(end.spent).toEqual([LENTILS]);
+      expect(end.budgetSwapped).toEqual([]);
+      expect(end.newState).toBe('none');
+      expect(end.noneWhy).not.toBe('searched');
+      expect(noNewLine(end)).toBe(false);
+    },
+  },
+  {
+    name: 'I2: a search that ends empty, then Start over: the reason is reset',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newFailed', epoch: 0 },
+      { type: 'startOver', base: base() },
+    ],
+    check: (states) => {
+      expect(last(states).noneWhy).toBeNull();
+      expect(noNewLine(last(states))).toBe(false);
+    },
+  },
+  {
+    name: 'settledState: one of two new recipes on the draft is placed, never none, and no "all from your own list"',
+    start: () => load(2),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'setCount', base: base(), n: 1 },
+      { type: 'setCount', base: base(), n: 2 },
+    ],
+    check: ([, , placed, , raised]) => {
+      expect(newNights(placed)).toHaveLength(1);
+      expect(placed.newState).toBe('placed');
+      expect(newNights(raised)).toHaveLength(1);
+      expect(raised.newState).toBe('placed');
+      expect(noNewLine(raised)).toBe(false);
+    },
+  },
+  {
+    name: 'settledState: a second search for the other one that finds nothing keeps the placed one, and no line',
+    start: () => load(2),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 70_000 },
+      { type: 'newFailed', epoch: 0 },
+    ],
+    check: (states) => {
+      const end = last(states);
+      expect(newNights(end)).toHaveLength(1);
+      expect(end.newState).toBe('placed');
+      expect(noNewLine(end)).toBe(false);
+    },
+  },
+];
+
+describe('Task 10: why there is no new recipe', () => {
+  it.each(task10Rows.map((r) => [r.name, r] as const))('%s', (_name, r) => {
     r.check(trace(r.start(), r.script));
   });
 });

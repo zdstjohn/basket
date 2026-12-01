@@ -8,13 +8,15 @@ import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
-// `useLine` is renamed on import: it is not a hook, and the hooks rule goes by the name.
-import { budgetSwapLine, meterNote, PLAN_COPY, reasonLine, useLine as toAddLine, type WordsCtx } from "@/lib/domain/plan-words";
+import {
+  addedLine, budgetSwapLine, meterNote, notSavedLine, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+} from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
 import type { Day } from "@/lib/domain/weeks";
 import { barBottom, screenEnd } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
+import { noNewLine } from "@/lib/plan/session";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { NewRecipesControl } from "./NewRecipesControl";
@@ -109,8 +111,9 @@ export function PlanScreen({ household }: { household: Household }) {
   const [whyDay, setWhyDay] = useState<Day | null>(null);
   const why = whyDay ? draftOn(plan, whyDay) : null;
   const showBar = state === "ready" && session !== null;
-  // After a budget swap traded a new recipe away, the shortfall is the swap's, said by its own line: not "no new recipe".
-  const swappedNew = session !== null && session.spent.length > 0 && session.budgetSwapped.length > 0;
+  // A save that failed part way: what went in, said above the line for the nights that didn't save (I1).
+  const soFar = plan.addedSoFar;
+  const partial = soFar && soFar.added.length > 0 ? addedLine({ ...soFar, added: soFar.added.map((a) => a.day) }) : null;
   const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : toAddLine(drafted);
 
   return (
@@ -184,7 +187,7 @@ export function PlanScreen({ household }: { household: Household }) {
               </p>
             </div>
 
-            <NewRecipesControl count={session.newCount} none={session.newState === "none" && !swappedNew} onChange={plan.setNewCount} />
+            <NewRecipesControl count={session.newCount} none={noNewLine(session)} onChange={plan.setNewCount} />
 
             <ol aria-label="Dinners" className="flex flex-col gap-2">
               {plan.days.map((d) => (
@@ -200,7 +203,13 @@ export function PlanScreen({ household }: { household: Household }) {
           <div className="mt-auto" />
           <div className={barBottom}>
             <div className="flex flex-col gap-2 pb-2">
-              {plan.saveError && <ErrorBanner message={PLAN_COPY.saveFailed} />}
+              {plan.saveError && partial && (
+                <p role="status" className="rounded-md bg-sunk p-3 text-small text-ink">
+                  <strong className="font-bold">{partial.strong}</strong>
+                  {partial.rest ? ` ${partial.rest}` : ""}
+                </p>
+              )}
+              {plan.saveError && <ErrorBanner message={partial ? notSavedLine(plan.failedDays) : PLAN_COPY.saveFailed} />}
               <Button
                 variant="main"
                 className="disabled:opacity-45"

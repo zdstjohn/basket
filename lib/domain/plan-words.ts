@@ -168,9 +168,15 @@ export function meterNote(o: { drafted: number; exact: boolean; pricing: boolean
   return out;
 }
 
-export function useLine(drafted: number): string {
+/** The line under "Use this week". Not named use…: the hooks lint rule would take it for a hook. */
+export function toAddLine(drafted: number): string {
   if (drafted <= 0) return 'Nothing to add yet.';
   return drafted === 1 ? 'Adds 1 dinner. You can change it after.' : `Adds ${drafted} dinners. You can change any of them after.`;
+}
+
+/** New recipes that didn't save at "Use this week": they stay in the draft for another try. */
+export function notSavedLine(failed: Day[]): string {
+  return failed.length === 0 ? PLAN_COPY.saveFailed : `${days(failed)} didn’t save. Try again.`;
 }
 
 export function budgetSwapLine(list: Day[]): string | null {

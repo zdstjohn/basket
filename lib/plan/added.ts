@@ -2,6 +2,7 @@
 // Every storage call is wrapped: private mode or a full disk never breaks either screen.
 import { z } from 'zod';
 import type { AddResult } from '@/lib/db/queries/plan';
+import type { Night } from '@/lib/domain/plan';
 import type { Day } from '@/lib/domain/weeks';
 
 export const ADDED_KEY = 'basket:plan-added';
@@ -78,4 +79,31 @@ export function readAdded(storage?: Storage | null, now: number = Date.now()): A
     return null;
   }
   return parsed.data;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// A save that failed part way (I1): the nights that went in stay in; a retry adds the rest, and one note says both.
+
+export type AddedSoFar = Omit<AddedNote, 'at'>;
+
+const onWeek = (a: AddedSoFar): Set<Day> => new Set([...a.added.map((x) => x.day), ...a.skipped, ...a.alreadyPlanned]);
+
+/** The draft's nights still to add: every night but those an earlier try already put on the week (or found taken). */
+export function stillToAdd(nights: Night[], soFar: AddedSoFar | null): Night[] {
+  if (!soFar) return nights;
+  const done = onWeek(soFar);
+  return nights.filter((n) => !done.has(n.day));
+}
+
+/** Both tries as one note. A night left open by the first and added by the second is no longer said as left open. */
+export function mergeAdded(a: AddedSoFar | null, b: AddedSoFar): AddedSoFar {
+  if (!a) return b;
+  const merged = {
+    added: [...a.added, ...b.added],
+    skipped: [...a.skipped, ...b.skipped],
+    alreadyPlanned: [...a.alreadyPlanned, ...b.alreadyPlanned],
+  };
+  const done = onWeek({ ...merged, dropped: [] });
+  const dropped = [...new Set([...a.dropped, ...b.dropped])].filter((d) => !done.has(d));
+  return { ...merged, dropped };
 }

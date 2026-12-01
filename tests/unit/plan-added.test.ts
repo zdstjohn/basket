@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ADDED_KEY, ADDED_MS, clearAdded, markAdded, readAdded } from '@/lib/plan/added';
+import type { Night } from '@/lib/domain/plan';
+import { ADDED_KEY, ADDED_MS, clearAdded, markAdded, mergeAdded, readAdded, stillToAdd } from '@/lib/plan/added';
 
 function memory(): Storage {
   const m = new Map<string, string>();
@@ -84,5 +85,37 @@ describe('the Added note', () => {
     expect(() => markAdded(note, broken, 1)).not.toThrow();
     expect(readAdded(broken, 1)).toBeNull();
     expect(() => clearAdded(broken)).not.toThrow();
+  });
+});
+
+describe('a save that failed part way (I1)', () => {
+  const first = {
+    added: [{ id: 'n1', day: 'tue' as const, mealId: 'm1' }],
+    skipped: ['thu' as const],
+    alreadyPlanned: [],
+    dropped: ['fri' as const],
+  };
+  const draft = (day: Night['day']): Night => ({ day, kind: 'draft', mealId: `m-${day}`, isNew: false, points: [], addsCents: null });
+
+  it('the retry leaves out nights already on the week, and keeps the failed one and the rest', () => {
+    const nights: Night[] = [draft('tue'), draft('wed'), draft('thu'), draft('fri'), { day: 'sat', kind: 'open', why: 'chosen' }];
+    expect(stillToAdd(nights, first).map((n) => n.day)).toEqual(['wed', 'fri', 'sat']);
+    expect(stillToAdd(nights, null)).toBe(nights);
+  });
+
+  it('the note after the retry carries both tries, so Undo takes off every dinner added', () => {
+    const second = { added: [{ id: 'n2', day: 'wed' as const, mealId: 'm2' }], skipped: [], alreadyPlanned: ['sat' as const], dropped: [] };
+    expect(mergeAdded(first, second)).toEqual({
+      added: [first.added[0], second.added[0]],
+      skipped: ['thu'],
+      alreadyPlanned: ['sat'],
+      dropped: ['fri'],
+    });
+    expect(mergeAdded(null, second)).toEqual(second);
+  });
+
+  it('a night left open on the first try and added on the retry is no longer said as left open', () => {
+    const second = { added: [{ id: 'n3', day: 'fri' as const, mealId: 'm3' }], skipped: [], alreadyPlanned: [], dropped: [] };
+    expect(mergeAdded(first, second).dropped).toEqual([]);
   });
 });

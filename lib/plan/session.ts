@@ -25,6 +25,11 @@ export interface Session {
   restored: boolean; savedByUrl: Record<string, string>;
   /** New recipes the budget pass traded away (meal ids, `new:${urlKey(url)}`): never offered again in this draft. */
   spent: string[];
+  /**
+   * Why no new recipe is on the draft: a budget step traded it away, or a search came back with nothing. Null when
+   * neither (never asked yet, or Start over). Only `searched` says "No new recipe this time" (I2).
+   */
+  noneWhy: 'traded' | 'searched' | null;
 }
 
 export type SessionEvent =
@@ -82,11 +87,23 @@ function weekCents(input: PlanInput, nights: Night[]): number {
   return input.cost(meals).cents;
 }
 
-/** Off at 0; placed once the new-recipe nights fill the count; otherwise none, until asked. */
+/** Off at 0; placed while any new recipe is on the draft; none only when none is. */
 function settledState(newCount: Count, nights: Night[]): Session['newState'] {
   if (newCount === 0) return 'off';
-  return newNights(nights).length >= newCount ? 'placed' : 'none';
+  return newNights(nights).length > 0 ? 'placed' : 'none';
 }
+
+/** A search ended with nothing more landing: the state as the draft now stands, and why, when nothing new is on it. */
+const searched = (s: Session): Session => ({
+  ...s, newState: settledState(s.newCount, s.nights), findingDays: [], findingUntil: null, noneWhy: 'searched',
+});
+
+/**
+ * "No new recipe this time. These are all from your own list.": only after a search came back with nothing, and only
+ * while it is true (no new recipe on the draft). Never after a budget swap traded one away (I2).
+ */
+export const noNewLine = (s: Session): boolean =>
+  s.newCount > 0 && s.newState === 'none' && s.noneWhy === 'searched' && newNights(s.nights).length === 0;
 
 const freshId = (f: FreshEntry): string => `new:${urlKey(f.option.url)}`;
 
@@ -124,7 +141,7 @@ function refind(base: PlanBase, s: Session): Session {
 /** New recipes a budget step traded away leave `fresh` and are spent: nothing brings them back in this draft. */
 function spend(s: Session, gone: string[]): Session {
   if (gone.length === 0) return s;
-  return { ...s, fresh: s.fresh.filter((f) => !gone.includes(freshId(f))), spent: [...s.spent, ...gone.filter((id) => !s.spent.includes(id))] };
+  return { ...s, noneWhy: 'traded', fresh: s.fresh.filter((f) => !gone.includes(freshId(f))), spent: [...s.spent, ...gone.filter((id) => !s.spent.includes(id))] };
 }
 
 /** `planWeek` for the session: a new recipe its own budget step trades away is spent, as the P4 pass does (R1). */
@@ -171,6 +188,7 @@ function loaded(e: Extract<SessionEvent, { type: 'loaded' }>): Session {
     restored: st !== null,
     savedByUrl: st?.savedByUrl ?? {},
     spent: st?.spent ?? [],
+    noneWhy: null,
   };
   const planned = replan(e.base, s, st?.nights ?? []);
   // A stored draft made with more new recipes than the phone now asks for gives the surplus back.
@@ -219,12 +237,12 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
       // Nothing to find when the count is met, or no untouched non-busy night is left to show it on.
       const findingDays = nightsToFind(e.base, s);
       if (findingDays.length === 0) return s;
-      return { ...s, newState: 'finding', findingUntil: e.now + FINDING_MS, findingDays };
+      return { ...s, newState: 'finding', findingUntil: e.now + FINDING_MS, findingDays, noneWhy: null };
     }
 
     case 'newArrived': {
       if (e.epoch !== s.epoch || s.newState !== 'finding') return s;
-      const ended: Session = { ...s, newState: 'none', findingDays: [], findingUntil: null };
+      const ended = searched(s);
       // One entry per recipe page, matched the way a new recipe's meal id is; a spent recipe never comes back.
       const known = new Set([...s.fresh.map(freshId), ...s.spent]);
       const fresh = [...s.fresh];
@@ -240,17 +258,17 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
       const nights = placeNew(inputOf(e.base, { ...s, fresh }), s.nights, frozen);
       // Nowhere to land: dropped quietly, and no night changes.
       if (newNights(nights).length <= before) return ended;
-      return { ...ended, fresh, nights, newState: 'placed' };
+      return { ...ended, fresh, nights, newState: 'placed', noneWhy: null };
     }
 
     case 'newFailed':
       if (e.epoch !== s.epoch || s.newState !== 'finding') return s;
-      return { ...s, newState: 'none', findingDays: [], findingUntil: null };
+      return searched(s);
 
     case 'tick':
       if (s.newState !== 'finding' || s.findingUntil === null || e.now < s.findingUntil) return s;
       // The saved picks under the placeholders stand.
-      return { ...s, newState: 'none', findingDays: [], findingUntil: null };
+      return searched(s);
 
     case 'tryAnother': {
       const night = s.nights.find((n) => n.day === e.day);
@@ -290,7 +308,7 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
     case 'startOver': {
       const cleared: Session = {
         ...s, epoch: s.epoch + 1, rejected: {}, leftOpen: [], touched: [], budgetSwapped: [], restored: false,
-        findingDays: [], findingUntil: null,
+        findingDays: [], findingUntil: null, noneWhy: null,
       };
       const planned = replan(e.base, cleared);
       return { ...planned, newState: settledState(s.newCount, planned.nights) };
