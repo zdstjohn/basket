@@ -275,7 +275,7 @@ export function FavoritesBrowser({
       ) : (
         <ul className="bk-gutter mt-3 grid grid-cols-2 items-start gap-2">
           {shown.map((m) => {
-            const tag = mealTag(toMeal(m));
+            const tag = mealTag(toMeal(m), m.source_url);
             const flags = flagsById.get(m.id) ?? [];
             const line = mealLine({
               verdict: history ? latestAnswer(history.verdicts, m.id) : null,

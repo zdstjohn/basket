@@ -5,6 +5,7 @@ import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
 import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
+import { mealTag } from '@/lib/week/note';
 
 type Sb = SupabaseClient<Database>;
 
@@ -326,7 +327,7 @@ export function filterFavorites(
   if (opts.filter === 'vegetarian') {
     out = out.filter((r) => {
       const m = toMeal(r);
-      return m.everyoneVegetarian || !m.ingredients.some((i) => i.role === 'meat' || i.role === 'fish');
+      return mealTag(m, r.source_url) === 'vegetarian';
     });
   } else if (opts.filter === 'under15' && opts.costs) {
     const costs = opts.costs;

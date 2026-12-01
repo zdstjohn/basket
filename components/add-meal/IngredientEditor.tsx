@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import type { IngredientLine, Role } from "@/lib/domain/types";
+import { guessRole } from "@/lib/domain/roles";
 import { ROLE_LABELS, ROLES } from "@/lib/list/groups";
 import { servingsText } from "@/lib/text/typography";
 import { quietLink } from "@/lib/ui";
@@ -15,8 +16,14 @@ interface Row {
   amount: string;
   unit: string;
   role: Role;
+  /** The type the row came with ("other" for a new row): what an untouched Type falls back to when the name says nothing. */
+  baseRole: Role;
+  /** Type was picked by hand: the name no longer changes it. */
+  rolePicked: boolean;
   note?: string;
 }
+
+const blankRow = (key: number): Row => ({ key, canonical: "", amount: "1", unit: "each", role: "other", baseRole: "other", rolePicked: false });
 
 /** Edit the recipe's ingredients as written (for its own serving count): change, remove or add lines. */
 export function IngredientEditor({
@@ -35,12 +42,26 @@ export function IngredientEditor({
   const [next, setNext] = useState(Math.max(1, lines.length));
   const [rows, setRows] = useState<Row[]>(() =>
     lines.length === 0
-      ? [{ key: 0, canonical: "", amount: "1", unit: "each", role: "other" }]
-      : lines.map((l, key) => ({ key, canonical: l.canonical, amount: String(l.amount), unit: l.unit, role: l.role, note: l.note })),
+      ? [blankRow(0)]
+      : lines.map((l, key) => ({
+          key,
+          canonical: l.canonical,
+          amount: String(l.amount),
+          unit: l.unit,
+          role: l.role,
+          baseRole: l.role,
+          rolePicked: false,
+          note: l.note,
+        })),
   );
   const [error, setError] = useState<string | null>(null);
 
   const patch = (key: number, p: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...p } : r)));
+  // Until Type is picked by hand, it follows the name ("chicken thighs" is Meat), so a typed meat dish is never "Vegetarian".
+  const rename = (key: number, canonical: string) =>
+    setRows((rs) =>
+      rs.map((r) => (r.key !== key ? r : r.rolePicked ? { ...r, canonical } : { ...r, canonical, role: guessRole(canonical) ?? r.baseRole })),
+    );
 
   function done() {
     const out: IngredientLine[] = [];
@@ -69,7 +90,7 @@ export function IngredientEditor({
       <ul className="mt-2 flex flex-col divide-y divide-line">
         {rows.map((r, i) => (
           <li key={r.key} role="group" aria-label={`Ingredient ${i + 1}`} className="flex flex-col gap-2 py-3">
-            <TextField label="Name" value={r.canonical} onChange={(e) => patch(r.key, { canonical: e.target.value })} />
+            <TextField label="Name" value={r.canonical} onChange={(e) => rename(r.key, e.target.value)} />
             <div className="flex items-end gap-2">
               <TextField
                 label="Amount"
@@ -81,7 +102,7 @@ export function IngredientEditor({
               <TextField label="Unit" value={r.unit} onChange={(e) => patch(r.key, { unit: e.target.value })} className="min-w-0 flex-1" />
             </div>
             <div className="flex items-end gap-2">
-              <SelectField label="Type" value={r.role} onChange={(e) => patch(r.key, { role: e.target.value as Role })} className="min-w-0 flex-1">
+              <SelectField label="Type" value={r.role} onChange={(e) => patch(r.key, { role: e.target.value as Role, rolePicked: true })} className="min-w-0 flex-1">
                 {ROLES.map((id) => (
                   <option key={id} value={id}>
                     {ROLE_LABELS[id]}
@@ -101,7 +122,7 @@ export function IngredientEditor({
       <button
         type="button"
         onClick={() => {
-          setRows((rs) => [...rs, { key: next, canonical: "", amount: "1", unit: "each", role: "other" }]);
+          setRows((rs) => [...rs, blankRow(next)]);
           setNext(next + 1);
         }}
         className={quietLink}

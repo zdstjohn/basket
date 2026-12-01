@@ -59,8 +59,16 @@ export function dayNote(meal: Meal, people: Person[], servingsOverride: number |
   return parts.join(' · ');
 }
 
+/**
+ * A meal typed by hand (no source link) with a line still "Other": nobody said what that line is, so it may be meat.
+ * Such a meal is never called Vegetarian (tag or chip).
+ */
+export function unsureVegetarian(meal: Meal, sourceUrl: string | null | undefined): boolean {
+  return !sourceUrl && meal.ingredients.some((i) => i.role === 'other');
+}
+
 /** The Favorites tag: Vegetarian, or Veg swap when meat/fish comes with a swap. */
-export function mealTag(meal: Meal): 'vegetarian' | 'swap' | null {
-  if (!hasMeatOrFish(meal)) return 'vegetarian';
+export function mealTag(meal: Meal, sourceUrl: string | null = null): 'vegetarian' | 'swap' | null {
+  if (!hasMeatOrFish(meal)) return unsureVegetarian(meal, sourceUrl) ? null : 'vegetarian';
   return meal.vegSwap ? 'swap' : null;
 }
