@@ -5,6 +5,7 @@ import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
 import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
+import { matchFood } from '@/lib/domain/families';
 import { mealTag } from '@/lib/week/note';
 
 type Sb = SupabaseClient<Database>;
@@ -83,7 +84,7 @@ export async function setMealFacts(
   });
 }
 
-type AllergyRow = { id: string; name?: string | null; age?: number | null; allergies: string[] | null };
+type AllergyRow = { id: string; name?: string | null; age?: number | null; allergies: string[] | null; dislikes?: string[] | null };
 
 /**
  * Everyone's allergies: the household's people, or with no household given, every person this user can read
@@ -91,14 +92,14 @@ type AllergyRow = { id: string; name?: string | null; age?: number | null; aller
  */
 async function allergiesOf(sb: Sb, changes: PersonChange[], householdId?: string): Promise<AllergyRow[]> {
   if (changes.length === 0) return [];
-  const all = sb.from('people').select('id, name, age, allergies');
+  const all = sb.from('people').select('id, name, age, allergies, dislikes');
   const { data, error } = await (householdId ? all.eq('household_id', householdId) : all);
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as AllergyRow[]) : [];
 }
 
 const asPerson = (r: AllergyRow): Person => ({
-  id: r.id, name: r.name ?? '', age: r.age ?? 0, diet: 'none', appetite: 1, dislikes: [], allergies: r.allergies ?? [],
+  id: r.id, name: r.name ?? '', age: r.age ?? 0, diet: 'none', appetite: 1, dislikes: r.dislikes ?? [], allergies: r.allergies ?? [],
 });
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -229,13 +230,20 @@ export async function setPersonChanges(sb: Sb, mealId: string, changes: PersonCh
   // A saved change on a food that has since become that person's allergy is dropped: an allergy is never left out or
   // swapped, and no won't-eat box is shown for an allergy to take it back from.
   const kept = clean.filter((c) => !isSaved(c) || !ownAllergy(c));
+  // A saved swap that an allergy added since now matches, for someone deleted or who no longer won't eat that food,
+  // has no box left to change it from: it is dropped, so it never blocks every other change to the meal.
+  const stillFlagged = (c: PersonChange): boolean => {
+    const p = people.find((o) => o.id === c.personId);
+    return !!p && p.dislikes.some((d) => matchFood(d, c.food) !== null || matchFood(c.food, d) !== null);
+  };
+  const live = kept.filter((c) => !(isSaved(c) && hitsAllergy(c, people) && !stillFlagged(c)));
   // A saved swap that an allergy added since now matches is not kept quietly: it is named, to be changed first.
-  const stale = kept.find((c) => isSaved(c) && hitsAllergy(c, people));
+  const stale = live.find((c) => isSaved(c) && hitsAllergy(c, people));
   if (stale) {
     const who = people.find((p) => p.id === stale.personId);
     throw new AllergySwapError(stale.swap!.canonical, who ? personLabel(who, people) : 'someone');
   }
-  return updateMeal(sb, mealId, { person_changes: kept as unknown as Database['public']['Tables']['meals']['Update']['person_changes'] });
+  return updateMeal(sb, mealId, { person_changes: live as unknown as Database['public']['Tables']['meals']['Update']['person_changes'] });
 }
 
 /** Either an uploaded photo (a storage path) or a picture from a recipe page, which keeps its credit. */
