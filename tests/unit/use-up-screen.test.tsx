@@ -78,6 +78,15 @@ afterEach(() => {
 });
 
 describe("UseUpScreen", () => {
+  it("ends the screen with a margin, not padding: the screen fills the page, and its box stops above the home indicator", async () => {
+    await render();
+    const screen = q("section")!;
+    expect(screen.className).toContain("flex-1");
+    // Padding would be inside the box, so the stretched box would reach under the home indicator (the layout audit).
+    expect(screen.className).not.toMatch(/\bpb-\[/);
+    expect(screen.className).toContain("mb-[calc(var(--bk-safe-bottom)+32px)]");
+  });
+
   it("shows the foods, the recent taps, the note and the dinners with their uses line", async () => {
     await render();
     expect(q("h1")?.textContent).toBe("Use it up");

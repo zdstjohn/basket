@@ -11,7 +11,7 @@ import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import type { Household } from "@/lib/db/rows";
 import { MAX_USE_UP, searchHref } from "@/lib/use-up/match";
 import { noneLine, noOpenLine, searchNote, USE_UP_COPY } from "@/lib/use-up/words";
-import { ghostButton, screenEnd } from "@/lib/ui";
+import { ghostButton, screenEndOutside } from "@/lib/ui";
 import { UseUpDinners } from "./UseUpDinners";
 import { useUseUp } from "./useUseUp";
 
@@ -33,7 +33,7 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
   const remove = async (food: string) => setSay(await u.remove(food));
 
   return (
-    <section data-live={u.live ? "on" : undefined} className={`flex flex-1 flex-col ${screenEnd}`}>
+    <section data-live={u.live ? "on" : undefined} className={`flex flex-1 flex-col ${screenEndOutside}`}>
       <ScreenHeader title={USE_UP_COPY.title} back={{ href: "/week", label: "Back" }} />
 
       <div className="bk-gutter flex flex-col gap-4 pt-2">

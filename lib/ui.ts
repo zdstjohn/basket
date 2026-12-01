@@ -40,3 +40,9 @@ export const barBottom =
 
 /** The end of a full screen with no bottom nav and no pinned bar: clears the home indicator, then 32 px of air. */
 export const screenEnd = "pb-[calc(var(--bk-safe-bottom)+32px)]";
+
+/**
+ * screenEnd as a margin, for a full screen that fills the page itself (flex-1): the same air, but outside its box, so the
+ * stretched box stops above the home indicator instead of reaching under it.
+ */
+export const screenEndOutside = "mb-[calc(var(--bk-safe-bottom)+32px)]";
