@@ -52,6 +52,31 @@ describe('coversItem (strict: what is not bought)', () => {
     ['milk', 'coconut milk', 'pantry', false], ['egg', 'egg noodles', 'pantry', false],
   ])('%s covers %s (%s) → %s', (food, canonical, role, yes) => expect(coversItem(food, { canonical, role: role as Role })).toBe(yes));
 
+  // A prep word left in a row's name most likely means the packaged product (a can, a jar, a box), whatever role the
+  // row was guessed to have: soft tomatoes never take the chili's canned tomatoes off the list.
+  it.each([
+    ['tomatoes', 'diced tomatoes', 'produce'], ['tomatoes', 'whole tomatoes', 'produce'],
+    ['tomatoes', 'chopped tomatoes', 'produce'], ['spinach', 'chopped spinach', 'produce'],
+    ['peaches', 'sliced peaches', 'produce'], ['olives', 'sliced olives', 'other'],
+  ])('%s never covers the packaged %s (%s)', (food, canonical, role) => {
+    expect(coversItem(food, { canonical, role: role as Role })).toBe(false);
+  });
+
+  // What this family types. "green onions" / "scallions" is a known miss: it costs one tap on "I have it".
+  it.each([
+    ['potato', 'sweet potato', 'produce', false], ['cream', 'ice cream', 'dairy', false],
+    ['cream', 'heavy cream', 'dairy', false], ['lettuce', 'lettuce wraps', 'produce', false],
+    ['egg', 'eggplant', 'produce', false], ['eggs', 'egg whites', 'dairy', false],
+    ['green onions', 'scallions', 'produce', false], ['tomatoes', 'cherry tomatoes', 'produce', false],
+    ['tomatoes', 'tomato sauce', 'produce', false], ['apple', 'pineapple', 'produce', false],
+    ['butter', 'peanut butter', 'other', false], ['milk', 'almond milk', 'dairy', false],
+    ['beans', 'green beans', 'produce', false], ['chicken', 'chicken broth', 'other', false],
+    ['mangos', 'mangoes', 'produce', true], ['potatoes', 'baby potatoes', 'produce', true],
+    ['carrots', 'baby carrots', 'produce', true], ['milk', '2% milk', 'dairy', true],
+  ])('family input: %s covers %s (%s) → %s', (food, canonical, role, yes) => {
+    expect(coversItem(food, { canonical, role: role as Role })).toBe(yes);
+  });
+
   it('never covers a pantry or frozen row, even with the very same words', () => {
     expect(coversItem('rice', { canonical: 'rice', role: 'pantry' })).toBe(false);
     expect(coversItem('peas', { canonical: 'peas', role: 'frozen' })).toBe(false);
@@ -113,6 +138,18 @@ describe('usesFoods and mealLines (generous: which dinners use them)', () => {
     const tacosTofu = { ...jambalaya, vegSwap: tofuSwap };
     expect(usesFoods(mealLines(tacosTofu), ['tofu'])).toEqual(['tofu']);
   });
+  it('never says a dinner uses peppers or olives for its black pepper or olive oil', () => {
+    expect(usesFoods(['black pepper'], ['peppers'])).toEqual([]);
+    expect(usesFoods(['salt', 'black pepper', 'olive oil'], ['peppers', 'zucchini'])).toEqual([]);
+    expect(usesFoods(['olive oil'], ['olives'])).toEqual([]);
+    expect(usesFoods(['ground black pepper', 'bell pepper'], ['peppers'])).toEqual(['peppers']);
+  });
+  it('still finds a basic in a basic line', () => {
+    expect(usesFoods(['unsalted butter'], ['butter'])).toEqual(['butter']);
+    expect(usesFoods(['olive oil'], ['oil'])).toEqual(['oil']);
+    expect(usesFoods(['zucchini', 'unsalted butter'], ['butter', 'zucchini'])).toEqual(['butter', 'zucchini']);
+    expect(rankByUse([row(pilaf, { ingredients: [...pilaf.ingredients, { canonical: 'unsalted butter', amount: 2, unit: 'tbsp', role: 'dairy' }] })], ['butter'], []).map((d) => d.used)).toEqual([['butter']]);
+  });
   it('reads a food swapped in for one person', () => {
     const m: Meal = {
       ...pilaf,
@@ -137,6 +174,19 @@ describe('recentFresh', () => {
     const babySpinach: Meal = { ...pilaf, ingredients: [{ canonical: 'Baby  Spinach', amount: 1, unit: 'bag', role: 'produce' }] };
     expect(recentFresh([babySpinach], ['spinach'])).toEqual([]);
     expect(recentFresh([babySpinach], [])).toEqual(['baby spinach']);
+  });
+  it('offers a food swapped in for one person, after the vegetarian swap', () => {
+    const momsTofu: Meal = {
+      ...jambalaya,
+      personChanges: [
+        { personId: 'mom', food: 'chicken thighs', action: 'swap', swap: tofuSwap },
+        { personId: 'son', food: 'celery', action: 'leave_out' },
+      ],
+    };
+    expect(recentFresh([momsTofu], [])).toEqual([
+      'chicken thighs', 'andouille sausage', 'bell pepper', 'celery', 'kidney beans', 'tofu',
+    ]);
+    expect(recentFresh([momsTofu], ['tofu'])).not.toContain('tofu');
   });
   it('keeps at most eight', () => {
     expect(RECENT_MAX).toBe(8);
