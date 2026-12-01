@@ -12,8 +12,11 @@ interface Op {
 }
 type Result = { data: unknown; error: { message: string } | null };
 
-/** A stand-in for the Supabase builder: records each operation; reads answer from the two lists. */
-function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number, emptyUpdate?: number) {
+/**
+ * A stand-in for the Supabase builder: records each operation; reads answer from the two lists, and a successful update
+ * changes them. The first `lost` successful updates are undone at once, as another phone writing the same list would.
+ */
+function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number, emptyUpdate?: number, lost = 0) {
   const ops: Op[] = [];
   let updates = 0;
   const sb = {
@@ -32,6 +35,12 @@ function stub(lists: { every?: unknown; week?: unknown }, failUpdate?: number, e
                 if (failUpdate === n) res.error = { message: 'boom' };
                 // An update the row-level rules do not let through changes no row and returns none.
                 else res.data = emptyUpdate === n ? [] : [{ id: 'row' }];
+                if (!res.error && emptyUpdate !== n) {
+                  const days = (op.payload as { busy_days: unknown }).busy_days;
+                  if (lost > 0) lost--;
+                  else if (table === 'households') lists.every = days;
+                  else lists.week = days;
+                }
               }
               return (resolve: (v: unknown) => unknown) => resolve(res);
             }
@@ -111,5 +120,24 @@ describe('setBusyChoice', () => {
     const { sb, writes } = stub({ every: [], week: ['thu'] }, undefined, 1);
     await expect(setBusyChoice(sb, 'h1', 'w1', 'thu', 'every')).rejects.toThrow();
     expect(writes()).toHaveLength(1);
+  });
+  it('reads the lists again after writing and returns what the database has', async () => {
+    const { sb } = stub({ every: ['tue'], week: [] });
+    expect(await setBusyChoice(sb, 'h1', 'w1', 'thu', 'week')).toEqual({ every: ['tue'], thisWeek: ['thu'] });
+  });
+  it('applies the choice once more when another phone undid it, and keeps the other phone’s night', async () => {
+    const lists = { every: ['tue'] as unknown, week: [] as unknown };
+    const { sb, writes } = stub(lists, undefined, undefined, 1);
+    const r = await setBusyChoice(sb, 'h1', 'w1', 'thu', 'week');
+    expect(writes().map((o) => [o.table, o.payload])).toEqual([
+      ['weeks', { busy_days: ['thu'] }],
+      ['weeks', { busy_days: ['thu'] }],
+    ]);
+    expect(r).toEqual({ every: ['tue'], thisWeek: ['thu'] });
+  });
+  it('says it did not save when the choice still does not hold after one more try', async () => {
+    const { sb, writes } = stub({ every: ['tue'], week: [] }, undefined, undefined, 2);
+    await expect(setBusyChoice(sb, 'h1', 'w1', 'thu', 'week')).rejects.toThrow('That didn’t save.');
+    expect(writes()).toHaveLength(2);
   });
 });
