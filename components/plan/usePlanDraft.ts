@@ -171,8 +171,9 @@ export function usePlanDraft(household: Household) {
       busy,
       budget: { targetCents: household.budget_cents, cushionCents: household.cushion_cents },
       cost,
+      useUp: raw?.useUp ?? [],
     });
-  }, [data, pool, cost, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
+  }, [data, pool, cost, raw, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
 
   const empty = pool !== null && !plannable(pool.rows, pool.verdicts);
 

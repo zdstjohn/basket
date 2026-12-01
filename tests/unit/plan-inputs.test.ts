@@ -144,3 +144,32 @@ describe('planBase', () => {
     expect(base.cost).toBe(cost);
   });
 });
+
+describe('planBase and use it up', () => {
+  const cost = () => ({ cents: 0, unpriced: new Set<string>() });
+  const baseWith = (useUp?: string[]) => planBase({
+    days: SUN, weekStart: '2026-11-29', today: '2026-11-29', slot: 'dinner', weekMeals: [], weekMealRows: rows,
+    pool: [tacosRow], people: [], verdicts: [], dinners: [], busy: [],
+    budget: { targetCents: 15000, cushionCents: 2000 }, cost, ...(useUp ? { useUp } : {}),
+  });
+
+  it('finds the foods a dinner uses up', () => {
+    expect(baseWith(['peppers']).usesUp!(jambalaya)).toEqual(['peppers']);
+    expect(baseWith(['peppers', 'zucchini']).usesUp!(jambalaya)).toEqual(['peppers']);
+  });
+
+  it('reads the vegetarian swap and a food swapped in for Mom', () => {
+    const tofuSwap = { ...jambalaya, vegSwap: { canonical: 'firm tofu', amountPerServing: 0.25, unit: 'block', role: 'veg_protein' as const } };
+    expect(baseWith(['tofu']).usesUp!(tofuSwap)).toEqual(['tofu']);
+    const momSwap = {
+      ...jambalaya,
+      personChanges: [{ personId: 'mom', food: 'chicken thighs', action: 'swap' as const, swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'block', role: 'veg_protein' as const } }],
+    };
+    expect(baseWith(['tofu']).usesUp!(momSwap)).toEqual(['tofu']);
+  });
+
+  it('sets no usesUp with no foods, or none given', () => {
+    expect(baseWith([]).usesUp).toBeUndefined();
+    expect(baseWith().usesUp).toBeUndefined();
+  });
+});

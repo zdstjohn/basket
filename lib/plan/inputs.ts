@@ -12,6 +12,7 @@ import { lovedScore } from '@/lib/recipes/search/loved';
 import { isBasic } from '@/lib/recipes/search/overlap';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 import { mealQuick, optionQuick } from '@/lib/recipes/search/quick';
+import { mealLines, usesFoods } from '@/lib/use-up/match';
 
 /** The kinds of food that go off within the week: a dinner sharing one of these with another saves food. */
 export const FRESH_ROLES: ReadonlySet<Role> = new Set<Role>(['produce', 'dairy', 'meat', 'fish', 'bakery', 'frozen', 'veg_protein']);
@@ -94,10 +95,13 @@ export function planBase(o: {
   days: Day[]; weekStart: string; today: string; slot: string; weekMeals: WeekMeal[]; weekMealRows: Map<string, MealRow>;
   pool: MealRow[]; people: Person[]; verdicts: Verdict[]; dinners: Dinner[]; busy: Day[];
   budget: { targetCents: number; cushionCents: number }; cost: PlanBase['cost'];
+  /** The week's use-it-up foods; absent or empty: Plan my week favours none. */
+  useUp?: string[];
 }): PlanBase {
   const fixed = fixedNights(o.weekMeals, o.weekMealRows, o.slot)
     .filter((f) => o.days.includes(f.day))
     .sort((a, b) => o.days.indexOf(a.day) - o.days.indexOf(b.day));
+  const useUp = o.useUp ?? [];
   const onFixed = new Set(o.weekMeals.filter((r) => r.slot === o.slot && isDay(r.day) && o.days.includes(r.day)).map((r) => r.meal_id));
   return {
     days: o.days,
@@ -111,5 +115,6 @@ export function planBase(o: {
     today: o.today,
     budget: o.budget,
     cost: o.cost,
+    ...(useUp.length > 0 ? { usesUp: (meal: Meal) => usesFoods(mealLines(meal), useUp) } : {}),
   };
 }

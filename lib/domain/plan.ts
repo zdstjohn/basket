@@ -49,7 +49,7 @@ export interface PlanCandidate {
 export interface Fixed { day: Day; meal: Meal | null /* null: a leftovers night */; sourceUrl: string | null; foods: string[] }
 
 export type PointKey = 'all_liked' | 'most_liked' | 'favorite' | 'regular' | 'rested' | 'shares' | 'cost' | 'over_budget'
-  | 'over_cushion' | 'wont_eat' | 'no_swap' | 'same_protein' | 'same_cuisine' | 'quick' | 'new';
+  | 'over_cushion' | 'wont_eat' | 'no_swap' | 'same_protein' | 'same_cuisine' | 'quick' | 'new' | 'use_up';
 
 export interface Point {
   key: PointKey; points: number;
@@ -61,7 +61,7 @@ export const POINTS = {
   allLiked: 30, mostLiked: 20, favorite: 12, regular: 6, restedPerWeek: 1, restedMax: 8, restedNever: 4,
   share: 5, shareMax: 15, centsPerPoint: 300, overBudget: -10, overCushion: -40, wontEat: -8, wontEatMax: -16,
   noSwap: -50, noSwapNights: 1, sameProtein: -100, sameCuisine: -60, newBase: 10,
-  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14,
+  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16,
 } as const;
 
 /** Everything except what the draft session owns. */
@@ -71,6 +71,8 @@ export interface PlanBase {
   budget: { targetCents: number; cushionCents: number };
   /** The week's list total with these dinners added to the fixed ones, and the foods on it with no price. */
   cost(extra: Meal[]): { cents: number; unpriced: ReadonlySet<string> };
+  /** The use-it-up foods this dinner uses (lib/plan supplies it); absent: none. */
+  usesUp?(meal: Meal): string[];
 }
 
 export interface PlanInput extends PlanBase {
@@ -100,6 +102,7 @@ interface Ctx {
   fixedNoSwap: number;
   protein(m: Meal): Protein | null;
   cuisine(m: Meal): Cuisine | null;
+  usesUp(m: Meal): string[];
 }
 
 function memo<K extends object, V>(f: (k: K) => V): (k: K) => V {
@@ -131,6 +134,7 @@ function context(input: PlanInput): Ctx {
     fixedNoSwap: input.fixed.filter((f) => f.meal !== null && noSwapPeople(f.meal, input.people).length > 0).length,
     protein: memo((m: Meal) => mainProtein(m)),
     cuisine: memo((m: Meal) => cuisineOf(m)),
+    usesUp: memo((m: Meal) => input.usesUp?.(m) ?? []),
   };
 }
 
@@ -197,6 +201,22 @@ function neighbourMeal(ctx: Ctx, day: Day, others: Chosen): Meal | null {
   return others.get(day)?.meal ?? null;
 }
 
+/** The use-it-up foods `c` would use on `day` that no fixed night and no earlier chosen night already uses. */
+function usesUpHere(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen): string[] {
+  if (!ctx.input.usesUp) return [];
+  const mine = ctx.usesUp(c.meal);
+  if (mine.length === 0) return [];
+  const { days, fixed } = ctx.input;
+  const taken = new Set<string>();
+  for (const f of fixed) if (f.meal) for (const food of ctx.usesUp(f.meal)) taken.add(food);
+  const at = days.indexOf(day);
+  for (const [d, o] of others) {
+    const j = days.indexOf(d);
+    if (j >= 0 && j < at) for (const food of ctx.usesUp(o.meal)) taken.add(food);
+  }
+  return mine.filter((f) => !taken.has(f));
+}
+
 function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCost: boolean): Point[] {
   const { input } = ctx;
   const out: Point[] = [];
@@ -244,6 +264,10 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
   if (shareCount > 0) {
     add({ key: 'shares', points: Math.min(shareCount * POINTS.share, POINTS.shareMax), foods: shared.slice(0, 3), day: shareDay });
   }
+
+  // Use it up: each food scores once a week. Fixed nights claim it first, then the earliest drafted night.
+  const used = usesUpHere(ctx, c, day, others);
+  if (used.length > 0) add({ key: 'use_up', points: Math.min(used.length * POINTS.useUp, POINTS.useUpMax), foods: used });
 
   if (withCost) {
     const { adds, week } = addsOf(ctx, c, others);

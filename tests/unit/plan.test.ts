@@ -16,6 +16,7 @@ import {
   type PlanInput,
   type Point,
 } from '@/lib/domain/plan';
+import { reasonLine, type WordsCtx } from '@/lib/domain/plan-words';
 import type { Meal, Person, PersonChange, Role, VegSwap } from '@/lib/domain/types';
 import type { Dinner, Verdict } from '@/lib/domain/verdicts';
 import type { Day } from '@/lib/domain/weeks';
@@ -705,5 +706,107 @@ describe('edges', () => {
   it('adds up points', () => {
     expect(total([])).toBe(0);
     expect(total([{ key: 'regular', points: 6 }, { key: 'no_swap', points: POINTS.noSwap }])).toBe(-44);
+  });
+});
+
+describe('use it up', () => {
+  const zucchiniOnly = (m: Meal): string[] => (m.ingredients.some((i) => i.canonical === 'zucchini') ? ['zucchini'] : []);
+  const usesZucchini = (m: Meal): string[] => (m.id === 'ratatouille' ? ['zucchini'] : []);
+  const zucchiniPasta: Meal = {
+    ...pilaf,
+    id: 'zucchini-pasta',
+    name: 'Zucchini pasta',
+    ingredients: [
+      { canonical: 'zucchini', amount: 2, unit: 'each', role: 'produce' },
+      { canonical: 'pasta', amount: 1, unit: 'lb', role: 'pantry' },
+    ],
+  };
+  const wordsCtx = (day: Day): WordsCtx => ({
+    day, people: familyOfFive, verdict: null, lastHad: null, minutes: null, loved: null, drafted: 1, priciest: false,
+  });
+
+  it('favours a dinner that uses up a food: ratatouille over pilaf, which wins the tie without it', () => {
+    const pool = [cand(ratatouille), cand(pilaf)];
+    expect(picks(planWeek(input({ open: ['mon'], pool, usesUp: usesZucchini })))).toEqual([['mon', 'ratatouille']]);
+    expect(picks(planWeek(input({ open: ['mon'], pool })))).toEqual([['mon', 'pilaf']]);
+  });
+
+  it('reads eight points and names the food, after shares', () => {
+    const nights = planWeek(input({ open: ['mon'], pool: [cand(ratatouille), cand(pilaf)], usesUp: usesZucchini }));
+    const pts = draft(nights, 'mon').points;
+    expect(point(pts, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+    const fixed = [{ day: 'wed' as Day, meal: jambalaya, sourceUrl: null, foods: freshFoods(jambalaya) }];
+    const withShares = scoreNight(cand(ratatouille), 'mon', new Map(), input({ fixed, usesUp: usesZucchini }));
+    expect(withShares.findIndex((p) => p.key === 'use_up')).toBe(withShares.findIndex((p) => p.key === 'shares') + 1);
+  });
+
+  it('caps at sixteen for three foods', () => {
+    const pts = scoreNight(cand(ratatouille), 'mon', new Map(), input({ usesUp: () => ['zucchini', 'eggplant', 'brie'] }));
+    expect(point(pts, 'use_up')).toEqual({ key: 'use_up', points: 16, foods: ['zucchini', 'eggplant', 'brie'] });
+  });
+
+  it('gives a new recipe the point too', () => {
+    const fresh = newCand({ ...zucchiniPasta }, 'https://example.com/zucchini-pasta');
+    const pts = scoreNight(fresh, 'mon', new Map(), input({ usesUp: zucchiniOnly }));
+    expect(point(pts, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+  });
+
+  it('counts a food once a week: of two zucchini dinners, only Monday’s carries it', () => {
+    const pool = [cand(ratatouille), cand(zucchiniPasta)];
+    const nights = planWeek(input({ open: ['mon', 'wed'], pool, usesUp: zucchiniOnly }));
+    expect(nights.map((n) => n.kind)).toEqual(['draft', 'draft']);
+    expect(point(draft(nights, 'mon').points, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+    expect(point(draft(nights, 'wed').points, 'use_up')).toBeUndefined();
+  });
+
+  it('a busy night drafted first still gives way to an earlier night that uses the food', () => {
+    const pool = [cand(ratatouille), cand(zucchiniPasta, { quick: 'minutes' })];
+    const nights = planWeek(input({ open: ['mon', 'thu'], busy: ['thu'], pool, usesUp: zucchiniOnly }));
+    expect(picks(nights)).toEqual([['mon', 'ratatouille'], ['thu', 'zucchini-pasta']]);
+    expect(point(draft(nights, 'mon').points, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+    expect(point(draft(nights, 'thu').points, 'use_up')).toBeUndefined();
+  });
+
+  it('a fixed night takes the food: ratatouille on Sunday leaves no drafted dinner the point', () => {
+    const fixed = [{ day: 'sun' as Day, meal: ratatouille, sourceUrl: null, foods: freshFoods(ratatouille) }];
+    const nights = planWeek(input({ open: ['wed', 'fri'], fixed, pool: [cand(zucchiniPasta), cand(pilaf)], usesUp: zucchiniOnly }));
+    for (const n of nights) {
+      if (n.kind !== 'draft') continue;
+      expect(point(n.points, 'use_up')).toBeUndefined();
+      expect(reasonLine(n.points, wordsCtx(n.day))).not.toMatch(/Uses up/);
+    }
+    const alone = planWeek(input({ open: ['wed'], fixed: [], pool: [cand(zucchiniPasta)], usesUp: zucchiniOnly }));
+    expect(point(draft(alone, 'wed').points, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+  });
+
+  it('a fixed night that uses none of the foods takes nothing, and a leftovers night takes nothing', () => {
+    const fixed = [
+      { day: 'sun' as Day, meal: pilaf, sourceUrl: null, foods: freshFoods(pilaf) },
+      { day: 'tue' as Day, meal: null, sourceUrl: null, foods: [] },
+    ];
+    const pts = scoreNight(cand(ratatouille), 'wed', new Map(), input({ fixed, usesUp: zucchiniOnly }));
+    expect(point(pts, 'use_up')).toEqual({ key: 'use_up', points: 8, foods: ['zucchini'] });
+  });
+
+  it('never drafts an allergen dinner, however much it uses up', () => {
+    const people = familyOfFive.map((p) => (p.id === 'daughter-4' ? { ...p, allergies: ['brie'] } : p));
+    const every = (m: Meal): string[] => m.ingredients.map((i) => i.canonical);
+    expect(planWeek(input({ open: ['mon'], people, pool: [cand(ratatouille)], usesUp: every })))
+      .toEqual([{ day: 'mon', kind: 'open', why: 'none_left' }]);
+    expect(picks(planWeek(input({ open: ['mon'], people, pool: [cand(ratatouille), cand(pilaf)], usesUp: every }))))
+      .toEqual([['mon', 'pilaf']]);
+  });
+
+  it('asks usesUp once per meal', () => {
+    let calls = 0;
+    const counted = (m: Meal): string[] => { calls++; return zucchiniOnly(m); };
+    const pool = [cand(ratatouille), cand(zucchiniPasta), cand(pilaf), cand(soup)];
+    planWeek(input({ open: ['mon', 'wed', 'fri'], pool, usesUp: counted }));
+    expect(calls).toBeLessThanOrEqual(pool.length);
+  });
+
+  it('scores nothing when usesUp is absent or finds nothing', () => {
+    expect(point(scoreNight(cand(ratatouille), 'mon', new Map(), input()), 'use_up')).toBeUndefined();
+    expect(point(scoreNight(cand(ratatouille), 'mon', new Map(), input({ usesUp: () => [] })), 'use_up')).toBeUndefined();
   });
 });

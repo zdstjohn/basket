@@ -47,10 +47,26 @@ describe('reasonLine', () => {
     ['only the first two', [pt('rested', { lastHad: '2026-11-08' }), pt('favorite'), pt('regular'), pt('shares', { foods: ['rice'], day: 'mon' })], {}, 'A regular · Uses Monday’s rice'],
     ['no swap comes first', [pt('regular'), pt('no_swap', { people: ['m'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Mom has no swap saved · Slow cooker, for a busy night'],
     ['a new recipe never says it was not made yet', [pt('new'), pt('rested', { lastHad: null })], {}, 'New to you'],
+    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, 'Uses up the zucchini'],
+    ['uses up names two foods at most', [pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, 'Uses up the zucchini and brie'],
+    ['uses up comes after new and quick, before a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Slow cooker, for a busy night · Uses up the zucchini'],
+    ['uses up comes before a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] })], {}, 'Uses up the zucchini · A regular'],
+    ['no swap still comes first', [pt('use_up', { foods: ['zucchini'] }), pt('no_swap', { people: ['m'] })], {}, 'Mom has no swap saved · Uses up the zucchini'],
+    ['a new recipe says it is new first', [pt('new'), pt('use_up', { foods: ['zucchini'] })], {}, 'New to you · Uses up the zucchini'],
   ])('%s', (_n, points, o, want) => {
     const got = reasonLine(points, ctx(o));
     expect(got).toBe(want);
     expect(got.split(' · ').length).toBeLessThanOrEqual(3);
+    seen(got);
+  });
+
+  it('starts with what it uses up, ahead of the verdict', () => {
+    const got = reasonLine(
+      [pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] }), pt('all_liked', { points: 30 })],
+      ctx({ verdict: verdict({ m: 'up', s: 'up' }) }),
+    );
+    expect(got.startsWith('Uses up the zucchini and brie')).toBe(true);
+    expect(got).toBe('Uses up the zucchini and brie · Everyone liked it');
     seen(got);
   });
 
@@ -66,6 +82,8 @@ describe('reasonLine', () => {
 
 describe('whyLists', () => {
   it.each<[string, Point[], Partial<WordsCtx>, string[], string[]]>([
+    ['uses up comes first', [pt('regular'), pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, ['Uses up the zucchini and brie you said won’t last', 'A regular in your house'], []],
+    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, ['Uses up the zucchini you said won’t last'], []],
     ['regular', [pt('regular')], {}, ['A regular in your house'], []],
     ['verdict and last had', [pt('all_liked')], { verdict: verdict({ m: 'up', s: 'up' }), lastHad: '2026-11-11' }, ['Everyone liked it · last had Nov 11'], []],
     ['verdict alone', [pt('most_liked')], { verdict: verdict({ m: 'up', s: 'up', d4: 'down' }) }, ['2 of 3 liked it'], []],

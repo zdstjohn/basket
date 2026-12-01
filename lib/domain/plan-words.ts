@@ -52,6 +52,8 @@ function quickWords(p: Point, ctx: WordsCtx): string {
 }
 
 const sharedFoods = (p: Point): string => joinAnd(p.foods ?? []);
+/** The first two use-it-up foods a dinner uses. */
+const leftFoods = (p: Point): string => joinAnd((p.foods ?? []).slice(0, 2));
 
 export function reasonLine(points: Point[], ctx: WordsCtx): string {
   const parts: string[] = [];
@@ -68,6 +70,8 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
   }
   const quick = find(points, 'quick');
   if (quick) parts.push(`${quickWords(quick, ctx)}, for a busy night`);
+  const useUp = find(points, 'use_up');
+  if (useUp && (useUp.foods?.length ?? 0) > 0) parts.push(`Uses up the ${leftFoods(useUp)}`);
   if (has(points, 'regular')) parts.push('A regular');
   if (has(points, 'all_liked') || has(points, 'most_liked')) {
     const v = verdictShort(ctx);
@@ -95,6 +99,8 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   const against: string[] = [];
   const isNew = has(points, 'new');
 
+  const useUp = find(points, 'use_up');
+  if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses up the ${leftFoods(useUp)} you said won’t last`);
   if (has(points, 'regular')) forIt.push('A regular in your house');
   if (has(points, 'all_liked') || has(points, 'most_liked')) {
     const w = ctx.verdict ? verdictWords(ctx.verdict) : null;
