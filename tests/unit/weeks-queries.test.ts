@@ -227,18 +227,19 @@ describe('moveLeftover', () => {
 
 describe('removeLeftover', () => {
   const left = row('left', 'fri', { leftover_of: 'cook' });
-  it('deletes the leftovers night, then clears the cooking night', async () => {
+  it('is one write: clearing the cooking night, which takes its leftovers night off in the database', async () => {
     const { sb, ops } = stub();
     await removeLeftover(sb, left);
-    expect(ops.map(brief)).toEqual([
-      ['delete', undefined, [['eq', 'id', 'left']]],
-      ['update', { servings_override: null }, [['eq', 'id', 'cook']]],
-    ]);
+    expect(ops.map(brief)).toEqual([['update', { servings_override: null }, [['eq', 'id', 'cook']]]]);
+    expect(ops[0].filters).toContainEqual(['select', 'id']);
   });
-  it('does not touch the cooking night when the delete fails', async () => {
-    const { sb, ops } = stub((op) => (op.verb === 'delete' ? err('boom') : undefined));
+  it('rejects when the write fails', async () => {
+    const { sb } = stub(() => err('boom'));
     await expect(removeLeftover(sb, left)).rejects.toThrow('boom');
-    expect(ops).toHaveLength(1);
+  });
+  it('says the dinner is gone when the cooking night changed no row', async () => {
+    const { sb } = stub(() => ({ data: [] }));
+    await expect(removeLeftover(sb, left)).rejects.toBeInstanceOf(DinnerGoneError);
   });
   it('refuses a row that is not a leftovers night', async () => {
     const { sb, ops } = stub();
@@ -248,13 +249,15 @@ describe('removeLeftover', () => {
 });
 
 describe('usualAmount', () => {
-  it('removes the leftovers night, then clears the override', async () => {
+  it('is one write: clearing the override, which takes any leftovers night off in the database', async () => {
     const { sb, ops } = stub();
     await usualAmount(sb, cook);
-    expect(ops.map(brief)).toEqual([
-      ['delete', undefined, [['eq', 'leftover_of', 'cook']]],
-      ['update', { servings_override: null }, [['eq', 'id', 'cook']]],
-    ]);
+    expect(ops.map(brief)).toEqual([['update', { servings_override: null }, [['eq', 'id', 'cook']]]]);
+    expect(ops[0].filters).toContainEqual(['select', 'id']);
+  });
+  it('says the dinner is gone when it changed no row', async () => {
+    const { sb } = stub(() => ({ data: [] }));
+    await expect(usualAmount(sb, cook)).rejects.toBeInstanceOf(DinnerGoneError);
   });
 });
 

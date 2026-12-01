@@ -88,14 +88,14 @@ export function LeftoverSheet({
       await onChanged();
       onClose();
     } catch (e) {
+      // Said on the week first: the reload below can take this sheet away (its row gone), and a line set only
+      // here would then land on nothing.
+      const message = e instanceof DinnerGoneError ? e.message : leftoverFailure(e, picked, FAILURE);
+      onNotice?.(message);
+      if (!(e instanceof DinnerGoneError)) setError(message);
       // Rebuild the choices from what the other phone has now.
       await onChanged().catch(() => undefined);
-      if (e instanceof DinnerGoneError) {
-        onNotice?.(e.message);
-        onClose();
-        return;
-      }
-      setError(leftoverFailure(e, picked, FAILURE));
+      if (e instanceof DinnerGoneError) onClose();
     } finally {
       setBusy(false);
     }

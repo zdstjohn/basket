@@ -229,21 +229,26 @@ export async function moveLeftover(sb: Sb, leftoverId: string, day: Day): Promis
   if (!data || data.length === 0) throw new DinnerGoneError();
 }
 
-/** Takes a leftovers night off, then puts its cooking night back to the usual amount. */
-export async function removeLeftover(sb: Sb, leftover: WeekMeal): Promise<void> {
-  if (!leftover.leftover_of) throw new Error('Not a leftovers night');
-  const { error } = await sb.from('week_meals').delete().eq('id', leftover.id);
+/**
+ * Puts a cooking night back to the usual amount in one write. The database's tidy trigger (0020) deletes its leftovers
+ * night in the same statement, so there is no half-done state: either both change or neither does. No row changed
+ * means the other phone took the dinner off.
+ */
+async function clearDouble(sb: Sb, cookId: string): Promise<void> {
+  const { data, error } = await sb.from('week_meals').update({ servings_override: null }).eq('id', cookId).select('id');
   if (error) fail(error);
-  const { error: upErr } = await sb.from('week_meals').update({ servings_override: null }).eq('id', leftover.leftover_of);
-  if (upErr) fail(upErr);
+  if (!data || data.length === 0) throw new DinnerGoneError();
 }
 
-/** Back to the usual amount: removes the leftovers night if there is one, then clears the override. */
+/** Takes a leftovers night off by putting its cooking night back to the usual amount. */
+export async function removeLeftover(sb: Sb, leftover: WeekMeal): Promise<void> {
+  if (!leftover.leftover_of) throw new Error('Not a leftovers night');
+  await clearDouble(sb, leftover.leftover_of);
+}
+
+/** Back to the usual amount; any leftovers night comes off with it. */
 export async function usualAmount(sb: Sb, cook: WeekMeal): Promise<void> {
-  const { error } = await sb.from('week_meals').delete().eq('leftover_of', cook.id);
-  if (error) fail(error);
-  const { error: upErr } = await sb.from('week_meals').update({ servings_override: null }).eq('id', cook.id);
-  if (upErr) fail(upErr);
+  await clearDouble(sb, cook.id);
 }
 
 /**

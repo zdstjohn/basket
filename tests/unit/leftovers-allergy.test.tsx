@@ -114,3 +114,46 @@ describe("cook double with nobody in the household", () => {
     expect(button.disabled).toBe(true);
   });
 });
+
+/** A Supabase stand-in whose every call answers `res`. */
+function answering(res: { data: unknown; error: { message: string } | null }) {
+  const builder: unknown = new Proxy({}, {
+    get: (_t, prop: string) => (prop === "then" ? (resolve: (v: unknown) => unknown) => resolve(res) : () => builder),
+  });
+  return { from: () => builder } as never;
+}
+
+describe("taking a leftovers night off when the write fails", () => {
+  async function takeOff(sb: never) {
+    const order: string[] = [];
+    const onNotice = vi.fn((m: string) => order.push(`notice: ${m}`));
+    const onChanged = vi.fn(async () => {
+      order.push("reload");
+    });
+    const onClose = vi.fn(() => order.push("close"));
+    await act(async () => {
+      root.render(
+        <LeftoverSheet sb={sb} leftover={left} cook={cook} meal={tacosRow} photo={null} people={familyOfFive}
+          nights={[cook, left]} mealNames={{}} weekDays={week as never} busyDays={[]} onClose={onClose} onChanged={onChanged} onNotice={onNotice} />,
+      );
+    });
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Take off Friday")!;
+    await act(async () => {
+      button.click();
+    });
+    return order;
+  }
+
+  it("says so on the week before reloading, since the reload can take the sheet away", async () => {
+    const order = await takeOff(answering({ data: null, error: { message: "boom" } }));
+    expect(order).toEqual(["notice: We couldn’t change that. Try again.", "reload"]);
+    // The sheet, if it is still there, says it too.
+    expect(document.body.textContent).toContain("We couldn’t change that. Try again.");
+  });
+
+  it("says the dinner is gone when the cooking night changed no row, and closes", async () => {
+    const order = await takeOff(answering({ data: [], error: null }));
+    expect(order[0]).toMatch(/^notice: /);
+    expect(order).toContain("close");
+  });
+});
