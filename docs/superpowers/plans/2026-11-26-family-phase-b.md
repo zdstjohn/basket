@@ -4,7 +4,7 @@
 
 **Goal:** "Cook double" on a dinner buys twice as much once and puts a linked Leftovers night on a later night that adds nothing to the list or the budget; and a night can be marked busy for this week or every week, so adding dinner on it starts with quick recipes only.
 
-**Architecture:** All judgment lives in two pure modules under `lib/domain` (`leftovers.ts`: which rows buy food, which nights can take leftovers, what state a cooking night is in; `busy.ts`: which nights are busy, what counts as quick, the words), with table-driven unit tests; React components only render what those return. One additive migration (0010) adds one column each to `households`, `weeks` and `week_meals` plus two small triggers that keep a leftovers night tied to its cooking night whichever phone, or an old copy of the app, writes. A leftovers night is an ordinary `week_meals` row with the same `meal_id`, `leftover_of` set and `servings_override = 0`; everything that turns week rows into a shopping list drops such rows first. No new table, no AI, no paid call, no new route.
+**Architecture:** All judgment lives in two pure modules under `lib/domain` (`leftovers.ts`: which rows buy food, which nights can take leftovers, what state a cooking night is in; `busy.ts`: which nights are busy, what counts as quick, the words), with table-driven unit tests; React components only render what those return. One additive migration (0020) adds one column each to `households`, `weeks` and `week_meals` plus two small triggers that keep a leftovers night tied to its cooking night whichever phone, or an old copy of the app, writes. A leftovers night is an ordinary `week_meals` row with the same `meal_id`, `leftover_of` set and `servings_override = 0`; everything that turns week rows into a shopping list drops such rows first. No new table, no AI, no paid call, no new route.
 
 **Tech Stack:** Next.js 16 App Router, TypeScript strict, Tailwind v4, Supabase Postgres/RLS/Realtime (user session only), Vitest, Playwright, pgTAP. No new dependencies.
 
@@ -15,10 +15,26 @@
 - **Merges (controller only, never a rebase).** `fm-cart` into `family-b` after each cart task, as for `family-a`. `family-a` into `family-b` twice: at `a2-ready` (before Task 7) and at `a3-ready` (before Task 8). Expect hand-merges in `components/MealSheet.tsx`, `components/WeekScreen.tsx`, `components/DayRow.tsx`, `components/useWeekData.ts`, `lib/week/note.ts`, `lib/db/types.ts`, `lib/db/rows.ts`, `components/add-meal/AddMealScreen.tsx`, `SearchTab.tsx`, `components/FavoritesBrowser.tsx`, `lib/recipes/search/fake.ts` and the `plan(N)` line of `supabase/tests/rls_test.sql`. "Shared files" below says how each is kept small.
 - **Releases.** Two, each usable on the phone by itself: **b1 = leftover nights** (tag `b1-ready` after Task 6) and **b2 = busy nights** (tag `b2-ready` after Task 9). Nothing reaches `main` before the cart's own release. b1 may ship before or after a1–a3 (it shares no behaviour with them); b2 ships only after a3 is live. To release: `git checkout -b release/bN bN-ready && git merge main`, the four checks, `scripts/e2e-local.sh`, merge to `main`, deploy, check production.
 - **Env.** No new environment variables, no secrets.
-- **Migration.** Fixed by the controller for all phases: S1 = 0008, a = 0009, **b = `0010_family_phase_b.sql`**, c = 0011, e = 0012, d = 0013, g = 0014, h = 0015. (The phase overview says 0009 for b; read it as 0010.) 0010 touches only `households`, `weeks` and `week_meals` from 0001 and depends on none of 0007–0009. It is written under its fixed name even if the folder on `family-b` does not yet hold 0008 or 0009; the gap closes when those branches merge.
+- **Migration.** Fixed by the controller for all phases: S1 = 0008, a = 0009, **b = `0020_family_phase_b.sql`** (written as 0010 on `family-b`; renumbered to 0020 on `family-b2` because main had 0016–0019 by then, and made safe to run twice; apply it by hand with `psql -1` BEFORE deploying the code that uses it), c = 0011, e = 0012, d = 0013, g = 0014, h = 0015. (The phase overview says 0009 for b; read it as 0020.) 0020 touches only `households`, `weeks` and `week_meals` from 0001 and depends on none of 0007–0009. It is written under its fixed name even if the folder on `family-b` does not yet hold 0008 or 0009; the gap closes when those branches merge.
 - **Spend guard (S1).** Phase (b) makes no paid call: no AI, no Brave, no Spoonacular, no Kroger call is added, and the quick filter works on results the browser already has. Nothing here goes near `ai_gate`. If a task finds it needs a paid call, stop and tell the controller.
 - **Version.** Task 9 sets the next minor after whatever `main` says then (0.4.0 if phase (a) shipped as 0.3.0).
 - **Faster without loss.** Tasks 1 and 2 are pure and independent of everything; either can go first. Tasks 1–6 need no merge from `family-a`, so stream 2 is never idle waiting on stream 1 until Task 7.
+
+> **Update 2026-11-30 (family-b2).** Tasks 1–7 were merged onto live main (after the redesign) on branch `family-b2`; see
+> `.superpowers/sdd/2026-11-26-family-phase-b/rebase-report.md`. Read the rest of this plan with these changes:
+> - The migration is `0020_family_phase_b.sql` (see "Migration" above).
+> - `components/DayRow.tsx` and `FilledDay` no longer exist: the week is a pinboard. A day is `MealTile` (a planned
+>   dinner or a leftovers night), `OpenDay` (no dinner) or `TonightHero` (tonight, when its photo is wide enough), all in
+>   `components/WeekScreen.tsx` via `dayInfo()`. Each takes `busy` (the word "Busy", ", busy night", and "Add a quick dinner"
+>   on an open day). A tile shows its note **and** its allergy lines (`lines`), so phase (a)'s "allergy replaces the note"
+>   and Task 9's `FilledDay.keepNote` are moot; a leftovers tile's note may take 3 lines (`noteLines`).
+> - The "Current look only" constraint below is superseded: every screen uses the live design system (`components/ui`,
+>   `--bk-*` tokens, `lib/ui.ts`: `mainAction`, `ghostButton`, `dangerGhost`, `quietLink`; no hex, no `pillButton`,
+>   `primaryButton`, `focusRing`, `MealThumb`), and `tests/unit/design-guard.test.ts` must pass.
+> - Online state comes from `useOffline()` (`components/verdicts/useDinnerToAsk.ts`); `useOnline` was removed.
+> - `quickReason` also returns `'no_cook'` (label "No cooking") for `method === 'no_cook'`, with or without minutes.
+> - Task 9 rules 1 and 2 (verdicts skip leftovers nights; the allergy warning on a leftovers night) are DONE in the fix pass
+>   on `family-b2`, plus the same read-only allergy box in the Cook double picker.
 
 ## Global Constraints
 
@@ -53,7 +69,7 @@
 ## File Structure
 
 ```
-supabase/migrations/0010_family_phase_b.sql   households.busy_days, weeks.busy_days, week_meals.leftover_of, two triggers, realtime for weeks
+supabase/migrations/0020_family_phase_b.sql   households.busy_days, weeks.busy_days, week_meals.leftover_of, two triggers, realtime for weeks
 supabase/tests/rls_test.sql                   (modified) cross-household and rule tests for the above
 lib/domain/leftovers.ts      Night, isLeftover, cookedNights, leftoverFor, cookNightOf, doubleServings, cookState, nightChoices, defaultChoice, laterWords
 lib/domain/busy.ts           cleanDays, busyDays, busyChoice, withChoice, busyLine, busySummary, quickReason, titleSaysMakeAhead, QUICK_LABEL
@@ -67,7 +83,7 @@ components/leftovers/CookDoubleRow.tsx        the ask row and the green "Cooking
 components/leftovers/NightPicker.tsx          "Eat the leftovers on" (content only; lives inside its host's Sheet)
 components/leftovers/LeftoverSheet.tsx        the leftovers night opened from the week
 components/busy/BusyLine.tsx, BusyNightsSheet.tsx, BusyBanner.tsx
-components/MealSheet.tsx, WeekScreen.tsx, DayRow.tsx, useWeekData.ts   (modified)
+components/MealSheet.tsx, WeekScreen.tsx, MealTile.tsx, week/OpenDay.tsx, week/TonightHero.tsx, useWeekData.ts   (modified; DayRow.tsx is gone on live main)
 components/add-meal/SearchTab.tsx, components/FavoritesBrowser.tsx     (modified, Task 8)
 lib/recipes/search/quick.ts  optionQuick, mealQuick (Task 8; needs phase a's cookMethod and toFacts)
 lib/recipes/search/fake.ts   (modified, Task 8) "chili" fixtures
@@ -80,7 +96,7 @@ e2e/leftovers.spec.ts, e2e/busy-nights.spec.ts
 |---|---|---|---|
 | `components/MealSheet.tsx` | a Tasks 7, 9, 12 (blocks added after the note) | Replaces only the stepper block (today's lines 123–133) and adds one line above "Take off"; new props at the end of the prop list | Different hunks; merges cleanly unless a reorders the tail. Block order after both: a's order, then `CookDoubleRow`, favorite, take off |
 | `components/WeekScreen.tsx` | a Tasks 7, 12 (allergy on `filled`, verdict card above Dinners) | `filled` for leftovers rows, `busy` prop, `BusyLine` after the day list, two sheets at the end | Hand-merge the `filled={…}` object at `a2-ready`/`a3-ready` |
-| `components/DayRow.tsx` | a Task 7 (`FilledDay.allergy`) | One new prop `busy`; Task 9 adds `FilledDay.keepNote` | Small; hand-merge the day cell |
+| `components/MealTile.tsx`, `components/week/OpenDay.tsx`, `components/week/TonightHero.tsx` (were `DayRow.tsx`) | the redesign | One new prop `busy`; `MealTile.noteLines` | Done on `family-b2` |
 | `components/useWeekData.ts` | a Tasks 10, 12 (backfill call; `meal_verdicts` in the subscription); cart W1 (single-flight) | `busy` in `WeekData`; `"weeks", "households"` in the subscription list | Hand-merge the one subscription array |
 | `lib/week/note.ts` | a Task 4 (`changeNotes` appended in `dayNote`) | New optional 4th parameter and the leftovers phrase | Hand-merge the `return`; final order: main · cooking double · person changes |
 | `lib/useWeekList.ts` | cart W1 and Task 9 | One line: `cookedNights(weekMeals)` | Merge after W1 lands on `fm-cart` |
@@ -307,12 +323,12 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 
 ---
 
-### Task 3: Migration 0010, row-level security tests, types
+### Task 3: Migration 0020, row-level security tests, types
 
 **Review tier: full** (RLS, triggers, sync).
 
 **Files:**
-- Create: `supabase/migrations/0010_family_phase_b.sql`
+- Create: `supabase/migrations/0020_family_phase_b.sql`
 - Modify: `supabase/tests/rls_test.sql` (raise `plan(N)` by the number of tests added; read N from the file), `lib/db/types.ts`
 - Test: `supabase/tests/rls_test.sql`
 
@@ -331,7 +347,7 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
   - Header comment: only adds; depends on nothing after 0001; safe to apply before or after 0007–0009.
 - Produces (TypeScript): `Database` types with `busy_days: string[]` on `households` and `weeks` and `leftover_of: string | null` on `week_meals` (Row; optional in Insert and Update). `WeekMeal` and `Household` in `lib/db/rows.ts` pick them up with no edit.
 
-- [ ] **Step 0: Check the base.** `ls supabase/migrations | tail -1` prints one of `0007_item_keys_by_food.sql`, `0008_spend_guard.sql`, `0009_family_phase_a.sql`. Anything else: stop and tell the controller. Confirm no file starting `0010_` exists. Note the current `plan(N)`.
+- [ ] **Step 0: Check the base.** `ls supabase/migrations | tail -1` prints one of `0007_item_keys_by_food.sql`, `0008_spend_guard.sql`, `0009_family_phase_a.sql`. Anything else: stop and tell the controller. Confirm no file starting `0020_` exists. Note the current `plan(N)`.
 - [ ] **Step 1: Write the failing pgTAP tests** in `rls_test.sql`, after the block where C joins HA. `W_A`, `M_A`, `W_B`, `M_B` are already in `t_kv`; each household's seeded row is Monday dinner. Tests (as A unless said):
   - `update public.households set busy_days = array['tue']` on HA changes 1 row and reads back; on HB changes 0 rows (verified as B: still `{}`).
   - `busy_days = array['someday']` on HA's household → `23514`; on HA's week → `23514`; eight entries → `23514`.
@@ -345,17 +361,17 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
   - Re-create; delete HA's Monday row → the leftovers row is gone too.
   - As B: `select count(*) from public.week_meals where leftover_of is not null` → 0. As anon: `select busy_days from public.weeks` → `42501`.
   - `select has_function_privilege('authenticated', 'public.week_meals_leftover_check()', 'execute')` is false; the same for `…_tidy()`.
-- [ ] **Step 2: Write `0010_family_phase_b.sql`** as in Interfaces. Run `npx supabase test db` if the local stack starts. Expected: all tests pass, including every test that was there before (the triggers must not disturb an ordinary insert, upsert or delete of `week_meals`).
+- [ ] **Step 2: Write `0020_family_phase_b.sql`** as in Interfaces. Run `npx supabase test db` if the local stack starts. Expected: all tests pass, including every test that was there before (the triggers must not disturb an ordinary insert, upsert or delete of `week_meals`).
 - [ ] **Step 3: Update `lib/db/types.ts` by hand** to match. Run the four checks. Expected: green (nothing reads the columns yet).
 - [ ] **Step 4: Commit**
 
 ```bash
-git add supabase/migrations/0010_family_phase_b.sql supabase/tests/rls_test.sql lib/db/types.ts
+git add supabase/migrations/0020_family_phase_b.sql supabase/tests/rls_test.sql lib/db/types.ts
 git commit -m "feat(db): busy nights and linked leftover nights" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 ```
 
-- [ ] **Step 5 (controller): apply 0010 to production on its own.** List the production migration history through the Supabase MCP and write down which of 0007, 0008 and 0009 are there. Apply 0010 under its own name (it only adds, and the live app ignores the new columns). Record in the ledger what is still pending and whose step applies it. Run the security advisors. Regenerate `lib/db/types.ts` from the local stack and replace the hand-edited file if it differs. This step ships no code.
+- [ ] **Step 5 (controller): apply 0020 to production on its own.** List the production migration history through the Supabase MCP and write down which of 0007, 0008 and 0009 are there. Apply 0020 under its own name (it only adds, and the live app ignores the new columns). Record in the ledger what is still pending and whose step applies it. Run the security advisors. Regenerate `lib/db/types.ts` from the local stack and replace the hand-edited file if it differs. This step ships no code.
 
 ---
 
@@ -569,7 +585,7 @@ git commit -m "feat: cook double and a linked leftovers night" -m "Co-Authored-B
 Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 ```
 
-- [ ] **Step 7 (controller): b1.** Tag `b1-ready`. Release b1 only after `fm-cart` has shipped to `main` and 0010 is applied in production; merge `main` first (the procedure under "Branch, base and release"). After the release, tell the owner what to tap: open a planned dinner → Cook double → pick a night; look at the list.
+- [ ] **Step 7 (controller): b1.** Tag `b1-ready`. Release b1 only after `fm-cart` has shipped to `main` and 0020 is applied in production; merge `main` first (the procedure under "Branch, base and release"). After the release, tell the owner what to tap: open a planned dinner → Cook double → pick a night; look at the list.
 
 ---
 
@@ -700,16 +716,16 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 **Wait for:** the same merge as Task 8.
 
 **Files:**
-- Modify: `lib/db/queries/verdicts.ts` (`listDinnerDates` leaves out leftovers rows), `components/DayRow.tsx` (`FilledDay.keepNote`), `components/WeekScreen.tsx`, `components/leftovers/LeftoverSheet.tsx` (the allergy box), `tests/unit/verdict-queries.test.ts` (or whichever file phase (a) Task 12 put `listDinnerDates`' tests in), `e2e/leftovers.spec.ts`, `docs/superpowers/plans/2026-11-26-premium-pass.md`, `docs/superpowers/specs/2026-11-26-post-launch-backlog.md`, `docs/superpowers/specs/2026-11-26-basket-design.md`, `package.json`
+- Modify: ~~`lib/db/queries/verdicts.ts`, `components/WeekScreen.tsx`, `components/leftovers/LeftoverSheet.tsx`, `tests/unit/verdict-queries.test.ts`, `e2e/leftovers.spec.ts`~~ (rules 1–2 DONE on `family-b2`), `docs/superpowers/plans/2026-11-26-premium-pass.md`, `docs/superpowers/specs/2026-11-26-post-launch-backlog.md`, `docs/superpowers/specs/2026-11-26-basket-design.md`, `package.json`
 
 **Interfaces:**
-- Consumes: phase (a): `listDinnerDates`, `findFlags`, `ingredientNames`, `allergyCopy`, `AllergyBox`, `FilledDay.allergy`.
+- Consumes: phase (a): `listDinnerDates`, `findFlags`, `ingredientNames`, `allergyCopy`, `AllergyBox`, `mealFlags`.
 - Rules:
-  - **Verdicts.** `listDinnerDates` adds `.is('leftover_of', null)` to its `week_meals` read. So "How was dinner?" is never asked about a leftovers night, and "last had" and "Made N times" count the night it was cooked. Nothing else in the verdict code changes.
-  - **Allergy on a leftovers night.** It is the same food for the same people, so it carries the same warning. `WeekScreen` sets `allergy` on a leftovers row exactly as phase (a) does for a cooked row (same `findFlags` call on the same meal), plus `keepNote: true`. `DayRow`: when `allergy` is set and `keepNote` is true it shows the note line **and** the allergy line under it (phase (a) replaces the note; a row named only "Leftovers" must still say of what). `LeftoverSheet` renders `<AllergyBox>` under the meal card whenever the meal matches an allergy; it has no dismiss, and no leave-out or swap is offered there. Dislike boxes are not repeated on the leftovers sheet (the choice was made on the cooking night and already shaped what was bought).
+  - **DONE (family-b2 fix pass).** **Verdicts.** `listDinnerDates` adds `.is('leftover_of', null)` to its `week_meals` read. So "How was dinner?" is never asked about a leftovers night, and "last had" and "Made N times" count the night it was cooked. Nothing else in the verdict code changes.
+  - **DONE (family-b2 fix pass).** **Allergy on a leftovers night.** It is the same food for the same people, so it carries the same warning. `WeekScreen.dayInfo` gives a leftovers tile the same allergy `lines` as a cooked tile (same `findFlags` call on the same meal); `MealTile` always shows the note and the lines, so a tile named "Leftovers" still says of what. The Cook double picker shows the same box, read-only, above its main button (no extra gate). `LeftoverSheet` renders `<AllergyBox>` under the meal card whenever the meal matches an allergy; it has no dismiss, and no leave-out or swap is offered there. Dislike boxes are not repeated on the leftovers sheet (the choice was made on the cooking night and already shaped what was bought).
   - The allergy wording rule from phase (a)'s Global Constraints applies unchanged; `tests/unit/allergy-wording.test.ts` gains `components/leftovers` and `lib/week/leftover-copy.ts` in its list of files that may contain neither `\bsafe\b` nor "free of".
 
-- [ ] **Step 1: Write the failing tests.** Unit: `listDinnerDates` with a week holding a cooked row and its leftovers row → the query carries `.is('leftover_of', null)` and one dinner comes back. `allergy-wording.test.ts` lists the two new paths. e2e, added to `e2e/leftovers.spec.ts`: a household where "Daughter (4)" has a tree nut allergy (`allergies` on the helper's `PersonInput`, from phase (a) Task 7); plan the pilaf fixture on Wednesday with "Add to Wednesday anyway"; cook double to Friday; Friday's row shows "Leftovers", "Broccolini quinoa pilaf with toasted almonds, from Wednesday" and "Tree nut allergy: Daughter (4)"; its sheet shows `allergy-box` with "check every label" and no "Leave" or "Swap" button. And: with a doubled dinner eaten yesterday and its leftovers "eaten" today (`seedPastDinner` for the cooked night, then `cookDouble` through the database onto the next day), move the clock forward a day (`page.clock`) → the verdict card asks about the cooked night's day name and is not shown a second time for the leftovers night after answering.
+- [ ] **Step 1: Write the failing tests.** (The `listDinnerDates` unit test and the leftovers allergy e2e and component tests exist on `family-b2`; what remains is `allergy-wording.test.ts` and the verdict clock e2e.) Unit: `listDinnerDates` with a week holding a cooked row and its leftovers row → the query carries `.is('leftover_of', null)` and one dinner comes back. `allergy-wording.test.ts` lists the two new paths. e2e, added to `e2e/leftovers.spec.ts`: a household where "Daughter (4)" has a tree nut allergy (`allergies` on the helper's `PersonInput`, from phase (a) Task 7); plan the pilaf fixture on Wednesday with "Add to Wednesday anyway"; cook double to Friday; Friday's row shows "Leftovers", "Broccolini quinoa pilaf with toasted almonds, from Wednesday" and "Tree nut allergy: Daughter (4)"; its sheet shows `allergy-box` with "check every label" and no "Leave" or "Swap" button. And: with a doubled dinner eaten yesterday and its leftovers "eaten" today (`seedPastDinner` for the cooked night, then `cookDouble` through the database onto the next day), move the clock forward a day (`page.clock`) → the verdict card asks about the cooked night's day name and is not shown a second time for the leftovers night after answering.
 - [ ] **Step 2: Run to see them fail.** `npx vitest run tests/unit/allergy-wording.test.ts` and the verdict query test file. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Docs, no code.** `premium-pass.md`: add to the rollout list, each in Butter and Cast Iron: the Cook double row and its "Cooking double" box, the night picker (cook and move), the Leftovers row on the week, the leftovers sheet, the "Busy" word on day rows and "+ Add a quick dinner", the busy line under the week, the busy nights sheet (seven segmented rows), the busy banner with its on/off control, the green "Slow cooker" / "Make ahead" card line, and the "more take longer" line. `post-launch-backlog.md`: add "Ask Spoonacular for a maximum time on a busy night", "A general Move for any dinner", "Leftovers into next week (owner's Q8 B)". `basket-design.md`: one dated line pointing to the phase (b) spec where it describes "+N leftovers". `package.json`: the next minor.
@@ -717,7 +733,7 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 - [ ] **Step 6: Commit**
 
 ```bash
-git add lib/db/queries/verdicts.ts components/DayRow.tsx components/WeekScreen.tsx components/leftovers/LeftoverSheet.tsx tests/unit e2e/leftovers.spec.ts docs/superpowers package.json
+git add tests/unit e2e docs/superpowers package.json
 git commit -m "feat: leftovers keep allergy warnings and are never asked about; phase (b) docs" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ"
 ```
@@ -758,7 +774,7 @@ Scanned against `family-a` at `a1f4fb5` (with uncommitted phase (a) Task 11 work
 | T3 → T4 | triggers ↔ client writes | Walked every write in T4 against both triggers | **F4.** `copyWeek` could trip the one-leftovers-per-cooking-night index mid-copy when the target week already has a doubled dinner. Ruling: step 2 deletes the target's leftovers rows first (T4). **F5.** A leftovers row being re-pointed while it has a child of its own could chain. Ruling: the tidy trigger deletes children of any row that becomes leftovers; the check trigger refuses a parent that is itself leftovers (T3). |
 | T3 → T4 | `setWeekMeal` upsert onto a leftovers night | New client sends `leftover_of: null`; an old client omits it | **F6.** Without help an old client's upsert would keep `leftover_of` with a different meal and be refused. Ruling: check-trigger rule 1 clears the link when the meal changes and the link was not touched (T3), tested in pgTAP. |
 | T3 → T7 | `households.busy_days` column grant → `setBusyChoice` | `households` uses column-level update grants (`0001:157`, `0004:8`, `0006:168`) | **F7.** A new column is not writable without its own grant. Ruling: `grant update (busy_days)` is in T3 and tested as A on HA. |
-| T3 → T7 | `weeks` realtime → `useWeekData` subscription | `0001:410-411` publishes `week_meals, week_item_state, meals, people, staples`; `0004` adds `households`; `weeks` is in neither | **F8.** The other phone would not see a this-week busy change. Ruling: 0010 adds `weeks` to the publication (T3); T8's two-phone test covers it. |
+| T3 → T7 | `weeks` realtime → `useWeekData` subscription | `0001:410-411` publishes `week_meals, week_item_state, meals, people, staples`; `0004` adds `households`; `weeks` is in neither | **F8.** The other phone would not see a this-week busy change. Ruling: 0020 adds `weeks` to the publication (T3); T8's two-phone test covers it. |
 | T4 → T6 | `cookDouble`, `moveLeftover`, `removeLeftover`, `usualAmount`, `NightTakenError` → sheets | Names and arguments match | Clean. |
 | T5 ↔ cart W1 / cart Task 9 | both edit `lib/useWeekList.ts` | b changes the `entries` block only | **F9 (cross-stream).** Ruling: T5 runs after W1 is merged into `family-b` if W1 has landed on `fm-cart` by then; otherwise the controller hand-merges one block. Listed under Shared files. |
 | T6 ↔ a Tasks 7, 9, 12 | `MealSheet.tsx`, `WeekScreen.tsx`, `DayRow.tsx` | a adds blocks after the note and sets `FilledDay.allergy`; b replaces the stepper block and adds props | **F10 (cross-stream).** Different hunks, same files. Ruling: b keeps its edits to the stepper block, one line above "Take off" and trailing props; a's "One order for the meal sheet" is extended with "…then `CookDoubleRow`, then the existing controls". The controller tells stream 1. |
@@ -771,7 +787,7 @@ Scanned against `family-a` at `a1f4fb5` (with uncommitted phase (a) Task 11 work
 | T9 ↔ a Task 12 | `listDinnerDates` in `lib/db/queries/verdicts.ts` | The file does not exist yet on `family-a` | **F13 (cross-stream).** Ruling: T9 waits for `a3-ready`; the one-line filter is b's, made after the merge, so stream 1 never needs to know about `leftover_of`. |
 | T9 ↔ a Task 7 | `FilledDay.allergy` "replaces the note line" | A leftovers row needs both lines | **F14.** Ruling: `FilledDay.keepNote` (T9); a's behaviour is unchanged when it is absent. |
 | T3 ↔ a Task 1 / S1 | `rls_test.sql` `plan(N)`, `lib/db/types.ts` | Each raises the same number | Ruling: read N from the file; the controller adds the counts at each merge. |
-| T3 ↔ migration order | 0010 may reach production before 0008/0009 | 0010 references only 0001 objects | Ruling: allowed; T3 Step 5 records what is pending, as a Task 1 Step 5 does. |
+| T3 ↔ migration order | 0020 may reach production before 0008/0009 | 0020 references only 0001 objects | Ruling: allowed; T3 Step 5 records what is pending, as a Task 1 Step 5 does. |
 
 ### Each task against itself
 
