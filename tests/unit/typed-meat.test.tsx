@@ -17,6 +17,18 @@ import { dayNote, mealTag, swapPeople } from "@/lib/week/note";
 describe("guessRole: a typed food's type from its name, by plain word matching", () => {
   const table: [string, Role | null][] = [
     ["chicken thighs", "meat"],
+    // N3: seasonings and fruit before a cut word never make it a vegetable; "soy" only frees processed soy meats.
+    ["honey garlic ribs", "meat"],
+    ["honey garlic wings", "meat"],
+    ["garlic steak", "meat"],
+    ["lemon herb wings", "meat"],
+    ["peach ribs", "meat"],
+    ["honey soy chicken", "meat"],
+    ["soy chicken", "meat"],
+    ["corn dog", "meat"],
+    ["celery ribs", "produce"],
+    ["cauliflower steak", "produce"],
+    ["soy chorizo", "veg_protein"],
     ["Ground beef", "meat"],
     ["bacon", "meat"],
     ["pork shoulder", "meat"],

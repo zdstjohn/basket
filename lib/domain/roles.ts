@@ -20,12 +20,18 @@ const MEAT = [
   'pepperoni', 'salami', 'chorizo', 'bratwurst', 'kielbasa', 'hot dog', 'frankfurter', 'jerky', 'lard', 'bison',
   'rabbit', 'quail', 'liver', 'oxtail', 'pastrami', 'corned beef', 'carnitas', 'guanciale', 'andouille',
   'drumstick', 'wing', 'tenderloin', 'sirloin', 'chuck', 'loin', 'cutlet', 'bone broth', 'bolognese', 'burger',
-  'hamburger', 'patty',
+  'hamburger', 'patty', 'corn dog',
 ];
 /** Bread for meat, not meat. */
 const NOT_MEAT = ['hamburger bun', 'burger bun', 'hot dog bun', 'hamburger roll', 'hot dog roll'];
 /** Cut words a vegetable can be cut into: "celery ribs", "cauliflower steak". Only these lose to a produce word before them. */
 const CUTS = new Set(['rib', 'steak', 'wing', 'cutlet']);
+/** The vegetables that really are cut into ribs or steaks; never garlic, herbs, citrus or fruit ("honey garlic ribs" is meat). */
+const CUT_VEG_WORDS = [
+  'celery', 'cauliflower', 'cabbage', 'eggplant', 'portobello', 'mushroom', 'broccoli', 'squash', 'zucchini', 'sweet potato',
+];
+/** Processed soy meats: "soy chorizo" is meat-free, "soy chicken" or "honey soy chicken" is not. */
+const SOY_MEATS = new Set(['chorizo', 'sausage', 'crumble', 'crumbles']);
 /** Meat shapes a bean or lentil is made into: "black bean burgers". */
 const SHAPES = new Set(['burger', 'patty', 'meatball']);
 
@@ -63,6 +69,7 @@ const NOT_MEAT_P = phrases(NOT_MEAT);
 const MEAT_FREE_P = phrases(MEAT_FREE);
 const VEG_PROTEIN_P = phrases(VEG_PROTEIN);
 const PRODUCE_P = phrases(PRODUCE);
+const CUT_VEG = phrases(CUT_VEG_WORDS);
 
 /** Start positions where `phrase` sits in `tokens`, none of its words blanked. */
 function at(tokens: string[], phrase: string[], blank: boolean[] = []): number[] {
@@ -98,10 +105,10 @@ function readMeat(tokens: string[]): MeatRead {
       const e = s + p.length;
       const word = p.join(' ');
       // "celery ribs", "cauliflower steak": a vegetable cut, not meat.
-      if (CUTS.has(word) && endsAt(tokens, PRODUCE_P, s)) continue;
+      if (CUTS.has(word) && endsAt(tokens, CUT_VEG, s)) continue;
       const madeFree =
         meatFreeBefore(tokens, s) ||
-        tokens[s - 1] === 'soy' || // "soy chorizo", not "soy-glazed chicken"
+        (tokens[s - 1] === 'soy' && SOY_MEATS.has(word)) || // "soy chorizo", not "soy chicken"
         tokens[e] === 'style' || // "beef-style crumbles", not "southern-style chicken"
         (SHAPES.has(word) && endsAt(tokens, VEG_PROTEIN_P, s)); // "black bean burgers"
       if (!madeFree) return 'meat';
