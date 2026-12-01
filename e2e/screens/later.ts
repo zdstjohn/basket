@@ -8,4 +8,5 @@ export const SCREENS_LATER: Screen[] = [
     path: "/week/plan",
     setup: (page) => expect(page.getByTestId("plan-night-sun").or(page.getByText("Nothing to plan from yet."))).toBeVisible(),
   },
+  { name: "use-it-up", path: "/week/use-up", setup: (page) => expect(page.getByRole("heading", { name: "Use it up" })).toBeVisible() },
 ];
