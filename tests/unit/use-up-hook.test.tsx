@@ -297,6 +297,46 @@ describe("useUseUp: two food changes in flight never overwrite each other", () =
   });
 });
 
+describe("useUseUp: the server's answer and the week boundary", () => {
+  it("That’s already here. from the server reads the foods again, so the other phone's chip shows", async () => {
+    listUseUp.mockResolvedValue([]);
+    await mount();
+    addUseUp.mockResolvedValue("there");
+    listUseUp.mockResolvedValue(["zucchini"]);
+    let say: string | null = null;
+    await act(async () => {
+      say = await current.add("zucchini");
+    });
+    await act(async () => {});
+    expect(say).toBe(USE_UP_COPY.repeat);
+    expect(current.foods).toEqual(["zucchini"]);
+  });
+
+  it("That’s 12. from the server reads the foods again", async () => {
+    const eleven = Array.from({ length: 11 }, (_, i) => `food ${"abcdefghijk"[i]}`);
+    listUseUp.mockResolvedValue(eleven);
+    await mount();
+    addUseUp.mockResolvedValue("full");
+    listUseUp.mockResolvedValue([...eleven, "food l"]);
+    await act(async () => {
+      await current.add("food m");
+    });
+    await act(async () => {});
+    expect(current.foods).toHaveLength(12);
+  });
+
+  it("a new week never shows last week's foods, even while its read is out or after it fails", async () => {
+    listUseUp.mockResolvedValue(["zucchini"]);
+    await mount();
+    expect(current.foods).toEqual(["zucchini"]);
+    listUseUp.mockRejectedValue(new Error("offline"));
+    week = { ...week, data: { ...loaded()!, week: { id: "w2", week_start: WEEK_START } as Week } };
+    await mount();
+    expect(current.foods).toEqual([]);
+    expect(current.state).toBe("failed");
+  });
+});
+
 describe("useUseUp: an acknowledged warning stays with its dinner", () => {
   it("a key shown for one dinner never acknowledges another", async () => {
     listUseUp.mockResolvedValue(["brie"]);

@@ -69,6 +69,15 @@ export function useUseUp(household: Household): UseUp {
   const [foods, setFoods] = useState<string[] | null>(null);
   const [foodsFailed, setFoodsFailed] = useState(false);
   const [live, setLive] = useState(false);
+  // A new week starts empty: last week's chips never show while its read is out, or after that read fails.
+  const [foodsWeek, setFoodsWeek] = useState(weekId);
+  if (weekId !== foodsWeek) {
+    setFoodsWeek(weekId);
+    if (foodsWeek !== null) {
+      setFoods(null);
+      setFoodsFailed(false);
+    }
+  }
   const readNo = useRef(0);
   const weekRef = useRef<string | null>(weekId);
   useLayoutEffect(() => {
@@ -220,6 +229,9 @@ export function useUseUp(household: Household): UseUp {
           const list = cur ?? [];
           return [...list, ...added.filter((f) => !list.some((c) => foodKey(c) === foodKey(f)))];
         });
+        void readFoods();
+      } else if (r.say === USE_UP_COPY.repeat || r.say === USE_UP_COPY.full) {
+        // The server may know a food or a 12th this phone hasn't seen yet (realtime may be down): read again.
         void readFoods();
       }
       return r.say;
