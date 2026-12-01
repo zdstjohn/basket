@@ -11,7 +11,7 @@ type Sb = SupabaseClient<Database>;
  * Every `meals` column except `steps` (a planner never needs them, and they are the heaviest).
  * Named, never `*`, so a new column is a choice here rather than an accident.
  */
-const PLAN_COLUMNS =
+export const PLAN_COLUMNS =
   'id, created_at, household_id, name, base_servings, ingredients, veg_swap, everyone_vegetarian, is_favorite, is_regular, ' +
   'photo_credit, photo_credit_url, photo_path, photo_preview, photo_url, photo_width, source_url, times_planned, ' +
   'facts_checked_at, likes, make_ahead, method, person_changes, rating, rating_count, total_minutes';
@@ -35,8 +35,12 @@ export async function listPlanMeals(sb: Sb, householdId: string): Promise<MealRo
 }
 
 export interface AddResult {
+  /** Rows this call inserted. Only these can be undone. */
   added: { id: string; day: Day; mealId: string }[];
+  /** Nights holding another dinner (or this one doubled or as leftovers); left alone. */
   skipped: Day[];
+  /** Nights that already held this same meal at the usual amount. We cannot prove we put it there, so Undo never touches them. */
+  alreadyPlanned: Day[];
 }
 
 interface HeldRow {
@@ -47,7 +51,7 @@ interface HeldRow {
   leftover_of: string | null;
 }
 
-/** Inserts dinners on nights still empty; never replaces. A night already holding the same meal at the usual amount counts as added. */
+/** Inserts dinners on nights still empty; never replaces. A night already holding the same meal at the usual amount is `alreadyPlanned`, never `added`. */
 export async function addWeekMeals(
   sb: Sb,
   o: { householdId: string; weekId: string; slot: string; rows: { day: Day; mealId: string }[] },
@@ -55,7 +59,7 @@ export async function addWeekMeals(
   const days = o.rows.map((r) => r.day);
   if (days.some((d) => !isDay(d))) throw new Error('Unknown day');
   if (new Set(days).size !== days.length) throw new Error('One dinner per night');
-  if (o.rows.length === 0) return { added: [], skipped: [] };
+  if (o.rows.length === 0) return { added: [], skipped: [], alreadyPlanned: [] };
 
   // An insert that ignores conflicts on (week_id, day, slot): a planned night is never replaced. Never setWeekMeal.
   const { data: inserted, error } = await sb
@@ -86,6 +90,7 @@ export async function addWeekMeals(
 
   const missing = days.filter((d) => !byDay.has(d));
   const skipped: Day[] = [];
+  const already = new Set<string>();
   let vanished = false;
   if (missing.length > 0) {
     const { data: held, error: readErr } = await sb
@@ -100,10 +105,9 @@ export async function addWeekMeals(
       const h = heldByDay.get(day);
       // The insert was refused because the night is taken, so a row is expected; none means it changed mid-save.
       if (!h) vanished = true;
-      else if (h.meal_id === wanted.get(day) && h.servings_override === null && h.leftover_of === null) {
-        // Already ours (a retry after a lost answer): report it so Undo can take it off.
-        byDay.set(day, { id: h.id, day, mealId: h.meal_id });
-      } else skipped.push(day);
+      // The same dinner is already there: maybe ours from a lost answer, maybe planned by hand. Never offered to Undo.
+      else if (h.meal_id === wanted.get(day) && h.servings_override === null && h.leftover_of === null) already.add(day);
+      else skipped.push(day);
     }
   }
 
@@ -117,13 +121,35 @@ export async function addWeekMeals(
   if (vanished) throw new Error('A night changed while saving. Try again.');
 
   const added = days.map((d) => byDay.get(d)).filter((a) => a !== undefined);
-  return { added, skipped };
+  return { added, skipped, alreadyPlanned: days.filter((d) => already.has(d)) };
 }
 
-/** Undo: deletes only rows still holding the meal that was added, at the usual amount. `kept` are the days it left alone. */
-export async function removeWeekMeals(sb: Sb, added: AddResult['added']): Promise<{ removed: Day[]; kept: Day[] }> {
-  const removed: Day[] = [];
-  const kept: Day[] = [];
+export interface UndoResult {
+  removed: Day[];
+  /** Left alone: another dinner is on that night now, or it was doubled. */
+  kept: Day[];
+  /** The delete errored; that dinner may still be there. */
+  failed: Day[];
+}
+
+/** Undo did not finish. `result` says which nights were removed, kept and failed, so the screen can say so. */
+export class UndoFailedError extends Error {
+  constructor(
+    message: string,
+    readonly result: UndoResult,
+  ) {
+    super(message);
+    this.name = 'UndoFailedError';
+  }
+}
+
+/**
+ * Undo: deletes only rows still holding the meal that was added, at the usual amount. `kept` are the days it left alone.
+ * Every night is tried even after one fails; any failure throws an UndoFailedError that carries the whole result.
+ */
+export async function removeWeekMeals(sb: Sb, added: AddResult['added']): Promise<UndoResult> {
+  const result: UndoResult = { removed: [], kept: [], failed: [] };
+  let firstError: string | null = null;
   for (const a of added) {
     const { data, error } = await sb
       .from('week_meals')
@@ -132,10 +158,13 @@ export async function removeWeekMeals(sb: Sb, added: AddResult['added']): Promis
       .eq('meal_id', a.mealId)
       .is('servings_override', null)
       .select('id');
-    if (error) throw new Error(error.message);
+    if (error) {
+      result.failed.push(a.day);
+      firstError ??= error.message;
+    } else if (data && data.length > 0) result.removed.push(a.day);
     // No row back: another dinner is on that night now, or it was doubled. Leave it. times_planned is not lowered.
-    if (data && data.length > 0) removed.push(a.day);
-    else kept.push(a.day);
+    else result.kept.push(a.day);
   }
-  return { removed, kept };
+  if (firstError !== null) throw new UndoFailedError(firstError, result);
+  return result;
 }

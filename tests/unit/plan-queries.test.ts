@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
-import { addWeekMeals, listPlanMeals, removeWeekMeals } from '@/lib/db/queries/plan';
+import type { MealRow } from '@/lib/db/rows';
+import { PLAN_COLUMNS, UndoFailedError, addWeekMeals, listPlanMeals, removeWeekMeals } from '@/lib/db/queries/plan';
 import { stub, type Op } from '../helpers/sb-stub';
 
 type Sb = SupabaseClient<Database>;
@@ -71,6 +72,7 @@ describe('addWeekMeals', () => {
         { id: 'n2', day: 'wed', mealId: 'm3' },
       ],
       skipped: [],
+      alreadyPlanned: [],
     });
   });
 
@@ -88,6 +90,7 @@ describe('addWeekMeals', () => {
         { id: 'n1', day: 'tue', mealId: 'm2' },
       ],
       skipped: ['wed'],
+      alreadyPlanned: [],
     });
     const back = ops.find(isReadBack)!;
     expect(filtersOf(back, 'select', 'eq', 'in')).toEqual([
@@ -104,7 +107,7 @@ describe('addWeekMeals', () => {
     ]);
   });
 
-  it('counts nights already holding the same meal at the usual amount as added, with no bump', async () => {
+  it('reports nights already holding the same meal at the usual amount as already planned, never as added, with no bump', async () => {
     const { sb, ops } = stub((op) => {
       if (isUpsert(op)) return { data: [] };
       if (isReadBack(op))
@@ -114,16 +117,30 @@ describe('addWeekMeals', () => {
       return undefined;
     });
     const res = await addWeekMeals(sb, { ...base, rows });
-    expect(res).toEqual({
-      added: [
-        { id: 'saved0', day: 'mon', mealId: 'm1' },
-        { id: 'saved1', day: 'tue', mealId: 'm2' },
-        { id: 'saved2', day: 'wed', mealId: 'm3' },
-      ],
-      skipped: [],
-    });
+    expect(res).toEqual({ added: [], skipped: [], alreadyPlanned: ['mon', 'tue', 'wed'] });
     expect(filtersOf(ops.find(isReadBack)!, 'in')).toEqual([['in', 'day', ['mon', 'tue', 'wed']]]);
     expect(ops.some((o) => o.table === 'meals')).toBe(false);
+  });
+
+  it('keeps an already-planned night out of what Undo can delete', async () => {
+    const { sb } = stub((op) => {
+      if (isUpsert(op)) return { data: [{ id: 'n0', day: 'mon', meal_id: 'm1' }] };
+      if (isReadBack(op))
+        return {
+          data: [
+            { id: 'mine', day: 'tue', meal_id: 'm2', servings_override: null, leftover_of: null },
+            { id: 'other', day: 'wed', meal_id: 'x', servings_override: null, leftover_of: null },
+          ],
+        };
+      return undefined;
+    });
+    const res = await addWeekMeals(sb, { ...base, rows });
+    expect(res).toEqual({ added: [{ id: 'n0', day: 'mon', mealId: 'm1' }], skipped: ['wed'], alreadyPlanned: ['tue'] });
+    const undo = stub((op) => (op.verb === 'delete' ? { data: [{ id: 'n0' }] } : undefined));
+    await removeWeekMeals(undo.sb, res.added);
+    const deleted = undo.ops.filter((o) => o.verb === 'delete').map((o) => filtersOf(o, 'eq')[0][2]);
+    expect(deleted).toEqual(['n0']);
+    expect(deleted).not.toContain('mine');
   });
 
   it('skips the same meal when it is doubled or is a leftovers night', async () => {
@@ -140,7 +157,7 @@ describe('addWeekMeals', () => {
       return undefined;
     });
     const res = await addWeekMeals(sb, { ...base, rows });
-    expect(res).toEqual({ added: [{ id: 'n2', day: 'wed', mealId: 'm3' }], skipped: ['mon', 'tue'] });
+    expect(res).toEqual({ added: [{ id: 'n2', day: 'wed', mealId: 'm3' }], skipped: ['mon', 'tue'], alreadyPlanned: [] });
   });
 
   it('still resolves with the result when the bump fails, and logs it', async () => {
@@ -175,7 +192,7 @@ describe('addWeekMeals', () => {
 
   it('writes nothing for no rows, and refuses the same night twice', async () => {
     const empty = stub();
-    expect(await addWeekMeals(empty.sb, { ...base, rows: [] })).toEqual({ added: [], skipped: [] });
+    expect(await addWeekMeals(empty.sb, { ...base, rows: [] })).toEqual({ added: [], skipped: [], alreadyPlanned: [] });
     expect(empty.ops).toEqual([]);
     const twice = stub();
     await expect(
@@ -194,7 +211,7 @@ describe('removeWeekMeals', () => {
   it('deletes only rows still holding the added meal at the usual amount; an empty answer is kept', async () => {
     const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: filtersOf(op, 'eq')[0][2] === 'n0' ? [{ id: 'n0' }] : [] } : undefined));
     const res = await removeWeekMeals(sb, added);
-    expect(res).toEqual({ removed: ['mon'], kept: ['tue'] });
+    expect(res).toEqual({ removed: ['mon'], kept: ['tue'], failed: [] });
     expect(ops.map((o) => [o.table, o.verb, o.filters])).toEqual([
       ['week_meals', 'delete', [['eq', 'id', 'n0'], ['eq', 'meal_id', 'm1'], ['is', 'servings_override', null], ['select', 'id']]],
       ['week_meals', 'delete', [['eq', 'id', 'n1'], ['eq', 'meal_id', 'm2'], ['is', 'servings_override', null], ['select', 'id']]],
@@ -202,9 +219,26 @@ describe('removeWeekMeals', () => {
     expect(ops.some((o) => o.table === 'meals')).toBe(false);
   });
 
-  it('throws when a delete fails', async () => {
+  it('finishes the loop when a delete fails partway, and throws an error carrying what happened to each night', async () => {
+    const three = [...added, { id: 'n2', day: 'wed' as const, mealId: 'm3' }];
+    const { sb, ops } = stub((op) => {
+      if (op.verb !== 'delete') return undefined;
+      const id = filtersOf(op, 'eq')[0][2];
+      if (id === 'n1') return { error: { message: 'nope' } };
+      return { data: id === 'n0' ? [{ id }] : [] };
+    });
+    const e = await removeWeekMeals(sb, three).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UndoFailedError);
+    expect((e as UndoFailedError).result).toEqual({ removed: ['mon'], kept: ['wed'], failed: ['tue'] });
+    expect((e as Error).message).toContain('nope');
+    expect(ops.filter((o) => o.verb === 'delete')).toHaveLength(3);
+  });
+
+  it('carries every night as failed when every delete fails', async () => {
     const { sb } = stub(() => ({ error: { message: 'nope' } }));
-    await expect(removeWeekMeals(sb, added)).rejects.toThrow('nope');
+    const e = await removeWeekMeals(sb, added).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UndoFailedError);
+    expect((e as UndoFailedError).result).toEqual({ removed: [], kept: [], failed: ['mon', 'tue'] });
   });
 });
 
@@ -239,5 +273,45 @@ describe('listPlanMeals', () => {
   it('throws when the read fails', async () => {
     const { sb } = stub(() => ({ error: { message: 'down' } }));
     await expect(listPlanMeals(sb, 'h1')).rejects.toThrow('down');
+  });
+});
+
+describe('PLAN_COLUMNS', () => {
+  // Every field of the committed meals Row except steps. A column added to the Row type makes this object fail
+  // typecheck until it is listed here, and the test below then fails until PLAN_COLUMNS reads it.
+  // is_regular is checked on its own: it arrives with Task 1's types. TODO(Task 1): fold it in here.
+  const planned: Record<Exclude<keyof MealRow, 'steps' | 'is_regular'>, true> = {
+    id: true,
+    created_at: true,
+    household_id: true,
+    name: true,
+    base_servings: true,
+    ingredients: true,
+    veg_swap: true,
+    everyone_vegetarian: true,
+    is_favorite: true,
+    photo_credit: true,
+    photo_credit_url: true,
+    photo_path: true,
+    photo_preview: true,
+    photo_url: true,
+    photo_width: true,
+    source_url: true,
+    times_planned: true,
+    facts_checked_at: true,
+    likes: true,
+    make_ahead: true,
+    method: true,
+    person_changes: true,
+    rating: true,
+    rating_count: true,
+    total_minutes: true,
+  };
+
+  it('reads every field of the meals Row except steps, and is_regular', () => {
+    const names = PLAN_COLUMNS.split(',').map((c) => c.trim());
+    expect(names.filter((n) => !(n in planned)).sort()).toEqual(['is_regular']);
+    expect(Object.keys(planned).filter((k) => !names.includes(k))).toEqual([]);
+    expect(new Set(names).size).toBe(names.length);
   });
 });
