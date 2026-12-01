@@ -22,6 +22,9 @@ const strict = [
   'components/household/FoodChips.tsx',
   'components/PersonRow.tsx',
   'app/(app)/household/PersonEditor.tsx',
+  // A leftovers night carries the cooking night's allergy warning.
+  ...sourceFiles('components/leftovers'),
+  'lib/week/leftover-copy.ts',
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
@@ -29,6 +32,9 @@ describe('allergy wording', () => {
   it('finds the files it is meant to check', () => {
     expect(everywhere.length).toBeGreaterThan(50);
     expect(strict.length).toBeGreaterThanOrEqual(7);
+    expect(strict).toEqual(
+      expect.arrayContaining(['components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts']),
+    );
   });
   it('never claims a recipe is free of an allergen, anywhere in the app', () => {
     const bad = everywhere.filter((f) => /nut-free|allergen-free|no allergens/i.test(read(f)));

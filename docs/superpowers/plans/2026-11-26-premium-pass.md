@@ -1090,6 +1090,18 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 | g | Prep reminders: per-meal prep steps with edit and off, the evening summary in the app, notification settings, quiet hours, "Turn on reminders" | Settings rows; Lists of rows; Notice block |
 | h | Breakfast and lunch slots, repeating basics, lunchbox pick lists per kid, school days | Settings rows; Chips; Lists of rows |
 
+**Phase (b) rollout list** (added 2026-11-30 by family phase (b) Task 9). Each of these is shot and checked in Butter and in Cast Iron:
+- the Cook double row on the dinner sheet, and its "Cooking double" box with **Change**;
+- the night picker, both as "Cook double" and as "Move the leftovers";
+- the Leftovers row on the week;
+- the leftovers sheet;
+- the "Busy" word on day rows, and "+ Add a quick dinner";
+- the busy line under the week;
+- the busy nights sheet (seven segmented rows);
+- the busy banner on Add a meal, with its on/off control;
+- the "Slow cooker" / "Make ahead" line on result cards (the design's green; the live build uses ink with a clock icon, owner to rule);
+- the "more take longer" line under a quick-only list, and its "Show all N".
+
 - [ ] **Step 1: Inventory.** From the seven `design.md` lists and the three legacy list files, write the table of what is left (file, phase, kind, owner stream) into the task report **before changing anything**. If it is more than about fifteen files, tell the controller: the work splits cleanly in two by folder (planning side and shopping-and-household side) and can run as two helpers with the same ownership rule as Streams A and B.
 - [ ] **Step 2: Add the screens** to `e2e/screens/later.ts` (with `setup` for states that need data: a cook-mode step with a timer running, a reminder permission denied, a plan draft, a sale list, a lunchbox with picks) and to `proof/shoot.spec.ts`'s state list.
 - [ ] **Step 3: Write the failing tests**, in the phase's own spec files:

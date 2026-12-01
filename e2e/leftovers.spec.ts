@@ -1,14 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHousehold, FAMILY, joinAsPartner, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
-import { clientFor } from "./helpers/db";
+import { clientFor, seedPastDinner } from "./helpers/db";
+import { noonLosAngeles } from "./helpers/clock";
 import { addFromSearch } from "./helpers/flows-a";
 import { cookDouble, getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/weeks";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { listFavorites } from "../lib/db/queries/meals";
 import { doubleServings } from "../lib/domain/leftovers";
-import { previousWeekStart } from "../lib/week/format";
-import { weekStartFor, type Day } from "../lib/domain/weeks";
+import { addDays, previousWeekStart } from "../lib/week/format";
+import { todayIn, weekStartFor, type Day } from "../lib/domain/weeks";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -16,6 +17,11 @@ test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
 });
+
+const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const dayId = (ymd: string): Day => DAY_IDS[new Date(`${ymd}T00:00:00Z`).getUTCDay()];
+const weekday = (ymd: string) =>
+  new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
 
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
 
@@ -430,3 +436,38 @@ test("a leftovers night keeps the allergy warning: on its tile, in the picker an
   expect(await sheet(page).innerText()).not.toMatch(/\bsafe\b|nut-free/i);
 });
 
+
+test("how was dinner asks about the cooking night, never about its leftovers night", async ({ page }) => {
+  const email = await createHousehold(page);
+  const sb = await clientFor(email);
+  const household = (await getMyHousehold(sb))!;
+  // The cooking night and its leftovers night must share a week: yesterday and today, or, on the week's first
+  // day, the two nights before it.
+  const today = todayIn(household.time_zone);
+  const startsToday = weekStartFor(new Date(`${today}T12:00:00Z`), household.week_start as Day, household.time_zone) === today;
+  const { date: cooked } = await seedPastDinner(email, { mealName: "Tuscan white bean soup", daysAgo: startsToday ? 2 : 1 });
+  const eaten = addDays(cooked, 1);
+  const weekStart = weekStartFor(new Date(`${cooked}T12:00:00Z`), household.week_start as Day, household.time_zone);
+  const week = await getOrCreateWeek(sb, household.id, weekStart);
+  const cook = (await listWeekMeals(sb, week.id)).find((m) => m.slot === "dinner" && m.day === dayId(cooked) && !m.leftover_of)!;
+  await cookDouble(sb, cook, doubleServings(3.8), dayId(eaten));
+
+  // A day on: both nights are behind us. Only the cooking night is asked about.
+  await page.clock.setFixedTime(noonLosAngeles(addDays(cooked, 2)));
+  await page.goto("/week");
+  const card = page.getByTestId("verdict-card");
+  await expect(card).toContainText(`How was ${weekday(cooked)}’s dinner?`);
+  await expect(card).toContainText("Tuscan white bean soup");
+  await card.getByRole("button", { name: "Everyone liked it" }).click();
+  await expect(page.getByTestId("verdict-saved")).toContainText("Saved. Everyone liked Tuscan white bean soup.");
+  await expect(card).toHaveCount(0);
+
+  // One answer, for the cooking night; the leftovers night is never asked about, now or after a reload.
+  await expect
+    .poll(async () => (await sb.from("meal_verdicts").select("eaten_on")).data?.map((r) => r.eaten_on))
+    .toEqual([cooked]);
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Dinners" })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText(`How was ${weekday(eaten)}’s dinner?`)).toHaveCount(0);
+});

@@ -39,6 +39,10 @@
 - Screens read the household (budget, store, category stores) from the server render; a change on the other phone shows only after navigation.
 
 
+- **Ask Spoonacular for a maximum time on a busy night.** The quick filter only sorts what a search already returned, so a busy-night search can come back with few quick dinners. Passing a maximum time to Spoonacular is a small change (family phase (b) design, "Judgment calls").
+- **A general Move for any dinner.** Today only leftovers can be moved; any other dinner is taken off and added again. The redesign should own it, since it changes the week screen.
+- **Leftovers into next week (owner's Q8 B).** Leftovers stay in the cooking night's week today, so Saturday's dinner cannot be Monday's leftovers; "No set night" covers it roughly.
+
 ## Deferred minors to do later
 
 

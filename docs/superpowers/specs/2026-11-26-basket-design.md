@@ -74,6 +74,8 @@ Default portion factor by age, times appetite:
 
 This household ≈ 1 + 1 + 0.7 + 0.6 + 0.5 = **3.8 servings** per meal. Each planned meal can override servings (e.g. "+2 for leftovers" or a guest night).
 
+*2026-11-30: leftovers are now "Cook double" with a leftovers night on the week; see `docs/superpowers/specs/2026-11-26-family-phase-b-design.md`.*
+
 ### Vegetarian handling
 On a meal containing meat/fish, vegetarian people get a **swapped portion**: the meat quantity excludes their factor, and a meat-free protein (suggested by AI, e.g. black beans for tacos) is added at their factor. The swap is editable per meal and saved with favorites. A meal can instead be marked "everyone vegetarian." Dislikes are flagged on the meal card, not auto-removed.
 
