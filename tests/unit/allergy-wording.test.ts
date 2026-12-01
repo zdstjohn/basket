@@ -25,6 +25,7 @@ const strict = [
   // A leftovers night carries the cooking night's allergy warning.
   ...sourceFiles('components/leftovers'),
   'lib/week/leftover-copy.ts',
+  'lib/domain/plan-words.ts',
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 

@@ -118,7 +118,7 @@ export function cookMethod(title: string, steps: string[] | null): CookMethod | 
 const count = (n: number): string => n.toLocaleString('en-US');
 
 /** "★ 4.7 from 812 ratings" (or "★ 4.7" with no count), else "♥ 2,340 likes"; null when the page gave neither. */
-function popularity(f: MealFacts): string | null {
+export function popularity(f: MealFacts): string | null {
   if (f.rating !== null) {
     const n = f.ratingCount;
     return n !== null && n > 0 ? `★ ${f.rating} from ${count(n)} ${n === 1 ? 'rating' : 'ratings'}` : `★ ${f.rating}`;

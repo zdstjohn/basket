@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import type { Point } from '@/lib/domain/plan';
+import type { Person } from '@/lib/domain/types';
+import type { Verdict } from '@/lib/domain/verdicts';
+import {
+  PLAN_COPY, addedLine, addsLine, budgetSwapLine, entryLine, exhaustedLine, meterNote, openWhy, reasonLine,
+  undoFailedLine, undoneLine, useLine, whyLists, type WordsCtx,
+} from '@/lib/domain/plan-words';
+
+const person = (id: string, name: string, age = 30): Person => ({ id, name, age, diet: 'none', appetite: 1, dislikes: [] });
+const mom = person('m', 'Mom');
+const son = person('s', 'Son', 6);
+const dau4 = person('d4', 'Daughter', 4);
+const dau7 = person('d7', 'Daughter', 7);
+const dad = person('f', 'Dad');
+const people = [mom, son, dau4, dau7, dad];
+
+const verdict = (votes: Verdict['votes']): Verdict => ({ mealId: 'x', eatenOn: '2026-11-11', status: 'answered', votes });
+const ctx = (o: Partial<WordsCtx> = {}): WordsCtx => ({
+  day: 'wed', people, verdict: null, lastHad: null, minutes: null, loved: null, drafted: 4, priciest: false, ...o,
+});
+const pt = (key: Point['key'], o: Partial<Point> = {}): Point => ({ key, points: 0, ...o });
+
+const everything: string[] = [];
+const seen = (...s: (string | null)[]): void => { everything.push(...s.filter((x): x is string => x !== null)); };
+
+describe('reasonLine', () => {
+  it.each<[string, Point[], Partial<WordsCtx>, string]>([
+    ['no swap, one person', [pt('no_swap', { people: ['m'] })], {}, 'Mom has no swap saved'],
+    ['no swap, two people', [pt('no_swap', { people: ['m', 's'] })], {}, 'Mom and Son have no swap saved'],
+    ['new with loved is two parts', [pt('new'), pt('regular'), pt('favorite')], { loved: '★ 4.7 from 812 ratings' }, 'New to you · ★ 4.7 from 812 ratings'],
+    ['new without loved leaves room for one more', [pt('new'), pt('regular')], {}, 'New to you · A regular'],
+    ['quick minutes', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, '25 min, for a busy night'],
+    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, 'Slow cooker, for a busy night'],
+    ['quick make ahead', [pt('quick', { quick: 'make_ahead' })], {}, 'Made ahead, for a busy night'],
+    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, 'No cooking, for a busy night'],
+    ['regular', [pt('regular')], {}, 'A regular'],
+    ['verdict drops the didn’t try tail', [pt('all_liked'), pt('regular')], { verdict: verdict({ m: 'up', s: 'up', d4: 'skip' }) }, 'A regular · Everyone liked it'],
+    ['most liked', [pt('most_liked')], { verdict: verdict({ m: 'up', s: 'up', d4: 'down' }) }, '2 of 3 liked it'],
+    ['shares, several foods', [pt('shares', { foods: ['peppers', 'celery'], day: 'sun' })], {}, 'Uses Sunday’s peppers and celery'],
+    ['shares, one food', [pt('shares', { foods: ['cilantro'], day: 'sun' })], {}, 'Uses Sunday’s cilantro'],
+    ['rested', [pt('rested', { lastHad: '2026-11-08' })], {}, 'Not had since Nov 8'],
+    ['rested, never had', [pt('rested', { lastHad: null })], {}, 'Not made yet'],
+    ['favorite', [pt('favorite')], {}, 'A favorite'],
+    ['fallback', [], {}, 'A favorite'],
+    ['only the first two', [pt('rested', { lastHad: '2026-11-08' }), pt('favorite'), pt('regular'), pt('shares', { foods: ['rice'], day: 'mon' })], {}, 'A regular · Uses Monday’s rice'],
+    ['no swap comes first', [pt('regular'), pt('no_swap', { people: ['m'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Mom has no swap saved · Slow cooker, for a busy night'],
+    ['a new recipe never says it was not made yet', [pt('new'), pt('rested', { lastHad: null })], {}, 'New to you'],
+  ])('%s', (_n, points, o, want) => {
+    const got = reasonLine(points, ctx(o));
+    expect(got).toBe(want);
+    expect(got.split(' · ').length).toBeLessThanOrEqual(3);
+    seen(got);
+  });
+
+  it('is never longer than two parts and never has a didn’t try tail', () => {
+    const got = reasonLine(
+      [pt('no_swap', { people: ['m'] }), pt('regular'), pt('all_liked'), pt('favorite')],
+      ctx({ verdict: verdict({ m: 'up', d4: 'skip' }) }),
+    );
+    expect(got).toBe('Mom has no swap saved · A regular');
+    expect(got).not.toMatch(/didn’t try/);
+  });
+});
+
+describe('whyLists', () => {
+  it.each<[string, Point[], Partial<WordsCtx>, string[], string[]]>([
+    ['regular', [pt('regular')], {}, ['A regular in your house'], []],
+    ['verdict and last had', [pt('all_liked')], { verdict: verdict({ m: 'up', s: 'up' }), lastHad: '2026-11-11' }, ['Everyone liked it · last had Nov 11'], []],
+    ['verdict alone', [pt('most_liked')], { verdict: verdict({ m: 'up', s: 'up', d4: 'down' }) }, ['2 of 3 liked it'], []],
+    ['favorite', [pt('favorite')], {}, ['A favorite nobody has answered about yet'], []],
+    ['shares', [pt('shares', { foods: ['pepper', 'celery'], day: 'sun' })], {}, ['Uses the pepper and celery you’re buying for Sunday'], []],
+    ['quick minutes', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, ['Quick enough for a busy night: 25 min'], []],
+    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, ['Quick enough for a busy night: slow cooker'], []],
+    ['quick made ahead', [pt('quick', { quick: 'make_ahead' })], {}, ['Quick enough for a busy night: made ahead'], []],
+    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, ['Quick enough for a busy night: no cooking'], []],
+    ['new with loved', [pt('new')], { loved: '♥ 2,340 likes' }, ['New to you · ♥ 2,340 likes'], []],
+    ['new alone', [pt('new')], {}, ['New to you'], []],
+    ['rested', [pt('rested', { lastHad: '2026-11-08' })], {}, ['Not had since Nov 8'], []],
+    ['rested, a new recipe says nothing about never', [pt('new'), pt('rested', { lastHad: null })], {}, ['New to you'], []],
+    ['cost', [pt('cost', { cents: 1900, points: -6 })], { drafted: 1 }, [], ['Adds about $19']],
+    ['cost, the most of the four', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 4 }, [], ['Adds about $19, the most of the four']],
+    ['cost, the most of the two', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 2 }, [], ['Adds about $19, the most of the two']],
+    ['cost, the most of the seven', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 7 }, [], ['Adds about $19, the most of the seven']],
+    ['cost, priciest of one is not said', [pt('cost', { cents: 1900, points: -6 })], { priciest: true, drafted: 1 }, [], ['Adds about $19']],
+    ['over budget', [pt('over_budget')], {}, [], ['Takes the week past your budget']],
+    ['over wiggle room', [pt('over_cushion')], {}, [], ['Takes the week past your wiggle room']],
+    ['won’t eat', [pt('wont_eat', { people: ['d4'], foods: ['sausage'] })], {}, [], ['Daughter (4) won’t eat the sausage, and no swap is saved']],
+    ['a third won’t-eat person is still named', [
+      pt('wont_eat', { people: ['m'], foods: ['sausage'], points: -8 }),
+      pt('wont_eat', { people: ['s'], foods: ['sausage'], points: -8 }),
+      pt('wont_eat', { people: ['f'], foods: ['sausage'], points: 0 }),
+    ], {}, [], [
+      'Mom won’t eat the sausage, and no swap is saved',
+      'Son won’t eat the sausage, and no swap is saved',
+      'Dad won’t eat the sausage, and no swap is saved',
+    ]],
+    ['no swap', [pt('no_swap', { people: ['m'] })], {}, [], ['Mom has no swap saved for this one']],
+    ['no swap, two', [pt('no_swap', { people: ['m', 's'] })], {}, [], ['Mom and Son have no swap saved for this one']],
+    ['same protein before', [pt('same_protein', { protein: 'chicken', side: 'before' })], {}, [], ['Chicken again, like the night before']],
+    ['same protein after', [pt('same_protein', { protein: 'chicken', side: 'after' })], {}, [], ['Chicken again, like the night after']],
+    ['same cuisine', [pt('same_cuisine', { cuisine: 'mexican', side: 'before' })], {}, [], ['Mexican again, like the night before']],
+  ])('%s', (_n, points, o, forIt, against) => {
+    const got = whyLists(points, ctx(o));
+    expect(got).toEqual({ forIt, against });
+    seen(...got.forIt, ...got.against);
+  });
+});
+
+describe('openWhy', () => {
+  it.each([
+    ['none_quick', 'Nothing quick enough in your favorites.'],
+    ['none_left', 'Nothing else fits without repeating.'],
+    ['chosen', 'You left this night open.'],
+  ] as const)('%s', (why, want) => {
+    expect(openWhy(why)).toBe(want);
+    seen(openWhy(why));
+  });
+});
+
+describe('short lines', () => {
+  it.each([
+    ['exhaustedLine', exhaustedLine('thu'), 'That’s everything that fits Thursday.'],
+    ['addsLine rounds', addsLine(1349), 'Adds about $13'],
+    ['addsLine rounds up', addsLine(1350), 'Adds about $14'],
+    ['addsLine null', addsLine(null), 'Not priced yet'],
+    ['entryLine plural', entryLine(4), 'Fills the 4 open nights. Nothing is saved until you say so.'],
+    ['entryLine singular', entryLine(1), 'Fills the 1 open night. Nothing is saved until you say so.'],
+    ['useLine plural', useLine(4), 'Adds 4 dinners. You can change any of them after.'],
+    ['useLine singular', useLine(1), 'Adds 1 dinner. You can change it after.'],
+    ['useLine none', useLine(0), 'Nothing to add yet.'],
+    ['budgetSwapLine none', budgetSwapLine([]), null],
+    ['budgetSwapLine one', budgetSwapLine(['wed']), 'Swapped Wednesday for a cheaper dinner to stay on budget.'],
+    ['budgetSwapLine two', budgetSwapLine(['wed', 'fri']), 'Swapped Wednesday and Friday for cheaper dinners to stay on budget.'],
+    ['budgetSwapLine three', budgetSwapLine(['mon', 'wed', 'fri']), 'Swapped Monday, Wednesday and Friday for cheaper dinners to stay on budget.'],
+    ['undoneLine none', undoneLine([]), null],
+    ['undoneLine one', undoneLine(['wed']), 'Wednesday changed since, so we left it.'],
+    ['undoneLine two', undoneLine(['wed', 'fri']), 'Wednesday and Friday changed since, so we left them.'],
+  ])('%s', (_n, got, want) => {
+    expect(got).toBe(want);
+    seen(got);
+  });
+
+  it('never says nothing cheaper exists', () => {
+    expect(addsLine(1900)).not.toMatch(/cheapest|nothing cheaper|no cheaper/i);
+  });
+});
+
+describe('meterNote', () => {
+  const base = { drafted: 4, exact: true, pricing: false, unpriced: 0 };
+  it.each<[string, Parameters<typeof meterNote>[0], string[]]>([
+    ['product mode', base, ['With these 4 dinners. Fred Meyer prices today, whole packages.']],
+    ['product mode, one', { ...base, drafted: 1 }, ['With this 1 dinner. Fred Meyer prices today, whole packages.']],
+    ['no store', { ...base, exact: false }, ['With these 4 dinners.']],
+    ['no store, one', { ...base, exact: false, drafted: 1 }, ['With this 1 dinner.']],
+    ['nothing drafted', { ...base, drafted: 0 }, []],
+    ['pricing', { ...base, pricing: true, unpriced: 3 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', 'Getting Fred Meyer prices…']],
+    ['unpriced', { ...base, unpriced: 3 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', '3 foods aren’t priced yet, so this is a little low.']],
+    ['one unpriced', { ...base, unpriced: 1 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', '1 food isn’t priced yet, so this is a little low.']],
+  ])('%s', (_n, input, want) => {
+    const got = meterNote(input);
+    expect(got).toEqual(want);
+    seen(...got);
+  });
+});
+
+describe('addedLine', () => {
+  const none = { added: [], skipped: [], dropped: [], alreadyPlanned: [] };
+  it.each<[string, Parameters<typeof addedLine>[0], { strong: string; rest: string | null }]>([
+    ['four', { ...none, added: ['mon', 'tue', 'wed', 'thu'] }, { strong: 'Added 4 dinners.', rest: null }],
+    ['one', { ...none, added: ['mon'] }, { strong: 'Added 1 dinner.', rest: null }],
+    ['skipped one', { ...none, added: ['mon'], skipped: ['wed'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday already had one, so we left it.' }],
+    ['skipped two', { ...none, added: ['mon'], skipped: ['wed', 'fri'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday and Friday already had one, so we left them.' }],
+    ['dropped one', { ...none, added: ['mon'], dropped: ['thu'] }, { strong: 'Added 1 dinner.', rest: 'Thursday was left open.' }],
+    ['dropped two', { ...none, added: ['mon'], dropped: ['thu', 'fri'] }, { strong: 'Added 1 dinner.', rest: 'Thursday and Friday were left open.' }],
+    ['skipped and dropped', { ...none, added: ['mon'], skipped: ['wed'], dropped: ['thu'] }, {
+      strong: 'Added 1 dinner.', rest: 'Wednesday already had one, so we left it. Thursday was left open.',
+    }],
+    ['same dinner already there, one', { ...none, added: ['mon'], alreadyPlanned: ['wed'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday was already planned.' }],
+    ['same dinner already there, two', { ...none, added: ['mon'], alreadyPlanned: ['wed', 'fri'] }, { strong: 'Added 1 dinner.', rest: 'Wednesday and Friday were already planned.' }],
+    ['everything together', { added: ['mon'], skipped: ['tue'], alreadyPlanned: ['wed'], dropped: ['thu'] }, {
+      strong: 'Added 1 dinner.', rest: 'Tuesday already had one, so we left it. Wednesday was already planned. Thursday was left open.',
+    }],
+    ['nothing added but a night was already planned', { ...none, alreadyPlanned: ['wed'] }, { strong: 'Nothing was added.', rest: 'Wednesday was already planned.' }],
+    ['nothing added', { ...none, skipped: ['wed'] }, { strong: 'Nothing was added.', rest: 'Wednesday already had one, so we left it.' }],
+    ['nothing at all', none, { strong: 'Nothing was added.', rest: 'Every night already had a dinner.' }],
+  ])('%s', (_n, input, want) => {
+    const got = addedLine(input);
+    expect(got).toEqual(want);
+    seen(got.strong, got.rest);
+  });
+});
+
+describe('undoFailedLine', () => {
+  it.each<[string, { removed: ('mon' | 'wed' | 'fri')[]; failed: ('mon' | 'wed' | 'fri')[] }, string]>([
+    ['some removed, one failed', { removed: ['mon', 'wed'], failed: ['fri'] }, 'Took out Monday and Wednesday. Friday may still be planned.'],
+    ['some removed, two failed', { removed: ['mon'], failed: ['wed', 'fri'] }, 'Took out Monday. Wednesday and Friday may still be planned.'],
+    ['none removed', { removed: [], failed: ['wed'] }, 'Nothing was taken out. Wednesday may still be planned.'],
+    ['nothing failed', { removed: ['mon'], failed: [] }, 'Took out Monday.'],
+    ['nothing at all', { removed: [], failed: [] }, 'We couldn’t undo that. Try again.'],
+  ])('%s', (_n, input, want) => {
+    const got = undoFailedLine(input);
+    expect(got).toBe(want);
+    seen(got);
+  });
+});
+
+describe('PLAN_COPY', () => {
+  it('holds every sentence exactly', () => {
+    expect(PLAN_COPY).toEqual({
+      draftSub: 'A draft. Nothing is saved until you tap Use this week.',
+      restored: 'Picked earlier today.',
+      startOver: 'Start over',
+      newRecipes: 'New recipes',
+      noNew: 'No new recipe this time. These are all from your own list.',
+      finding: 'Finding something new…',
+      nothingHead: 'Nothing to plan from yet.',
+      nothingBody: 'Plan my week picks from your favorites. Add a few dinners you like and it will have something to work with.',
+      findDinner: 'Find a dinner',
+      offlineUse: 'You’re offline. Your draft will keep until you’re back.',
+      offlineOpen: 'You’re offline. Plan my week needs a connection.',
+      loadFailed: 'Couldn’t load this week.',
+      saveFailed: 'That didn’t save. Try again.',
+      nothingToAdd: 'Nothing to add yet.',
+      undoFailed: 'We couldn’t undo that. Try again.',
+      busyNight: 'Busy night',
+      draftTag: 'Draft',
+      alreadyPlanned: 'Already planned',
+      nothingToBuy: 'nothing to buy',
+      leftOpen: 'Left open',
+      swapTail: ' It goes on the list too.',
+    });
+    seen(...Object.values(PLAN_COPY));
+  });
+});
+
+describe('wording rules', () => {
+  it('has produced output to check', () => {
+    expect(everything.length).toBeGreaterThan(80);
+  });
+  it('never says safe, nut-free, allergen or free of', () => {
+    expect(everything.filter((s) => /\bsafe\b|nut-free|allergen|free of/i.test(s))).toEqual([]);
+  });
+  it('never shows points or wins, and never says not had yet', () => {
+    expect(everything.filter((s) => /\bpoints?\b|\bscore|\bwins?\b|not had yet/i.test(s))).toEqual([]);
+  });
+  it('never says nothing cheaper exists', () => {
+    expect(everything.filter((s) => /nothing cheaper|no cheaper|cheapest/i.test(s))).toEqual([]);
+  });
+});
