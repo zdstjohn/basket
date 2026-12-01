@@ -111,7 +111,7 @@ describe('loaded', () => {
   it('newState is none until asked, and placed when the restored fresh already fills it', () => {
     expect(load(1).newState).toBe('none');
     const placed = run([
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils')], now: 10 },
     ], load(1));
     const s = run([{ type: 'loaded', base: base(), stored: toStored(placed, '2026-11-29', TODAY), newCount: 1, now: 0 }]);
@@ -187,12 +187,12 @@ describe('pricesLanded (P4: one budget pass, untouched nights only)', () => {
 
 describe('new recipes', () => {
   it('newAsked finds for the lowest-total non-busy nights, one per wanted recipe, for 12 s', () => {
-    const s = run([{ type: 'newAsked', epoch: 0, now: 1000 }], load(3, base({ busy: ['mon'] })));
+    const s = run([{ type: 'newAsked', base: base({ busy: ['mon'] }), epoch: 0, now: 1000 }], load(3, base({ busy: ['mon'] })));
     expect(s.newState).toBe('finding');
     expect(s.findingUntil).toBe(1000 + FINDING_MS);
     expect(FINDING_MS).toBe(12_000);
     expect([...s.findingDays].sort()).toEqual(['thu', 'tue', 'wed']);
-    const two = run([{ type: 'newAsked', epoch: 0, now: 0 }], load(2));
+    const two = run([{ type: 'newAsked', base: base(), epoch: 0, now: 0 }], load(2));
     const lowest = two.nights
       .flatMap((n) => (n.kind === 'draft' ? [{ day: n.day, t: n.points.reduce((a, p) => a + p.points, 0) }] : []))
       .sort((a, b) => a.t - b.t).slice(0, 2).map((x) => x.day);
@@ -201,7 +201,7 @@ describe('new recipes', () => {
 
   it('newArrived places them and ends finding', () => {
     const s = run([
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils'), entry('tofu', 'tofu')], now: 5 },
     ], load(2));
     expect(s.newState).toBe('placed');
@@ -212,7 +212,7 @@ describe('new recipes', () => {
 
   it('newArrived keeps one entry per recipe page', () => {
     const s = run([
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils'), { ...entry('lentils', 'lentils'), option: { ...entry('lentils', 'lentils').option, url: 'https://www.example.com/lentils/' } }], now: 5 },
     ], load(2));
     expect(s.fresh).toHaveLength(1);
@@ -220,22 +220,22 @@ describe('new recipes', () => {
 
   it('newAsked is ignored when the count is 0 or already met', () => {
     const off = load(0);
-    expect(step(off, { type: 'newAsked', epoch: 0, now: 0 })).toBe(off);
+    expect(step(off, { type: 'newAsked', base: base(), epoch: 0, now: 0 })).toBe(off);
     const placed = run([
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils')], now: 5 },
     ], load(1));
-    expect(step(placed, { type: 'newAsked', epoch: 0, now: 9 })).toBe(placed);
+    expect(step(placed, { type: 'newAsked', base: base(), epoch: 0, now: 9 })).toBe(placed);
   });
 
   it('newFailed ends finding with none', () => {
-    const s = run([{ type: 'newAsked', epoch: 0, now: 0 }, { type: 'newFailed', epoch: 0 }], load(1));
+    const s = run([{ type: 'newAsked', base: base(), epoch: 0, now: 0 }, { type: 'newFailed', epoch: 0 }], load(1));
     expect(s.newState).toBe('none');
     expect(s.findingDays).toEqual([]);
   });
 
   it('P12: Use this week waits while finding', () => {
-    const asked = run([{ type: 'newAsked', epoch: 0, now: 0 }], load(1));
+    const asked = run([{ type: 'newAsked', base: base(), epoch: 0, now: 0 }], load(1));
     expect(canUse(asked)).toBe(false);
     expect(canUse(run([{ type: 'tick', now: FINDING_MS }], asked))).toBe(true);
   });
@@ -244,7 +244,7 @@ describe('new recipes', () => {
 describe('out of order', () => {
   it('newArrived after a tick past the deadline is dropped', () => {
     const s = run([
-      { type: 'newAsked', epoch: 0, now: 1000 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 1000 },
       { type: 'tick', now: 1000 + FINDING_MS - 1 },
     ], load(1));
     expect(s.newState).toBe('finding');
@@ -260,7 +260,7 @@ describe('out of order', () => {
 
   it('newArrived from an old epoch after startOver is dropped', () => {
     const s = run([
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'startOver', base: base() },
     ], load(1));
     expect(s.epoch).toBe(1);
@@ -269,7 +269,7 @@ describe('out of order', () => {
   });
 
   it('newFailed from an old epoch is dropped', () => {
-    const s = run([{ type: 'startOver', base: base() }, { type: 'newAsked', epoch: 1, now: 0 }], load(1));
+    const s = run([{ type: 'startOver', base: base() }, { type: 'newAsked', base: base(), epoch: 1, now: 0 }], load(1));
     expect(step(s, { type: 'newFailed', epoch: 0 })).toBe(s);
   });
 
@@ -287,7 +287,7 @@ describe('out of order', () => {
 
 describe('setCount', () => {
   const twoNew = (): Session => run([
-    { type: 'newAsked', epoch: 0, now: 0 },
+    { type: 'newAsked', base: base(), epoch: 0, now: 0 },
     { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils'), entry('tofu', 'tofu')], now: 5 },
   ], load(2));
 
@@ -379,7 +379,7 @@ describe('inputOf', () => {
   it('turns fresh entries into new candidates and carries the session’s own fields', () => {
     const s = run([
       { type: 'leaveOpen', base: base(), day: 'thu' },
-      { type: 'newAsked', epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
       { type: 'newArrived', base: base(), epoch: 0, entries: [entry('lentils', 'lentils')], now: 5 },
     ], load(1));
     const input = inputOf(base(), s);
@@ -387,5 +387,192 @@ describe('inputOf', () => {
     expect(input.newCount).toBe(1);
     expect(input.leftOpen).toEqual(['thu']);
     expect(input.pool).toBe(POOL);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fix round 1: out-of-order rows. Each step is an event, or a function of the session so far that gives one.
+
+type Script = (SessionEvent | ((s: Session) => SessionEvent))[];
+interface Row { name: string; start: () => Session; script: Script; check: (states: Session[]) => void }
+
+/** Every state, the start included. */
+function trace(start: Session, script: Script): Session[] {
+  const states = [start];
+  for (const ev of script) {
+    const cur = states[states.length - 1];
+    const next = step(cur, typeof ev === 'function' ? ev(cur) : ev);
+    if (!next) throw new Error('no session');
+    states.push(next);
+  }
+  return states;
+}
+
+const LENTILS = 'new:https://example.com/lentils';
+const lentils = entry('lentils', 'lentils');
+const tofu = entry('tofu', 'tofu');
+const draftDays = (s: Session): Day[] => s.nights.filter((n) => n.kind === 'draft').map((n) => n.day);
+/** Try another on the first draft night that passes `ok` and is not yet touched. */
+const tryFirst = (ok: (s: Session, d: Day) => boolean) => (s: Session): SessionEvent => {
+  const day = draftDays(s).find((d) => !s.touched.includes(d) && ok(s, d));
+  if (!day) throw new Error('no night to try');
+  return { type: 'tryAnother', base: base(), day };
+};
+const last = (states: Session[]): Session => states[states.length - 1];
+
+const rows: Row[] = [
+  {
+    name: 'I1: Try another on another night while finding; the recipe lands on the placeholder night, not the person’s pick',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      tryFirst((s, d) => !s.findingDays.includes(d)),
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+    ],
+    check: ([, asked, tried, end]) => {
+      const [x] = tried.touched;
+      expect(mealOn(end, x)).toBe(mealOn(tried, x));
+      expect(newNights(end)).toEqual(asked.findingDays);
+      expect(end.newState).toBe('placed');
+    },
+  },
+  {
+    name: 'I1: Try another on the placeholder night moves the placeholder; the recipe never lands on the touched night',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      tryFirst((s, d) => s.findingDays.includes(d)),
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+    ],
+    check: ([, asked, tried, end]) => {
+      const [x] = tried.touched;
+      expect(asked.findingDays).toEqual([x]);
+      expect(tried.findingDays).toHaveLength(1);
+      expect(tried.findingDays).not.toContain(x);
+      expect(mealOn(end, x)).toBe(mealOn(tried, x));
+      expect(newNights(end)).toEqual(tried.findingDays);
+    },
+  },
+  {
+    name: 'I1: Leave open on the placeholder night moves the placeholder too',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      (s) => ({ type: 'leaveOpen', base: base(), day: s.findingDays[0] }),
+    ],
+    check: ([, asked, left]) => {
+      expect(left.findingDays).toHaveLength(1);
+      expect(left.findingDays).not.toContain(asked.findingDays[0]);
+      expect(left.newState).toBe('finding');
+    },
+  },
+  {
+    name: 'I1: every night touched while finding; the late recipe is dropped quietly and no night changes',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      tryFirst(() => true), tryFirst(() => true), tryFirst(() => true), tryFirst(() => true),
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+    ],
+    check: (states) => {
+      const before = states[states.length - 2];
+      const end = last(states);
+      expect(before.findingDays).toEqual([]);
+      expect(canUse(before)).toBe(true);
+      expect(picks(end.nights)).toEqual(picks(before.nights));
+      expect(newNights(end)).toEqual([]);
+      expect(end.fresh).toEqual([]);
+    },
+  },
+  {
+    name: 'I1: raising the count never puts a found recipe on a touched night',
+    start: () => load(2),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils, tofu], now: 5 },
+      { type: 'setCount', base: base(), n: 1 },
+      tryFirst((s, d) => !newNights(s).includes(d)),
+      tryFirst((s, d) => !newNights(s).includes(d)),
+      tryFirst((s, d) => !newNights(s).includes(d)),
+      { type: 'setCount', base: base(), n: 2 },
+    ],
+    check: (states) => {
+      const before = states[states.length - 2];
+      const end = last(states);
+      expect(end.newCount).toBe(2);
+      expect(newNights(end)).toEqual(newNights(before));
+      expect(picks(end.nights)).toEqual(picks(before.nights));
+    },
+  },
+  {
+    name: 'I2: the budget pass swaps out a new recipe; neither a count raise nor a new answer brings it back',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: base({ prices: { [LENTILS]: 9000 } }) },
+      { type: 'setCount', base: base({ prices: { [LENTILS]: 9000 } }), n: 2 },
+      { type: 'newAsked', base: base({ prices: { [LENTILS]: 9000 } }), epoch: 0, now: 20_000 },
+      { type: 'newArrived', base: base({ prices: { [LENTILS]: 9000 } }), epoch: 0, entries: [lentils], now: 20_005 },
+    ],
+    check: ([, , placed, priced, raised, , end]) => {
+      const [day] = newNights(placed);
+      expect(priced.budgetSwapped).toEqual([day]);
+      expect(priced.budgetPassDone).toBe(true);
+      expect(newNights(priced)).toEqual([]);
+      expect(priced.fresh).toEqual([]);
+      expect(priced.newState).not.toBe('placed');
+      expect(newNights(raised)).toEqual([]);
+      expect(end.nights.some((n) => n.kind === 'draft' && n.mealId === LENTILS)).toBe(false);
+      expect(end.fresh).toEqual([]);
+      expect(end.budgetSwapped).toEqual([day]);
+    },
+  },
+  {
+    name: 'I2: the spent recipe stays spent after the draft is stored and loaded again',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'pricesLanded', base: base({ prices: { [LENTILS]: 9000 } }) },
+    ],
+    check: (states) => {
+      const stored = toStored(last(states), '2026-11-29', TODAY);
+      const again = trace(run([{ type: 'loaded', base: base(), stored, newCount: 1, now: 0 }]), [
+        { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+        { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      ]);
+      expect(newNights(last(again))).toEqual([]);
+      expect(last(again).fresh).toEqual([]);
+    },
+  },
+  {
+    name: 'M1: a second newAsked while finding keeps the first 12 s limit',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 11_000 },
+      { type: 'tick', now: FINDING_MS },
+    ],
+    check: ([, , again, end]) => {
+      expect(again.findingUntil).toBe(FINDING_MS);
+      expect(end.newState).toBe('none');
+    },
+  },
+  {
+    name: 'M8: busy nights come from the base, not from the scorer’s points',
+    start: () => load(3),
+    script: [{ type: 'newAsked', base: base({ busy: ['mon'] }), epoch: 0, now: 0 }],
+    check: ([start, asked]) => {
+      const mon = start.nights.find((n) => n.day === 'mon');
+      expect(mon?.kind === 'draft' && mon.points.some((p) => p.key === 'quick')).toBe(false);
+      expect([...asked.findingDays].sort()).toEqual(['thu', 'tue', 'wed']);
+    },
+  },
+];
+
+describe('fix round 1: out-of-order rows', () => {
+  it.each(rows.map((r) => [r.name, r] as const))('%s', (_name, r) => {
+    r.check(trace(r.start(), r.script));
   });
 });

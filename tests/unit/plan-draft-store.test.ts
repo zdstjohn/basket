@@ -47,6 +47,7 @@ const good = (): StoredDraft => ({
   }],
   savedByUrl: { 'https://example.com/lentils': 'meal-1' },
   budgetPassDone: true,
+  spent: ['new:https://example.com/pricey'],
 });
 
 describe('draft-store', () => {
@@ -71,6 +72,13 @@ describe('draft-store', () => {
     expect(s.data.has(KEY)).toBe(true);
     expect(loadStored('h1', WEEK, TODAY)).toEqual(good());
     expect(loadStored('h1', WEEK, TODAY, s)).toEqual(good());
+  });
+
+  it('a draft stored before `spent` existed loads with none spent', () => {
+    const older: Partial<StoredDraft> = good();
+    delete older.spent;
+    s.setItem(KEY, JSON.stringify({ savedAt: Date.now(), value: older }));
+    expect(loadStored('h1', WEEK, TODAY)).toEqual({ ...good(), spent: [] });
   });
 
   it('clearStored removes it', () => {

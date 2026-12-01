@@ -516,6 +516,19 @@ describe('new recipes', () => {
     expect(picks(fast)).toEqual([['mon', 'soup'], ['tue', lentil.meal.id], ['wed', 'falafel']]);
   });
 
+  it('placeNew leaves frozen nights alone, and with every night frozen changes nothing', () => {
+    const base = input({ open, verdicts, pool, fresh: [lentil], newCount: 1 });
+    const nights = planWeek({ ...base, fresh: [], newCount: 0 });
+    const newDay = (ns: Night[]): Day | undefined => ns.find((n) => n.kind === 'draft' && n.isNew)?.day;
+    const free = newDay(placeNew(base, nights));
+    expect(free).toBeDefined();
+    const frozen = placeNew(base, nights, [free as Day]);
+    expect(newDay(frozen)).toBeDefined();
+    expect(newDay(frozen)).not.toBe(free);
+    expect(draft(frozen, free as Day).mealId).toBe(draft(nights, free as Day).mealId);
+    expect(placeNew(base, nights, ['mon', 'tue', 'wed'])).toEqual(nights);
+  });
+
   it('places none when newCount is 0 or fresh is empty', () => {
     const none = picks(planWeek(input({ open, busy: ['tue'], verdicts, pool })));
     expect(picks(planWeek(input({ open, busy: ['tue'], verdicts, pool, fresh: [lentil], newCount: 0 })))).toEqual(none);

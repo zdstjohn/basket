@@ -13,6 +13,8 @@ export interface StoredDraft {
   v: 1; weekStart: string; madeOn: string; newCount: number; nights: Night[];
   rejected: PlanInput['rejected']; leftOpen: Day[]; touched: Day[]; fresh: FreshEntry[]; savedByUrl: Record<string, string>;
   budgetPassDone: boolean;
+  /** New recipes the budget pass traded away: never offered again in this draft. */
+  spent: string[];
 }
 
 export const draftKey = (householdId: string, weekStart: string): string => `plan:${householdId}:${weekStart}`;
@@ -66,6 +68,7 @@ const StoredDraftSchema = z.object({
   fresh: z.array(z.object({ option: RecipeOptionSchema, draft: RecipeDraftSchema })),
   savedByUrl: z.record(z.string(), z.string()),
   budgetPassDone: z.boolean(),
+  spent: z.array(z.string()).max(30).default([]), // drafts stored before it have none
 });
 
 // ---------------------------------------------------------------------------------------------------------------

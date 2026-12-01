@@ -542,11 +542,11 @@ export function planWeek(input: PlanInput, keep: Night[] = []): Night[] {
   return finish(ctx, s);
 }
 
-/** Places fresh candidates until `newCount` new-recipe nights exist; touches no other night. */
-export function placeNew(input: PlanInput, nights: Night[]): Night[] {
+/** Places fresh candidates until `newCount` new-recipe nights exist, never on a night in `frozen`; touches no other night. */
+export function placeNew(input: PlanInput, nights: Night[], frozen: Day[] = []): Night[] {
   const ctx = context(input);
   const s = stateOf(ctx, nights);
-  placeNewIn(ctx, s);
+  placeNewIn(ctx, s, new Set(frozen));
   return finish(ctx, s);
 }
 
