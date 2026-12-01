@@ -3,6 +3,9 @@
 -- Only adds: three columns, one index, two trigger functions and their triggers, and weeks in the realtime publication.
 -- Depends on nothing after 0001. Safe to run twice: it is applied by hand on the live database, which holds data, and on
 -- a local database that may already hold the same objects from the old 0010 file.
+-- Apply BEFORE deploying the code that uses it, in one transaction: `psql -1 -v ON_ERROR_STOP=1 -f 0020_family_phase_b.sql`
+-- (the file has no begin/commit of its own, because `supabase db push` and `supabase start` already run each migration
+-- in a transaction). The app that reads leftover_of and busy_days must not go live before these columns exist.
 
 alter table public.households
   add column if not exists busy_days text[] not null default '{}'
