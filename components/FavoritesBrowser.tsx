@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
-import { AllergyBox } from "@/components/flags/AllergyBox";
+import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { MealTile } from "@/components/MealTile";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
-import { Sheet } from "@/components/Sheet";
-import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
+import { ButtonLink, IconButton } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
@@ -46,7 +45,7 @@ interface History {
 }
 
 /** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
-function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
+export function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
   return (
     // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" can wrap past two lines on a narrow tile, and the
     // date must stay in view.
@@ -332,26 +331,18 @@ export function FavoritesBrowser({
         </ul>
       )}
       {warning && (
-        <Sheet label="Allergy" title={warning.meal.name} onClose={() => setWarning(null)}>
-          <div className="pb-4">
-            <AllergyBox flags={warning.flags} people={people} />
-            <div className="mx-4 mt-3 grid gap-2">
-              <Button variant="main" onClick={() => setWarning(null)}>
-                Pick a different dinner
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  const meal = warning.meal;
-                  setWarning(null);
-                  void onAdd(meal);
-                }}
-              >
-                {anywayLabel}
-              </Button>
-            </div>
-          </div>
-        </Sheet>
+        <AllergyWarning
+          name={warning.meal.name}
+          flags={warning.flags}
+          people={people}
+          anywayLabel={anywayLabel}
+          onPick={() => setWarning(null)}
+          onAnyway={() => {
+            const meal = warning.meal;
+            setWarning(null);
+            void onAdd(meal);
+          }}
+        />
       )}
     </div>
   );

@@ -111,6 +111,12 @@ describe("BottomNav", () => {
     render(<BottomNav />);
     expect(host.querySelector("nav")).toBeNull();
   });
+
+  it("is hidden on Use it up", () => {
+    pathname = "/week/use-up";
+    render(<BottomNav />);
+    expect(host.querySelector("nav")).toBeNull();
+  });
 });
 
 describe("globals.css safe areas", () => {

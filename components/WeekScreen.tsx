@@ -20,6 +20,7 @@ import { OpenDay } from "@/components/week/OpenDay";
 import { AddedLine } from "@/components/plan/AddedLine";
 import { PlanEntry } from "@/components/plan/PlanEntry";
 import { TonightHero } from "@/components/week/TonightHero";
+import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { useWeekData } from "@/components/useWeekData";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
@@ -495,6 +496,7 @@ export function WeekScreen({ household }: { household: Household }) {
             </div>
           )}
           {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
+          <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
         </section>
       </div>
 

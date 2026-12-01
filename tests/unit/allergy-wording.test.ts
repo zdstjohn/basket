@@ -31,6 +31,10 @@ const strict = [
   // Use it up lists allergen dinners with their flags; its words never sound like a guarantee.
   'lib/use-up/match.ts',
   'lib/use-up/words.ts',
+  'lib/use-up/add.ts',
+  'lib/use-up/actions.ts',
+  'lib/use-up/put-back.ts',
+  ...sourceFiles('components/use-up'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
