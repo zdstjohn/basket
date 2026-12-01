@@ -37,3 +37,6 @@ export const barAboveNav =
 /** The same bar on a full screen with no bottom nav. */
 export const barBottom =
   "bk-bar sticky bottom-0 z-10 bg-ground bk-gutter pt-2 pb-[var(--bk-safe-bottom)] shadow-[inset_0_1px_0_var(--bk-line)]";
+
+/** The end of a full screen with no bottom nav and no pinned bar: clears the home indicator, then 32 px of air. */
+export const screenEnd = "pb-[calc(var(--bk-safe-bottom)+32px)]";

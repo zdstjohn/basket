@@ -491,6 +491,11 @@ function budgetIn(ctx: Ctx, s: State, frozen: ReadonlySet<Day>): Day[] {
 
 /** One entry per `open` day, in week order. Nights in `keep` that are still open, and whose meal is still in the running, stay. */
 export function planWeek(input: PlanInput, keep: Night[] = []): Night[] {
+  return planWeekTraded(input, keep).nights;
+}
+
+/** `planWeek`, and the new recipes (meal ids) its own budget step traded away, so the session can spend them. */
+export function planWeekTraded(input: PlanInput, keep: Night[] = []): { nights: Night[]; traded: string[] } {
   const ctx = context(input);
   const s: State = {
     order: input.days.filter((d) => input.open.includes(d)),
@@ -536,10 +541,12 @@ export function planWeek(input: PlanInput, keep: Night[] = []): Night[] {
   if (busyFirst.length > 0) placeNewIn(ctx, s, kept);
 
   // 6. Money.
+  const before = [...s.chosen.values()].filter((c) => c.isNew).map((c) => c.meal.id);
   budgetIn(ctx, s, kept);
+  const after = new Set([...s.chosen.values()].map((c) => c.meal.id));
 
   // 7. Final pass.
-  return finish(ctx, s);
+  return { nights: finish(ctx, s), traded: before.filter((id) => !after.has(id)) };
 }
 
 /** Places fresh candidates until `newCount` new-recipe nights exist, never on a night in `frozen`; touches no other night. */

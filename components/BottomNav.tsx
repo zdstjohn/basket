@@ -14,8 +14,8 @@ const ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  // Add a meal is a full screen of its own: just the close button and the Add button.
-  if (pathname.startsWith("/week/add")) return null;
+  // Add a meal and Plan my week are full screens of their own: a close button and their own bar.
+  if (pathname.startsWith("/week/add") || pathname.startsWith("/week/plan")) return null;
   return (
     <nav
       aria-label="Main"

@@ -652,6 +652,8 @@ export function useWeekList(household: Household, weekId: string | null) {
     setPrice,
     moveItem,
     reload: load,
+    /** What the list is built from (this week's only), for Plan my week's costs. */
+    raw,
   };
 }
 

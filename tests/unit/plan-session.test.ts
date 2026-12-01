@@ -576,3 +576,83 @@ describe('fix round 1: out-of-order rows', () => {
     r.check(trace(r.start(), r.script));
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Task 9 folds in R1 and R3 from Task 8's review.
+
+const PRICEY = (): PlanBase => base({ prices: { [LENTILS]: 9000 } });
+const holds = (s: Session, id: string): boolean => s.nights.some((n) => n.kind === 'draft' && n.mealId === id);
+
+const task9Rows: Row[] = [
+  {
+    name: 'R1: Start over, with prices known, trades a new recipe away inside planWeek; it is spent and never comes back',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      { type: 'startOver', base: PRICEY() },
+      { type: 'newAsked', base: PRICEY(), epoch: 1, now: 70_000 },
+      { type: 'newArrived', base: PRICEY(), epoch: 1, entries: [lentils], now: 70_005 },
+    ],
+    check: ([, , placed, over, , end]) => {
+      expect(holds(placed, LENTILS)).toBe(true);
+      expect(holds(over, LENTILS)).toBe(false);
+      expect(over.fresh).toEqual([]);
+      expect(over.spent).toEqual([LENTILS]);
+      expect(holds(end, LENTILS)).toBe(false);
+      expect(end.fresh).toEqual([]);
+    },
+  },
+  {
+    name: 'R1: a stored draft loaded with prices known, whose new recipe planWeek trades away, spends it',
+    start: () => {
+      const s = run([
+        { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+        { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      ], load(1));
+      const stored = { ...toStored(s, '2026-11-29', TODAY), nights: [] };
+      return run([{ type: 'loaded', base: PRICEY(), stored, newCount: 1, now: 0 }]);
+    },
+    script: [],
+    check: ([s]) => {
+      expect(holds(s, LENTILS)).toBe(false);
+      expect(s.fresh).toEqual([]);
+      expect(s.spent).toEqual([LENTILS]);
+    },
+  },
+  {
+    name: 'R1: reloaded, with prices known, places a new recipe on a night it re-picks and trades it; it is spent',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newArrived', base: base(), epoch: 0, entries: [lentils], now: 5 },
+      // The other phone plans that night, then takes it off again.
+      (s) => ({ type: 'reloaded', base: { ...PRICEY(), open: OPEN.filter((d) => !newNights(s).includes(d)) } }),
+      { type: 'reloaded', base: PRICEY() },
+    ],
+    check: ([, , placed, , end]) => {
+      expect(holds(placed, LENTILS)).toBe(true);
+      expect(holds(end, LENTILS)).toBe(false);
+      expect(end.spent).toEqual([LENTILS]);
+      expect(end.fresh).toEqual([]);
+    },
+  },
+  {
+    name: 'R3: a second newAsked while finding, with nothing changed, returns the same session object',
+    start: () => load(1),
+    script: [
+      { type: 'newAsked', base: base(), epoch: 0, now: 0 },
+      { type: 'newAsked', base: base(), epoch: 0, now: 3_000 },
+    ],
+    check: ([, asked, again]) => {
+      expect(asked.newState).toBe('finding');
+      expect(again).toBe(asked);
+    },
+  },
+];
+
+describe('Task 9: R1 and R3', () => {
+  it.each(task9Rows.map((r) => [r.name, r] as const))('%s', (_name, r) => {
+    r.check(trace(r.start(), r.script));
+  });
+});

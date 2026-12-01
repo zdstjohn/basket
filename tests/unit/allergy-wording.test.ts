@@ -26,6 +26,8 @@ const strict = [
   ...sourceFiles('components/leftovers'),
   'lib/week/leftover-copy.ts',
   'lib/domain/plan-words.ts',
+  // Plan my week says nothing about allergies: it simply never offers those dinners.
+  ...sourceFiles('components/plan'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
