@@ -159,13 +159,46 @@ describe('the final address after redirects', () => {
   it('fetchGuarded calls onFinalUrl once, with the address it read', async () => {
     const onFinalUrl = vi.fn();
     fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://spoonacular.com/r' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://other.example.test/r' } }))
       .mockResolvedValueOnce(html('<p>ok</p>'));
     await fetchGuarded('https://good.example.test/a', {
       accept: 'text/html', okType: () => true, wrongType: 'not_html', timeoutMs: 5000, maxBytes: 1000, onFinalUrl,
     });
     expect(onFinalUrl).toHaveBeenCalledTimes(1);
-    expect(onFinalUrl).toHaveBeenCalledWith('https://spoonacular.com/r');
+    expect(onFinalUrl).toHaveBeenCalledWith('https://other.example.test/r');
+  });
+
+  it('fetchRecipePageAt refuses a redirect to spoonacular.com before touching that host', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://spoonacular.com/recipes/x-1' } }));
+    expect(await codeOf(fetchRecipePageAt('https://good.example.test/a'))).toBe('blocked_host');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(lookup.mock.calls.map((c) => c[0])).toEqual(['good.example.test']);
+  });
+
+  it('fetchRecipePageAt refuses a spoonacular.com subdomain reached on a later hop, and a spoonacular.com start', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/b' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://www.spoonacular.com/r' } }));
+    expect(await codeOf(fetchRecipePageAt('https://good.example.test/a'))).toBe('blocked_host');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockClear();
+    expect(await codeOf(fetchRecipePageAt('https://spoonacular.com/recipes/x-1'))).toBe('blocked_host');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fetchGuarded checks refuseUrl on every hop; without it a spoonacular.com page is still read (fetchRecipePage)', async () => {
+    const refuseUrl = vi.fn((u: string) => u.includes('/no'));
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: '/b' } }))
+      .mockResolvedValueOnce(html('<p>ok</p>'));
+    await fetchGuarded('https://good.example.test/a', {
+      accept: 'text/html', okType: () => true, wrongType: 'not_html', timeoutMs: 5000, maxBytes: 1000, refuseUrl,
+    });
+    expect(refuseUrl.mock.calls.map((c) => c[0])).toEqual(['https://good.example.test/a', 'https://good.example.test/b']);
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://spoonacular.com/r' } }))
+      .mockResolvedValueOnce(html('<p>pasted</p>'));
+    expect(await fetchRecipePage('https://good.example.test/a')).toBe('<p>pasted</p>');
   });
 
   it('fetchRecipePage is unchanged: it still answers the text alone', async () => {

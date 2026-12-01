@@ -26,7 +26,9 @@ const MIN_INGREDIENTS = 3;
 /** Reads a recipe from its own page, as a "Big sites" card does; null when it cannot be read or holds no recipe. */
 export async function readOwnPage(url: string): Promise<OwnPage | null> {
   if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeOwnPage(url);
-  if (isSpoonacularUrl(url)) return null; // no facts are ever fetched from spoonacular.com
+  // spoonacular.com is never requested: not as the address given (here), nor on a redirect hop (fetchRecipePageAt
+  // refuses it with blocked_host, which the catch below turns into null).
+  if (isSpoonacularUrl(url)) return null;
   try {
     const { html, finalUrl } = await fetchRecipePageAt(url, { timeoutMs: PAGE_TIMEOUT_MS });
     const recipe = extractRecipeJsonLd(html, finalUrl);

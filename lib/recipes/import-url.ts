@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP, type LookupFunction } from 'node:net';
 import { Agent, fetch as undiciFetch } from 'undici';
+import { isSpoonacularUrl } from './url';
 
 export type ImportErrorCode =
   | 'bad_url' | 'blocked_host' | 'too_large' | 'timeout' | 'not_html' | 'not_image' | 'fetch_failed';
@@ -161,6 +162,8 @@ export async function fetchGuarded(
     maxBytes: number;
     /** Called once, with the address whose reply was read (after any redirects), just before it is read. */
     onFinalUrl?: (url: string) => void;
+    /** True for an address never to be requested: checked on every hop, before its DNS lookup; throws blocked_host. */
+    refuseUrl?: (url: string) => boolean;
   },
 ): Promise<Uint8Array> {
   const { timeoutMs, maxBytes } = opts;
@@ -175,6 +178,7 @@ export async function fetchGuarded(
   try {
     for (let hop = 0; ; hop++) {
       if (current.protocol !== 'http:' && current.protocol !== 'https:') throw new ImportError('bad_url');
+      if (opts.refuseUrl?.(current.toString())) throw new ImportError('blocked_host');
       await assertPublicHost(current.hostname);
       const res = await undiciFetch(current.toString(), {
         redirect: 'manual',
@@ -235,7 +239,10 @@ export async function fetchRecipePage(
   return new TextDecoder('utf-8').decode(bytes);
 }
 
-/** `fetchRecipePage`, also answering the address it finally read after redirects. */
+/**
+ * `fetchRecipePage`, also answering the address it finally read after redirects. It never requests a
+ * spoonacular.com page, not even on a redirect hop: that throws blocked_host.
+ */
 export async function fetchRecipePageAt(
   url: string,
   opts: { timeoutMs?: number; maxBytes?: number } = {},
@@ -245,6 +252,7 @@ export async function fetchRecipePageAt(
     ...PAGE,
     timeoutMs: opts.timeoutMs ?? 8000,
     maxBytes: opts.maxBytes ?? 2 * 1024 * 1024,
+    refuseUrl: isSpoonacularUrl,
     onFinalUrl: (u) => {
       finalUrl = u;
     },
