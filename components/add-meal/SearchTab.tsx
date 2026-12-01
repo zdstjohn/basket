@@ -17,6 +17,7 @@ import { isMostLoved, ratingLine } from "@/lib/recipes/search/loved";
 import { sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
 import { hiddenLine, optionQuick, quickSplit } from "@/lib/recipes/search/quick";
 import { usesFoods } from "@/lib/use-up/match";
+import { usesUpLine } from "@/lib/use-up/words";
 import { HiddenLine } from "@/components/busy/HiddenLine";
 import { QUICK_LABEL } from "@/lib/domain/busy";
 import { ghostButton, quietLink } from "@/lib/ui";
@@ -46,7 +47,7 @@ function MetaLine({
   loved: boolean;
   line: string;
   quick: string | null;
-  usesUp: string | null;
+  usesUp: { strong: string; rest: string } | null;
   shares: string | null;
 }) {
   return (
@@ -69,7 +70,7 @@ function MetaLine({
       )}
       {usesUp && (
         <span data-testid="result-uses-up" className="mt-0.5 block break-words text-label">
-          <strong className="font-semibold text-ink">Uses up:</strong> <span className="text-ink">{usesUp}</span>
+          <strong className="font-semibold text-ink">{usesUp.strong}</strong> <span className="text-ink">{usesUp.rest}</span>
         </span>
       )}
       {shares && (
@@ -364,13 +365,13 @@ export function SearchTab({
                         const shares = lines.includes("shares") ? sharesLine(shared) : null;
                         const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
                         const quick = lines.includes("quick") ? quickLabel : null;
-                        const usesUpText = lines.includes("usesUp") ? usesUp.join(", ") : null;
+                        const usesUpWords = lines.includes("usesUp") ? usesUpLine(usesUp) : null;
                         return (
                           <li key={o.url}>
                             <button
                               type="button"
                               data-testid="result-card"
-                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpText ? `, Uses up: ${usesUpText}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
+                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpWords ? `, ${usesUpWords.strong} ${usesUpWords.rest}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
                               disabled={picking}
                               onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
                               className="block w-full rounded-md bg-surface text-left text-ink bk-press"
@@ -392,7 +393,7 @@ export function SearchTab({
                                 <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
                                   {o.site}
                                 </span>
-                                <MetaLine loved={m.loved} line={m.line} quick={quick} usesUp={usesUpText} shares={shares} />
+                                <MetaLine loved={m.loved} line={m.line} quick={quick} usesUp={usesUpWords} shares={shares} />
                                 {madeLine && (
                                   <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
                                     {madeLine}

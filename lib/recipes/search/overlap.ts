@@ -137,6 +137,8 @@ const usesBySharedIn: UsesOf = (lines, foods) => sharedIn(lines, foods, { keepBa
 /**
  * usesUp for every option; the order counts usesUp only where boost(o) is true: most use-it-up foods first, then most
  * shared, then most loved, then the order given. With no useUp, the order and `shared` are exactly as before.
+ * Pass `usesOf` whenever `useUp` is given: the default is the looser sharedIn (it counts "ground black pepper" as
+ * peppers), kept only for the older tests. Search passes `usesFoods`.
  */
 export function sortByOverlap(
   options: RecipeOption[],
