@@ -58,9 +58,16 @@ export function meatSkippers(meal: Meal, people: Person[]): Person[] {
   return people.filter((p) => roles.every((r) => !eatsRole(p.diet, r)));
 }
 
-/** True when the list buys a swap for this person: a `swap` change of theirs that `liveChanges` keeps. */
-export function hasListedSwap(meal: Meal, person: Person, people: Person[]): boolean {
-  return liveChanges(meal, people).some((c) => c.personId === person.id && c.action === 'swap' && !!c.swap);
+/**
+ * True when the list buys this meat skipper something in place of the meat: the vegetarian swap, unless they have a
+ * change on its food; or a live swap of theirs that is a vegetarian protein, or that replaces the vegetarian swap
+ * itself. A swap on anything else (celery for carrots) leaves them with no main.
+ */
+export function swapCovers(meal: Meal, person: Person, people: Person[]): boolean {
+  const veg = meal.vegSwap;
+  if (veg && !hasChange(meal, person, veg.canonical)) return true;
+  return liveChanges(meal, people).some((c) => c.personId === person.id && c.action === 'swap' && !!c.swap
+    && (c.swap.role === 'veg_protein' || (!!veg && matchFood(c.food, veg.canonical) !== null)));
 }
 
 /**

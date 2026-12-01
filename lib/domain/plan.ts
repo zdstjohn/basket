@@ -2,7 +2,7 @@
 // the clock is never read, nothing throws on empty input, and the same input always gives the same nights.
 import type { QuickReason } from './busy';
 import { ingredientNames, mealFlags, type Flag } from './flags';
-import { hasListedSwap, meatSkippers } from './scaling';
+import { meatSkippers, swapCovers } from './scaling';
 import type { Meal, Person } from './types';
 import { cuisineOf, mainProtein, type Cuisine, type Protein } from './variety';
 import { isRetired, lastHad, latestAnswer, summarize, type Dinner, type Verdict } from './verdicts';
@@ -27,13 +27,12 @@ export function urlKey(url: string): string {
 }
 
 /**
- * People who eat none of the dinner's meat or fish (same rule as lib/week/note.ts swapPeople) and have no swap:
- * no vegSwap, and no personChanges swap for them that the list buys (`hasListedSwap`: a swap on a food they are
- * never served, such as the meat itself, does not count). [] for a meatless or everyone-vegetarian dinner.
+ * People who eat none of the dinner's meat or fish (same rule as lib/week/note.ts swapPeople) and whom the list buys
+ * no main for (`swapCovers`: the vegetarian swap they have no change on, or a live swap of theirs that is a vegetarian
+ * protein or replaces the vegetarian swap). [] for a meatless or everyone-vegetarian dinner.
  */
 export function noSwapPeople(meal: Meal, people: Person[]): Person[] {
-  if (meal.vegSwap) return [];
-  return meatSkippers(meal, people).filter((p) => !hasListedSwap(meal, p, people));
+  return meatSkippers(meal, people).filter((p) => !swapCovers(meal, p, people));
 }
 
 export interface PlanCandidate {

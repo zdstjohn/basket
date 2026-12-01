@@ -16,7 +16,7 @@ import {
   type PlanInput,
   type Point,
 } from '@/lib/domain/plan';
-import type { Meal, Person } from '@/lib/domain/types';
+import type { Meal, Person, PersonChange, Role, VegSwap } from '@/lib/domain/types';
 import type { Dinner, Verdict } from '@/lib/domain/verdicts';
 import type { Day } from '@/lib/domain/weeks';
 import { words } from '@/lib/domain/words';
@@ -313,6 +313,24 @@ describe('no swap (P10)', () => {
       personChanges: [{ personId: 'mom', food: 'potatoes', action: 'swap', swap: { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' } }],
     };
     expect(noSwapPeople(withPotatoes, familyOfFive)).toEqual([]);
+  });
+
+  describe('who a swap covers', () => {
+    const swap = (personId: string, food: string, canonical: string, role: Role): PersonChange =>
+      ({ personId, food, action: 'swap', swap: { canonical, amountPerServing: 0.25, unit: 'lb', role } });
+    const beans: VegSwap = { canonical: 'black beans', amountPerServing: 0.25, unit: 'can', role: 'veg_protein' };
+    const withLine = (canonical: string): Meal['ingredients'] =>
+      [...bake.ingredients, { canonical, amount: 1, unit: 'lb', role: 'produce' }];
+    it.each<[string, Meal, string[]]>([
+      ['bake with potatoes, Mom swaps potatoes for tofu', { ...bake, ingredients: withLine('potatoes'), personChanges: [swap('mom', 'potatoes', 'tofu', 'veg_protein')] }, []],
+      ['bake with celery, Mom swaps celery for carrots', { ...bake, ingredients: withLine('celery'), personChanges: [swap('mom', 'celery', 'carrots', 'produce')] }, ['mom']],
+      ['bake, Mom swaps the chicken for tofu', { ...bake, personChanges: [swap('mom', 'boneless chicken thighs', 'tofu', 'veg_protein')] }, ['mom']],
+      ['bake with vegSwap black beans, no changes', { ...bake, vegSwap: beans }, []],
+      ['bake with vegSwap black beans, Mom leaves out black beans', { ...bake, vegSwap: beans, personChanges: [{ personId: 'mom', food: 'black beans', action: 'leave_out' }] }, ['mom']],
+      ['bake with vegSwap black beans, Mom swaps black beans for halloumi', { ...bake, vegSwap: beans, personChanges: [swap('mom', 'black beans', 'halloumi', 'dairy')] }, []],
+    ])('%s', (_, meal, ids) => {
+      expect(noSwapPeople(meal, familyOfFive).map((p) => p.id)).toEqual(ids);
+    });
   });
 
   it('names nobody for a pescatarian at a fish dinner', () => {
