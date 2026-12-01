@@ -216,13 +216,37 @@ describe('POST /api/meals/facts', () => {
     expect(fetchRecipePage).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the meal checked when the page cannot be fetched', async () => {
-    fetchRecipePage.mockRejectedValue(new ImportError('fetch_failed', 'http 500', 500));
+  it.each([
+    ['a 404', new ImportError('fetch_failed', 'http 404', 404), 'fetch_failed'],
+    ['a 410', new ImportError('fetch_failed', 'http 410', 410), 'fetch_failed'],
+    ['a blocked host', new ImportError('blocked_host'), 'blocked_host'],
+    ['a page that is not HTML', new ImportError('not_html'), 'not_html'],
+    ['a page too large', new ImportError('too_large'), 'too_large'],
+  ])('marks the meal checked on a definite answer: %s', async (_what, e, code) => {
+    fetchRecipePage.mockRejectedValue(e);
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ found: false });
     expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
-    expect(err).toHaveBeenCalledWith('meal facts fetch_failed');
+    expect(err).toHaveBeenCalledWith(`meal facts ${code}`);
+  });
+
+  it.each([
+    ['a timeout', new ImportError('timeout'), 'timeout'],
+    ['a 500', new ImportError('fetch_failed', 'http 500', 500), 'fetch_failed'],
+    ['a 503', new ImportError('fetch_failed', 'http 503', 503), 'fetch_failed'],
+    ['a 429 from the site', new ImportError('fetch_failed', 'http 429', 429), 'fetch_failed'],
+    ['a network error', new ImportError('fetch_failed', 'dns lookup failed'), 'fetch_failed'],
+  ])('does not mark the meal checked on %s, so a later visit tries again; the read still counts', async (_what, e, code) => {
+    fetchRecipePage.mockRejectedValue(e);
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: false });
+    expect(updates).toHaveLength(0);
+    expect(err).toHaveBeenCalledWith(`meal facts ${code}`);
+    // The throttle still counted this read: 29 more fit this hour, not 30.
+    for (let i = 0; i < 29; i++) expect(takeFactsSlot('h1')).toBe(true);
+    expect(takeFactsSlot('h1')).toBe(false);
   });
 
   it('marks the meal checked when the page has no recipe on it', async () => {

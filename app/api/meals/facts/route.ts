@@ -31,6 +31,18 @@ function readableLink(url: string | null): string | null {
 }
 
 /**
+ * True for a failed read that may succeed later: a timeout, a 5xx (or the site's own 408 or 429), or no answer at all.
+ * A 4xx, a blocked host, a page that is not HTML or too large, and a page that cannot be read are definite.
+ */
+function mayPass(e: unknown): boolean {
+  if (!(e instanceof ImportError)) return false;
+  if (e.code === 'timeout') return true;
+  if (e.code !== 'fetch_failed') return false;
+  if (e.status === undefined) return true;
+  return e.status >= 500 || e.status === 408 || e.status === 429;
+}
+
+/**
  * Fills in time, steps, method and rating for a meal saved before facts were kept, by reading its own recipe page once.
  * No AI and no paid call. A value already on the meal is never replaced, even one saved while the page was read.
  * Steps are never logged: log lines are `meal facts <status>` only.
@@ -95,6 +107,9 @@ export async function POST(req: Request) {
         }
       } catch (e) {
         console.error(`meal facts ${e instanceof ImportError ? e.code : 'unreadable'}`);
+        // A timeout, a server error or no connection may pass: answer "not found" without marking, so a later visit
+        // reads the page again (the hourly throttle above still counts this read).
+        if (mayPass(e)) return NextResponse.json({ found: false });
       }
     }
 
