@@ -104,6 +104,7 @@ export function ListScreen({ household }: { household: Household }) {
   const [undo, setUndo] = useState<{ keys: string[]; id: number } | null>(null);
   const undoId = useRef(0);
   // What "I need it" on a row being used up said: back on the list, or no signal to send it.
+  // The two toasts sit in the same place, so the newest wins: showing one clears the other.
   const [useUpToast, setUseUpToast] = useState<{ message: string; tone: "ok" | "bad"; id: number } | null>(null);
   const useUpToastId = useRef(0);
 
@@ -136,6 +137,7 @@ export function ListScreen({ household }: { household: Household }) {
     const keys = toCheck;
     if (keys.length === 0) return;
     void run(() => list.updateMany(keys, { checked: true }), true);
+    setUseUpToast(null);
     setUndo({ keys, id: ++undoId.current });
   }
 
@@ -165,9 +167,11 @@ export function ListScreen({ household }: { household: Household }) {
         await list.needIt(item);
       } catch (e) {
         if (!(e instanceof OfflineError)) throw e;
+        setUndo(null);
         setUseUpToast({ message: USE_UP_COPY.offlineNeedIt, tone: "bad", id: ++useUpToastId.current });
         return;
       }
+      setUndo(null);
       setUseUpToast({ message: backOnLine(item.canonical), tone: "ok", id: ++useUpToastId.current });
     });
   }

@@ -598,7 +598,7 @@ test("staples, pantry and frozen rows are never covered: milk for the week stays
   }
 });
 
-test("toasts: Check off all, then I need it (recorded for the final fix wave)", async ({ page }, testInfo) => {
+test("toasts: Check off all, then I need it: the newest toast wins", async ({ page }, testInfo) => {
   const email = await createHousehold(page, "useup-toasts");
   await seedFavorites(email, [{ meal: ratatouille }]);
   await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
@@ -613,17 +613,8 @@ test("toasts: Check off all, then I need it (recorded for the final fix wave)", 
   await needIt(page, "Zucchini");
   await expect(backToast(page)).toHaveText("Zucchini is back on the list and off Use it up.");
   await expect(listRow(page, "Zucchini").getByTestId("row-total")).toHaveText(/\$/);
-
-  // What happens now, for the record (the final wave decides newest-toast-wins): both toasts, and where they sit.
-  const undoShown = await undo.isVisible();
-  const a = undoShown ? await undo.boundingBox() : null;
-  const b = await backToast(page).boundingBox();
-  const overlap = !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  testInfo.annotations.push({
-    type: "toast-overlap",
-    description: `undo toast still shown: ${undoShown}; boxes overlap: ${overlap}; undo ${JSON.stringify(a)}; use-up ${JSON.stringify(b)}`,
-  });
-  console.log(`[${testInfo.project.name}] toast overlap: undo shown ${undoShown}, overlap ${overlap}`);
+  // The two toasts sit in the same place: the use-up toast replaces Undo, so nothing is painted over it.
+  await expect(undo).toHaveCount(0);
   await page.screenshot({ path: `e2e/screenshots/${testInfo.project.name}/use-up-toasts.png` });
 });
 
