@@ -15,7 +15,7 @@ vi.mock('undici', () => ({
   },
 }));
 
-import { fetchPublicBytes, fetchRecipePage, guardedLookup, ImportError } from '@/lib/recipes/import-url';
+import { fetchGuarded, fetchPublicBytes, fetchRecipePage, fetchRecipePageAt, guardedLookup, ImportError } from '@/lib/recipes/import-url';
 
 const PUBLIC = [{ address: '93.184.216.34', family: 4 }];
 const codeOf = async (p: Promise<unknown>) => {
@@ -130,6 +130,49 @@ describe('fetchRecipePage', () => {
     expect(await codeOf(fetchRecipePage('https://good.example.test/a'))).toBe('fetch_failed');
     fetchMock.mockResolvedValueOnce(html('nope', {}, 404));
     expect(await codeOf(fetchRecipePage('https://good.example.test/a'))).toBe('fetch_failed');
+  });
+});
+
+describe('the final address after redirects', () => {
+  beforeEach(() => {
+    lookup.mockReset();
+    fetchMock.mockReset();
+    lookup.mockResolvedValue(PUBLIC);
+  });
+
+  it('fetchRecipePageAt reports the last address of a redirect chain', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/b' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://other.example.test/c?x=1' } }))
+      .mockResolvedValueOnce(html('<p>ok</p>'));
+    expect(await fetchRecipePageAt('https://good.example.test/a')).toEqual({
+      html: '<p>ok</p>',
+      finalUrl: 'https://other.example.test/c?x=1',
+    });
+  });
+
+  it('with no redirect the final address is the one asked for', async () => {
+    fetchMock.mockResolvedValueOnce(html('<p>ok</p>'));
+    expect((await fetchRecipePageAt('https://good.example.test/a')).finalUrl).toBe('https://good.example.test/a');
+  });
+
+  it('fetchGuarded calls onFinalUrl once, with the address it read', async () => {
+    const onFinalUrl = vi.fn();
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: 'https://spoonacular.com/r' } }))
+      .mockResolvedValueOnce(html('<p>ok</p>'));
+    await fetchGuarded('https://good.example.test/a', {
+      accept: 'text/html', okType: () => true, wrongType: 'not_html', timeoutMs: 5000, maxBytes: 1000, onFinalUrl,
+    });
+    expect(onFinalUrl).toHaveBeenCalledTimes(1);
+    expect(onFinalUrl).toHaveBeenCalledWith('https://spoonacular.com/r');
+  });
+
+  it('fetchRecipePage is unchanged: it still answers the text alone', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 301, headers: { location: '/b' } }))
+      .mockResolvedValueOnce(html('<p>ok</p>'));
+    expect(await fetchRecipePage('https://good.example.test/a')).toBe('<p>ok</p>');
   });
 });
 

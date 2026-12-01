@@ -1,4 +1,5 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
+import type { Cuisine } from "@/lib/domain/variety";
 import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
 
 export interface SearchResult {
@@ -66,6 +67,10 @@ export const searchRecipes = (query: string, source: RecipeSource) =>
 /** A photo (base64 JPEG) goes in; a guess at the dish and matching recipe cards come out. */
 export const identifyDish = (image: string, source: RecipeSource) =>
   post<IdentifyResult>("/api/recipes/identify", { image, source });
+
+/** Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). */
+export const newRecipes = (cuisines: Cuisine[], want: 1 | 2 | 3) =>
+  post<{ options: RecipeOption[] }>("/api/plan/new-recipes", { cuisines, want });
 
 export const draftFromOption = (option: RecipeOption) =>
   post<RecipeDraft>("/api/meals/draft", { mode: "option", option });

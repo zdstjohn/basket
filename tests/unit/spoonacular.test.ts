@@ -13,7 +13,9 @@ vi.mock('@/lib/recipes/search/provider', async (orig) => ({
 }));
 
 import { RecipeOptionSchema } from '@/lib/ai/schemas';
-import { searchSpoonacular } from '@/lib/recipes/search/spoonacular';
+import { popularMains, searchSpoonacular, SPOON_CUISINES, weekOffset } from '@/lib/recipes/search/spoonacular';
+import { fakeLeads } from '@/lib/recipes/search/fake';
+import { CUISINES } from '@/lib/domain/variety';
 import { searchRecipes } from '@/lib/recipes/search';
 import { sharedFoods, sharesLine } from '@/lib/recipes/search/overlap';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
@@ -204,5 +206,111 @@ describe('searchSpoonacular metering', () => {
     fetchMock.mockResolvedValue(new Response(fixture, { status: 200 }));
     await searchRecipes('tacos', 'sites', meter);
     expect(meter.spoonacularCalls).toBe(2);
+  });
+});
+
+describe('popularMains', () => {
+  const lead = (over: Record<string, unknown> = {}) => ({
+    title: 'Lemon orzo', image: 'https://img.spoonacular.com/recipes/1-312x231.jpg', sourceUrl: 'https://www.budgetbytes.com/lemon-orzo',
+    readyInMinutes: 25, aggregateLikes: 900, servings: 4,
+    extendedIngredients: [{ name: 'orzo', amount: 1, unit: 'cup', aisle: 'Pasta', original: '1 cup orzo' }, { original: '1 lemon' }],
+    analyzedInstructions: [{ steps: [{ step: 'Boil the orzo.' }] }],
+    ...over,
+  });
+  const ok = (results: unknown[]) => new Response(JSON.stringify({ results }), { status: 200 });
+  const sent = () => new URL(String(fetchMock.mock.calls[0][0]));
+
+  it('asks for popular main courses, 20 at the given offset, with the key in a header', async () => {
+    fetchMock.mockResolvedValueOnce(ok([]));
+    await popularMains({ cuisines: ['italian'], offset: 40 });
+    const u = sent();
+    expect(u.origin + u.pathname).toBe('https://api.spoonacular.com/recipes/complexSearch');
+    expect(u.searchParams.get('type')).toBe('main course');
+    expect(u.searchParams.get('sort')).toBe('popularity');
+    expect(u.searchParams.get('number')).toBe('20');
+    expect(u.searchParams.get('offset')).toBe('40');
+    expect(u.searchParams.get('addRecipeInformation')).toBe('true');
+    expect(u.searchParams.get('fillIngredients')).toBe('true');
+    expect(u.searchParams.get('cuisine')).toBe('Italian');
+    expect(u.searchParams.has('apiKey')).toBe(false);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('test-key');
+    expect(init.cache).toBe('no-store');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('sends a cuisine only when one is given; east_asian expands to five names', async () => {
+    fetchMock.mockImplementation(async () => ok([]));
+    await popularMains({ cuisines: [], offset: 0 });
+    expect(sent().searchParams.has('cuisine')).toBe(false);
+    fetchMock.mockClear();
+    await popularMains({ cuisines: ['east_asian', 'mexican'], offset: 0 });
+    expect(sent().searchParams.get('cuisine')).toBe('Chinese,Japanese,Korean,Thai,Vietnamese,Mexican');
+    expect(SPOON_CUISINES.east_asian.split(',')).toHaveLength(5);
+    expect(Object.keys(SPOON_CUISINES).sort()).toEqual([...CUISINES].sort());
+  });
+
+  it('never sends excludeIngredients, intolerances or diet', async () => {
+    fetchMock.mockImplementation(async () => ok([]));
+    await popularMains({ cuisines: ['indian', 'mediterranean', 'cajun'], offset: 20 });
+    const u = sent();
+    for (const k of ['excludeIngredients', 'intolerances', 'diet', 'query']) expect(u.searchParams.has(k)).toBe(false);
+  });
+
+  it('402 throws SourceLimitError and the meter counts one; another failure throws', async () => {
+    const meter = { braveCalls: 0, spoonacularCalls: 0 };
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 402 }));
+    await expect(popularMains({ cuisines: [], offset: 0, meter })).rejects.toBeInstanceOf(SourceLimitError);
+    expect(meter.spoonacularCalls).toBe(1);
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    await expect(popularMains({ cuisines: [], offset: 0, meter })).rejects.toThrow(/500/);
+    expect(meter.spoonacularCalls).toBe(2);
+  });
+
+  it('keeps only title, image, the own page and the ingredient strings; drops leads with no own page or a spoonacular.com one', async () => {
+    fetchMock.mockResolvedValueOnce(ok([
+      lead(),
+      lead({ title: 'Only on Spoonacular', sourceUrl: 'https://spoonacular.com/recipes/x-1' }),
+      lead({ title: 'Spoonacular subdomain', sourceUrl: 'https://www.spoonacular.com/x' }),
+      lead({ title: 'Its own Spoonacular page only', sourceUrl: undefined, spoonacularSourceUrl: 'https://spoonacular.com/y' }),
+      lead({ title: 'Bad link', sourceUrl: 'javascript:alert(1)' }),
+      lead({ title: 'No picture', image: undefined, sourceUrl: 'https://pinchofyum.com/gnocchi' }),
+      lead({ title: undefined, sourceUrl: 'https://pinchofyum.com/untitled' }),
+    ]));
+    const leads = await popularMains({ cuisines: [], offset: 0 });
+    expect(leads).toEqual([
+      { title: 'Lemon orzo', image: 'https://img.spoonacular.com/recipes/1-636x393.jpg', url: 'https://www.budgetbytes.com/lemon-orzo',
+        ingredients: ['1 cup orzo', '1 lemon'] },
+      { title: 'No picture', image: '', url: 'https://pinchofyum.com/gnocchi', ingredients: ['1 cup orzo', '1 lemon'] },
+    ]);
+  });
+
+  it('answers the fake leads under RECIPE_SEARCH_FAKE without sending anything', async () => {
+    process.env.RECIPE_SEARCH_FAKE = '1';
+    const leads = await popularMains({ cuisines: ['italian'], offset: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(leads).toEqual(fakeLeads());
+    expect(leads.map((l) => l.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi']);
+  });
+});
+
+describe('weekOffset', () => {
+  it('is one of the five values, stable within a week, and moves between weeks', () => {
+    const values = new Set([0, 20, 40, 60, 80]);
+    const seen = new Set<number>();
+    for (let i = -10; i < 30; i++) {
+      const d = new Date(Date.UTC(2026, 0, 4) + i * 7 * 86_400_000).toISOString().slice(0, 10);
+      const o = weekOffset(d);
+      expect(values.has(o)).toBe(true);
+      seen.add(o);
+    }
+    expect(seen).toEqual(values);
+    expect(weekOffset('2026-11-29')).toBe(weekOffset('2026-11-29'));
+    expect(weekOffset('2026-11-29')).not.toBe(weekOffset('2026-12-06'));
+    expect(weekOffset('2026-01-04')).toBe(0);
+    expect(weekOffset('2026-01-11')).toBe(20);
+    expect(weekOffset('2026-02-08')).toBe(0);
+    // A week that starts on a Monday counts the same whole weeks as the Sunday before it.
+    expect(weekOffset('2026-01-12')).toBe(20);
   });
 });

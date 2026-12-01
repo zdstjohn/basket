@@ -159,6 +159,8 @@ export async function fetchGuarded(
     allowMissingType?: boolean;
     timeoutMs: number;
     maxBytes: number;
+    /** Called once, with the address whose reply was read (after any redirects), just before it is read. */
+    onFinalUrl?: (url: string) => void;
   },
 ): Promise<Uint8Array> {
   const { timeoutMs, maxBytes } = opts;
@@ -200,6 +202,7 @@ export async function fetchGuarded(
         await res.body?.cancel().catch(() => {});
         throw new ImportError(opts.wrongType);
       }
+      opts.onFinalUrl?.(current.toString());
       return await readCappedBytes(res as unknown as Capped, maxBytes);
     }
   } catch (e) {
@@ -212,20 +215,41 @@ export async function fetchGuarded(
   }
 }
 
+const PAGE = {
+  accept: 'text/html,application/xhtml+xml',
+  okType: (t: string) => /text\/html|application\/xhtml\+xml/i.test(t),
+  wrongType: 'not_html' as const,
+  allowMissingType: true,
+};
+
 /** Fetches a public web page for recipe import (see `fetchGuarded`). */
 export async function fetchRecipePage(
   url: string,
   opts: { timeoutMs?: number; maxBytes?: number } = {},
 ): Promise<string> {
   const bytes = await fetchGuarded(url, {
-    accept: 'text/html,application/xhtml+xml',
-    okType: (t) => /text\/html|application\/xhtml\+xml/i.test(t),
-    wrongType: 'not_html',
-    allowMissingType: true,
+    ...PAGE,
     timeoutMs: opts.timeoutMs ?? 8000,
     maxBytes: opts.maxBytes ?? 2 * 1024 * 1024,
   });
   return new TextDecoder('utf-8').decode(bytes);
+}
+
+/** `fetchRecipePage`, also answering the address it finally read after redirects. */
+export async function fetchRecipePageAt(
+  url: string,
+  opts: { timeoutMs?: number; maxBytes?: number } = {},
+): Promise<{ html: string; finalUrl: string }> {
+  let finalUrl = url;
+  const bytes = await fetchGuarded(url, {
+    ...PAGE,
+    timeoutMs: opts.timeoutMs ?? 8000,
+    maxBytes: opts.maxBytes ?? 2 * 1024 * 1024,
+    onFinalUrl: (u) => {
+      finalUrl = u;
+    },
+  });
+  return { html: new TextDecoder('utf-8').decode(bytes), finalUrl };
 }
 
 /** Fetches a public image (5 s, 8 MB, content-type must start with image/). */

@@ -1,7 +1,9 @@
 import { soup } from '@/lib/fixtures/soup';
 import { tacos } from '@/lib/fixtures/tacos';
 import type { IngredientLine } from '@/lib/domain/types';
+import type { OwnPage } from './discover';
 import type { RecipeOption, SearchHit, WebSearchProvider } from './provider';
+import type { Lead } from './spoonacular';
 
 const img = (name: string) => `https://images.example.test/${name}.jpg`;
 
@@ -140,4 +142,50 @@ export const fakeWebSearch: WebSearchProvider = {
   async search(query) {
     return fakeSiteOptions(query).map<SearchHit>((o) => ({ url: o.url, title: o.title }));
   },
+};
+
+// Plan my week's new recipes: three Spoonacular leads and their own pages. The cod has almonds both in
+// Spoonacular's strings and on its page, so a tree-nut allergy drops it before the read and after it.
+const ORZO = 'https://www.budgetbytes.com/fake-lemon-orzo-with-peas';
+const COD = 'https://www.simplyrecipes.com/fake-almond-crusted-cod';
+const GNOCCHI = 'https://pinchofyum.com/fake-sheet-pan-gnocchi';
+
+const LEADS: Lead[] = [
+  {
+    title: 'Lemon orzo with peas', image: img('lemon-orzo'), url: ORZO,
+    ingredients: ['1 1/2 cups orzo', '1 cup frozen peas', '1 lemon', '1/2 cup grated parmesan'],
+  },
+  {
+    title: 'Almond crusted cod', image: img('almond-cod'), url: COD,
+    ingredients: ['4 cod fillets', '1 cup sliced almonds', '1 egg', '1 lemon'],
+  },
+  {
+    title: 'Sheet pan gnocchi', image: img('sheet-pan-gnocchi'), url: GNOCCHI,
+    ingredients: ['1 lb shelf-stable gnocchi', '1 pint cherry tomatoes', '1 red onion', '2 tbsp olive oil'],
+  },
+];
+
+const OWN_PAGES: Record<string, OwnPage['recipe']> = {
+  [ORZO]: {
+    name: 'Lemon Orzo with Peas', servings: 4, image: img('lemon-orzo-page'), rating: 4.8, ratingCount: 2140, totalMinutes: 25,
+    ingredients: ['1 1/2 cups orzo pasta', '3 cups vegetable broth', '1 cup frozen peas', '1 lemon', '1/2 cup grated parmesan', '2 cloves garlic'],
+    steps: ['Toast the orzo in a little butter.', 'Simmer it in the broth until tender.', 'Stir in the peas, lemon and parmesan.'],
+  },
+  [COD]: {
+    name: 'Almond Crusted Cod', servings: 4, image: img('almond-cod-page'), rating: 4.6, ratingCount: 312, totalMinutes: 30,
+    ingredients: ['4 cod fillets', '1 cup sliced almonds', '1 egg', '1 lemon', '2 tbsp butter'],
+    steps: ['Dip the cod in egg, then press on the almonds.', 'Bake until the fish flakes.'],
+  },
+  [GNOCCHI]: {
+    name: 'Sheet Pan Gnocchi', servings: 4, image: img('sheet-pan-gnocchi-page'), rating: 4.7, ratingCount: 865, totalMinutes: 35,
+    ingredients: ['1 lb shelf-stable gnocchi', '1 pint cherry tomatoes', '1 red onion', '2 tbsp olive oil', '1/2 cup fresh basil'],
+    steps: ['Toss everything on a sheet pan.', 'Roast until the gnocchi are golden.'],
+  },
+};
+
+export const fakeLeads = (): Lead[] => LEADS.map((l) => ({ ...l, ingredients: [...l.ingredients] }));
+
+export const fakeOwnPage = (url: string): OwnPage | null => {
+  const recipe = OWN_PAGES[url];
+  return recipe ? { recipe: { ...recipe, ingredients: [...recipe.ingredients], steps: [...recipe.steps] }, finalUrl: url } : null;
 };

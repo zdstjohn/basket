@@ -1,0 +1,240 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fetchPageAt = vi.fn();
+vi.mock('@/lib/recipes/import-url', async (orig) => ({
+  ...(await orig<typeof import('@/lib/recipes/import-url')>()),
+  fetchRecipePageAt: (...a: unknown[]) => fetchPageAt(...a),
+}));
+
+import { RecipeOptionSchema } from '@/lib/ai/schemas';
+import { familyOfFive } from '@/lib/fixtures/household';
+import { urlKey } from '@/lib/domain/plan';
+import type { Person } from '@/lib/domain/types';
+import type { ExtractedRecipe } from '@/lib/recipes/jsonld';
+import { discoverNew, readOwnPage, type OwnPage } from '@/lib/recipes/search/discover';
+import { fakeLeads, fakeOwnPage } from '@/lib/recipes/search/fake';
+import type { Lead } from '@/lib/recipes/search/spoonacular';
+
+const people: Person[] = familyOfFive.map((p) => (p.id === 'son' ? { ...p, allergies: ['tree nuts'] } : p));
+
+const lead = (slug: string, over: Partial<Lead> = {}): Lead => ({
+  title: `Lead ${slug}`,
+  image: `https://img.spoonacular.com/recipes/${slug}-636x393.jpg`,
+  url: `https://www.budgetbytes.com/${slug}`,
+  ingredients: ['1 lb chicken thighs', '1 cup rice', '1 yellow onion'],
+  ...over,
+});
+
+const recipe = (over: Partial<ExtractedRecipe> = {}): ExtractedRecipe => ({
+  name: 'Page name',
+  servings: 4,
+  ingredients: ['1 lb chicken thighs', '1 cup long grain rice', '1 yellow onion', '2 cloves garlic'],
+  steps: ['Brown the chicken.', 'Simmer with the rice.'],
+  image: 'https://www.budgetbytes.com/page.jpg',
+  rating: 4.6,
+  ratingCount: 120,
+  totalMinutes: 35,
+  ...over,
+});
+
+/** A reader spy that answers each page as itself, unless `pages` says otherwise. */
+const reader = (pages: Record<string, OwnPage | null> = {}) =>
+  vi.fn(async (url: string): Promise<OwnPage | null> => (url in pages ? pages[url] : { recipe: recipe(), finalUrl: url }));
+
+const none = new Set<string>();
+
+describe('discoverNew', () => {
+  it('drops a lead already saved, whatever its case, trailing slash, hash, scheme or www', async () => {
+    const saved = new Set(['https://budgetbytes.com/a', 'http://www.budgetbytes.com/b/', 'https://budgetbytes.com/c#top'].map(urlKey));
+    const read = reader();
+    const out = await discoverNew({
+      leads: [
+        lead('a', { url: 'HTTPS://WWW.BUDGETBYTES.COM/a' }),
+        lead('b', { url: 'https://budgetbytes.com/b' }),
+        lead('c', { url: 'https://www.budgetbytes.com/c/#jump' }),
+        lead('d'),
+      ],
+      people, savedUrls: saved, want: 3, read,
+    });
+    expect(read.mock.calls.map((c) => c[0])).toEqual(['https://www.budgetbytes.com/d']);
+    expect(out.map((o) => o.url)).toEqual(['https://www.budgetbytes.com/d']);
+  });
+
+  it('drops a lead that is not http(s) without reading it', async () => {
+    const read = reader();
+    await discoverNew({ leads: [lead('a', { url: 'ftp://budgetbytes.com/a' }), lead('b', { url: 'not a url' })], people, savedUrls: none, want: 1, read });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('drops a lead whose Spoonacular strings hold an allergen, with no page read', async () => {
+    const read = reader();
+    const out = await discoverNew({
+      leads: [lead('nutty', { ingredients: ['1 lb cod', '1 cup sliced almonds'] }), lead('plain')],
+      people, savedUrls: none, want: 1, read,
+    });
+    expect(read.mock.calls.map((c) => c[0])).toEqual(['https://www.budgetbytes.com/plain']);
+    expect(out.map((o) => o.title)).toEqual(['Lead plain']);
+  });
+
+  it('drops a page whose own ingredients hold an allergen, after reading it', async () => {
+    const nutty = 'https://www.budgetbytes.com/nutty';
+    const read = reader({ [nutty]: { recipe: recipe({ ingredients: ['1 lb cod', '2 tbsp almond butter', '1 lemon', 'salt'] }), finalUrl: nutty } });
+    const out = await discoverNew({ leads: [lead('nutty'), lead('plain')], people, savedUrls: none, want: 3, read });
+    expect(read).toHaveBeenCalledWith(nutty);
+    expect(out.map((o) => o.title)).toEqual(['Lead plain']);
+  });
+
+  it('drops a page that ends on spoonacular.com, or on a saved recipe', async () => {
+    const a = 'https://www.budgetbytes.com/a';
+    const b = 'https://www.budgetbytes.com/b';
+    const read = reader({
+      [a]: { recipe: recipe(), finalUrl: 'https://spoonacular.com/recipes/a-1' },
+      [b]: { recipe: recipe(), finalUrl: 'https://www.budgetbytes.com/saved-one' },
+    });
+    const out = await discoverNew({
+      leads: [lead('a'), lead('b'), lead('c')],
+      people, savedUrls: new Set([urlKey('https://budgetbytes.com/saved-one/')]), want: 3, read,
+    });
+    expect(out.map((o) => o.title)).toEqual(['Lead c']);
+    expect(out.map((o) => o.url)).toEqual(['https://www.budgetbytes.com/c']);
+  });
+
+  it('uses the final address as the option url, and names the site from it', async () => {
+    const a = 'https://www.budgetbytes.com/a';
+    const read = reader({ [a]: { recipe: recipe(), finalUrl: 'https://www.pinchofyum.com/moved' } });
+    const [o] = await discoverNew({ leads: [lead('a')], people, savedUrls: none, want: 1, read });
+    expect(o.url).toBe('https://www.pinchofyum.com/moved');
+    expect(o.site).toBe('Pinch of Yum');
+    const unknown = 'https://www.budgetbytes.com/u';
+    const read2 = reader({ [unknown]: { recipe: recipe(), finalUrl: 'https://www.someones-kitchen.example/x' } });
+    const [u] = await discoverNew({ leads: [lead('u')], people, savedUrls: none, want: 1, read: read2 });
+    expect(u.site).toBe('someones-kitchen.example');
+  });
+
+  it('skips a page with no recipe or under three ingredients, and reads the next', async () => {
+    const a = 'https://www.budgetbytes.com/a';
+    const b = 'https://www.budgetbytes.com/b';
+    const read = reader({ [a]: null, [b]: { recipe: recipe({ ingredients: ['1 egg', 'salt'] }), finalUrl: b } });
+    const out = await discoverNew({ leads: [lead('a'), lead('b'), lead('c')], people, savedUrls: none, want: 1, read });
+    expect(read.mock.calls.map((c) => c[0])).toEqual([a, b, 'https://www.budgetbytes.com/c']);
+    expect(out.map((o) => o.title)).toEqual(['Lead c']);
+  });
+
+  it('reads two at a time, never more than four pages, and stops at want + 1', async () => {
+    let open = 0;
+    let most = 0;
+    const read = vi.fn(async (url: string): Promise<OwnPage | null> => {
+      open++;
+      most = Math.max(most, open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return url.endsWith('ok') ? { recipe: recipe(), finalUrl: url } : null;
+    });
+    const leads = ['1', '2', '3', '4', '5', '6'].map((n) => lead(n));
+    const empty = await discoverNew({ leads, people, savedUrls: none, want: 3, read });
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(most).toBe(2);
+    expect(empty).toEqual([]);
+
+    const good = ['1', '2', '3', '4', '5', '6'].map((n) => lead(`${n}-ok`));
+    const read2 = reader();
+    expect(await discoverNew({ leads: good, people, savedUrls: none, want: 1, read: read2 })).toHaveLength(2);
+    expect(read2).toHaveBeenCalledTimes(2);
+    const read3 = reader();
+    expect(await discoverNew({ leads: good, people, savedUrls: none, want: 3, read: read3 })).toHaveLength(4);
+    expect(read3).toHaveBeenCalledTimes(4);
+    const read4 = reader();
+    expect(await discoverNew({ leads: good, people, savedUrls: none, want: 2, read: read4 })).toHaveLength(3);
+    expect(read4).toHaveBeenCalledTimes(4);
+  });
+
+  it('builds a sites option from the page: facts from the page, title and image from the lead', async () => {
+    const a = 'https://www.budgetbytes.com/a';
+    const read = reader();
+    const [o] = await discoverNew({ leads: [lead('a')], people, savedUrls: none, want: 1, read });
+    expect(o).toEqual({
+      source: 'sites', url: a, site: 'Budget Bytes', title: 'Lead a',
+      image: 'https://img.spoonacular.com/recipes/a-636x393.jpg',
+      rating: 4.6, ratingCount: 120, likes: null, totalMinutes: 35, servings: 4,
+      ingredients: recipe().ingredients, structured: null, steps: recipe().steps,
+    });
+    expect(RecipeOptionSchema.safeParse(o).success).toBe(true);
+  });
+
+  it("uses the page's picture when the lead has none, and drops one with neither", async () => {
+    const b = 'https://www.budgetbytes.com/b';
+    const read = reader({ [b]: { recipe: recipe({ image: null }), finalUrl: b } });
+    const out = await discoverNew({ leads: [lead('a', { image: '' }), lead('b', { image: '' })], people, savedUrls: none, want: 3, read });
+    expect(out.map((o) => o.image)).toEqual(['https://www.budgetbytes.com/page.jpg']);
+  });
+
+  it('keeps nothing only Spoonacular had', async () => {
+    const out = await discoverNew({
+      leads: [lead('a', { ingredients: ['3 tbsp SPOON-ONLY secret sauce', '1 lb chicken thighs'] })],
+      people, savedUrls: none, want: 1, read: reader(),
+    });
+    expect(out).toHaveLength(1);
+    expect(JSON.stringify(out)).not.toContain('SPOON-ONLY');
+  });
+
+  it('never offers the same page twice', async () => {
+    const read = vi.fn(async (): Promise<OwnPage> => ({ recipe: recipe(), finalUrl: 'https://www.budgetbytes.com/same' }));
+    const out = await discoverNew({ leads: [lead('a'), lead('b'), lead('c')], people, savedUrls: none, want: 3, read });
+    expect(out).toHaveLength(1);
+  });
+
+  it('the fake leads give orzo and gnocchi for a tree-nut allergy, and the cod without one', async () => {
+    const read = vi.fn(async (url: string) => fakeOwnPage(url));
+    const out = await discoverNew({ leads: fakeLeads(), people, savedUrls: none, want: 3, read });
+    expect(out.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Sheet pan gnocchi']);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(out[0]).toMatchObject({ totalMinutes: 25, rating: 4.8, ratingCount: 2140, site: 'Budget Bytes' });
+    const all = await discoverNew({ leads: fakeLeads(), people: familyOfFive, savedUrls: none, want: 3, read });
+    expect(all.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi']);
+    for (const o of all) expect(RecipeOptionSchema.safeParse(o).success).toBe(true);
+  });
+});
+
+describe('readOwnPage', () => {
+  beforeEach(() => {
+    fetchPageAt.mockReset();
+    delete process.env.RECIPE_SEARCH_FAKE;
+  });
+
+  const jsonLd = (r: Record<string, unknown>) =>
+    `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe', ...r })}</script></head></html>`;
+
+  it('reads the page at its final address with a 5 s limit', async () => {
+    fetchPageAt.mockResolvedValueOnce({
+      html: jsonLd({ name: 'Orzo', recipeIngredient: ['1 cup orzo', '1 lemon', '1 cup peas'], image: '/orzo.jpg' }),
+      finalUrl: 'https://www.budgetbytes.com/moved',
+    });
+    const page = await readOwnPage('https://www.budgetbytes.com/orzo');
+    expect(fetchPageAt).toHaveBeenCalledWith('https://www.budgetbytes.com/orzo', { timeoutMs: 5000 });
+    expect(page?.finalUrl).toBe('https://www.budgetbytes.com/moved');
+    expect(page?.recipe.ingredients).toEqual(['1 cup orzo', '1 lemon', '1 cup peas']);
+    expect(page?.recipe.image).toBe('https://www.budgetbytes.com/orzo.jpg');
+  });
+
+  it('is null when the fetch throws or the page has no recipe', async () => {
+    fetchPageAt.mockRejectedValueOnce(new Error('timeout'));
+    expect(await readOwnPage('https://www.budgetbytes.com/a')).toBeNull();
+    fetchPageAt.mockResolvedValueOnce({ html: '<p>no recipe</p>', finalUrl: 'https://www.budgetbytes.com/a' });
+    expect(await readOwnPage('https://www.budgetbytes.com/a')).toBeNull();
+  });
+
+  it('never fetches a spoonacular.com address', async () => {
+    expect(await readOwnPage('https://spoonacular.com/recipes/x-1')).toBeNull();
+    expect(fetchPageAt).not.toHaveBeenCalled();
+  });
+
+  it('answers the fake pages under RECIPE_SEARCH_FAKE without fetching', async () => {
+    process.env.RECIPE_SEARCH_FAKE = '1';
+    const [orzo] = fakeLeads();
+    const page = await readOwnPage(orzo.url);
+    expect(fetchPageAt).not.toHaveBeenCalled();
+    expect(page).toEqual(fakeOwnPage(orzo.url));
+    expect(page?.finalUrl).toBe(orzo.url);
+    delete process.env.RECIPE_SEARCH_FAKE;
+  });
+});

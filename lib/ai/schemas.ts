@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CookMethod, PersonChange } from '@/lib/domain/types';
+import { CUISINES, type Cuisine } from '@/lib/domain/variety';
 import { MAX_STEP_CHARS, MAX_STEPS, MAX_STEPS_CHARS } from '@/lib/domain/method';
 
 /** http(s) only: these become links other household members click. */
@@ -125,6 +126,12 @@ export const RecipeOptionSchema = z.object({
 export const SearchBodySchema = z.object({
   query: z.string().trim().min(1).max(120),
   source: z.enum(['sites', 'spoonacular']),
+});
+
+/** Plan my week's new recipes: up to three kinds of cooking, and how many dinners are wanted. */
+export const NewRecipesBodySchema = z.object({
+  cuisines: z.array(z.enum(CUISINES as [Cuisine, ...Cuisine[]])).max(3),
+  want: z.union([z.literal(1), z.literal(2), z.literal(3)]),
 });
 
 export const DraftBodySchema = z.discriminatedUnion('mode', [

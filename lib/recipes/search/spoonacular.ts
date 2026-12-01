@@ -1,10 +1,11 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
 import type { IngredientLine, Role } from '@/lib/domain/types';
+import type { Cuisine } from '@/lib/domain/variety';
 import { bestPhotoUrl } from '@/lib/photos/best-url';
-import { httpUrl } from '../url';
+import { httpUrl, isSpoonacularUrl } from '../url';
 import { clampOption } from './clamp';
-import { fakeSpoonacular } from './fake';
+import { fakeLeads, fakeSpoonacular } from './fake';
 import { SourceLimitError, type RecipeOption, type SearchMeter } from './provider';
 
 interface SpoonIngredient {
@@ -106,4 +107,82 @@ export async function searchSpoonacular(query: string, meter?: SearchMeter): Pro
     .map((o) => (o ? clampOption(o) : null))
     .filter((o): o is RecipeOption => o !== null)
     .slice(0, 8);
+}
+
+/**
+ * A Spoonacular find for Plan my week: only where to look. Its title and image may be shown; `url` is the
+ * recipe's own page, which supplies every fact. `ingredients` are Spoonacular's strings, held in memory for
+ * this request only to drop allergen leads early: never returned, stored, logged or cached.
+ */
+export interface Lead {
+  title: string;
+  /** '' when Spoonacular has none; the own page's picture is used instead. */
+  image: string;
+  url: string;
+  ingredients: string[];
+}
+
+/** Our kinds of cooking in Spoonacular's cuisine names. */
+export const SPOON_CUISINES: Record<Cuisine, string> = {
+  mexican: 'Mexican',
+  italian: 'Italian',
+  east_asian: 'Chinese,Japanese,Korean,Thai,Vietnamese',
+  indian: 'Indian',
+  mediterranean: 'Mediterranean,Greek,Middle Eastern',
+  cajun: 'Cajun',
+  american: 'American',
+};
+
+const OFFSET_EPOCH = Date.UTC(2026, 0, 4); // a Sunday
+const WEEK_MS = 7 * 86_400_000;
+
+/** 0, 20, 40, 60 or 80: (whole weeks between 2026-01-04 and weekStart) mod 5 × 20, so each week starts deeper in the list. */
+export function weekOffset(weekStart: string): number {
+  const at = Date.parse(`${weekStart}T00:00:00Z`);
+  if (!Number.isFinite(at)) return 0;
+  const weeks = Math.floor((at - OFFSET_EPOCH) / WEEK_MS);
+  return (((weeks % 5) + 5) % 5) * 20;
+}
+
+function toLead(r: SpoonResult): Lead | null {
+  const title = str(r.title);
+  const url = httpUrl(r.sourceUrl); // the recipe's own page only, never spoonacularSourceUrl
+  if (!title || !url || isSpoonacularUrl(url)) return null;
+  const image = httpUrl(r.image);
+  const ings = Array.isArray(r.extendedIngredients) ? r.extendedIngredients : [];
+  return {
+    title,
+    image: image ? bestPhotoUrl(image) : '',
+    url,
+    ingredients: ings.map((i) => str(i?.original)).filter((s): s is string => s !== null),
+  };
+}
+
+/**
+ * This week's popular main courses, for discovery only. Nothing about the family is sent: no query, no
+ * excludeIngredients, intolerances or diet. Allergens are dropped on our server once the answer is back.
+ */
+export async function popularMains(opts: { cuisines: Cuisine[]; offset: number; meter?: SearchMeter }): Promise<Lead[]> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeLeads();
+  const key = process.env.SPOONACULAR_API_KEY;
+  if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
+  const url = new URL('https://api.spoonacular.com/recipes/complexSearch');
+  url.searchParams.set('type', 'main course');
+  url.searchParams.set('sort', 'popularity');
+  url.searchParams.set('number', '20');
+  url.searchParams.set('offset', String(opts.offset));
+  url.searchParams.set('addRecipeInformation', 'true');
+  url.searchParams.set('fillIngredients', 'true');
+  const cuisines = [...new Set(opts.cuisines)].map((c) => SPOON_CUISINES[c]);
+  if (cuisines.length > 0) url.searchParams.set('cuisine', cuisines.join(','));
+  if (opts.meter) opts.meter.spoonacularCalls++; // counted when sent, as searchSpoonacular does
+  const res = await fetch(url, {
+    headers: { 'x-api-key': key, accept: 'application/json' },
+    signal: AbortSignal.timeout(6000),
+    cache: 'no-store',
+  });
+  if (res.status === 402) throw new SourceLimitError();
+  if (!res.ok) throw new Error(`Spoonacular popular mains failed: HTTP ${res.status}`);
+  const body = (await res.json()) as { results?: SpoonResult[] };
+  return (Array.isArray(body.results) ? body.results : []).map(toLead).filter((l): l is Lead => l !== null);
 }
