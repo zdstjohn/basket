@@ -129,6 +129,11 @@ describe('decideAsk', () => {
     expect(ask(load(1), { personAsked: true, offline: true })).toEqual({ kind: 'skip', settled: true });
     expect(ask(load(1), { personAsked: true, asking: true })).toEqual({ kind: 'skip', settled: false });
   });
+
+  it('M3: a raise that wants nothing is settled even while a request is out', () => {
+    const s = { ...load(1), fresh: [entry('a')] };
+    expect(ask(s, { personAsked: true, autoAsk: false, asking: true })).toEqual({ kind: 'skip', settled: true });
+  });
 });
 
 describe('screenState (I2: error only with no draft on screen)', () => {
@@ -165,9 +170,14 @@ describe('I3: which leads to draft, and when to stop', () => {
 
   it('excludeKeys: the found and spent recipes as link keys, at most 50', () => {
     const s = { ...load(1), fresh: [entry('held')], spent: ['new:https://example.com/spent'] };
-    expect(excludeKeys(s)).toEqual(['https://example.com/held', 'https://example.com/spent']);
+    expect(excludeKeys(s)).toEqual(['https://example.com/spent', 'https://example.com/held']);
     const many = { ...s, spent: Array.from({ length: 60 }, (_, i) => `new:https://example.com/${i}`) };
     expect(excludeKeys(many)).toHaveLength(50);
+  });
+
+  it('M4: excludeKeys keeps the spent keys when it has to cut', () => {
+    const many = { ...load(1), fresh: [entry('held')], spent: Array.from({ length: 60 }, (_, i) => `new:https://example.com/${i}`) };
+    expect(excludeKeys(many)).toEqual(Array.from({ length: 50 }, (_, i) => `https://example.com/${i}`));
   });
 
   it('stillWanted only while finding in the same epoch', () => {

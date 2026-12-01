@@ -71,9 +71,10 @@ export function decideAsk(o: {
   const s = o.session;
   if (!s || !o.base) return { kind: 'skip', settled: false };
   if (s.newCount === 0 || o.offline || o.empty) return { kind: 'skip', settled: true };
+  // A raise that wants nothing is settled first, even with a request out, so it can never become an ask later.
+  if (s.newCount <= s.fresh.length) return { kind: 'skip', settled: true };
   // A request is out: a raise made meanwhile waits for it to end.
   if (o.asking) return { kind: 'skip', settled: false };
-  if (s.newCount <= s.fresh.length) return { kind: 'skip', settled: true };
   if (!o.personAsked && (!o.autoAsk || s.spent.length > 0)) return { kind: 'skip', settled: false };
   const event = { type: 'newAsked' as const, base: o.base, epoch: s.epoch, now: o.now };
   const next = step(s, event);
@@ -92,7 +93,7 @@ export function freshLeads(options: RecipeOption[], s: Pick<Session, 'fresh' | '
 
 /** The found and spent recipes as link keys, for the route to skip: at most 50, spent ones first. */
 export function excludeKeys(s: Pick<Session, 'fresh' | 'spent'>): string[] {
-  const keys = [...s.fresh.map((f) => urlKey(f.option.url)), ...s.spent.map((id) => id.replace(/^new:/, ''))];
+  const keys = [...s.spent.map((id) => id.replace(/^new:/, '')), ...s.fresh.map((f) => urlKey(f.option.url))];
   return [...new Set(keys)].slice(0, 50);
 }
 
