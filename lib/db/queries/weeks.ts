@@ -47,7 +47,7 @@ export async function listWeekMeals(sb: Sb, weekId: string): Promise<WeekMeal[]>
 }
 
 /** Adds one to each meal's made-count. Not atomic, and a slightly-off count is harmless. */
-async function bumpTimesPlanned(sb: Sb, mealIds: string[]): Promise<void> {
+export async function bumpTimesPlanned(sb: Sb, mealIds: string[]): Promise<void> {
   const counts = new Map<string, number>();
   for (const id of mealIds) counts.set(id, (counts.get(id) ?? 0) + 1);
   if (counts.size === 0) return;
