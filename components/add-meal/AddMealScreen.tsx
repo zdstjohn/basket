@@ -8,6 +8,9 @@ import { PasteTab } from "@/components/add-meal/PasteTab";
 import { SearchTab } from "@/components/add-meal/SearchTab";
 import { draftFromOption, messageFor } from "@/components/add-meal/api";
 import { FavoritesBrowser } from "@/components/FavoritesBrowser";
+import { BusyBanner } from "@/components/busy/BusyBanner";
+import { readBusy } from "@/lib/db/queries/busy";
+import { busyDays, cleanDays } from "@/lib/domain/busy";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { createBrowserClient } from "@/lib/db/client";
 import { updateHousehold, listPeople } from "@/lib/db/queries/household";
@@ -96,6 +99,13 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   /** Where the results were scrolled to when a recipe opened, so closing it puts them back. */
   const resultsScroll = useRef(0);
 
+  // A busy night starts with quick dinners only. The household's every-week list says so at once; this week's list
+  // (read once the week row is found) may add the night. Nothing is stored: every visit starts with the switch on.
+  const [busyNight, setBusyNight] = useState(() => cleanDays(household.busy_days).includes(day));
+  const [quickSwitch, setQuickSwitch] = useState(true);
+  const quickOnly = busyNight && quickSwitch;
+  const showAll = useCallback(() => setQuickSwitch(false), []);
+
   const key = weekStart ? `add-meal:${weekStart}:${day}:${slot}` : null;
   const label = dayName(day);
 
@@ -121,6 +131,23 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [household.week_start, household.time_zone, day, slot, openDraft]);
+
+  useEffect(() => {
+    if (!weekStart) return;
+    let alive = true;
+    (async () => {
+      const week = await findWeek(sb, household.id, weekStart);
+      // No week row yet: the household's own list is all there is.
+      if (!week) return;
+      const lists = await readBusy(sb, household.id, week.id);
+      if (alive) setBusyNight(busyDays(lists.every, lists.thisWeek).includes(day));
+    })().catch(() => {
+      // A failed read changes nothing.
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sb, household.id, weekStart, day]);
 
   // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
   const [made, setMade] = useState<Map<string, string>>(() => new Map());
@@ -380,6 +407,12 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
       <ScreenHeader title={`${label} dinner`} back={{ href: "/week", label: "Close", icon: "close" }} />
 
+      {!showPage && busyNight && (
+        <div className="bk-gutter">
+          <BusyBanner day={day} on={quickSwitch} onChange={setQuickSwitch} />
+        </div>
+      )}
+
       {!showPage && (
         <div className="bk-gutter">
           <Tabs label="How to add" items={TABS} active={tab} onChange={changeTab} panelId="add-panel" />
@@ -402,6 +435,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
             onPick={(o, img) => void pick(o, img)}
             onSearchStart={startOver}
             onDishPhoto={foundWithPhoto}
+            quickOnly={quickOnly}
+            onShowAll={showAll}
           />
         </div>
         {tab === "paste" && <PasteTab
@@ -419,6 +454,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
               addLabel={(m) => `Add ${m.name} to ${label}`}
               anywayLabel={`Add to ${label} anyway`}
               onAdd={addFavorite}
+              quickOnly={quickOnly}
+              onShowAll={showAll}
             />
           </div>
         )}

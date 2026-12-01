@@ -1,5 +1,6 @@
 import { soup } from '@/lib/fixtures/soup';
 import { tacos } from '@/lib/fixtures/tacos';
+import type { IngredientLine } from '@/lib/domain/types';
 import type { RecipeOption, SearchHit, WebSearchProvider } from './provider';
 
 const img = (name: string) => `https://images.example.test/${name}.jpg`;
@@ -36,6 +37,28 @@ const SITES: Record<string, RecipeOption[]> = {
     },
   ],
 };
+
+const chiliLines: IngredientLine[] = [
+  { canonical: 'kidney beans', amount: 2, unit: 'can', role: 'pantry' },
+  { canonical: 'diced tomatoes', amount: 1, unit: 'can', role: 'pantry' },
+  { canonical: 'yellow onion', amount: 1, unit: 'each', role: 'produce' },
+];
+const chili = (slug: string, title: string, totalMinutes: number | null): RecipeOption => ({
+  ...base, source: 'sites', url: `https://www.budgetbytes.com/fake-${slug}`, site: 'Budget Bytes',
+  title, image: img(slug), totalMinutes,
+  ingredients: ['2 cans kidney beans', '1 can diced tomatoes', '1 yellow onion'],
+  structured: chiliLines,
+});
+
+// Busy nights: one quick by its time, one by the slow cooker, one by make-ahead, one slow and one with no time.
+// On the big sites (not Spoonacular), so a saved one keeps its time; structured lines, so a draft needs no AI fake.
+SITES.chili = [
+  chili('weeknight-bean-chili', 'Weeknight bean chili', 25),
+  chili('slow-cooker-chili', 'Slow-cooker three-bean chili', 360),
+  chili('sunday-chili', 'Sunday chili', 90),
+  chili('no-clock-chili', 'Chili with no clock', null),
+  chili('make-ahead-chili-bake', 'Make-ahead chili bake', 70),
+];
 
 const SPOON: Record<string, RecipeOption[]> = {
   tacos: [

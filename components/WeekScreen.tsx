@@ -40,6 +40,7 @@ import { barAboveNav, quietLink } from "@/lib/ui";
 import { dayShort, formatWeekRange } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
+import { slowNote } from "@/lib/recipes/search/quick";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
@@ -163,7 +164,9 @@ export function WeekScreen({ household }: { household: Household }) {
     }
     const servingsOverride = wm.servings_override === null ? null : Number(wm.servings_override);
     const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
-    const note = dayNote(domain, data.people, servingsOverride, meal.source_url, double);
+    // A slow dinner on a busy night says how long it takes. No warning (no nagging): just the time.
+    const slow = slowNote(meal, busyDays.includes(d));
+    const note = [dayNote(domain, data.people, servingsOverride, meal.source_url, double), slow].filter(Boolean).join(" · ");
     return {
       meal,
       name: meal.name,

@@ -28,6 +28,7 @@ import { subscribeHousehold } from "@/lib/realtime";
 import type { Flag } from "@/lib/domain/flags";
 import { ghostButton } from "@/lib/ui";
 import { mealTag } from "@/lib/week/note";
+import { hiddenLine, mealQuick, quickSplit } from "@/lib/recipes/search/quick";
 
 type Chip = "all" | FavoriteFilter;
 
@@ -68,6 +69,8 @@ export function FavoritesBrowser({
   anywayLabel = "Add to this week anyway",
   onAdd,
   emptyAction,
+  quickOnly = false,
+  onShowAll,
 }: {
   household: Household;
   showChips: boolean;
@@ -77,6 +80,10 @@ export function FavoritesBrowser({
   onAdd: (meal: MealRow) => void | Promise<void>;
   /** A way on from the empty list (Favorites passes "Find a dinner"; the Add a meal tab does not). */
   emptyAction?: { label: string; href: string };
+  /** A busy night in Add a meal with the switch on: only quick favorites show. The Favorites screen never passes it. */
+  quickOnly?: boolean;
+  /** "Show all": turns the switch off. */
+  onShowAll?: () => void;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [rows, setRows] = useState<MealRow[] | null>(null);
@@ -169,12 +176,14 @@ export function FavoritesBrowser({
   );
   const costs = priced?.costs;
 
-  const shown = useMemo(() => {
+  const narrowedRows = useMemo(() => {
     if (!rows) return [];
     const narrowed = filterFavorites(rows, { q, filter: chip === "all" ? undefined : chip, costs });
     // Liked first and retired last, only on the plain list: a search or another chip keeps its own order.
     return history && chip === "all" && !q.trim() ? orderFavorites(narrowed, history.verdicts) : narrowed;
   }, [rows, q, chip, costs, history]);
+  const { shown, hidden } = useMemo(() => quickSplit(narrowedRows, mealQuick, quickOnly), [narrowedRows, quickOnly]);
+  const hiddenWords = hiddenLine("favorites", shown.length, hidden);
 
   const today = useMemo(() => todayIn(household.time_zone), [household.time_zone]);
 
@@ -260,7 +269,22 @@ export function FavoritesBrowser({
         </p>
       )}
 
-      {shown.length === 0 ? (
+      {hiddenWords && (
+        <div data-testid="quick-hidden" className="bk-gutter mt-3 flex flex-wrap items-center gap-x-2">
+          <p className="min-w-0 flex-1 text-small text-ink-soft">{hiddenWords.text}</p>
+          {onShowAll && (
+            <button
+              type="button"
+              onClick={onShowAll}
+              className="inline-flex min-h-11 shrink-0 items-center px-2 text-small font-semibold text-ink bk-press"
+            >
+              {hiddenWords.action}
+            </button>
+          )}
+        </div>
+      )}
+
+      {shown.length === 0 && hiddenWords ? null : shown.length === 0 ? (
         <div className="bk-gutter">
           {rows.length === 0 ? (
             <>

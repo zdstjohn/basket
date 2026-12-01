@@ -41,9 +41,9 @@ describe('the flag text on a card', () => {
 
 describe('the lines on a card', () => {
   it('keeps at most three extra lines on a card and never drops the allergy', () => {
-    expect(cardLines({ shares: true, made: true, allergy: true, dislike: true })).toEqual(['made', 'allergy', 'dislike']);
-    expect(cardLines({ shares: true, made: false, allergy: true, dislike: true })).toEqual(['shares', 'allergy', 'dislike']);
-    expect(cardLines({ shares: true, made: false, allergy: false, dislike: false })).toEqual(['shares']);
+    expect(cardLines({ quick: false, shares: true, made: true, allergy: true, dislike: true })).toEqual(['made', 'allergy', 'dislike']);
+    expect(cardLines({ quick: false, shares: true, made: false, allergy: true, dislike: true })).toEqual(['shares', 'allergy', 'dislike']);
+    expect(cardLines({ quick: false, shares: true, made: false, allergy: false, dislike: false })).toEqual(['shares']);
   });
 });
 

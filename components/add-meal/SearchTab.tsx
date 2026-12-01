@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Info, Search } from "lucide-react";
+import { ChevronRight, Clock, Info, Search } from "lucide-react";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
@@ -15,6 +15,8 @@ import type { Person } from "@/lib/domain/types";
 import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
 import { isMostLoved, ratingLine } from "@/lib/recipes/search/loved";
 import { sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
+import { hiddenLine, optionQuick, quickSplit } from "@/lib/recipes/search/quick";
+import { QUICK_LABEL } from "@/lib/domain/busy";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { ApiFailure, messageFor, searchRecipes, type SearchResult } from "./api";
@@ -32,7 +34,7 @@ function metaParts(o: RecipeOption, first: boolean) {
   return { loved: first && !!rating && isMostLoved(o), line: [rating, minutes].filter(Boolean).join(" · ") };
 }
 
-function MetaLine({ loved, line, shares }: { loved: boolean; line: string; shares: string | null }) {
+function MetaLine({ loved, line, quick, shares }: { loved: boolean; line: string; quick: string | null; shares: string | null }) {
   return (
     <>
       {loved && (
@@ -45,12 +47,32 @@ function MetaLine({ loved, line, shares }: { loved: boolean; line: string; share
           {line}
         </span>
       )}
+      {quick && (
+        <span data-testid="result-quick" className="mt-0.5 flex items-center gap-1 break-words text-label font-semibold text-ink">
+          <Icon icon={Clock} size={18} />
+          {quick}
+        </span>
+      )}
       {shares && (
         <span data-testid="result-shares" className="mt-0.5 block break-words text-label text-ink">
           {shares}
         </span>
       )}
     </>
+  );
+}
+
+/** "2 more take longer, or don’t say how long." and its "Show all 5"; in a box when no card is shown. */
+function HiddenLine({ words, onShowAll, boxed = false }: { words: { text: string; action: string }; onShowAll?: () => void; boxed?: boolean }) {
+  return (
+    <div data-testid="quick-hidden" className={`mt-3 flex flex-wrap items-center gap-x-2 ${boxed ? "rounded-md bg-surface px-3 py-2" : ""}`}>
+      <p className="min-w-0 flex-1 text-small text-ink-soft">{words.text}</p>
+      {onShowAll && (
+        <button type="button" onClick={onShowAll} className="inline-flex min-h-11 shrink-0 items-center px-2 text-small font-semibold text-ink bk-press">
+          {words.action}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -88,6 +110,8 @@ export function SearchTab({
   onPick,
   onSearchStart,
   onDishPhoto,
+  quickOnly = false,
+  onShowAll,
 }: {
   query: string;
   onQuery: (q: string) => void;
@@ -107,6 +131,10 @@ export function SearchTab({
   onSearchStart: () => void;
   /** The browser-sized photo behind a found dish, or null when there is none. */
   onDishPhoto: (photo: Blob | null) => void;
+  /** A busy night with the switch on: only quick results show, and a line says how many are hidden. */
+  quickOnly?: boolean;
+  /** "Show all": turns the switch off. */
+  onShowAll?: () => void;
 }) {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -179,11 +207,14 @@ export function SearchTab({
   const foods = useMemo(() => week?.foods ?? [], [week]);
   // Fits this week reorders by shared foods; with nothing to share it is the same order as Most loved.
   const ranked = useMemo(() => sortByOverlap(found, foods), [found, foods]);
-  const shown = useMemo(() => {
+  const sorted = useMemo(() => {
     if (sort === "fits") return ranked;
     const sharedBy = new Map(ranked.map((r) => [r.option, r.shared]));
     return found.map((option) => ({ option, shared: sharedBy.get(option) ?? [] }));
   }, [sort, ranked, found]);
+  // On a busy night only the quick ones show. The results already on screen are filtered: no new request is made.
+  const { shown, hidden } = useMemo(() => quickSplit(sorted, (x) => optionQuick(x.option), quickOnly), [sorted, quickOnly]);
+  const hiddenWords = hiddenLine("results", shown.length, hidden);
   const options = found;
   const flagsByOption = useMemo(
     () => new Map<RecipeOption, Flag[]>(found.map((o) => [o, people ? flagsOf(o, people) : []])),
@@ -300,59 +331,68 @@ export function SearchTab({
                       {week.otherMeals === 0 ? "Add another dinner first to see what fits." : "Nothing on this week’s list to match yet."}
                     </p>
                   )}
-                  <ul className="mt-3 grid grid-cols-2 items-start gap-2">
-                    {shown.map(({ option: o, shared }) => {
-                      // The badge stays with the most-loved pick, wherever the sort puts it.
-                      const m = metaParts(o, o === found[0]);
-                      const flags = flagsByOption.get(o) ?? [];
-                      const lines = cardLines({
-                        shares: !!sharesLine(shared),
-                        made: made.has(o.url),
-                        allergy: flags.some((f) => f.kind === "allergy"),
-                        dislike: flags.some((f) => f.kind === "dislike"),
-                      });
-                      const shares = lines.includes("shares") ? sharesLine(shared) : null;
-                      const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
-                      return (
-                        <li key={o.url}>
-                          <button
-                            type="button"
-                            data-testid="result-card"
-                            aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
-                            disabled={picking}
-                            onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
-                            className="block w-full rounded-md bg-surface text-left text-ink bk-press"
-                          >
-                            <Photo
-                              src={o.image}
-                              name={o.title}
-                              crop="tile"
-                              hint={false}
-                              className="rounded-t-md"
-                              imgRef={(img) => {
-                                if (img) img.dataset.optionUrl = o.url;
-                              }}
-                            />
-                            <span className="block px-2.5 py-2">
-                              <span data-testid="result-title" className="line-clamp-2 break-words text-small font-semibold">
-                                {o.title}
-                              </span>
-                              <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
-                                {o.site}
-                              </span>
-                              <MetaLine loved={m.loved} line={m.line} shares={shares} />
-                              {madeLine && (
-                                <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
-                                  {madeLine}
+                  {shown.length === 0 && hiddenWords ? (
+                    <HiddenLine words={hiddenWords} onShowAll={onShowAll} boxed />
+                  ) : (
+                    <ul className="mt-3 grid grid-cols-2 items-start gap-2">
+                      {shown.map(({ option: o, shared }) => {
+                        // The badge stays with the most-loved pick, wherever the sort puts it (and only if it is shown).
+                        const m = metaParts(o, o === found[0]);
+                        const flags = flagsByOption.get(o) ?? [];
+                        const reason = optionQuick(o);
+                        const quickLabel = reason ? QUICK_LABEL[reason] : null;
+                        const lines = cardLines({
+                          quick: !!quickLabel,
+                          shares: !!sharesLine(shared),
+                          made: made.has(o.url),
+                          allergy: flags.some((f) => f.kind === "allergy"),
+                          dislike: flags.some((f) => f.kind === "dislike"),
+                        });
+                        const shares = lines.includes("shares") ? sharesLine(shared) : null;
+                        const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
+                        const quick = lines.includes("quick") ? quickLabel : null;
+                        return (
+                          <li key={o.url}>
+                            <button
+                              type="button"
+                              data-testid="result-card"
+                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
+                              disabled={picking}
+                              onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
+                              className="block w-full rounded-md bg-surface text-left text-ink bk-press"
+                            >
+                              <Photo
+                                src={o.image}
+                                name={o.title}
+                                crop="tile"
+                                hint={false}
+                                className="rounded-t-md"
+                                imgRef={(img) => {
+                                  if (img) img.dataset.optionUrl = o.url;
+                                }}
+                              />
+                              <span className="block px-2.5 py-2">
+                                <span data-testid="result-title" className="line-clamp-2 break-words text-small font-semibold">
+                                  {o.title}
                                 </span>
-                              )}
-                              {people && <FlagLines flags={flags} people={people} />}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                                <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
+                                  {o.site}
+                                </span>
+                                <MetaLine loved={m.loved} line={m.line} quick={quick} shares={shares} />
+                                {madeLine && (
+                                  <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
+                                    {madeLine}
+                                  </span>
+                                )}
+                                {people && <FlagLines flags={flags} people={people} />}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {shown.length > 0 && hiddenWords && <HiddenLine words={hiddenWords} onShowAll={onShowAll} />}
                 </>
               )}
               {showsSpoonacular && (
