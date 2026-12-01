@@ -29,6 +29,7 @@ import type { Flag } from "@/lib/domain/flags";
 import { ghostButton } from "@/lib/ui";
 import { mealTag } from "@/lib/week/note";
 import { hiddenLine, mealQuick, quickSplit } from "@/lib/recipes/search/quick";
+import { HiddenLine } from "@/components/busy/HiddenLine";
 
 type Chip = "all" | FavoriteFilter;
 
@@ -269,20 +270,7 @@ export function FavoritesBrowser({
         </p>
       )}
 
-      {hiddenWords && (
-        <div data-testid="quick-hidden" className="bk-gutter mt-3 flex flex-wrap items-center gap-x-2">
-          <p className="min-w-0 flex-1 text-small text-ink-soft">{hiddenWords.text}</p>
-          {onShowAll && (
-            <button
-              type="button"
-              onClick={onShowAll}
-              className="inline-flex min-h-11 shrink-0 items-center px-2 text-small font-semibold text-ink bk-press"
-            >
-              {hiddenWords.action}
-            </button>
-          )}
-        </div>
-      )}
+      {hiddenWords && <HiddenLine words={hiddenWords} onShowAll={onShowAll} className="bk-gutter" />}
 
       {shown.length === 0 && hiddenWords ? null : shown.length === 0 ? (
         <div className="bk-gutter">

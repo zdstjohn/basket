@@ -148,16 +148,24 @@ test("adding on a busy night shows quick dinners first, and Show all brings back
   await quickSwitch(page).check();
   await expect(cards(page)).toHaveCount(3);
   expect(searches).toBe(1);
+
+  // Paste ignores the switch, so it has no banner; it comes back with Search.
+  await page.getByRole("tab", { name: "Paste" }).click();
+  await expect(banner(page)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Search" }).click();
+  await expect(banner(page)).toContainText("Showing quick dinners only.");
 });
 
 test("a busy-night search with nothing quick says so, and Show all shows the cards", async ({ page }) => {
   const email = await createHousehold(page);
   await markBusy(email, [["thu", "week"]]);
   await searchOn(page, "thu", "lasagna");
-  await expect(hiddenLine(page)).toContainText(/None of these \d+ are quick, or they don’t say how long they take\./);
+  // One result, and it takes 75 minutes.
+  await expect(hiddenLine(page)).toContainText("This one isn’t quick, or doesn’t say how long it takes.");
+  await expect(hiddenLine(page)).not.toContainText("None of these");
   await expect(cards(page)).toHaveCount(0);
-  await hiddenLine(page).getByRole("button", { name: /^Show all \d+$/ }).click();
-  await expect(cards(page).first()).toBeVisible();
+  await hiddenLine(page).getByRole("button", { name: "Show all 1" }).click();
+  await expect(cards(page)).toHaveCount(1);
 });
 
 test("favorites on a busy night: only the quick one, and the Favorites screen shows both", async ({ page }) => {

@@ -407,7 +407,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
       <ScreenHeader title={`${label} dinner`} back={{ href: "/week", label: "Close", icon: "close" }} />
 
-      {!showPage && busyNight && (
+      {/* Paste ignores the switch, so the banner only shows on Search and Favorites. */}
+      {!showPage && busyNight && tab !== "paste" && (
         <div className="bk-gutter">
           <BusyBanner day={day} on={quickSwitch} onChange={setQuickSwitch} />
         </div>

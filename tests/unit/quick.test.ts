@@ -67,6 +67,7 @@ describe('hiddenLine', () => {
       text: 'None of these 4 are quick, or they don’t say how long they take.',
       action: 'Show all 4',
     });
+    expect(hiddenLine('results', 0, 1)).toEqual({ text: 'This one isn’t quick, or doesn’t say how long it takes.', action: 'Show all 1' });
     expect(hiddenLine('results', 3, 2)).toEqual({ text: '2 more take longer, or don’t say how long.', action: 'Show all 5' });
     expect(hiddenLine('results', 3, 1)).toEqual({ text: '1 more takes longer, or doesn’t say how long.', action: 'Show all 4' });
   });

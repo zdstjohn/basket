@@ -35,7 +35,10 @@ export function hiddenLine(kind: 'results' | 'favorites', shown: number, hidden:
   if (hidden === 0) return null;
   const all = `Show all ${shown + hidden}`;
   if (kind === 'results') {
-    if (shown === 0) return { text: `None of these ${hidden} are quick, or they don’t say how long they take.`, action: all };
+    if (shown === 0) {
+      const text = hidden === 1 ? 'This one isn’t quick, or doesn’t say how long it takes.' : `None of these ${hidden} are quick, or they don’t say how long they take.`;
+      return { text, action: all };
+    }
     return {
       text: hidden === 1 ? '1 more takes longer, or doesn’t say how long.' : `${hidden} more take longer, or don’t say how long.`,
       action: all,
