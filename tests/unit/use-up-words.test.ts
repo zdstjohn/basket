@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backOnLine, noneLine, noOpenLine, outcomeLine, searchNote, USE_UP_COPY, usesLine, usesUpLine, usingLine,
+  backOnLine, isAddedLine, noneLine, noOpenLine, outcomeLine, searchNote, USE_UP_COPY, usesLine, usesUpLine, usingLine,
 } from '@/lib/use-up/words';
 
 describe('use-it-up words', () => {
@@ -63,5 +63,16 @@ describe('use-it-up words', () => {
   it('never words anything as a guarantee about allergies', () => {
     const bad = Object.values(USE_UP_COPY).filter((v) => /\bsafe\b|nut-free|allergen-free|free of|no allergens/i.test(v));
     expect(bad).toEqual([]);
+  });
+
+  it('knows a good add from every other answer to +, even for a dinner named "Added …"', () => {
+    expect(isAddedLine(outcomeLine('added', 'Ratatouille with brie', 'thu'))).toBe(true);
+    expect(isAddedLine(outcomeLine('added', 'Added sugar cookies', 'sun'))).toBe(true);
+    for (const o of ['taken', 'already', 'gone', 'passed'] as const) {
+      expect(isAddedLine(outcomeLine(o, 'Added sugar cookies', 'thu'))).toBe(false);
+    }
+    for (const say of [USE_UP_COPY.failed, USE_UP_COPY.offline, USE_UP_COPY.fullWeek, USE_UP_COPY.noNightsLeft]) {
+      expect(isAddedLine(say)).toBe(false);
+    }
   });
 });

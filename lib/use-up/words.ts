@@ -1,6 +1,6 @@
 // Every sentence of Use it up, word for word. The Plan my week words live with Plan my week.
 import type { Day } from '@/lib/domain/weeks';
-import { dayName } from '@/lib/week/format';
+import { DAY_IDS, dayName } from '@/lib/week/format';
 
 export const USE_UP_COPY = {
   title: 'Use it up',
@@ -84,6 +84,13 @@ export function outcomeLine(outcome: PlanOutcome, name: string, day: Day): strin
     case 'passed':
       return `${d} has passed. Try again.`;
   }
+}
+
+const ADDED = new RegExp(`^Added .+ to (${DAY_IDS.map(dayName).join('|')})\\.$`);
+
+/** True only for outcomeLine('added', …): the one answer to + that is a good add (the toast's "ok" look). */
+export function isAddedLine(say: string): boolean {
+  return ADDED.test(say);
 }
 
 /** "Zucchini is back on the list and off Use it up." (the row's name, first letter upper case) */

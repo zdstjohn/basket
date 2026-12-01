@@ -144,12 +144,55 @@ describe("UseUpScreen", () => {
     expect(q("dialog[open]")).not.toBeNull();
   });
 
-  it("a failed add reaches the person, in the error colour", async () => {
+  it("a failed add reaches the person as the warning toast", async () => {
     hook.plan = vi.fn(async (): Promise<PlanShow> => ({ say: USE_UP_COPY.failed }));
     await render();
     await click(all("[data-testid=use-up-dinner]")[1].querySelector("button"));
-    const line = all("[role=status]").find((s) => s.textContent === USE_UP_COPY.failed);
-    expect(line?.className).toContain("text-error");
+    const toast = q("[data-testid=use-up-plan]");
+    expect(toast?.textContent).toBe(USE_UP_COPY.failed);
+    expect(toast?.querySelector("svg")?.getAttribute("class")).toContain("text-error");
+  });
+
+  it("the answer to + is the shared toast, pinned to the screen, so it is seen from any scroll position", async () => {
+    hook.dinners = [...hook.dinners, ...["mC", "mD", "mE", "mF"].map((id) => ({ row: row(id, `Dinner ${id}`, ["zucchini"]), used: ["zucchini"] }))];
+    hook.plan = vi.fn(async (r: MealRow): Promise<PlanShow> => ({ say: `Added ${r.name} to Thursday.` }));
+    await render();
+    // A tile in the third row.
+    await click(all("[data-testid=use-up-dinner]")[4].querySelector("button"));
+    const toast = q("[data-testid=use-up-plan]");
+    expect(toast?.textContent).toBe("Added Dinner mE to Thursday.");
+    expect(toast?.closest(".fixed")).not.toBeNull();
+    // A good add reads as done, not as a warning.
+    expect(toast?.querySelector("svg")?.getAttribute("class") ?? "").not.toContain("text-error");
+    // Exactly one element carries the sentence: no inline line above the grid as well.
+    expect(all("[role=status]").filter((s) => s.textContent === "Added Dinner mE to Thursday.")).toHaveLength(1);
+  });
+
+  it("a sentence that is not a good add is the warning toast", async () => {
+    hook.plan = vi.fn(async (): Promise<PlanShow> => ({ say: "Thursday was just taken. Try again." }));
+    await render();
+    await click(all("[data-testid=use-up-dinner]")[1].querySelector("button"));
+    const toast = q("[data-testid=use-up-plan]");
+    expect(toast?.textContent).toBe("Thursday was just taken. Try again.");
+    expect(toast?.querySelector("svg")?.getAttribute("class")).toContain("text-error");
+  });
+
+  it("the same answer twice stays up for its full time after the second tap", async () => {
+    vi.useFakeTimers();
+    try {
+      hook.plan = vi.fn(async (): Promise<PlanShow> => ({ say: USE_UP_COPY.failed }));
+      await render();
+      const plus = all("[data-testid=use-up-dinner]")[1].querySelector("button");
+      await click(plus);
+      await act(async () => vi.advanceTimersByTime(3000));
+      await click(plus);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(q("[data-testid=use-up-plan]")?.textContent).toBe(USE_UP_COPY.failed);
+      await act(async () => vi.advanceTimersByTime(2500));
+      expect(q("[data-testid=use-up-plan]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a failed food change reaches the person, in the error colour", async () => {

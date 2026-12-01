@@ -7,6 +7,7 @@ import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { MealTile } from "@/components/MealTile";
 import { IconButton } from "@/components/ui/Button";
+import { Toast } from "@/components/ui/Toast";
 import { toMeal } from "@/lib/db/queries/meals";
 import type { MealRow } from "@/lib/db/rows";
 import type { Person } from "@/lib/domain/types";
@@ -14,7 +15,7 @@ import { lastHad, latestAnswer, mealLine, type Dinner, type Verdict } from "@/li
 import type { Day } from "@/lib/domain/weeks";
 import type { PlanShow } from "@/lib/use-up/actions";
 import type { UseUpDinner } from "@/lib/use-up/match";
-import { USE_UP_COPY, usesLine } from "@/lib/use-up/words";
+import { isAddedLine, USE_UP_COPY, usesLine } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
 
 type Warn = Extract<PlanShow, { warn: unknown }>["warn"];
@@ -23,6 +24,8 @@ type Warn = Extract<PlanShow, { warn: unknown }>["warn"];
  * "Dinners that use them": the Favorites grid, each tile with its uses line, how it went and its flag lines.
  * "+" asks first when a dinner lists an allergy: nothing is written until "Add anyway", and that answer goes back
  * with the dinner it was shown for, never another.
+ * The answer to "+" is the shared toast, pinned above the nav, so it is seen from any tile however far down the grid,
+ * and a failed write is never out of sight.
  */
 export function UseUpDinners({
   dinners,
@@ -45,7 +48,9 @@ export function UseUpDinners({
   offline: boolean;
   plan: (row: MealRow, acknowledged?: string) => Promise<PlanShow>;
 }): ReactElement {
-  const [say, setSay] = useState<string | null>(null);
+  // n remounts the toast, so the same sentence twice stays up for its full time after the second tap.
+  const [say, setSay] = useState<{ text: string; n: number } | null>(null);
+  const show = (text: string) => setSay((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
   const [busy, setBusy] = useState(false);
   // The warning and its dinner, held together.
   const [warning, setWarning] = useState<{ row: MealRow; warn: Warn } | null>(null);
@@ -58,10 +63,10 @@ export function UseUpDinners({
       if ("warn" in r) {
         setWarning({ row, warn: r.warn });
       } else {
-        setSay(r.say);
+        show(r.say);
       }
     } catch {
-      setSay(USE_UP_COPY.failed);
+      show(USE_UP_COPY.failed);
     } finally {
       setBusy(false);
     }
@@ -69,9 +74,6 @@ export function UseUpDinners({
 
   return (
     <>
-      <p role="status" className={`text-small font-semibold ${say === USE_UP_COPY.failed ? "text-error" : "text-ink"}`}>
-        {say ?? ""}
-      </p>
       {dinners.length > 0 && (
         <ul className="grid grid-cols-2 items-start gap-2">
           {dinners.map(({ row, used }) => {
@@ -117,6 +119,15 @@ export function UseUpDinners({
             );
           })}
         </ul>
+      )}
+      {say && (
+        <Toast
+          key={say.n}
+          message={say.text}
+          tone={isAddedLine(say.text) ? "ok" : "bad"}
+          onDone={() => setSay(null)}
+          testId="use-up-plan"
+        />
       )}
       {warning && (
         <AllergyWarning
