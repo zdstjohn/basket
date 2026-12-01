@@ -4,6 +4,7 @@ import {
 } from '@/lib/recipes/search/overlap';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 import type { Meal, Person } from '@/lib/domain/types';
+import { usesFoods } from '@/lib/use-up/match';
 
 const opt = (o: Partial<RecipeOption> = {}): RecipeOption => ({
   source: 'sites', url: 'https://a.test/r', site: 'A', title: 'T', image: 'https://a.test/i.jpg',
@@ -109,6 +110,47 @@ describe('sortByOverlap', () => {
   it('with no foods keeps the order given', () => {
     const list = [opt({ url: 'x' }), opt({ url: 'y' })];
     expect(sortByOverlap(list, []).map((x) => x.option.url)).toEqual(['x', 'y']);
+  });
+});
+
+describe('sortByOverlap with foods to use up', () => {
+  const few = opt({ url: 'few', ingredients: ['1 lime', 'cilantro'] });
+  const zuc = opt({ url: 'zuc', ingredients: ['2 zucchini, sliced', '1 lime'] });
+  it('puts a recipe that uses up a food first, even when it shares fewer week foods', () => {
+    const out = sortByOverlap([few, zuc], ['lime', 'cilantro'], ['zucchini']);
+    expect(out.map((x) => x.option.url)).toEqual(['zuc', 'few']);
+    expect(out[0].usesUp).toEqual(['zucchini']);
+    expect(out[1].usesUp).toEqual([]);
+  });
+  it('keeps today\'s order for a recipe without the boost, but still says what it uses up', () => {
+    const out = sortByOverlap([few, zuc], ['lime', 'cilantro'], ['zucchini'], (o) => o.url !== 'zuc');
+    expect(out.map((x) => x.option.url)).toEqual(['few', 'zuc']);
+    expect(out[1].usesUp).toEqual(['zucchini']);
+  });
+  it('without useUp gives exactly today\'s values and order, with usesUp empty', () => {
+    const a = opt({ url: 'a', ingredients: ['1 lime'] });
+    const b = opt({ url: 'b', ingredients: ['1 lime', 'cilantro'], rating: 3, ratingCount: 10 });
+    const c = opt({ url: 'c', ingredients: ['1 lime'], rating: 4.7, ratingCount: 2000 });
+    const d = opt({ url: 'd', ingredients: ['rice'] });
+    const e = opt({ url: 'e', ingredients: ['rice'] });
+    const out = sortByOverlap([a, d, c, b, e], ['lime', 'cilantro']);
+    expect(out).toEqual([
+      { option: b, shared: ['lime', 'cilantro'], usesUp: [] },
+      { option: c, shared: ['lime'], usesUp: [] },
+      { option: a, shared: ['lime'], usesUp: [] },
+      { option: d, shared: [], usesUp: [] },
+      { option: e, shared: [], usesUp: [] },
+    ]);
+  });
+  it('finds chicken in "1 lb boneless chicken thighs"', () => {
+    const o = opt({ ingredients: ['1 lb boneless chicken thighs'] });
+    expect(sortByOverlap([o], [], ['chicken'])[0].usesUp).toEqual(['chicken']);
+  });
+  it('with the use-it-up matcher, never counts the spice as peppers', () => {
+    const spice = opt({ url: 'spice', ingredients: ['1 tsp ground black pepper', '1 lb chicken'] });
+    const fresh = opt({ url: 'fresh', ingredients: ['2 red peppers, sliced'] });
+    const out = sortByOverlap([spice, fresh], [], ['peppers'], undefined, usesFoods);
+    expect(out.map((x) => [x.option.url, x.usesUp])).toEqual([['fresh', ['peppers']], ['spice', []]]);
   });
 });
 

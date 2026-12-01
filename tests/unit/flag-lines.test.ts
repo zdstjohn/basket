@@ -47,6 +47,13 @@ describe('the lines on a card', () => {
   });
 });
 
+describe('the uses-up line on a card', () => {
+  it('sits after quick and drops after shares, made and quick; the allergy line never drops', () => {
+    expect(cardLines({ quick: true, usesUp: true, shares: true, made: true, allergy: false, dislike: false })).toEqual(['quick', 'usesUp', 'made']);
+    expect(cardLines({ quick: true, usesUp: true, shares: true, made: true, allergy: true, dislike: true })).toEqual(['usesUp', 'allergy', 'dislike']);
+  });
+});
+
 describe('what the components print', () => {
   const flags = findFlags(ingredientNames(pilaf), people);
   it('prints the allergy line with the warning icon, and no word like safe', () => {

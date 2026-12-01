@@ -10,6 +10,7 @@ import { draftFromOption, messageFor } from "@/components/add-meal/api";
 import { FavoritesBrowser } from "@/components/FavoritesBrowser";
 import { BusyBanner } from "@/components/busy/BusyBanner";
 import { readBusy } from "@/lib/db/queries/busy";
+import { listUseUp } from "@/lib/db/queries/use-up";
 import { busyDays, cleanDays } from "@/lib/domain/busy";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { createBrowserClient } from "@/lib/db/client";
@@ -50,7 +51,18 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "favorites", label: "Favorites" },
 ];
 
-export function AddMealScreen({ household, day, slot }: { household: Household; day: Day; slot: string }) {
+export function AddMealScreen({
+  household,
+  day,
+  slot,
+  initialQuery,
+}: {
+  household: Household;
+  day: Day;
+  slot: string;
+  /** A search a link typed in (Use it up): it fills the box and keeps the Search tab, but nothing searches until Search is tapped. */
+  initialQuery?: string;
+}) {
   const router = useRouter();
   const sb = useMemo(() => createBrowserClient(), []);
   // Null until the household has loaded: nothing can be added before the allergy check can run.
@@ -58,7 +70,11 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("search");
-  const [query, setQuery] = useState("");
+  // Kept from the first render: once the address drops `q`, the prop goes away but the seed must not change.
+  const [seed] = useState(initialQuery);
+  const [query, setQuery] = useState(seed ?? "");
+  // The foods this week wants used up; [] until read, and if the read fails.
+  const [useUp, setUseUp] = useState<string[]>([]);
   const [paste, setPaste] = useState("");
   const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
@@ -118,7 +134,8 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     if (stored !== null && !saved) clearDraft(storedKey);
     /* eslint-disable react-hooks/set-state-in-effect */
     if (saved) {
-      setTab(saved.tab);
+      // A link's search keeps the Search tab; a restored open recipe still opens over it.
+      if (!seed) setTab(saved.tab);
       // Text typed before the page woke up is newer than the saved draft's.
       setQuery((q) => q || saved.query);
       setPaste((p) => p || saved.paste);
@@ -130,7 +147,12 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
     setWeekStart(start);
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [household.week_start, household.time_zone, day, slot, openDraft]);
+  }, [household.week_start, household.time_zone, day, slot, openDraft, seed]);
+
+  // The link's search has seeded the box: drop it from the address, so a reload restores the person's own words.
+  useEffect(() => {
+    if (seed) router.replace(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`);
+  }, [seed, router, day, slot]);
 
   useEffect(() => {
     if (!weekStart) return;
@@ -139,6 +161,12 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
       const week = await findWeek(sb, household.id, weekStart);
       // No week row yet: the household's own list is all there is.
       if (!week) return;
+      // Its own read: a failure leaves no foods to use up and does not stop the busy read.
+      void listUseUp(sb, week.id)
+        .then((foods) => {
+          if (alive) setUseUp(foods);
+        })
+        .catch(() => {});
       const lists = await readBusy(sb, household.id, week.id);
       if (alive) setBusyNight(busyDays(lists.every, lists.thisWeek).includes(day));
     })().catch(() => {
@@ -431,6 +459,7 @@ export function AddMealScreen({ household, day, slot }: { household: Household; 
             week={week}
             people={people}
             made={made}
+            useUp={useUp}
             onNeedWeek={wantWeek}
             picking={picking}
             onPick={(o, img) => void pick(o, img)}

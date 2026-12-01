@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankDraft, matchedWords, parseSavedAddMeal, typedServings } from "@/lib/add-meal-saved";
+import { blankDraft, matchedWords, parseSavedAddMeal, startQuery, typedServings } from "@/lib/add-meal-saved";
 import { RecipeDraftSchema } from "@/lib/ai/schemas";
 import { familyOfFive } from "@/lib/fixtures/household";
 import { failureForStatus, loginUrl, messageFor, ApiFailure } from "@/components/add-meal/api";
@@ -117,5 +117,19 @@ describe('spend guard messages', () => {
   it('slow says wait a minute; busy says try again in an hour', () => {
     expect(messageFor(new ApiFailure("slow"))).toBe("Too many tries just now. Wait a minute and try again.");
     expect(messageFor(new ApiFailure("busy"))).toBe("Lots of people are searching right now. Try again in an hour.");
+  });
+});
+
+describe("startQuery", () => {
+  it("keeps a query of 1 to 80 characters", () => {
+    expect(startQuery("zucchini brie")).toBe("zucchini brie");
+    expect(startQuery("x".repeat(80))).toBe("x".repeat(80));
+  });
+  it("drops anything else", () => {
+    expect(startQuery(["a"])).toBeUndefined();
+    expect(startQuery("")).toBeUndefined();
+    expect(startQuery("   ")).toBeUndefined();
+    expect(startQuery("x".repeat(81))).toBeUndefined();
+    expect(startQuery(undefined)).toBeUndefined();
   });
 });

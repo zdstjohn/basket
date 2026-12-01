@@ -16,6 +16,7 @@ import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
 import { isMostLoved, ratingLine } from "@/lib/recipes/search/loved";
 import { sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
 import { hiddenLine, optionQuick, quickSplit } from "@/lib/recipes/search/quick";
+import { usesFoods } from "@/lib/use-up/match";
 import { HiddenLine } from "@/components/busy/HiddenLine";
 import { QUICK_LABEL } from "@/lib/domain/busy";
 import { ghostButton, quietLink } from "@/lib/ui";
@@ -35,7 +36,19 @@ function metaParts(o: RecipeOption, first: boolean) {
   return { loved: first && !!rating && isMostLoved(o), line: [rating, minutes].filter(Boolean).join(" · ") };
 }
 
-function MetaLine({ loved, line, quick, shares }: { loved: boolean; line: string; quick: string | null; shares: string | null }) {
+function MetaLine({
+  loved,
+  line,
+  quick,
+  usesUp,
+  shares,
+}: {
+  loved: boolean;
+  line: string;
+  quick: string | null;
+  usesUp: string | null;
+  shares: string | null;
+}) {
   return (
     <>
       {loved && (
@@ -52,6 +65,11 @@ function MetaLine({ loved, line, quick, shares }: { loved: boolean; line: string
         <span data-testid="result-quick" className="mt-0.5 flex items-center gap-1 break-words text-label font-semibold text-ink">
           <Icon icon={Clock} size={18} />
           {quick}
+        </span>
+      )}
+      {usesUp && (
+        <span data-testid="result-uses-up" className="mt-0.5 block break-words text-label">
+          <strong className="font-semibold text-ink">Uses up:</strong> <span className="text-ink">{usesUp}</span>
         </span>
       )}
       {shares && (
@@ -92,6 +110,7 @@ export function SearchTab({
   week,
   people,
   made,
+  useUp,
   onNeedWeek,
   picking,
   onPick,
@@ -111,6 +130,8 @@ export function SearchTab({
   people: Person[] | null;
   /** Source link → "You’ve made this. …" for recipes the household has eaten before. */
   made: Map<string, string>;
+  /** The foods this week wants used up; a card that uses one says so. */
+  useUp: string[];
   /** Called when "Fits this week" is chosen, so the week is only read when it is wanted. */
   onNeedWeek: () => void;
   picking: boolean;
@@ -192,21 +213,25 @@ export function SearchTab({
 
   const found = useMemo(() => result?.options ?? [], [result]);
   const foods = useMemo(() => week?.foods ?? [], [week]);
-  // Fits this week reorders by shared foods; with nothing to share it is the same order as Most loved.
-  const ranked = useMemo(() => sortByOverlap(found, foods), [found, foods]);
+  const flagsByOption = useMemo(
+    () => new Map<RecipeOption, Flag[]>(found.map((o) => [o, people ? flagsOf(o, people) : []])),
+    [found, people],
+  );
+  // Fits this week puts dinners that use up this week's foods first, then by shared foods; with neither it is the
+  // Most loved order. An allergen card still says what it uses up, but is never moved up for it.
+  const ranked = useMemo(() => {
+    const boost = (o: RecipeOption) => people !== null && !(flagsByOption.get(o) ?? []).some((f) => f.kind === "allergy");
+    return sortByOverlap(found, foods, useUp, boost, usesFoods);
+  }, [found, foods, useUp, people, flagsByOption]);
   const sorted = useMemo(() => {
     if (sort === "fits") return ranked;
-    const sharedBy = new Map(ranked.map((r) => [r.option, r.shared]));
-    return found.map((option) => ({ option, shared: sharedBy.get(option) ?? [] }));
+    const byOption = new Map(ranked.map((r) => [r.option, r]));
+    return found.map((option) => ({ option, shared: byOption.get(option)?.shared ?? [], usesUp: byOption.get(option)?.usesUp ?? [] }));
   }, [sort, ranked, found]);
   // On a busy night only the quick ones show. The results already on screen are filtered: no new request is made.
   const { shown, hidden } = useMemo(() => quickSplit(sorted, (x) => optionQuick(x.option), quickOnly), [sorted, quickOnly]);
   const hiddenWords = hiddenLine("results", shown.length, hidden);
   const options = found;
-  const flagsByOption = useMemo(
-    () => new Map<RecipeOption, Flag[]>(found.map((o) => [o, people ? flagsOf(o, people) : []])),
-    [found, people],
-  );
   const showsSpoonacular = options.some((o) => o.source === "spoonacular");
 
   const sourceLabel = SOURCES.find((x) => x.id === source)?.label ?? "Big sites";
@@ -322,7 +347,7 @@ export function SearchTab({
                     <HiddenLine words={hiddenWords} onShowAll={onShowAll} boxed />
                   ) : (
                     <ul className="mt-3 grid grid-cols-2 items-start gap-2">
-                      {shown.map(({ option: o, shared }) => {
+                      {shown.map(({ option: o, shared, usesUp }) => {
                         // The badge stays with the most-loved pick, wherever the sort puts it (and only if it is shown).
                         const m = metaParts(o, o === found[0]);
                         const flags = flagsByOption.get(o) ?? [];
@@ -330,6 +355,7 @@ export function SearchTab({
                         const quickLabel = reason ? QUICK_LABEL[reason] : null;
                         const lines = cardLines({
                           quick: !!quickLabel,
+                          usesUp: usesUp.length > 0,
                           shares: !!sharesLine(shared),
                           made: made.has(o.url),
                           allergy: flags.some((f) => f.kind === "allergy"),
@@ -338,12 +364,13 @@ export function SearchTab({
                         const shares = lines.includes("shares") ? sharesLine(shared) : null;
                         const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
                         const quick = lines.includes("quick") ? quickLabel : null;
+                        const usesUpText = lines.includes("usesUp") ? usesUp.join(", ") : null;
                         return (
                           <li key={o.url}>
                             <button
                               type="button"
                               data-testid="result-card"
-                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
+                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpText ? `, Uses up: ${usesUpText}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
                               disabled={picking}
                               onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
                               className="block w-full rounded-md bg-surface text-left text-ink bk-press"
@@ -365,7 +392,7 @@ export function SearchTab({
                                 <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
                                   {o.site}
                                 </span>
-                                <MetaLine loved={m.loved} line={m.line} quick={quick} shares={shares} />
+                                <MetaLine loved={m.loved} line={m.line} quick={quick} usesUp={usesUpText} shares={shares} />
                                 {madeLine && (
                                   <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
                                     {madeLine}

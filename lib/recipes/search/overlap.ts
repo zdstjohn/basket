@@ -82,8 +82,12 @@ export function weekFoods(
  * A recipe with no ingredient data shares nothing.
  */
 export function sharedFoods(o: RecipeOption, foods: string[]): string[] {
-  const lines = o.ingredients.length > 0 ? o.ingredients : (o.structured ?? []).map((l) => l.canonical);
-  return sharedIn(lines, foods);
+  return sharedIn(linesOf(o), foods);
+}
+
+/** A recipe's ingredient lines as written, or its structured names when it has no lines. */
+export function linesOf(o: RecipeOption): string[] {
+  return o.ingredients.length > 0 ? o.ingredients : (o.structured ?? []).map((l) => l.canonical);
 }
 
 /**
@@ -122,14 +126,32 @@ export function sharedIn(lines: string[], foods: string[], o: { keepBasics?: boo
 export interface Ranked {
   option: RecipeOption;
   shared: string[];
+  usesUp: string[];
 }
 
-/** Most shared foods first; ties by how loved, then by the order given (a stable sort). */
-export function sortByOverlap(options: RecipeOption[], foods: string[]): Ranked[] {
+/** Which use-it-up foods these lines use. Search passes `usesFoods` from lib/use-up/match.ts (this file cannot import it). */
+export type UsesOf = (lines: string[], foods: string[]) => string[];
+
+const usesBySharedIn: UsesOf = (lines, foods) => sharedIn(lines, foods, { keepBasics: true });
+
+/**
+ * usesUp for every option; the order counts usesUp only where boost(o) is true: most use-it-up foods first, then most
+ * shared, then most loved, then the order given. With no useUp, the order and `shared` are exactly as before.
+ */
+export function sortByOverlap(
+  options: RecipeOption[],
+  foods: string[],
+  useUp: string[] = [],
+  boost: (o: RecipeOption) => boolean = () => true,
+  usesOf: UsesOf = usesBySharedIn,
+): Ranked[] {
   return options
-    .map((option, i) => ({ option, i, shared: sharedFoods(option, foods), s: lovedScore(option) }))
-    .sort((a, b) => b.shared.length - a.shared.length || b.s - a.s || a.i - b.i)
-    .map(({ option, shared }) => ({ option, shared }));
+    .map((option, i) => {
+      const usesUp = useUp.length > 0 ? usesOf(linesOf(option), useUp) : [];
+      return { option, i, shared: sharedFoods(option, foods), usesUp, u: boost(option) ? usesUp.length : 0, s: lovedScore(option) };
+    })
+    .sort((a, b) => b.u - a.u || b.shared.length - a.shared.length || b.s - a.s || a.i - b.i)
+    .map(({ option, shared, usesUp }) => ({ option, shared, usesUp }));
 }
 
 /** "Shares 4 with this week: cilantro, limes, sour cream…", or null when nothing is shared. */

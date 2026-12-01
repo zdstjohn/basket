@@ -68,6 +68,15 @@ export function blankDraft(name: string, servings?: number): RecipeDraft {
   };
 }
 
+const MAX_START_QUERY = 80;
+
+/** The `q` a link may carry: a string of 1–80 characters after trimming, else undefined. */
+export function startQuery(q: unknown): string | undefined {
+  if (typeof q !== 'string') return undefined;
+  const t = q.trim();
+  return t.length >= 1 && t.length <= MAX_START_QUERY ? t : undefined;
+}
+
 const TABS: AddMealTab[] = ['search', 'paste', 'favorites'];
 
 /** Checks a stored draft: anything malformed is dropped (null), never trusted. */

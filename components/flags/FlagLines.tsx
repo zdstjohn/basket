@@ -4,19 +4,19 @@ import { allergyCopy, findFlags, flagCopy, ingredientNames, mealFlags, type Flag
 import type { Meal, Person } from "@/lib/domain/types";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 
-export type CardLine = "quick" | "shares" | "made" | "allergy" | "dislike";
+export type CardLine = "quick" | "usesUp" | "shares" | "made" | "allergy" | "dislike";
 
 // A search card shows at most this many lines under its rating-and-time line.
 const MOST_LINES = 3;
 
 /**
  * Which extra lines a card shows, in order. With four or more, the shares line goes first, then the made line, then the
- * quick line; the allergy line stays.
+ * quick line, then the uses-up line; the allergy line stays.
  */
-export function cardLines(have: Record<CardLine, boolean>): CardLine[] {
-  const lines = (["quick", "shares", "made", "allergy", "dislike"] as const).filter((l) => have[l]);
+export function cardLines(have: Record<Exclude<CardLine, "usesUp">, boolean> & { usesUp?: boolean }): CardLine[] {
+  const lines = (["quick", "usesUp", "shares", "made", "allergy", "dislike"] as const).filter((l) => have[l] === true);
   while (lines.length > MOST_LINES) {
-    const drop = lines.find((l) => l === "shares") ?? lines.find((l) => l === "made") ?? lines.find((l) => l === "quick");
+    const drop = (["shares", "made", "quick", "usesUp"] as const).find((l) => lines.includes(l));
     if (!drop) break;
     lines.splice(lines.indexOf(drop), 1);
   }
