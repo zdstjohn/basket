@@ -9,6 +9,7 @@ type Sb = SupabaseClient<Database>;
 
 const UNIQUE_VIOLATION = '23505';
 const LIMIT = 1000;
+const DINNER_LIMIT = 2000;
 const VOTES: readonly string[] = ['up', 'down', 'skip'];
 
 /** A row as a verdict; vote values other than up, down and skip are dropped. */
@@ -61,7 +62,10 @@ export async function listDinnerDates(
 
   let mq = sb.from('week_meals').select('week_id, day, meal_id, slot, servings_override').eq('household_id', householdId).eq('slot', slot);
   if (opts.since) mq = mq.in('week_id', weeks.map((w) => w.id));
-  const { data: meals, error: mealsError } = await mq;
+  // Bounded even with no `since` (Favorites, Add a meal): the newest rows first. week_meals has no date of its own, and a
+  // dinner is planned close to when it is eaten, so the order it was saved in stands for its date; 2,000 dinners is
+  // over five years of nightly dinners, and only "last had" on a meal not had since then could be lost.
+  const { data: meals, error: mealsError } = await mq.order('created_at', { ascending: false }).limit(DINNER_LIMIT);
   if (mealsError) throw new Error(mealsError.message);
 
   const start = new Map(weeks.map((w) => [w.id, w.week_start]));

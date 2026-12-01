@@ -188,6 +188,15 @@ describe("dinner dates", () => {
     expect(await listDinnerDates(sb, "h", { since: "2026-11-24" })).toEqual([{ mealId: "m3", date: "2026-11-27" }]);
     expect(await listDinnerDates(sb, "h", { slot: "lunch" })).toEqual([{ mealId: "m2", date: "2026-11-25" }]);
   });
+  it("reads a bounded number of week meals, newest first, even with no `since`", async () => {
+    const sb = stub({
+      weeks: { data: [{ id: "w", week_start: "2026-11-22" }], error: null },
+      week_meals: { data: [{ week_id: "w", day: "wed", meal_id: "m", slot: "dinner" }], error: null },
+    });
+    await listDinnerDates(sb, "h");
+    expect(order).toHaveBeenCalledWith("created_at", { ascending: false });
+    expect(limit).toHaveBeenCalledWith(2000);
+  });
   it("reads no week meals when there are no weeks", async () => {
     expect(await listDinnerDates(stub({}), "h")).toEqual([]);
   });
