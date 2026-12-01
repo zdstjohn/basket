@@ -72,18 +72,89 @@ export function mealLines(meal: Meal): string[] {
 /** Nobody's black pepper goes bad, so "peppers" here is always the vegetable, never the basic. */
 const isBasicFood = (food: string): boolean => isBasic(food) && foodKey(food) !== 'pepper';
 
+const QUANTITY = /^[\d½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞.,/\-–]+$/u;
+/** Measures and containers written before a food in a recipe line ("2 tbsp", "1 can", "a pinch of"). */
+const UNITS: ReadonlySet<string> = new Set([
+  't', 'tsp', 'teaspoon', 'tbsp', 'tbs', 'tablespoon', 'c', 'cup', 'oz', 'ounce', 'fl', 'lb', 'pound', 'g', 'gram',
+  'kg', 'kilogram', 'ml', 'milliliter', 'l', 'liter', 'litre', 'pint', 'pt', 'quart', 'qt', 'gallon', 'gal', 'can',
+  'jar', 'pack', 'package', 'pkg', 'bag', 'box', 'bottle', 'container', 'bunch', 'clove', 'head', 'slice', 'stalk',
+  'sprig', 'piece', 'stick', 'pinch', 'dash', 'handful', 'scoop',
+]);
+const isUnit = (token: string): boolean => {
+  const u = token.toLowerCase().replace(/\.+$/, '');
+  return UNITS.has(u) || (u.length > 2 && u.endsWith('s') && UNITS.has(u.slice(0, -1)));
+};
+
 /**
- * GENEROUS. Which of `foods` these lines use, in `foods` order: sharedIn with basics kept, except that a line that
- * is itself a basic ("black pepper", "olive oil") counts only for a basic food. So butter still finds "unsalted
- * butter", and peppers and olives never find the pantry.
+ * A recipe line as a food name: "1 tsp ground black pepper" → "ground black pepper", "1 (15 oz) can black beans,
+ * drained" → "black beans, drained". Leading amounts, ranges and units go, and anything in brackets; the rest stays
+ * as written. A canonical name comes back as it was, and so does a line that would be left with no words.
+ */
+export function foodLine(raw: string): string {
+  const tokens = raw.normalize('NFC').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+  let i = 0;
+  let amount = false;
+  while (i < tokens.length - 1) {
+    const t = tokens[i].toLowerCase();
+    const isAmount = QUANTITY.test(t);
+    const isRange = (t === 'to' || t === 'or') && amount && QUANTITY.test(tokens[i + 1]);
+    const isArticle = i === 0 && (t === 'a' || t === 'an');
+    const isMeasure = (amount || i > 0) && (isUnit(t) || t === 'of');
+    if (!(isAmount || isRange || isArticle || isMeasure)) break;
+    amount ||= isAmount;
+    i++;
+  }
+  return tokens.slice(i).join(' ');
+}
+
+/** The food part of a cleaned line, for telling a basic: "Pepper, to taste" → "Pepper". */
+const isBasicLine = (line: string): boolean =>
+  isBasic(line.split(',')[0].replace(/\b(?:to taste|as needed|for serving)\b.*$/i, ''));
+
+/** Words around "pepper" that make it the spice: black, cayenne, lemon pepper, pepper flakes, salt and pepper. */
+const SPICE_BEFORE: ReadonlySet<string> = new Set(
+  ['black', 'white', 'cayenne', 'ground', 'lemon', 'salt', 'crushed', 'cracked', 'pink', 'aleppo', 'szechuan', 'sichuan'].map(singular),
+);
+const SPICE_AFTER: ReadonlySet<string> = new Set(['flake', 'powder']);
+
+function isSpicePepper(w: string[], i: number): boolean {
+  const before = w[i - 1] ?? '';
+  const before2 = w[i - 2] ?? '';
+  return (
+    SPICE_BEFORE.has(before) ||
+    SPICE_AFTER.has(w[i + 1] ?? '') ||
+    (before === 'red' && before2 === 'crushed') ||
+    (before === 'and' && before2 === 'salt')
+  );
+}
+
+/** True when the line has this pepper food ("peppers", "red peppers") as the vegetable, not the spice. */
+function hasFreshPepper(line: string, food: string): boolean {
+  const w = words(line);
+  const f = words(food);
+  for (let end = f.length - 1; end < w.length; end++) {
+    const fits = f.every((x, k) => w[end - f.length + 1 + k] === x);
+    if (fits && !isSpicePepper(w, end)) return true;
+  }
+  return false;
+}
+
+/**
+ * GENEROUS. Which of `foods` these lines use, in `foods` order. Lines may be canonical names or raw recipe text
+ * ("1 tsp ground black pepper"): each goes through foodLine first. Then sharedIn with basics kept, except that a line
+ * that is itself a basic ("black pepper", "olive oil") counts only for a basic food, and a pepper food never counts
+ * the spice (cayenne, red pepper flakes, lemon pepper, salt and pepper). So butter still finds "unsalted butter", and
+ * peppers and olives never find the pantry. The search cards (Task 5) call this with their raw lines.
  */
 export function usesFoods(lines: string[], foods: string[]): string[] {
-  const basicLines = lines.filter(isBasic);
+  const clean = lines.map(foodLine);
+  const plain = clean.filter((l) => !isBasicLine(l));
   const found = new Set([
-    ...sharedIn(lines.filter((l) => !isBasic(l)), foods, { keepBasics: true }),
-    ...sharedIn(basicLines, foods.filter(isBasicFood), { keepBasics: true }),
+    ...sharedIn(plain, foods, { keepBasics: true }),
+    ...sharedIn(clean.filter(isBasicLine), foods.filter(isBasicFood), { keepBasics: true }),
   ]);
-  return foods.filter((f) => found.has(f));
+  const isPepperFood = (f: string): boolean => !isBasicFood(f) && words(f).at(-1) === 'pepper';
+  return foods.filter((f) => found.has(f) && (!isPepperFood(f) || plain.some((l) => hasFreshPepper(l, f))));
 }
 
 /** Fresh foods from these dinners' lines, vegetarian swaps and foods swapped in for one person, in the order given, each once by foodKey, none a chosen food covers, at most 8. */

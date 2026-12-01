@@ -5,8 +5,8 @@ import type { Verdict } from '@/lib/domain/verdicts';
 import { jambalaya, pilaf, ratatouille } from '@/lib/fixtures/plan';
 import { sharedIn } from '@/lib/recipes/search/overlap';
 import {
-  checkAdd, cleanUseUp, coveringFoods, coversItem, foodKey, MAX_USE_UP, mealLines, rankByUse, recentFresh, RECENT_MAX,
-  searchHref, usesFoods,
+  checkAdd, cleanUseUp, coveringFoods, coversItem, foodKey, foodLine, MAX_USE_UP, mealLines, rankByUse, recentFresh,
+  RECENT_MAX, searchHref, usesFoods,
 } from '@/lib/use-up/match';
 
 const tofuSwap = { canonical: 'tofu', amountPerServing: 0.25, unit: 'lb', role: 'veg_protein' as const };
@@ -144,6 +144,35 @@ describe('usesFoods and mealLines (generous: which dinners use them)', () => {
     expect(usesFoods(['olive oil'], ['olives'])).toEqual([]);
     expect(usesFoods(['ground black pepper', 'bell pepper'], ['peppers'])).toEqual(['peppers']);
   });
+  // A family typing "peppers" means bell or fresh peppers, never a spice. Raw recipe text and canonical names alike.
+  it.each([
+    ['cayenne pepper', false], ['red pepper flakes', false], ['crushed red pepper', false],
+    ['1 tsp ground black pepper', false], ['lemon pepper', false], ['peppercorns', false],
+    ['2 red bell peppers, sliced', true], ['1 jalapeño pepper', true],
+    ['white pepper', false], ['ground pepper', false], ['whole black peppercorns', false], ['chili pepper flakes', false],
+    ['1/2 tsp crushed red pepper flakes', false], ['salt and pepper to taste', false], ['Salt & pepper', false],
+    ['Pepper, to taste', false], ['freshly cracked black pepper', false],
+    ['bell pepper', true], ['red bell pepper', true], ['poblano peppers', true], ['1 red pepper, diced', true],
+  ])('"%s" uses peppers → %s', (line, yes) => {
+    expect(usesFoods([line], ['peppers'])).toEqual(yes ? ['peppers'] : []);
+    expect(usesFoods([line], ['pepper'])).toEqual(yes ? ['pepper'] : []);
+  });
+  it('still finds a fresh pepper in a line that also has the spice', () => {
+    expect(usesFoods(['black pepper', '2 poblano peppers'], ['peppers'])).toEqual(['peppers']);
+    expect(usesFoods(['salt and pepper', '1 green bell pepper'], ['peppers'])).toEqual(['peppers']);
+  });
+  it('reads raw recipe text like the parsed names', () => {
+    expect(usesFoods(['2 tbsp unsalted butter', '1 tsp kosher salt'], ['butter', 'olives'])).toEqual(['butter']);
+    expect(usesFoods(['3 tbsp extra virgin olive oil'], ['olives', 'oil'])).toEqual(['oil']);
+    expect(usesFoods(['1 (15 oz) can black beans, drained', '2 medium zucchini'], ['zucchini', 'black beans'])).toEqual(['zucchini', 'black beans']);
+  });
+  it.each([
+    ['1 tsp ground black pepper', 'ground black pepper'],
+    ['1 (15 oz) can black beans, drained', 'black beans, drained'],
+    ['1½ cups milk', 'milk'], ['2-3 cloves garlic', 'garlic'], ['1 to 2 tsp cumin', 'cumin'],
+    ['a pinch of salt', 'salt'], ['2 Tbsp. butter', 'butter'], ['8 oz brie', 'brie'],
+    ['cloves', 'cloves'], ['2 large eggs', 'large eggs'], ['zucchini', 'zucchini'], ['  1 lime  ', 'lime'],
+  ])('foodLine("%s") → "%s"', (raw, clean) => expect(foodLine(raw)).toBe(clean));
   it('still finds a basic in a basic line', () => {
     expect(usesFoods(['unsalted butter'], ['butter'])).toEqual(['butter']);
     expect(usesFoods(['olive oil'], ['oil'])).toEqual(['oil']);
