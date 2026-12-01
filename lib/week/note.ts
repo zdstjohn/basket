@@ -36,11 +36,14 @@ export function changeNotes(meal: Meal, people: Person[]): string[] {
   });
 }
 
-/** The line under a meal on the week: who eats something else, and leftovers. */
-export function dayNote(meal: Meal, people: Person[], servingsOverride: number | null): string {
+/**
+ * The line under a meal on the week: who eats something else, and leftovers. `sourceUrl` is the meal's link: a meal
+ * typed by hand with a line still "Other" may be meat, so it gets no vegetarian line (see `unsureVegetarian`).
+ */
+export function dayNote(meal: Meal, people: Person[], servingsOverride: number | null, sourceUrl: string | null = null): string {
   let main: string | null;
   if (!hasMeatOrFish(meal)) {
-    main = 'Everyone vegetarian';
+    main = unsureVegetarian(meal, sourceUrl) ? null : 'Everyone vegetarian';
   } else {
     const all = swapPeople(meal, people);
     const swapFood = meal.vegSwap?.canonical;

@@ -199,6 +199,13 @@ describe('a meal typed by hand with a line still "Other" is never tagged Vegetar
   it("with a source link the recipe page typed the lines: Vegetarian as before", () => {
     expect(mealTag(typed, "https://example.com/stew")).toBe("vegetarian");
   });
+  it("the week's line never says Everyone vegetarian for it, but does with a link", () => {
+    expect(dayNote(typed, familyOfFive, null, null)).toBe("");
+    expect(dayNote(typed, familyOfFive, 5.8, null)).toBe("+2 for leftovers");
+    expect(dayNote(typed, familyOfFive, null)).toBe("");
+    expect(dayNote(typed, familyOfFive, null, "https://example.com/stew")).toBe("Everyone vegetarian");
+    expect(dayNote({ ...typed, ingredients: [typed.ingredients[0]] }, familyOfFive, null, null)).toBe("Everyone vegetarian");
+  });
   it("no link and no Other line: Vegetarian as before", () => {
     expect(mealTag({ ...typed, ingredients: [typed.ingredients[0]] }, null)).toBe("vegetarian");
   });

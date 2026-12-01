@@ -167,7 +167,7 @@ export function MealSheet({
           {credit && <p className="text-label text-ink-soft">Photo: {credit}</p>}
         </div>
 
-        <p className="text-small text-ink">{dayNote(domainMeal, people, override)}</p>
+        <p className="text-small text-ink">{dayNote(domainMeal, people, override, meal.source_url)}</p>
         <AllergyBox flags={flags} people={people} className="" />
         {flags.filter((f) => f.kind === "dislike").map((f) => (
           <DislikeBox

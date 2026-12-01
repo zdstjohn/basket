@@ -145,9 +145,9 @@ export function WeekScreen({ household }: { household: Household }) {
     return {
       meal,
       photo: data.photos[meal.id] ?? null,
-      note: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override)),
+      note: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override), meal.source_url),
       // A tile keeps what is different about the night (leftovers, a person's change), not the "everyone" default.
-      tileNote: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override))
+      tileNote: dayNote(domain, data.people, wm.servings_override === null ? null : Number(wm.servings_override), meal.source_url)
         .split(" · ")
         .filter((part) => part !== "Everyone vegetarian" && part !== "Everyone eats this")
         .join(" · "),
