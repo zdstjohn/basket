@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Bookmark, ChevronRight, X } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
@@ -14,6 +14,7 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { Qty } from "@/components/ui/Qty";
+import { Switch } from "@/components/ui/Switch";
 import { ErrorBanner } from "@/components/ui/states";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
@@ -38,6 +39,16 @@ import { ghostButton, quietLink } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 import { swapDoubleLine, takeOffNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
+
+type MealsUpdate = Database["public"]["Tables"]["meals"]["Update"];
+// TODO(Task 1): `is_regular` lands in lib/db/types.ts with migration 0021. Until then it is read and written through
+// these two narrow helpers: a row without the column reads as not a regular, and the write fails (and is said) on a
+// database without it. Once Task 1 is in, `meal.is_regular` and `updateMeal(sb, id, { is_regular })` replace them.
+const isRegular = (meal: MealRow): boolean => (meal as MealRow & { is_regular?: unknown }).is_regular === true;
+const regularPatch = (on: boolean): MealsUpdate => {
+  const patch: MealsUpdate & { is_regular: boolean } = { is_regular: on };
+  return patch;
+};
 
 /** A planned dinner opened from the week: photo, link to the recipe, leftovers, favorite, take it off. */
 export function MealSheet({
@@ -128,6 +139,16 @@ export function MealSheet({
   const facts = toFacts(meal);
   const source = siteName(meal.source_url);
   const credit = !meal.photo_path && meal.photo_url ? meal.photo_credit : null;
+  // "A regular" flips at once; a failed save snaps it back to what the meal says.
+  const saved = isRegular(meal);
+  const [regular, setRegular] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  if (seen !== saved) {
+    // The meal changed (a reload, or the other phone): the switch follows it.
+    setSeen(saved);
+    setRegular(saved);
+  }
+  const regularNote = useId();
 
   async function run(action: () => Promise<void>, failure: string) {
     setBusy(true);
@@ -276,6 +297,32 @@ export function MealSheet({
             <Icon icon={ChevronRight} size={18} />
           </a>
         )}
+
+        <div className="flex items-center justify-between gap-3" data-testid="regular-row">
+          <div className="min-w-0">
+            <p className="text-small font-semibold text-ink">A regular</p>
+            <p id={regularNote} className="text-small text-ink-soft">
+              Fine to plan every week.
+            </p>
+          </div>
+          <Switch
+            checked={regular}
+            label="A regular"
+            describedBy={regularNote}
+            onChange={(on) => {
+              setRegular(on);
+              void run(async () => {
+                setRegular(on);
+                try {
+                  await updateMeal(sb, meal.id, regularPatch(on));
+                } catch (e) {
+                  setRegular(saved);
+                  throw e;
+                }
+              }, "That didn’t save. Try again.");
+            }}
+          />
+        </div>
 
         {scaled.length > 0 && (
           <section aria-label="Ingredients" className="flex flex-col gap-1">

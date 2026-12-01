@@ -17,6 +17,8 @@ import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
 import { OpenDay } from "@/components/week/OpenDay";
+import { AddedLine } from "@/components/plan/AddedLine";
+import { PlanEntry } from "@/components/plan/PlanEntry";
 import { TonightHero } from "@/components/week/TonightHero";
 import { useWeekData } from "@/components/useWeekData";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
@@ -41,6 +43,9 @@ import { dayShort, formatWeekRange } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { slowNote } from "@/lib/recipes/search/quick";
+import { undoneLine } from "@/lib/domain/plan-words";
+import { readAdded, type AddedNote } from "@/lib/plan/added";
+import { openNights } from "@/lib/plan/inputs";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
@@ -85,6 +90,12 @@ export function WeekScreen({ household }: { household: Household }) {
   // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
   const [notice, setNotice] = useState<string | null>(null);
   const [busyOpen, setBusyOpen] = useState(false);
+  // What "Use this week" just did, for a minute: read on arrival (it is on the phone, not on the server).
+  const [added, setAdded] = useState<AddedNote | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAdded(readAdded());
+  }, []);
 
   // Meals whose photo turned out too small for a hero this session, and the widths already written back.
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
@@ -191,6 +202,7 @@ export function WeekScreen({ household }: { household: Household }) {
     };
   };
   const tonightInfo = tonight ? dayInfo(tonight) : null;
+  const openCount = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }).length : 0;
   // A hero needs a photo whose width is known and big enough: with an unknown width the dinner starts as a tile.
   const heroOk =
     !!tonightInfo &&
@@ -416,6 +428,17 @@ export function WeekScreen({ household }: { household: Household }) {
 
         {/* The live region stays mounted, so a notice put into it is read out. */}
         <div role="status" data-testid="week-status">
+          {added && (
+            <AddedLine
+              sb={sb}
+              note={added}
+              onUndone={(kept) => {
+                setAdded(null);
+                setNotice(undoneLine(kept));
+              }}
+              onChanged={reload}
+            />
+          )}
           {notice && (
             <div className="bk-gutter mt-2">
               <div data-testid="week-notice" className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
@@ -441,6 +464,7 @@ export function WeekScreen({ household }: { household: Household }) {
         )}
 
         <section aria-label="Dinners" className="bk-gutter mt-2">
+          {data && openCount > 0 && <PlanEntry open={openCount} />}
           {error && !data ? (
             <ErrorBanner message="Couldn’t load this week." actionLabel="Try again" onAction={() => void reload()} />
           ) : !data ? (
