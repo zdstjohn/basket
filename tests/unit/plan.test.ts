@@ -285,6 +285,13 @@ describe('won’t eat', () => {
     const pts = scoreNight(cand(changed), 'mon', new Map(), input({ people })).filter((p) => p.key === 'wont_eat');
     expect(pts).toEqual([{ key: 'wont_eat', points: -8, people: ['dad'], foods: ['celery'] }]);
   });
+
+  it('is gone once a change is saved, even after the won\'t-eat entry is reworded', () => {
+    const reworded = familyOfFive.map((p) => (p.id === 'son' ? { ...p, dislikes: ['celeries'] } : p));
+    const changed: Meal = { ...jambalaya, personChanges: [{ personId: 'son', food: 'celery', action: 'leave_out' }] };
+    expect(scoreNight(cand(jambalaya), 'mon', new Map(), input({ people: reworded })).filter((p) => p.key === 'wont_eat')).toHaveLength(1);
+    expect(scoreNight(cand(changed), 'mon', new Map(), input({ people: reworded })).filter((p) => p.key === 'wont_eat')).toEqual([]);
+  });
 });
 
 describe('no swap (P10)', () => {
@@ -405,7 +412,8 @@ describe('no swap (P10)', () => {
       const newBake = newCand({ ...bake }, 'https://example.com/new-bake');
       const base = input({ open: ['mon', 'wed'], verdicts, pool: [cand(bake), cand(pilaf)], fresh: [newBake], newCount: 1 });
       const after = placeNew(base, [night('mon', 'chicken-bake'), night('wed', 'pilaf')]);
-      expect(picks(after)).toEqual([['mon', newBake.meal.id], ['wed', 'pilaf']]);
+      // I1: a no-swap new recipe is never placed over a night that holds a pick, not even another no-swap one.
+      expect(picks(after)).toEqual([['mon', 'chicken-bake'], ['wed', 'pilaf']]);
     });
   });
 
@@ -564,6 +572,16 @@ describe('new recipes', () => {
     const noSwapNew = newCand({ ...chickenBake, vegSwap: null, name: 'Loved chicken bake' }, 'https://example.com/loved-bake', { loved: 5 });
     const nights = planWeek(input({ open, verdicts, pool, fresh: [noSwapNew, lentil], newCount: 1 }));
     expect(nights.filter((n) => n.kind === 'draft' && n.isNew).map((n) => (n as { mealId: string }).mealId)).toEqual([lentil.meal.id]);
+  });
+
+  it('a no-swap new recipe is never placed while the night has a pick', () => {
+    const noSwapNew = newCand({ ...chickenBake, vegSwap: null, name: 'New chicken bake' }, 'https://example.com/new-bake');
+    const base = input({ open: ['mon', 'tue'], verdicts, pool, fresh: [noSwapNew], newCount: 1 });
+    const nights = planWeek(base);
+    expect(nights.some((n) => n.kind === 'draft' && n.isNew)).toBe(false);
+    expect(nights.some((n) => n.kind === 'draft' && point(n.points, 'no_swap'))).toBe(false);
+    const saved = planWeek({ ...base, fresh: [], newCount: 0 });
+    expect(placeNew(base, saved)).toEqual(saved);
   });
 
   it('places one recipe per night, up to newCount', () => {

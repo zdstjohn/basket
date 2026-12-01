@@ -2,7 +2,7 @@
 // the clock is never read, nothing throws on empty input, and the same input always gives the same nights.
 import type { QuickReason } from './busy';
 import { ingredientNames, mealFlags, type Flag } from './flags';
-import { meatSkippers, swapCovers } from './scaling';
+import { hasChange, meatSkippers, swapCovers } from './scaling';
 import type { Meal, Person } from './types';
 import { cuisineOf, mainProtein, type Cuisine, type Protein } from './variety';
 import { isRetired, lastHad, latestAnswer, summarize, type Dinner, type Verdict } from './verdicts';
@@ -256,8 +256,7 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
   // Won't eat: once per person, the first two count.
   let wontTotal = 0;
   for (const p of input.people) {
-    const flag = ctx.flags(c).find((f) => f.kind === 'dislike' && f.people.some((o) => o.id === p.id)
-      && !(c.meal.personChanges ?? []).some((ch) => ch.personId === p.id && ch.food.trim().toLowerCase() === f.food));
+    const flag = ctx.flags(c).find((f) => f.kind === 'dislike' && f.people.some((o) => o.id === p.id) && !hasChange(c.meal, p, f.food));
     if (!flag) continue;
     const pts = wontTotal + POINTS.wontEat >= POINTS.wontEatMax ? POINTS.wontEat : 0;
     wontTotal += pts;
@@ -425,20 +424,16 @@ function finish(ctx: Ctx, s: State, extraRejected: Partial<Record<Day, string[]>
 // ---------------------------------------------------------------------------------------------------------------
 // planWeek and its steps
 
-/** Fresh recipes best first, with the same no-swap penalty the nights use: a stable sort, so ties keep their order. */
-function freshOrder(ctx: Ctx): PlanCandidate[] {
-  const key = (c: PlanCandidate): number => (ctx.noSwap(c).length > 0 ? POINTS.noSwap : 0);
-  return ctx.input.fresh.map((c, i) => ({ c, i })).sort((a, b) => key(b.c) - key(a.c) || a.i - b.i).map((x) => x.c);
-}
-
 function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): void {
   const { input } = ctx;
   if (input.newCount <= 0 || input.fresh.length === 0) return;
   let count = [...s.chosen.values()].filter((c) => c.isNew).length;
   const used = new Set([...s.chosen.values()].map((c) => c.meal.id));
-  for (const f of freshOrder(ctx)) {
+  for (const f of input.fresh) {
     if (count >= input.newCount) break;
     if (used.has(f.meal.id) || !ctx.running(f)) continue;
+    // P10: a no-swap dinner is allowed only when no other candidate exists, and every night here already holds a pick.
+    if (ctx.noSwap(f).length > 0) continue;
     let best: { day: Day; total: number } | null = null;
     for (const day of s.order) {
       const cur = s.chosen.get(day);
@@ -446,7 +441,6 @@ function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): voi
       if (input.busy.includes(day) && f.quick === null) continue;
       if (rejectedOn(input, day).has(f.meal.id)) continue;
       const others = without(s.chosen, day);
-      if (ctx.noSwap(f).length > 0 && holdsNoSwap(ctx, others)) continue;
       const t = total(pointsFor(ctx, cur, day, others, true));
       if (!best || t < best.total) best = { day, total: t };
     }
