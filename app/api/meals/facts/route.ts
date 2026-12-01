@@ -98,10 +98,24 @@ export async function POST(req: Request) {
       }
     }
 
+    const fromPage = PAGE_FACTS.some((c) => c in found);
+    const cols = FACT_ORDER.filter((c) => c in found);
+    if (cols.length > 0) {
+      // One write for every fact and the check, so each open screen reloads once. It needs every written column still
+      // empty; if one was filled meanwhile it matches no row, and the per-column writes below keep that value.
+      let q = sameMeal(sb.from('meals').update({ ...found, facts_checked_at: new Date().toISOString() }));
+      for (const col of cols) q = q.is(col, null);
+      const { data: hit, error } = await q.select('id');
+      if (error) {
+        console.error('meal facts write_failed');
+        return unavailable();
+      }
+      if (hit && hit.length > 0) return NextResponse.json({ found: fromPage });
+    }
+
     // One update per column, each only where that column is still empty: a value the family saved meanwhile stays.
     // Steps go last: the browser stops asking about a meal once it has steps, so a failed write before them is retried.
-    for (const col of FACT_ORDER) {
-      if (!(col in found)) continue;
+    for (const col of cols) {
       const { error } = await sameMeal(sb.from('meals').update({ [col]: found[col] } as MealsUpdate)).is(col, null);
       if (error) {
         console.error('meal facts write_failed');
@@ -110,7 +124,6 @@ export async function POST(req: Request) {
     }
     if (!(await markChecked())) return unavailable();
     // Only what the page itself gave counts as found; a method read from the title alone does not.
-    const fromPage = PAGE_FACTS.some((c) => c in found);
     return NextResponse.json({ found: fromPage });
   } catch {
     console.error('meal facts failed');

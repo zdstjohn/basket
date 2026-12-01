@@ -6,7 +6,14 @@ const getMyHousehold = vi.fn();
 const fetchRecipePage = vi.fn();
 const single = vi.fn();
 const updateResult = vi.fn();
-const updates: { patch: Record<string, unknown>; filters: [string, string, unknown][] }[] = [];
+interface Update {
+  patch: Record<string, unknown>;
+  filters: [string, string, unknown][];
+  /** Asked for the rows it changed (`.select()`). */
+  returning: boolean;
+  result: { data: unknown; error: unknown } | null;
+}
+const updates: Update[] = [];
 
 vi.mock('@/lib/db/server', () => ({
   createServerClient: async () => ({
@@ -14,12 +21,16 @@ vi.mock('@/lib/db/server', () => ({
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: single }) }),
       update: (patch: Record<string, unknown>) => {
-        const rec = { patch, filters: [] as [string, string, unknown][] };
+        const rec: Update = { patch, filters: [], returning: false, result: null };
         updates.push(rec);
         const b = {
           eq: (c: string, v: unknown) => (rec.filters.push(['eq', c, v]), b),
           is: (c: string, v: unknown) => (rec.filters.push(['is', c, v]), b),
-          then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve(updateResult()).then(ok, bad),
+          select: () => ((rec.returning = true), b),
+          then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => {
+            rec.result = updateResult() as Update['result'];
+            return Promise.resolve(rec.result).then(ok, bad);
+          },
         };
         return b;
       },
@@ -58,7 +69,18 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 const factColumn = (u: (typeof updates)[number]) => Object.keys(u.patch)[0];
-const checkedUpdates = () => updates.filter((u) => 'facts_checked_at' in u.patch);
+const columns = (u: (typeof updates)[number]) => Object.keys(u.patch).sort();
+/** Updates that marked the meal checked and went through (no error, and a returning update that changed a row). */
+const checkedUpdates = () =>
+  updates.filter(
+    (u) =>
+      'facts_checked_at' in u.patch &&
+      u.result !== null &&
+      !u.result.error &&
+      !(u.returning && Array.isArray(u.result.data) && u.result.data.length === 0),
+  );
+const matched = { data: [{ id: ID }], error: null };
+const matchedNone = { data: [], error: null };
 
 let log: ReturnType<typeof vi.spyOn>;
 let err: ReturnType<typeof vi.spyOn>;
@@ -71,7 +93,7 @@ beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
   getMyHousehold.mockResolvedValue({ id: 'h1' });
   single.mockResolvedValue(row());
-  updateResult.mockReturnValue({ data: null, error: null });
+  updateResult.mockReturnValue(matched);
   fetchRecipePage.mockResolvedValue(page());
   log = vi.spyOn(console, 'log').mockImplementation(() => {});
   err = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -96,16 +118,35 @@ describe('POST /api/meals/facts', () => {
     expect(maxDuration).toBe(20);
   });
 
-  it('writes each fact by its own update, only where that column is still empty, then marks the meal checked', async () => {
+  it('writes every fact and the check in one update, each fact only where its column is still empty', async () => {
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ found: true });
     expect(fetchRecipePage).toHaveBeenCalledTimes(1);
     expect(fetchRecipePage).toHaveBeenCalledWith('https://www.example.com/soup');
 
-    const facts = updates.slice(0, -1);
-    expect(facts.map(factColumn).sort()).toEqual(['method', 'rating', 'rating_count', 'steps', 'total_minutes']);
-    for (const u of facts) {
+    // One write, so open screens reload once, not six times.
+    expect(updates).toHaveLength(1);
+    const [u] = updates;
+    expect(columns(u)).toEqual(['facts_checked_at', 'method', 'rating', 'rating_count', 'steps', 'total_minutes']);
+    const { facts_checked_at: checked, ...facts } = u.patch;
+    expect(typeof checked).toBe('string');
+    expect(facts).toEqual({ steps: [STEP_ONE, STEP_TWO], total_minutes: 45, method: 'stovetop', rating: 4.6, rating_count: 212 });
+    expect(u.filters).toContainEqual(['eq', 'id', ID]);
+    expect(u.filters).toContainEqual(['eq', 'source_url', 'https://www.example.com/soup']);
+    for (const col of Object.keys(facts)) expect(u.filters).toContainEqual(['is', col, null]);
+    expect(u.returning).toBe(true);
+  });
+
+  it('when a column got filled meanwhile (the one update matches no row), writes each fact on its own, then marks checked', async () => {
+    updateResult.mockReturnValueOnce(matchedNone);
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: true });
+
+    const loop = updates.slice(1, -1);
+    expect(loop.map(factColumn).sort()).toEqual(['method', 'rating', 'rating_count', 'steps', 'total_minutes']);
+    for (const u of loop) {
       const col = factColumn(u);
       expect(Object.keys(u.patch)).toEqual([col]);
       expect(u.filters).toContainEqual(['eq', 'id', ID]);
@@ -113,13 +154,10 @@ describe('POST /api/meals/facts', () => {
       expect(u.filters).toContainEqual(['eq', 'source_url', 'https://www.example.com/soup']);
     }
     // Steps are written last, so a failed write before them leaves the meal looking unfilled to the browser.
-    expect(factColumn(facts[facts.length - 1])).toBe('steps');
-    const byCol = Object.fromEntries(facts.map((u) => [factColumn(u), u.patch[factColumn(u)]]));
-    expect(byCol).toEqual({ steps: [STEP_ONE, STEP_TWO], total_minutes: 45, method: 'stovetop', rating: 4.6, rating_count: 212 });
+    expect(factColumn(loop[loop.length - 1])).toBe('steps');
 
     const last = updates[updates.length - 1];
     expect(Object.keys(last.patch)).toEqual(['facts_checked_at']);
-    expect(typeof last.patch.facts_checked_at).toBe('string');
     expect(last.filters).toContainEqual(['eq', 'id', ID]);
     expect(last.filters).toContainEqual(['eq', 'source_url', 'https://www.example.com/soup']);
   });
@@ -129,17 +167,16 @@ describe('POST /api/meals/facts', () => {
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ found: true });
-    const cols = updates.map(factColumn);
-    expect(cols).not.toContain('rating');
-    expect(cols).toEqual(expect.arrayContaining(['steps', 'total_minutes', 'method', 'rating_count', 'facts_checked_at']));
+    expect(updates).toHaveLength(1);
+    expect(columns(updates[0])).toEqual(['facts_checked_at', 'method', 'rating_count', 'steps', 'total_minutes']);
   });
 
   it('never overwrites a time the meal already has: its update still needs the column to be empty', async () => {
     single.mockResolvedValue(row({ total_minutes: 20 }));
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
-    const minutes = updates.find((u) => factColumn(u) === 'total_minutes');
-    expect(minutes?.filters).toContainEqual(['is', 'total_minutes', null]);
+    expect(updates[0].patch).toHaveProperty('total_minutes');
+    expect(updates[0].filters).toContainEqual(['is', 'total_minutes', null]);
   });
 
   it('does not fetch a meal already checked', async () => {
@@ -228,6 +265,7 @@ describe('POST /api/meals/facts', () => {
     updateResult.mockReturnValueOnce({ data: null, error: { message: 'down' } });
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(503);
+    expect(updates).toHaveLength(1);
     expect(checkedUpdates()).toHaveLength(0);
     expect(err).toHaveBeenCalledWith('meal facts write_failed');
   });
@@ -253,10 +291,13 @@ describe('POST /api/meals/facts', () => {
   });
 
   it('a failed write before the steps leaves the steps unwritten, so the browser asks again later', async () => {
-    updateResult.mockReturnValueOnce({ data: null, error: null }).mockReturnValueOnce({ data: null, error: { message: 'down' } });
+    updateResult
+      .mockReturnValueOnce(matchedNone)
+      .mockReturnValueOnce(matched)
+      .mockReturnValueOnce({ data: null, error: { message: 'down' } });
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(503);
-    expect(updates.map(factColumn)).not.toContain('steps');
+    expect(updates.slice(1).map(factColumn)).not.toContain('steps');
     expect(checkedUpdates()).toHaveLength(0);
   });
 
@@ -268,8 +309,9 @@ describe('POST /api/meals/facts', () => {
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ found: false });
-    expect(updates.map(factColumn)).toEqual(['method', 'facts_checked_at']);
-    expect(updates[0].patch).toEqual({ method: 'slow_cooker' });
+    expect(updates).toHaveLength(1);
+    expect(columns(updates[0])).toEqual(['facts_checked_at', 'method']);
+    expect(updates[0].patch.method).toBe('slow_cooker');
   });
 
   it('marks a meal checked, not found, when every fact on the page cleans away', async () => {
