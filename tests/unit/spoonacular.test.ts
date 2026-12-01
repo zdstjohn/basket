@@ -6,6 +6,8 @@ const fetchPageMock = vi.fn();
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
   fetchRecipePage: (...a: unknown[]) => fetchPageMock(...a),
+  // The refusing reader answers what the page mock answers, at the address asked for.
+  fetchRecipePageAt: async (...a: unknown[]) => ({ html: await fetchPageMock(...a), finalUrl: a[0] }),
 }));
 vi.mock('@/lib/recipes/search/provider', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/search/provider')>()),

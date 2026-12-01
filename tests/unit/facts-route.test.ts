@@ -41,6 +41,8 @@ vi.mock('@/lib/db/queries/household', () => ({ getMyHousehold: (...a: unknown[])
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
   fetchRecipePage: (...a: unknown[]) => fetchRecipePage(...a),
+  // The refusing reader answers what the page mock answers, at the address asked for.
+  fetchRecipePageAt: async (...a: unknown[]) => ({ html: await fetchRecipePage(...a), finalUrl: a[0] }),
 }));
 
 import { POST, maxDuration } from '@/app/api/meals/facts/route';

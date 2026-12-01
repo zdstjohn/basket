@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isResponse, readJson, requireHousehold } from '@/lib/api/household-context';
 import { cleanFacts, cookMethod } from '@/lib/domain/method';
-import { fetchRecipePage, ImportError } from '@/lib/recipes/import-url';
+import { fetchRecipePageAt, ImportError } from '@/lib/recipes/import-url';
 import { takeFactsSlot } from '@/lib/recipes/facts-limit';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
 import { httpUrl, isSpoonacularUrl } from '@/lib/recipes/url';
@@ -80,7 +80,8 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'slow_down' }, { status: 429, headers: { 'retry-after': '600' } });
       }
       try {
-        const html = await fetchRecipePage(url);
+        // fetchRecipePageAt never requests spoonacular.com, not even on a redirect hop (blocked_host: no facts).
+        const { html } = await fetchRecipePageAt(url);
         const recipe = extractRecipeJsonLd(html, url);
         if (recipe) {
           const facts = cleanFacts({
