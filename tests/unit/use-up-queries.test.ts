@@ -55,31 +55,60 @@ describe('addUseUp', () => {
 });
 
 describe('removeUseUp', () => {
-  it('deletes on week_id and the foods, and asks for them back', async () => {
-    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'zucchini' }, { food: 'baby zucchini' }] } : undefined));
+  // One delete per food, matched with eq: PostgREST's `in` list cannot carry a food with a double quote in it.
+  it('deletes each food on week_id and its own food, and asks for it back', async () => {
+    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: String(filter(op, 'eq')[1]?.[1]) }] } : undefined));
     await removeUseUp(sb, W, ['zucchini', 'baby zucchini']);
+    expect(ops).toHaveLength(2);
+    for (const op of ops) {
+      expect(op.table).toBe('week_use_up');
+      expect(op.verb).toBe('delete');
+      expect(filter(op, 'in')).toEqual([]);
+      expect(filter(op, 'select')).toEqual([['food']]);
+    }
+    expect(ops.map((op) => filter(op, 'eq'))).toEqual([
+      [['week_id', W], ['food', 'zucchini']],
+      [['week_id', W], ['food', 'baby zucchini']],
+    ]);
+  });
+  it('removes a food with a double quote and brackets in it, matched whole, never through an in list', async () => {
+    const food = '6" tortillas (soft)';
+    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food }] } : undefined));
+    await expect(removeUseUp(sb, W, [food])).resolves.toBeUndefined();
     expect(ops).toHaveLength(1);
-    expect(ops[0].table).toBe('week_use_up');
-    expect(ops[0].verb).toBe('delete');
-    expect(filter(ops[0], 'eq')).toEqual([['week_id', W]]);
-    expect(filter(ops[0], 'in')).toEqual([['food', ['zucchini', 'baby zucchini']]]);
-    expect(filter(ops[0], 'select')).toEqual([['food']]);
+    expect(filter(ops[0], 'in')).toEqual([]);
+    expect(filter(ops[0], 'eq')).toEqual([['week_id', W], ['food', food]]);
+  });
+  it('a food starting with a double quote that the delete missed and the read-back still finds did not save', async () => {
+    const food = '"crusty" bread';
+    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [] } : { data: [{ food }] }));
+    await expect(removeUseUp(sb, W, [food])).rejects.toThrow('That didn’t save.');
+    expect(ops.map((o) => o.verb)).toEqual(['delete', 'select']);
+    for (const op of ops) {
+      expect(filter(op, 'in')).toEqual([]);
+      expect(filter(op, 'eq')).toEqual([['week_id', W], ['food', food]]);
+    }
   });
   it('nothing deleted and the food already gone (the other phone took it off) is fine', async () => {
     const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [] } : { data: [] }));
     await expect(removeUseUp(sb, W, ['zucchini'])).resolves.toBeUndefined();
     expect(ops.map((o) => o.verb)).toEqual(['delete', 'select']);
-    expect(filter(ops[1], 'eq')).toEqual([['week_id', W]]);
-    expect(filter(ops[1], 'in')).toEqual([['food', ['zucchini']]]);
+    expect(filter(ops[1], 'eq')).toEqual([['week_id', W], ['food', 'zucchini']]);
+    expect(filter(ops[1], 'in')).toEqual([]);
   });
   it('nothing deleted and the food still there did not save', async () => {
     const { sb } = stub((op) => (op.verb === 'delete' ? { data: [] } : { data: [{ food: 'zucchini' }] }));
     await expect(removeUseUp(sb, W, ['zucchini'])).rejects.toThrow('That didn’t save.');
   });
   it('reads back only the foods not deleted', async () => {
-    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'zucchini' }] } : { data: [] }));
+    const { sb, ops } = stub((op) => {
+      if (op.verb !== 'delete') return { data: [] };
+      return filter(op, 'eq')[1]?.[1] === 'zucchini' ? { data: [{ food: 'zucchini' }] } : { data: [] };
+    });
     await removeUseUp(sb, W, ['zucchini', 'brie']);
-    expect(filter(ops[1], 'in')).toEqual([['food', ['brie']]]);
+    const reads = ops.filter((o) => o.verb === 'select');
+    expect(reads).toHaveLength(1);
+    expect(filter(reads[0], 'eq')).toEqual([['week_id', W], ['food', 'brie']]);
   });
   it('throws a delete error', async () => {
     const { sb } = stub(() => ({ error: { message: 'boom' } }));

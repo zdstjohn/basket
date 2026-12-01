@@ -63,7 +63,7 @@ describe('removeFood', () => {
     const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'zucchini' }] } : undefined));
     expect(await removeFood(sb, { weekId: W, foods: ['brie', 'zucchini'], food: 'zucchini', offline: false })).toEqual({ say: null, foods: ['brie'] });
     expect(ops[0].verb).toBe('delete');
-    expect(ops[0].filters).toContainEqual(['in', 'food', ['zucchini']]);
+    expect(ops[0].filters).toContainEqual(['eq', 'food', 'zucchini']);
   });
   it('works at 12 foods', async () => {
     const { sb } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'plums' }] } : undefined));

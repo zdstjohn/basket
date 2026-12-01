@@ -28,15 +28,27 @@ export async function addUseUp(sb: Sb, o: { householdId: string; weekId: string;
   return 'added';
 }
 
-/** Deletes these foods. A food not deleted is read back: still there → throws "That didn’t save."; gone (the other phone took it off) → fine. */
+/**
+ * Deletes these foods, one delete per food matched whole with `eq` (PostgREST's `in` list cannot carry a
+ * food with a double quote in it). A food not deleted is read back the same way: still there → throws
+ * "That didn’t save."; gone (the other phone took it off) → fine.
+ */
 export async function removeUseUp(sb: Sb, weekId: string, foods: string[]): Promise<void> {
   if (foods.length === 0) return;
-  const { data, error } = await sb.from('week_use_up').delete().eq('week_id', weekId).in('food', foods).select('food');
-  if (error) throw new Error(error.message);
-  const deleted = new Set((data ?? []).map((r) => r.food));
-  const missed = foods.filter((f) => !deleted.has(f));
+  const deletes = await Promise.all(
+    foods.map((food) => sb.from('week_use_up').delete().eq('week_id', weekId).eq('food', food).select('food')),
+  );
+  const missed: string[] = [];
+  deletes.forEach(({ data, error }, i) => {
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) missed.push(foods[i]);
+  });
   if (missed.length === 0) return;
-  const back = await sb.from('week_use_up').select('food').eq('week_id', weekId).in('food', missed);
-  if (back.error) throw new Error(back.error.message);
-  if ((back.data ?? []).length > 0) throw new Error(NOT_SAVED);
+  const backs = await Promise.all(
+    missed.map((food) => sb.from('week_use_up').select('food').eq('week_id', weekId).eq('food', food)),
+  );
+  for (const back of backs) {
+    if (back.error) throw new Error(back.error.message);
+    if ((back.data ?? []).length > 0) throw new Error(NOT_SAVED);
+  }
 }

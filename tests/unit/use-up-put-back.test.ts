@@ -9,14 +9,15 @@ const counter = (log: string[] = []) => {
 };
 
 describe('putBack', () => {
-  it('takes both spellings off in one delete', async () => {
-    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'spinach' }, { food: 'baby spinach' }] } : undefined));
+  it('takes both spellings off, one delete each', async () => {
+    const { sb, ops } = stub((op) => (op.verb === 'delete' ? { data: [{ food: 'x' }] } : undefined));
     const { clearFlag } = counter();
     await putBack(sb, { weekId: W, foods: ['spinach', 'baby spinach'], storedFlag: false, offline: false }, clearFlag);
     const deletes = ops.filter((o) => o.verb === 'delete');
-    expect(deletes).toHaveLength(1);
-    expect(deletes[0].table).toBe('week_use_up');
-    expect(deletes[0].filters).toContainEqual(['in', 'food', ['spinach', 'baby spinach']]);
+    expect(deletes).toHaveLength(2);
+    expect(deletes.map((d) => d.table)).toEqual(['week_use_up', 'week_use_up']);
+    expect(deletes[0].filters).toContainEqual(['eq', 'food', 'spinach']);
+    expect(deletes[1].filters).toContainEqual(['eq', 'food', 'baby spinach']);
   });
   it('with the stored flag on, clears it once, after the delete', async () => {
     const log: string[] = [];
