@@ -927,6 +927,48 @@ export type Database = {
           },
         ]
       }
+      week_use_up: {
+        Row: {
+          added_by: string | null
+          created_at: string
+          food: string
+          household_id: string
+          id: string
+          week_id: string
+        }
+        Insert: {
+          added_by?: string | null
+          created_at?: string
+          food: string
+          household_id: string
+          id?: string
+          week_id: string
+        }
+        Update: {
+          added_by?: string | null
+          created_at?: string
+          food?: string
+          household_id?: string
+          id?: string
+          week_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "week_use_up_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "week_use_up_week_id_household_id_fkey"
+            columns: ["week_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["id", "household_id"]
+          },
+        ]
+      }
       weeks: {
         Row: {
           busy_days: string[]

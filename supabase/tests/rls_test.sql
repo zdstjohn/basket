@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(319);
+select plan(338);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -858,6 +858,51 @@ select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
 insert into public.meals (household_id, name) values ((select v::uuid from t_kv where k = 'HA'), 'M-A-0021');
 select is((select is_regular from public.meals where name = 'M-A-0021'), false, '0021 a new meal is not a regular');
 reset role;
+
+-- 0022: this week's use-it-up foods. Members of the household only, at most 12 a week, lower case and trimmed.
+-- The 0020 section removed its second HA week, so W_A2 points at a fresh one here.
+insert into public.weeks (household_id, week_start) values ((select v::uuid from t_kv where k = 'HA'), '2026-12-06');
+update t_kv set v = (select id::text from public.weeks where household_id = (select v::uuid from t_kv where k = 'HA') and week_start = '2026-12-06') where k = 'W_A2';
+insert into public.week_use_up (household_id, week_id, food)
+  values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'W_B'), 'zucchini');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'zucchini')$q$, '0022 A adds a food to an HA week');
+select is((select count(*)::int from public.week_use_up), 1, '0022 A sees only its own household''s food');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'W_B'), 'brie')$q$, '42501', null, '0022 A cannot add a food to HB');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_B'), 'brie')$q$, '23503', null, '0022 A cannot put an HA food on another household''s week');
+select is(pg_temp.rows_changed($q$delete from public.week_use_up where week_id = (select v::uuid from t_kv where k = 'W_B')$q$), 0, '0022 A removes no HB food');
+reset role;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select is((select count(*)::int from public.week_use_up where food = 'zucchini'), 1, '0022 HB''s food is still there');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'zucchini')$q$, '23505', null, '0022 a food is on a week once');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'Zucchini')$q$, '23514', null, '0022 a food is stored lower case');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), repeat('x', 41))$q$, '23514', null, '0022 a food over 40 characters is refused');
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), '')$q$, '23514', null, '0022 an empty food is refused');
+insert into public.week_use_up (household_id, week_id, food, added_by)
+  values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'brie', 'cccccccc-0000-4000-8000-00000000000c');
+select is((select added_by from public.week_use_up where food = 'brie' and week_id = (select v::uuid from t_kv where k = 'W_A')), 'aaaaaaaa-0000-4000-8000-00000000000a'::uuid, '0022 who added a food is whoever is signed in, not the client''s value');
+reset role;
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select is(pg_temp.rows_changed($q$delete from public.week_use_up where food = 'brie' and week_id = (select v::uuid from t_kv where k = 'W_A')$q$), 1, '0022 another member takes a food off');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select throws_ok($q$update public.week_use_up set food = 'kale'$q$, '42501', null, '0022 a food cannot be changed, only added or taken off');
+insert into public.week_use_up (household_id, week_id, food)
+  select (select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'f' || lpad(n::text, 2, '0')
+  from generate_series(1, 11) n;
+select throws_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'f12')$q$, '23514', 'use_up_full', '0022 a 13th food on a week is refused');
+select lives_ok($q$insert into public.week_use_up (household_id, week_id, food) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A2'), 'zucchini')$q$, '0022 a new week has its own list');
+select is((select count(*)::int from (select 1 from public.weeks where id = (select v::uuid from t_kv where k = 'W_A') for no key update) s), 1, '0022 a member can take the week lock the 12-food trigger takes');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.week_use_up$q$, '42501', null, '0022 anon cannot read use-it-up foods');
+reset role;
+select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'week_use_up'), '0022 week_use_up is in the realtime publication');
+select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.week_use_up_limit()'::regprocedure)
+          and not has_function_privilege('anon', 'public.week_use_up_limit()', 'execute') and not has_function_privilege('authenticated', 'public.week_use_up_limit()', 'execute') and not has_function_privilege('public', 'public.week_use_up_limit()', 'execute'),
+          '0022 week_use_up_limit runs with an empty search_path and nobody can call it directly');
 
 select * from finish();
 rollback;
