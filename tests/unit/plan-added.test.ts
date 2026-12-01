@@ -148,6 +148,16 @@ describe('after a save that failed part way: what the screen says (R1, R2)', () 
     expect(saveNotice({ error: false, failed: [], nights: [draft('wed')], soFar: null })).toEqual({ summary: null, error: null });
   });
 
+  it('a plain failure with no drafted night left (the week came back full, say after a lost answer): no stale error', () => {
+    const planned: Night[] = [{ day: 'wed', kind: 'open', why: 'chosen' }];
+    expect(saveNotice({ error: true, failed: [], nights: [], soFar: null })).toEqual({ summary: null, error: null });
+    expect(saveNotice({ error: true, failed: [], nights: planned, soFar: null }).error).toBeNull();
+    expect(saveNotice({ error: true, failed: [], nights: [], soFar }).summary).toEqual({ strong: 'Added 1 dinner.', rest: null });
+    expect(saveNotice({ error: true, failed: [], nights: [], soFar }).error).toBeNull();
+    // While a drafted night is still there to add, the failure is said.
+    expect(saveNotice({ error: true, failed: [], nights: [draft('fri')], soFar }).error).toBe('That didn’t save. Try again.');
+  });
+
   it('the week is reloaded when any night was added, skipped or already planned', () => {
     const none = { added: [], skipped: [], alreadyPlanned: [], dropped: ['mon' as const] };
     expect(changedWeek(none)).toBe(false);

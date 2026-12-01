@@ -115,7 +115,8 @@ export const changedWeek = (r: AddedSoFar): boolean => r.added.length > 0 || r.s
 /**
  * What the screen says after a try that failed: the dinners that went in, and the error. A failed recipe save names
  * only its nights still drafted; with none left (left open, or gone) there is no error, so Use is never stuck under a
- * stale banner (R1). Any other failure, or a failed save with nothing added, says the plain line.
+ * stale banner (R1). Any other failure, or a failed save with nothing added, says the plain line while a night is still
+ * drafted to add.
  */
 export function saveNotice(o: { error: boolean; failed: Day[]; nights: Night[]; soFar: AddedSoFar | null }): {
   summary: { strong: string; rest: string | null } | null;
@@ -123,8 +124,10 @@ export function saveNotice(o: { error: boolean; failed: Day[]; nights: Night[]; 
 } {
   const summary = o.soFar && o.soFar.added.length > 0 ? addedLine({ ...o.soFar, added: o.soFar.added.map((a) => a.day) }) : null;
   if (!o.error) return { summary, error: null };
-  if (o.failed.length === 0) return { summary, error: PLAN_COPY.saveFailed };
   const drafted = new Set(o.nights.filter((n) => n.kind === 'draft').map((n) => n.day));
+  // With no drafted night left (the week came back full, as after an answer lost on the way back), there is nothing to
+  // try again: the error would only sit over a Use that is off.
+  if (o.failed.length === 0) return { summary, error: drafted.size > 0 ? PLAN_COPY.saveFailed : null };
   const left = o.failed.filter((d) => drafted.has(d));
   if (left.length === 0) return { summary, error: null };
   return { summary, error: summary ? notSavedLine(left) : PLAN_COPY.saveFailed };
