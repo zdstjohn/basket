@@ -226,15 +226,19 @@ const PAGE = {
   allowMissingType: true,
 };
 
-/** Fetches a public web page for recipe import (see `fetchGuarded`). */
+/**
+ * Fetches a public web page for recipe import (see `fetchGuarded`). It follows a redirect anywhere public, even into
+ * spoonacular.com, so a caller that must keep no facts from there passes `onFinalUrl` and judges the address it reports.
+ */
 export async function fetchRecipePage(
   url: string,
-  opts: { timeoutMs?: number; maxBytes?: number } = {},
+  opts: { timeoutMs?: number; maxBytes?: number; onFinalUrl?: (url: string) => void } = {},
 ): Promise<string> {
   const bytes = await fetchGuarded(url, {
     ...PAGE,
     timeoutMs: opts.timeoutMs ?? 8000,
     maxBytes: opts.maxBytes ?? 2 * 1024 * 1024,
+    onFinalUrl: opts.onFinalUrl,
   });
   return new TextDecoder('utf-8').decode(bytes);
 }

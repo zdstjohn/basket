@@ -1,6 +1,6 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
-import { fetchRecipePage } from '../import-url';
+import { fetchRecipePageAt } from '../import-url';
 import { extractRecipeJsonLd } from '../jsonld';
 import { siteForHost } from '../sites';
 import { sortByLoved } from './loved';
@@ -17,7 +17,8 @@ const TOP_UP_BELOW = 4;
 const PAGE_TIMEOUT_MS = 5000;
 
 async function toOption(hit: { url: string; title: string }, siteName: string): Promise<RecipeOption | null> {
-  const html = await fetchRecipePage(hit.url, { timeoutMs: PAGE_TIMEOUT_MS });
+  // Never requests spoonacular.com, not even on a redirect hop: that page is dropped (blocked_host).
+  const { html } = await fetchRecipePageAt(hit.url, { timeoutMs: PAGE_TIMEOUT_MS });
   const recipe = extractRecipeJsonLd(html, hit.url);
   if (!recipe || !recipe.image) return null;
   return clampOption({

@@ -9,6 +9,8 @@ vi.mock('@/lib/recipes/search/provider', async (orig) => ({
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
   fetchRecipePage: (...a: unknown[]) => fetchPage(...a),
+  // The refusing reader answers what the page mock answers, at the address asked for.
+  fetchRecipePageAt: async (...a: unknown[]) => ({ html: await fetchPage(...a), finalUrl: a[0] }),
 }));
 
 import { searchSites } from '@/lib/recipes/search';

@@ -219,7 +219,12 @@ export async function draftFromText(
   let draft: RecipeDraft;
 
   if (/^https?:\/\//i.test(value)) {
-    const html = await fetchRecipePage(value);
+    let finalUrl = value;
+    const html = await fetchRecipePage(value, {
+      onFinalUrl: (u) => {
+        finalUrl = u;
+      },
+    });
     const recipe = extractRecipeJsonLd(html, value);
     if (!recipe || !recipe.name) throw new UnreadableError();
     let host = value;
@@ -236,8 +241,9 @@ export async function draftFromText(
         structured: null,
         sourceUrl: value,
         photo: recipe.image ? { url: recipe.image, credit: host, creditUrl: value } : null,
-        // A Spoonacular page is kept as its id, title and image only, as a search option from it is (optionFacts).
-        facts: isSpoonacularUrl(value)
+        // A Spoonacular page is kept as its id, title and image only, as a search option from it is (optionFacts):
+        // a link pasted from there, or one that redirected there (judged by the address finally read).
+        facts: isSpoonacularUrl(value) || isSpoonacularUrl(finalUrl)
           ? { ...cleanFacts({}), method: cookMethod(recipe.name, null) }
           : pageFacts(recipe.name, { ...recipe, likes: null }),
       },
