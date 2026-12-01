@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -7,22 +8,50 @@ import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
-import { budgetSwapLine, meterNote, PLAN_COPY, reasonLine } from "@/lib/domain/plan-words";
+// `useLine` is renamed on import: it is not a hook, and the hooks rule goes by the name.
+import { budgetSwapLine, meterNote, PLAN_COPY, reasonLine, useLine as toAddLine, type WordsCtx } from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
 import type { Day } from "@/lib/domain/weeks";
-import { screenEnd } from "@/lib/ui";
+import { barBottom, screenEnd } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { NewRecipesControl } from "./NewRecipesControl";
 import { PlanNight, type PlanNightProps } from "./PlanNight";
-import { usePlanDraft } from "./usePlanDraft";
+import { usePlanDraft, type PlanMeal } from "./usePlanDraft";
+import { WhySheet } from "./WhySheet";
 
 type Plan = ReturnType<typeof usePlanDraft>;
+type DraftNight = Extract<NonNullable<Plan["session"]>["nights"][number], { kind: "draft" }>;
+
+/** What a drafted night's words are made from: the reason line on the card and the lists in Why this dinner. */
+function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsCtx {
+  const drafts = (plan.session?.nights ?? []).filter((n) => n.kind === "draft");
+  const most = Math.max(...drafts.map((n) => (n.kind === "draft" && n.addsCents !== null ? n.addsCents : -1)));
+  return {
+    day,
+    people: plan.people,
+    verdict: latestAnswer(plan.verdicts, night.mealId),
+    lastHad: lastHad(plan.dinners, night.mealId, plan.today),
+    minutes: pm.facts.totalMinutes,
+    loved: night.isNew ? popularity(pm.facts) : null,
+    drafted: drafts.length,
+    priciest: night.addsCents !== null && night.addsCents === most,
+  };
+}
+
+/** The drafted night on `day` and its meal, while there is one. */
+function draftOn(plan: Plan, day: Day): { night: DraftNight; pm: PlanMeal } | null {
+  if (plan.session?.findingDays.includes(day)) return null;
+  const night = plan.session?.nights.find((n) => n.day === day);
+  if (!night || night.kind !== "draft") return null;
+  const pm = plan.meals.get(night.mealId);
+  return pm ? { night, pm } : null;
+}
 
 /** What one night shows, from the week as it is and the draft. */
-function nightProps(plan: Plan, day: Day): PlanNightProps {
+function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightProps {
   const { session, meals, people, slot, weekMeals } = plan;
   const busy = plan.busy.includes(day);
 
@@ -50,8 +79,6 @@ function nightProps(plan: Plan, day: Day): PlanNightProps {
 
   const pm = meals.get(night.mealId);
   if (!pm) return { kind: "past", day };
-  const drafts = session.nights.filter((n) => n.kind === "draft");
-  const most = Math.max(...drafts.map((n) => (n.kind === "draft" && n.addsCents !== null ? n.addsCents : -1)));
   const minutes = pm.facts.totalMinutes;
   return {
     kind: "draft",
@@ -59,16 +86,7 @@ function nightProps(plan: Plan, day: Day): PlanNightProps {
     busy,
     name: pm.meal.name,
     photo: pm.photo,
-    reason: reasonLine(night.points, {
-      day,
-      people,
-      verdict: latestAnswer(plan.verdicts, night.mealId),
-      lastHad: lastHad(plan.dinners, night.mealId, plan.today),
-      minutes,
-      loved: night.isNew ? popularity(pm.facts) : null,
-      drafted: drafts.length,
-      priciest: night.addsCents !== null && night.addsCents === most,
-    }),
+    reason: reasonLine(night.points, wordsCtx(plan, day, night, pm)),
     note: [dayNote(pm.meal, people, null, pm.sourceUrl), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
       .join(" · "),
@@ -77,6 +95,7 @@ function nightProps(plan: Plan, day: Day): PlanNightProps {
     exhausted: night.exhausted === true,
     slot,
     onTryAnother: () => plan.tryAnother(day),
+    onWhy: () => onWhy(day),
   };
 }
 
@@ -87,6 +106,12 @@ export function PlanScreen({ household }: { household: Household }) {
   const drafted = session ? session.nights.filter((n) => n.kind === "draft").length : 0;
   const swapLine = session ? budgetSwapLine(session.budgetSwapped) : null;
   const firstOpen = plan.open[0];
+  const [whyDay, setWhyDay] = useState<Day | null>(null);
+  const why = whyDay ? draftOn(plan, whyDay) : null;
+  const showBar = state === "ready" && session !== null;
+  // After a budget swap traded a new recipe away, the shortfall is the swap's, said by its own line: not "no new recipe".
+  const swappedNew = session !== null && session.spent.length > 0 && session.budgetSwapped.length > 0;
+  const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : toAddLine(drafted);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -110,7 +135,7 @@ export function PlanScreen({ household }: { household: Household }) {
         }
       />
 
-      <div className={`bk-gutter flex flex-col gap-4 pt-2 ${screenEnd}`}>
+      <div className={`bk-gutter flex flex-col gap-4 pt-2 ${showBar ? "pb-8" : screenEnd}`}>
         {state === "error" && <ErrorBanner message={PLAN_COPY.loadFailed} actionLabel="Try again" onAction={plan.retry} />}
         {state === "offline" && <ErrorBanner message={PLAN_COPY.offlineOpen} actionLabel="Try again" onAction={plan.retry} />}
 
@@ -159,16 +184,54 @@ export function PlanScreen({ household }: { household: Household }) {
               </p>
             </div>
 
-            <NewRecipesControl count={session.newCount} none={session.newState === "none"} onChange={plan.setNewCount} />
+            <NewRecipesControl count={session.newCount} none={session.newState === "none" && !swappedNew} onChange={plan.setNewCount} />
 
             <ol aria-label="Dinners" className="flex flex-col gap-2">
               {plan.days.map((d) => (
-                <PlanNight key={d} {...nightProps(plan, d)} />
+                <PlanNight key={d} {...nightProps(plan, d, setWhyDay)} />
               ))}
             </ol>
           </>
         )}
       </div>
+
+      {showBar && (
+        <>
+          <div className="mt-auto" />
+          <div className={barBottom}>
+            <div className="flex flex-col gap-2 pb-2">
+              {plan.saveError && <ErrorBanner message={PLAN_COPY.saveFailed} />}
+              <Button
+                variant="main"
+                className="disabled:opacity-45"
+                disabled={!plan.canUse || plan.offline || drafted === 0}
+                busy={plan.saving}
+                busyLabel="Adding…"
+                aria-describedby="plan-use-note"
+                onClick={() => void plan.use()}
+              >
+                Use this week
+              </Button>
+              <p id="plan-use-note" className="text-center text-small text-ink-soft">
+                {useNote}
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+
+      {whyDay && why && (
+        <WhySheet
+          day={whyDay}
+          night={why.night}
+          meal={why.pm}
+          people={plan.people}
+          ctx={wordsCtx(plan, whyDay, why.night, why.pm)}
+          onTryAnother={() => plan.tryAnother(whyDay)}
+          onLeaveOpen={() => plan.leaveOpen(whyDay)}
+          onClose={() => setWhyDay(null)}
+        />
+      )}
     </div>
   );
 }

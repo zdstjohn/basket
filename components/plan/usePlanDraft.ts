@@ -1,8 +1,10 @@
 "use client";
 
 // Plan my week's draft: thin wiring around the pure session (lib/plan/session.ts). It reads, it asks for prices and
-// new recipes, and it keeps the draft on this phone. Nothing here writes to the database: that waits for "Use this week".
+// new recipes, and it keeps the draft on this phone. Nothing here writes to the database until "Use this week"
+// (`addDraftToWeek`, lib/plan/use.ts).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ApiFailure, draftFromOption, newRecipes } from "@/components/add-meal/api";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekData } from "@/components/useWeekData";
@@ -22,12 +24,14 @@ import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
-import { loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
+import { markAdded } from "@/lib/plan/added";
+import { clearStored, loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
 import {
   decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines, withMatches,
 } from "@/lib/plan/flow";
 import { canUse, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
+import { addDraftToWeek } from "@/lib/plan/use";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { siteName } from "@/lib/recipes/sites";
 import { buildList, useWeekList } from "@/lib/useWeekList";
@@ -217,10 +221,11 @@ export function usePlanDraft(household: Household) {
     dispatch({ type: "reloaded", base });
   }, [hasSession, base, data, pool]);
 
-  // Save after every change, on this phone only.
+  // Save after every change, on this phone only; never again once "Use this week" has gone through.
+  const used = useRef(false);
   useEffect(() => {
     const week = latest.current.data?.week.week_start;
-    if (session && week) saveStored(household.id, toStored(session, week, todayIn(household.time_zone)));
+    if (session && week && !used.current) saveStored(household.id, toStored(session, week, todayIn(household.time_zone)));
   }, [session, household.id, household.time_zone]);
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -400,6 +405,51 @@ export function usePlanDraft(household: Household) {
   }, [reload, readPool, listReload]);
 
   // ---------------------------------------------------------------------------------------------------------------
+  // "Use this week": the one write. A ref set on entry, not only state, so a fast double tap runs once (P3).
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const usingNow = useRef(false);
+  // Recipes saved by an earlier try, before the `saved` event has reached the session: a retry never saves twice.
+  const savedNow = useRef<Record<string, string>>({});
+  const addToWeek = useCallback(async () => {
+    const { session: s, data: d, offline: off } = latest.current;
+    if (usingNow.current || !s || !d || off || !canUse(s) || !s.nights.some((n) => n.kind === "draft")) return;
+    usingNow.current = true;
+    setSaving(true);
+    setSaveError(false);
+    // The drafts by new-recipe id; the recipe page's own link is the one stored.
+    const fresh = new Map(
+      s.fresh.map((f) => [`new:${urlKey(f.option.url)}`, { ...f.draft, sourceUrl: f.draft.sourceUrl ?? f.option.url }] as const),
+    );
+    try {
+      const result = await addDraftToWeek(sb, {
+        householdId: household.id,
+        weekId: d.week.id,
+        weekStart: d.week.week_start,
+        today: todayIn(household.time_zone),
+        slot,
+        nights: s.nights,
+        fresh,
+        savedByUrl: { ...s.savedByUrl, ...savedNow.current },
+        onSaved: (url, mealId) => {
+          savedNow.current = { ...savedNow.current, [url]: mealId };
+          dispatch({ type: "saved", url, mealId });
+        },
+      });
+      used.current = true;
+      clearStored(household.id, d.week.week_start);
+      markAdded({ added: result.added, skipped: result.skipped, alreadyPlanned: result.alreadyPlanned, dropped: result.dropped });
+      router.replace("/week");
+    } catch {
+      // The draft stays, and so does every recipe already saved: Try again adds the rest.
+      setSaveError(true);
+      setSaving(false);
+      usingNow.current = false;
+    }
+  }, [sb, household.id, household.time_zone, slot, router]);
+
+  // ---------------------------------------------------------------------------------------------------------------
   // What the screen shows.
   const totals = useMemo(() => {
     if (!raw || !base) return { cents: 0, unpriced: 0 };
@@ -441,6 +491,10 @@ export function usePlanDraft(household: Household) {
     offline,
     /** "Use this week" waits while new recipes are being found (P12). */
     canUse: session !== null && canUse(session),
+    /** "Use this week". Runs once at a time; does nothing offline, while finding or with no dinner drafted. */
+    use: addToWeek,
+    saving,
+    saveError,
     tryAnother,
     leaveOpen,
     setNewCount,
