@@ -83,9 +83,18 @@ export function weekFoods(
  */
 export function sharedFoods(o: RecipeOption, foods: string[]): string[] {
   const lines = o.ingredients.length > 0 ? o.ingredients : (o.structured ?? []).map((l) => l.canonical);
+  return sharedIn(lines, foods);
+}
+
+/**
+ * The `foods` these ingredient lines use, in `foods` order; basics are skipped unless keepBasics.
+ * sharedFoods(o, f) === sharedIn(linesOf(o), f). Same rules as sharedFoods: whole words, singular or plural,
+ * longest food name first, and a qualifier next to a food makes a different food.
+ */
+export function sharedIn(lines: string[], foods: string[], o: { keepBasics?: boolean } = {}): string[] {
   if (lines.length === 0 || foods.length === 0) return [];
   const wanted = foods
-    .map((food, index) => ({ food, index, w: isBasic(food) ? [] : words(food) }))
+    .map((food, index) => ({ food, index, w: !o.keepBasics && isBasic(food) ? [] : words(food) }))
     .filter((f) => f.w.length > 0)
     .sort((a, b) => b.w.length - a.w.length || a.index - b.index);
   const lineWords = lines.map(words);

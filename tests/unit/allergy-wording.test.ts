@@ -28,6 +28,9 @@ const strict = [
   'lib/domain/plan-words.ts',
   // Plan my week says nothing about allergies: it simply never offers those dinners.
   ...sourceFiles('components/plan'),
+  // Use it up lists allergen dinners with their flags; its words never sound like a guarantee.
+  'lib/use-up/match.ts',
+  'lib/use-up/words.ts',
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
