@@ -16,10 +16,6 @@ export const PLAN_COLUMNS =
   'photo_credit, photo_credit_url, photo_path, photo_preview, photo_url, photo_width, source_url, times_planned, ' +
   'facts_checked_at, likes, make_ahead, method, person_changes, rating, rating_count, total_minutes';
 
-// TODO(Task 1): drop this cast once the committed `Database` types carry `meals.is_regular`.
-/** A row as read here: no `steps`, and `is_regular` may be missing before phase (c)'s migration. */
-type PlanRow = Omit<MealRow, 'steps'> & { is_regular?: boolean | null };
-
 /** Every saved meal that could be planned: favorites and any meal planned before. Named columns, never `steps`. Newest first, at most 500. */
 export async function listPlanMeals(sb: Sb, householdId: string): Promise<MealRow[]> {
   const { data, error } = await sb
@@ -30,8 +26,7 @@ export async function listPlanMeals(sb: Sb, householdId: string): Promise<MealRo
     .order('created_at', { ascending: false })
     .limit(500);
   if (error) throw new Error(error.message);
-  // Fails closed: anything but a stored `true` is not a regular.
-  return ((data ?? []) as unknown as PlanRow[]).map((row) => ({ ...row, is_regular: row.is_regular === true, steps: null }) as MealRow);
+  return (data ?? []).map((row): MealRow => ({ ...row, steps: null }));
 }
 
 export interface AddResult {

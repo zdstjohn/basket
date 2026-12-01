@@ -11,6 +11,7 @@ export const tacosRow: MealRow = {
   veg_swap: tacos.vegSwap as unknown as MealRow['veg_swap'],
   everyone_vegetarian: false,
   is_favorite: false,
+  is_regular: false,
   photo_credit: null,
   photo_credit_url: null,
   photo_path: null,

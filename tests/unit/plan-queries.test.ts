@@ -289,12 +289,6 @@ describe('listPlanMeals', () => {
     expect(res).toEqual([{ id: 'a', name: 'Tacos', is_regular: true, steps: null }]);
   });
 
-  it('reads a row with no is_regular as not a regular', async () => {
-    const { sb } = stub(() => ({ data: [{ id: 'a' }] }));
-    const [row] = await listPlanMeals(sb, 'h1');
-    expect((row as { is_regular?: unknown }).is_regular).toBe(false);
-  });
-
   it('throws when the read fails', async () => {
     const { sb } = stub(() => ({ error: { message: 'down' } }));
     await expect(listPlanMeals(sb, 'h1')).rejects.toThrow('down');
@@ -304,8 +298,7 @@ describe('listPlanMeals', () => {
 describe('PLAN_COLUMNS', () => {
   // Every field of the committed meals Row except steps. A column added to the Row type makes this object fail
   // typecheck until it is listed here, and the test below then fails until PLAN_COLUMNS reads it.
-  // is_regular is checked on its own: it arrives with Task 1's types. TODO(Task 1): fold it in here.
-  const planned: Record<Exclude<keyof MealRow, 'steps' | 'is_regular'>, true> = {
+  const planned: Record<Exclude<keyof MealRow, 'steps'>, true> = {
     id: true,
     created_at: true,
     household_id: true,
@@ -315,6 +308,7 @@ describe('PLAN_COLUMNS', () => {
     veg_swap: true,
     everyone_vegetarian: true,
     is_favorite: true,
+    is_regular: true,
     photo_credit: true,
     photo_credit_url: true,
     photo_path: true,
@@ -333,9 +327,9 @@ describe('PLAN_COLUMNS', () => {
     total_minutes: true,
   };
 
-  it('reads every field of the meals Row except steps, and is_regular', () => {
+  it('reads every field of the meals Row except steps', () => {
     const names = PLAN_COLUMNS.split(',').map((c) => c.trim());
-    expect(names.filter((n) => !(n in planned)).sort()).toEqual(['is_regular']);
+    expect(names.filter((n) => !(n in planned))).toEqual([]);
     expect(Object.keys(planned).filter((k) => !names.includes(k))).toEqual([]);
     expect(new Set(names).size).toBe(names.length);
   });

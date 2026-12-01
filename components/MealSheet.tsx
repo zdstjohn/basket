@@ -40,16 +40,6 @@ import { dayName } from "@/lib/week/format";
 import { swapDoubleLine, takeOffNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 
-type MealsUpdate = Database["public"]["Tables"]["meals"]["Update"];
-// TODO(Task 1): `is_regular` lands in lib/db/types.ts with migration 0021. Until then it is read and written through
-// these two narrow helpers: a row without the column reads as not a regular, and the write fails (and is said) on a
-// database without it. Once Task 1 is in, `meal.is_regular` and `updateMeal(sb, id, { is_regular })` replace them.
-const isRegular = (meal: MealRow): boolean => (meal as MealRow & { is_regular?: unknown }).is_regular === true;
-const regularPatch = (on: boolean): MealsUpdate => {
-  const patch: MealsUpdate & { is_regular: boolean } = { is_regular: on };
-  return patch;
-};
-
 /** A planned dinner opened from the week: photo, link to the recipe, leftovers, favorite, take it off. */
 export function MealSheet({
   sb,
@@ -140,7 +130,7 @@ export function MealSheet({
   const source = siteName(meal.source_url);
   const credit = !meal.photo_path && meal.photo_url ? meal.photo_credit : null;
   // "A regular" flips at once; a failed save snaps it back to what the meal says.
-  const saved = isRegular(meal);
+  const saved = meal.is_regular;
   const [regular, setRegular] = useState(saved);
   const [seen, setSeen] = useState(saved);
   if (seen !== saved) {
@@ -316,7 +306,7 @@ export function MealSheet({
               void run(async () => {
                 setRegular(on);
                 try {
-                  await updateMeal(sb, meal.id, regularPatch(on));
+                  await updateMeal(sb, meal.id, { is_regular: on });
                 } catch (e) {
                   setRegular(!on);
                   throw e;

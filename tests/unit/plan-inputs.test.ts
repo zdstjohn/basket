@@ -81,8 +81,8 @@ describe('freshFoods', () => {
 
 describe('rowCandidate', () => {
   it('reads the regular flag', () => {
-    expect(rowCandidate({ ...tacosRow, is_regular: true } as MealRow).regular).toBe(true);
-    expect(rowCandidate({ ...tacosRow, is_regular: false } as MealRow).regular).toBe(false);
+    expect(rowCandidate({ ...tacosRow, is_regular: true }).regular).toBe(true);
+    expect(rowCandidate({ ...tacosRow, is_regular: false }).regular).toBe(false);
   });
 
   it('25 minutes is quick by minutes; no facts is not quick', () => {

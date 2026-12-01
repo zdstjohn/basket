@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(313);
+select plan(319);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -841,6 +841,23 @@ select ok(not has_function_privilege('anon', 'public.people_touch()', 'execute')
 select ok((select 'search_path=""' = any(proconfig) from pg_catalog.pg_proc where oid = 'public.people_food_lists_check()'::regprocedure),
           '0019 people_food_lists_check runs with an empty search_path');
 select ok(not has_function_privilege('anon', 'public.people_food_lists_check()', 'execute') and not has_function_privilege('authenticated', 'public.people_food_lists_check()', 'execute') and not has_function_privilege('public', 'public.people_food_lists_check()', 'execute'), '0019 people_food_lists_check is not callable by anon or signed-in people');
+
+-- 0021: a household marks its own dinner as a regular, and only its own.
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select is(pg_temp.rows_changed($q$update public.meals set is_regular = true where id = (select v::uuid from t_kv where k = 'M_A')$q$), 1, '0021 A marks an HA meal as a regular');
+select is((select is_regular from public.meals where id = (select v::uuid from t_kv where k = 'M_A')), true, '0021 the regular mark reads back');
+select is(pg_temp.rows_changed($q$update public.meals set is_regular = true where id = (select v::uuid from t_kv where k = 'M_B')$q$), 0, '0021 A changes no HB meal');
+reset role;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select is((select is_regular from public.meals where id = (select v::uuid from t_kv where k = 'M_B')), false, '0021 the HB meal is still not a regular');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$update public.meals set is_regular = true$q$, '42501', null, '0021 anon cannot mark a meal as a regular');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+insert into public.meals (household_id, name) values ((select v::uuid from t_kv where k = 'HA'), 'M-A-0021');
+select is((select is_regular from public.meals where name = 'M-A-0021'), false, '0021 a new meal is not a regular');
+reset role;
 
 select * from finish();
 rollback;

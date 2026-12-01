@@ -425,6 +425,7 @@ export type Database = {
           id: string
           ingredients: Json
           is_favorite: boolean
+          is_regular: boolean
           likes: number | null
           make_ahead: boolean
           method: string | null
@@ -453,6 +454,7 @@ export type Database = {
           id?: string
           ingredients?: Json
           is_favorite?: boolean
+          is_regular?: boolean
           likes?: number | null
           make_ahead?: boolean
           method?: string | null
@@ -481,6 +483,7 @@ export type Database = {
           id?: string
           ingredients?: Json
           is_favorite?: boolean
+          is_regular?: boolean
           likes?: number | null
           make_ahead?: boolean
           method?: string | null

@@ -48,15 +48,12 @@ export function freshFoods(meal: Meal): string[] {
   return out;
 }
 
-/** `is_regular` arrives with phase (c)'s migration; a row read before it has none (not a regular). */
-type PoolRow = MealRow & { is_regular?: boolean | null };
-
 export function rowCandidate(row: MealRow): PlanCandidate {
   const meal = toMeal(row);
   return {
     meal,
     sourceUrl: row.source_url,
-    regular: (row as PoolRow).is_regular === true,
+    regular: row.is_regular,
     quick: mealQuick(row),
     minutes: toFacts(row).totalMinutes,
     foods: freshFoods(meal),

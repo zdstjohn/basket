@@ -50,3 +50,6 @@ next-env.d.ts
 
 # proof output
 /proof-out/
+
+# superpowers working notes (never committed)
+/.superpowers/
