@@ -10,6 +10,9 @@ import locations from '@/tests/fixtures/kroger/locations-98402.json';
 import milk from '@/tests/fixtures/kroger/products-milk.json';
 import oliveOil from '@/tests/fixtures/kroger/products-olive-oil.json';
 import rolledOats from '@/tests/fixtures/kroger/products-rolled-oats.json';
+import saleBellPeppers from '@/tests/fixtures/kroger/products-sale-bell-peppers.json';
+import saleChickenThighs from '@/tests/fixtures/kroger/products-sale-chicken-thighs.json';
+import salePenne from '@/tests/fixtures/kroger/products-sale-penne.json';
 
 /** Stand-ins for the two Kroger responses (KROGER_FAKE=1), served from tests/fixtures/kroger. */
 export const fakeLocationsResponse = (zip: string): unknown => (zip === '98402' ? locations : empty);
@@ -27,9 +30,20 @@ const BY_KEYWORD: [string, unknown][] = [
   ['rolled oats', rolledOats],
 ];
 
-export const fakeProductsResponse = (term: string): unknown => {
+/** Fred Meyer Tacoma-Sprague: the one fake store with sales of its own. */
+export const FAKE_SALE_STORE = '70100112';
+
+// Three real sales here (chicken thighs, bell peppers, and milk from BY_KEYWORD); penne is 5% off, which is not a sale.
+const SALE_BY_KEYWORD: [string, unknown][] = [
+  ['chicken thigh', saleChickenThighs],
+  ['bell pepper', saleBellPeppers],
+  ['penne', salePenne],
+];
+
+export const fakeProductsResponse = (term: string, locationId?: string): unknown => {
   const t = term.toLowerCase();
-  return BY_KEYWORD.find(([k]) => t.includes(k))?.[1] ?? empty;
+  const find = (list: [string, unknown][]) => list.find(([k]) => t.includes(k))?.[1];
+  return (locationId === FAKE_SALE_STORE ? find(SALE_BY_KEYWORD) : undefined) ?? find(BY_KEYWORD) ?? empty;
 };
 
 /** The one product the fake cart refuses, so the "some items were rejected" path can be run without Kroger. */

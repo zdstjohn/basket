@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "productId": "0020000000101",
+      "description": "Heritage Farm Boneless Skinless Chicken Thighs",
+      "brand": "Heritage Farm",
+      "images": [],
+      "items": [
+        {
+          "itemId": "0020000000101",
+          "size": "1 lb",
+          "soldBy": "WEIGHT",
+          "price": {
+            "regular": 3.99,
+            "promo": 2.99
+          },
+          "inventory": {
+            "stockLevel": "HIGH"
+          }
+        }
+      ],
+      "upc": "0020000000101"
+    }
+  ]
+}

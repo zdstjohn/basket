@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "productId": "0000000004065",
+      "description": "Green Bell Pepper",
+      "brand": "Fresh Produce",
+      "images": [],
+      "items": [
+        {
+          "itemId": "0000000004065",
+          "size": "each",
+          "soldBy": "UNIT",
+          "price": {
+            "regular": 1.29,
+            "promo": 0.79
+          },
+          "inventory": {
+            "stockLevel": "HIGH"
+          }
+        }
+      ],
+      "upc": "0000000004065"
+    }
+  ]
+}

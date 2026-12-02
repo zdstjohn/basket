@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import chicken from '../fixtures/kroger/products-chicken-thighs.json';
 import locations from '../fixtures/kroger/locations-98402.json';
+import empty from '../fixtures/kroger/products-empty.json';
 
 vi.mock('@/lib/kroger/token', async (orig) => ({
   ...(await orig<typeof import('@/lib/kroger/token')>()),
   getKrogerToken: async () => 'tok',
 }));
 
+import { FAKE_SALE_STORE, fakeProductsResponse } from '@/lib/kroger/fake';
 import { findLocations } from '@/lib/kroger/locations';
 import { searchProducts, toCandidates } from '@/lib/kroger/products';
 
@@ -77,6 +79,56 @@ describe('KROGER_FAKE=1', () => {
     expect(found[0]?.name).toBe('Heritage Farm Boneless Skinless Chicken Thighs');
     expect(found[0]?.imageUrl).toMatch(/^https:\/\/www\.kroger\.com\//);
     expect(await searchProducts('unobtainium', '70100390')).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the fake sale store (Tacoma-Sprague)', () => {
+  const dataOf = (body: unknown) => (body as { data: Parameters<typeof toCandidates>[0] }).data;
+
+  it('is Tacoma-Sprague', () => {
+    expect(FAKE_SALE_STORE).toBe('70100112');
+  });
+
+  it('puts chicken thighs on sale there', () => {
+    const found = toCandidates(dataOf(fakeProductsResponse('chicken thighs', FAKE_SALE_STORE)), 'chicken thighs');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      upc: '0020000000101', name: 'Heritage Farm Boneless Skinless Chicken Thighs', sizeText: '1 lb', soldBy: 'WEIGHT',
+      regularCents: 399, promoCents: 299, relevant: true, inStock: true, imageUrl: null,
+    });
+  });
+
+  it('puts bell peppers and penne (5% off) on sale there', () => {
+    const peppers = toCandidates(dataOf(fakeProductsResponse('bell peppers', FAKE_SALE_STORE)), 'bell peppers');
+    expect(peppers).toEqual([expect.objectContaining({ upc: '0000000004065', name: 'Green Bell Pepper', sizeText: 'each', regularCents: 129, promoCents: 79, relevant: true })]);
+    const penne = toCandidates(dataOf(fakeProductsResponse('penne pasta', FAKE_SALE_STORE)), 'pasta');
+    expect(penne).toEqual([expect.objectContaining({ upc: '0001111085001', name: 'Kroger Penne Pasta', sizeText: '16 oz', regularCents: 199, promoCents: 189, relevant: true })]);
+  });
+
+  it('serves the live milk fixture there too', () => {
+    const milk = toCandidates(dataOf(fakeProductsResponse('milk', FAKE_SALE_STORE)), 'milk');
+    expect(milk.find((c) => c.name === 'Kroger Vitamin D Whole Milk')).toMatchObject({ regularCents: 299, promoCents: 249 });
+  });
+
+  it('leaves every other store, and no store, as it was', () => {
+    expect(fakeProductsResponse('chicken thighs', '70100390')).toEqual(chicken);
+    expect(fakeProductsResponse('chicken thighs')).toEqual(chicken);
+    expect(fakeProductsResponse('bell pepper', '70100390')).toEqual(empty);
+    expect(fakeProductsResponse('penne pasta')).toEqual(empty);
+  });
+
+  it('judges black beans by the food, not the term "canned black beans" (P6)', () => {
+    const found = toCandidates(dataOf(fakeProductsResponse('black beans')), 'black beans');
+    expect(found.find((c) => c.name === 'Simple Truth Organic Black Beans')?.relevant).toBe(true);
+  });
+
+  it('passes the store to the fake from searchProducts', async () => {
+    vi.stubEnv('KROGER_FAKE', '1');
+    const sale = toCandidates(await searchProducts('boneless chicken thighs', FAKE_SALE_STORE), 'chicken thighs');
+    expect(sale[0]).toMatchObject({ upc: '0020000000101', promoCents: 299 });
+    const plain = toCandidates(await searchProducts('boneless chicken thighs', '70100390'), 'chicken thighs');
+    expect(plain[0]).toMatchObject({ upc: '0020000000001', promoCents: null });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
