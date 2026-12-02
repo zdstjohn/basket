@@ -1,6 +1,7 @@
 import { sameAccount, type CartDiff, type CartLine, type CartSend, type Me } from '@/lib/domain/cart';
 import type { ListItem } from '@/lib/domain/list';
 import type { Recommendation } from '@/lib/domain/packages';
+import { formatMoney } from '@/lib/domain/money-input';
 
 /** Said when a send may or may not have reached the cart. The record of sends is the only memory of it. */
 export const sentCheckAdvice = (name: string) =>
@@ -128,4 +129,13 @@ export function otherCartNote(sends: CartSend[], me: Me, timeZone: string, name:
   return last.userId === me.userId
     ? `This list was sent to a different ${name} account at ${at}.`
     : `Someone else in your family sent this list to their ${name} cart at ${at}.`;
+}
+
+/**
+ * The Review "over budget" sheet title. Safeway rows are counted at Basket's estimate, so with any of them in the
+ * total the amount over is "about"; without them it is exact.
+ */
+export function overBudgetTitle(overCents: number, safewayCounted: number): string {
+  const about = safewayCounted > 0 ? 'about ' : '';
+  return `You’re ${about}${formatMoney(Math.max(0, overCents))} over your budget. Add to cart anyway?`;
 }

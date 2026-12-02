@@ -22,7 +22,7 @@ import { cartDiff, type CartLine, type CartSend, type Modality } from "@/lib/dom
 import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { sendCart } from "@/lib/list/cart-client";
-import { lastSendNote, MAX_PER_PRODUCT, otherCartNote, resendScope, reviewLines, sentCheckAdvice, sendPlan } from "@/lib/list/review";
+import { lastSendNote, MAX_PER_PRODUCT, otherCartNote, overBudgetTitle, resendScope, reviewLines, sentCheckAdvice, sendPlan } from "@/lib/list/review";
 import { subscribeHousehold } from "@/lib/realtime";
 import { barAboveNav, ghostButton, mainAction, quietLink } from "@/lib/ui";
 import { useStoreSetup } from "@/components/StoreSetup";
@@ -524,10 +524,11 @@ export function ReviewScreen({
       {asking === "over" && (
         <Sheet
           label="Over budget"
-          title={`You’re ${formatMoney(Math.max(0, totals.totalCents - household.budget_cents))} over your budget. Add to cart anyway?`}
+          title={overBudgetTitle(totals.totalCents - household.budget_cents, list.safewayCounted)}
           onClose={() => setAsking(null)}
         >
           <div className="flex flex-col gap-2 px-4 pb-4 pt-2">
+            {safewayNote(list.safewayCounted) && <p className="text-small text-ink-soft">{safewayNote(list.safewayCounted)}</p>}
             <Button
               variant="main"
               onClick={() => {
