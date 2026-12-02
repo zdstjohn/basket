@@ -62,6 +62,11 @@ export function krogerStore(locationName: string | null | undefined, cartChains:
   return { chain: 'OTHER', name: name || raw, place, canSendCart: false, cartUrl: null };
 }
 
+/** The Household account row's detail for a connected account: a store Basket can't send to says so. */
+export function connectedDetail(store: KrogerStore): string {
+  return store.canSendCart ? 'Connected' : `Connected. Basket can’t send to a ${store.name} cart yet.`;
+}
+
 function known(chain: 'FRED' | 'QFC', place: string | null, cartChains: readonly KrogerChain[]): KrogerStore {
   const canSendCart = cartChains.includes(chain);
   return { chain, name: CHAIN_NAMES[chain], place, canSendCart, cartUrl: canSendCart ? CART_URLS[chain] : null };

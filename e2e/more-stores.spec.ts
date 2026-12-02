@@ -137,7 +137,7 @@ test("QFC: connected as Fred Meyer, then switched to QFC, can still disconnect",
   const account = stores(page).getByText("QFC account");
   await expect(account).toBeVisible();
   await expect(stores(page).getByText("Fred Meyer account")).toHaveCount(0);
-  await expect(stores(page).getByText("Connected", { exact: true })).toBeVisible();
+  await expect(stores(page).getByText("Connected. Basket can’t send to a QFC cart yet.", { exact: true })).toBeVisible();
   await expect(stores(page).getByRole("link", { name: "Connect" })).toHaveCount(0);
 
   // The list still cannot send, and the review screen stays closed.
@@ -279,7 +279,7 @@ test("Safeway: a food moved there is estimated, marked as a guess, and one tap o
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toBeVisible();
 
   // The line above the button, then one tap: a new tab at the Instacart link.
-  const above = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own.";
+  const above = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own. Instacart prices often run higher than in the store.";
   await expect(page.getByText(above, { exact: true })).toBeVisible();
   const shop = page.getByRole("button", { name: "Shop on Instacart" });
   await expect(shop).toBeEnabled();

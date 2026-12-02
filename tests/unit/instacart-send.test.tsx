@@ -7,7 +7,7 @@ import type { ListItem } from "@/lib/domain/list";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ABOVE = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own.";
+const ABOVE = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own. Instacart prices often run higher than in the store.";
 const AFTER = "Opened Instacart. Pick Safeway there, then check your cart before you pay.";
 
 const item = (canonical: string, extra: Partial<ListItem> = {}): ListItem => ({

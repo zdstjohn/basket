@@ -30,7 +30,7 @@ import type { Household } from "@/lib/db/rows";
 import { formatDollars, formatExtra, parseMoneyToCents } from "@/lib/domain/money-input";
 import { householdServings } from "@/lib/domain/portions";
 import type { Person } from "@/lib/domain/types";
-import { krogerStore } from "@/lib/kroger/banner";
+import { connectedDetail, krogerStore } from "@/lib/kroger/banner";
 import { fmNotices } from "@/lib/list/fm-notices";
 import { subscribeHousehold } from "@/lib/realtime";
 import { servingsText } from "@/lib/text/typography";
@@ -359,7 +359,7 @@ export function HouseholdScreen({
                     connected ? (
                       <span className="flex items-center gap-1 text-ink">
                         <Icon icon={Check} size={18} />
-                        Connected
+                        {connectedDetail(kroger)}
                       </span>
                     ) : (
                       `You’ll sign in on ${kroger.name}’s own page. Basket never sees your password.`

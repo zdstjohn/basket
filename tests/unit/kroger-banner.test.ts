@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chainDisplayName, krogerStore } from '@/lib/kroger/banner';
+import { chainDisplayName, connectedDetail, krogerStore } from '@/lib/kroger/banner';
 
 const FM = ['FRED'] as const;
 
@@ -45,5 +45,16 @@ describe('chainDisplayName', () => {
     expect(chainDisplayName('SMITHS')).toBe('Smith’s');
     expect(chainDisplayName('FRYS')).toBe('Fry’s');
     expect(chainDisplayName('NOPE')).toBeNull();
+  });
+});
+
+describe('connectedDetail', () => {
+  it('a connected store that cannot send says so, by its display name', () => {
+    expect(connectedDetail(krogerStore('QFC - Tacoma', ['FRED']))).toBe('Connected. Basket can’t send to a QFC cart yet.');
+    expect(connectedDetail(krogerStore('Ralphs - Pasadena', ['FRED']))).toBe('Connected. Basket can’t send to a Ralphs cart yet.');
+  });
+  it('a connected store that can send just says Connected', () => {
+    expect(connectedDetail(krogerStore('Fred Meyer - Tacoma', ['FRED']))).toBe('Connected');
+    expect(connectedDetail(krogerStore('QFC - Tacoma', ['FRED', 'QFC']))).toBe('Connected');
   });
 });

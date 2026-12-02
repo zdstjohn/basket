@@ -109,6 +109,12 @@ describe("ListScreen and Instacart", () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it("says a key that is pending or not approved is not ready, and does not say to try again", () => {
+    show(true, { initialStore: "safeway", ic: "not_authorized" });
+    expect(count("Instacart isn’t ready for Basket yet.")).toBe(1);
+    expect(count("Try again in a minute")).toBe(0);
+  });
+
   it("says a too-soon second tap was not answered in time, not that Instacart is busy", () => {
     show(true, { initialStore: "safeway", ic: "slow" });
     expect(count("Instacart didn’t answer in time. Try again in a moment.")).toBe(1);

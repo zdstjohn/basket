@@ -469,12 +469,12 @@ There is no migration, so no production database tap is needed. Safeway stays hi
    - Previews can't connect to Kroger: `KROGER_REDIRECT_URI` points at the production address, so the Kroger sign-in can't return to a preview. This test therefore uses production.
    - Steps for the owner:
      1. On qfc.com, signed in with the same Kroger account, add one cheap item to the cart by hand. Then open fredmeyer.com/cart. If that item shows there too, the two banners share one cart.
-     2. In Basket, with his **Fred Meyer** store chosen and his account connected, send one cheap item from "Review and send".
+     2. In Basket, with his **Fred Meyer** store chosen and his account connected, pick **one item that is already on this week's list and that he plans to buy**, and send just that item from "Review and send".
      3. Open **qfc.com/cart**.
    - Outcomes:
      - **The Basket item is on qfc.com:** he adds `KROGER_CART_CHAINS=FRED,QFC` in Vercel (Production), redeploys, picks his QFC, and confirms the first QFC send shows on qfc.com.
      - **It is only on fredmeyer.com:** carts are per banner and the API can't reach QFC's. Leave the setting unset, and QFC stays prices-and-sales only.
-   - Either way he removes the test items. Nothing is ever ordered.
+   - Either way he **leaves the test item in the cart** and does not remove it by hand. Basket counts every item it sent as in the cart for the rest of that week and cannot read the cart back, so an item deleted by hand would show under "Already in your cart" on the real shop and be skipped. Because it is something he plans to buy anyway, nothing is lost. Nothing is ever ordered.
 6. **Safeway, development (Preview only).**
    - When Instacart gives the owner a development key, **he** adds `INSTACART_API_KEY` (Sensitive) and `INSTACART_ENV=development` in Vercel, scoped to **Preview** only.
    - The controller opens a preview of `main` and checks that the Safeway tab appears and that "Shop on Instacart" opens a `customers.dev.instacart.tools` page with the list. Never check out.

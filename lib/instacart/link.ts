@@ -65,6 +65,7 @@ export async function createShoppingListLink(
         landing_page_configuration: { partner_linkback_url: opts.linkbackUrl },
       }),
       cache: 'no-store',
+      redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {

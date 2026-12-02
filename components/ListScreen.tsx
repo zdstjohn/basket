@@ -41,7 +41,7 @@ const heading = "mb-2 mt-6 text-heading";
 
 /** What the Instacart route's `ic` means. Each says only what Basket knows: nothing was sent, or try later. */
 const IC_COPY: Record<string, string> = {
-  not_authorized: "Instacart didn’t answer. Nothing was sent. Try again in a minute.",
+  not_authorized: "Instacart isn’t ready for Basket yet.",
   unavailable: "Instacart didn’t answer. Nothing was sent. Try again in a minute.",
   refused: "Instacart couldn’t read this list. Nothing was sent.",
   busy: "Instacart is busy. Try again in a minute.",

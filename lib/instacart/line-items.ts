@@ -54,8 +54,12 @@ function measurements(q: Quantity): Measurement[] {
             : [ML_PER_TBSP, 'tablespoon'];
     return [{ quantity: usQty(q.amount / per), unit }, { quantity: whole(q.amount), unit: 'milliliter' }];
   }
-  const unit = (q.countUnit !== undefined && Object.hasOwn(COUNT_UNIT, q.countUnit) && COUNT_UNIT[q.countUnit]) || 'each';
-  return [{ quantity: whole(q.amount), unit }];
+  // A bare count, or "each", is N each. A count word Instacart has (can, bunch, head, package, ears) keeps its word.
+  if (q.countUnit === undefined || q.countUnit === 'each') return [{ quantity: whole(q.amount), unit: 'each' }];
+  if (Object.hasOwn(COUNT_UNIT, q.countUnit)) return [{ quantity: whole(q.amount), unit: COUNT_UNIT[q.countUnit] }];
+  // Any other count word (clove, slice, sprig, leaf, jar) is part of a food, not whole items: one each, and the
+  // amount stays in display_text for the family to read on Instacart.
+  return [{ quantity: 1, unit: 'each' }];
 }
 
 function toLineItem(item: SendItem): InstacartLineItem {

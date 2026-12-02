@@ -46,7 +46,22 @@ describe('toLineItems', () => {
     expect(m(count(1, 'can'))[0].unit).toBe('can');
     expect(m(count(1, 'head'))[0].unit).toBe('head');
     expect(m(count(1, 'package'))[0].unit).toBe('package');
-    for (const u of ['jar', 'clove', 'slice', 'sprig of something']) expect(m(count(3, u))).toEqual([{ quantity: 3, unit: 'each' }]);
+    expect(m(count(3, 'each'))).toEqual([{ quantity: 3, unit: 'each' }]);
+  });
+
+  it.each([
+    ['cloves', 'clove', 3, '3 cloves'],
+    ['slices', 'slice', 8, '8 slices'],
+    ['sprigs', 'sprig', 4, '4 sprigs'],
+    ['leaves', 'leaf', 6, '6 leaves'],
+    ['a jar', 'jar', 2, '2 jars'],
+  ])('count word %s is sent as 1 each, with the amount kept in display_text', (_label, unit, n, words) => {
+    expect(one(count(n, unit), 'garlic', words)).toEqual({
+      name: 'garlic', display_text: `${words} garlic`, line_item_measurements: [{ quantity: 1, unit: 'each' }] });
+  });
+
+  it('a plain count (no count word) stays N each', () => {
+    expect(one(count(7), 'eggs', '7')).toEqual({ name: 'eggs', display_text: '7 eggs', line_item_measurements: [{ quantity: 7, unit: 'each' }] });
   });
 
   it('a vague note sends one of the food, named alone', () => {

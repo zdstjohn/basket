@@ -56,6 +56,7 @@ describe('createShoppingListLink', () => {
     expect(url).toBe('https://connect.dev.instacart.tools/idp/v1/products/products_link');
     expect(init.method).toBe('POST');
     expect(init.cache).toBe('no-store');
+    expect(init.redirect).toBe('error');
     expect(init.signal).toBeInstanceOf(AbortSignal);
     expect(init.headers).toEqual({ Authorization: `Bearer ${KEY}`, Accept: 'application/json', 'Content-Type': 'application/json' });
     expect(JSON.parse(init.body)).toEqual({ title: 'Basket shopping list', link_type: 'shopping_list', expires_in: 7,

@@ -7,7 +7,7 @@ import { formatQuantity } from "@/lib/domain/units";
 /** The route takes at most 40 characters of amount words per row. */
 const MAX_TEXT = 40;
 
-const ABOVE = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own.";
+const ABOVE = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own. Instacart prices often run higher than in the store.";
 const AFTER = "Opened Instacart. Pick Safeway there, then check your cart before you pay.";
 
 /** The row's amount words: every part, joined with " + ", or the main amount when that would be too long. */
