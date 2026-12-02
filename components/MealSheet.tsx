@@ -10,6 +10,7 @@ import { DislikeBox } from "@/components/flags/DislikeBox";
 import { StartCooking } from "@/components/cook/StartCooking";
 import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
+import { AheadLine } from "@/components/prep/AheadLine";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -54,6 +55,7 @@ export function MealSheet({
   mealNames,
   weekDays,
   busyDays,
+  dinnerTime,
   onClose,
   onNotice,
   onChanged,
@@ -71,6 +73,8 @@ export function MealSheet({
   mealNames: Record<string, string>;
   weekDays: Day[];
   busyDays: Day[];
+  /** The household's dinner time as "HH:MM" (dinnerClock). */
+  dinnerTime: string;
   onClose: () => void;
   /** A line for the week to show once this sheet is gone (e.g. the dinner vanished). */
   onNotice?: (text: string) => void;
@@ -272,6 +276,7 @@ export function MealSheet({
           />
         ))}
         <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
+        <AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />
         {last && lastWords && (
           <div className="flex items-center justify-between gap-3">
             <p data-testid="last-time" className="min-w-0 text-small text-ink-soft">

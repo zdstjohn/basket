@@ -52,7 +52,7 @@ async function open(isRegular: boolean) {
     root.render(
       <MealSheet sb={{} as never} householdId="h1" meal={mealOf(isRegular)} weekMeal={weekMeal} day="fri" photo={null}
         people={familyOfFive} nights={[weekMeal]} mealNames={{}} weekDays={["sun", "mon", "tue", "wed", "thu", "fri", "sat"]}
-        busyDays={[]} onClose={() => {}} onChanged={async () => {}} />,
+        busyDays={[]} dinnerTime="18:00" onClose={() => {}} onChanged={async () => {}} />,
     );
   });
 }

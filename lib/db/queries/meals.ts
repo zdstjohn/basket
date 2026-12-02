@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@/lib/db/types';
+import type { Database, Json } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
@@ -7,6 +7,7 @@ import { cleanFacts, cleanMinutes, cleanSteps, METHOD_LABEL } from '@/lib/domain
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 import { matchFood } from '@/lib/domain/families';
 import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
+import { cleanPrep, findPrep, type PrepItem } from '@/lib/domain/prep';
 import { mealTag } from '@/lib/week/note';
 
 type Sb = SupabaseClient<Database>;
@@ -71,6 +72,47 @@ export function toFacts(row: MealRow): MealFacts {
   });
 }
 
+type PrepSource = Pick<MealRow, 'name' | 'steps' | 'ingredients' | 'method' | 'total_minutes'>;
+
+/** What this meal needs done ahead, worked out from what is saved on it (read through the same cleaners). */
+export function prepFor(row: PrepSource): PrepItem[] {
+  const facts = cleanFacts({ steps: row.steps, totalMinutes: row.total_minutes, method: row.method });
+  const raw: unknown = row.ingredients;
+  const lines = Array.isArray(raw)
+    ? cleanLines(
+        raw.filter(
+          (l): l is IngredientLine => typeof l === 'object' && l !== null && typeof (l as { canonical?: unknown }).canonical === 'string',
+        ),
+      )
+    : [];
+  return findPrep({ name: row.name, steps: facts.steps, ingredients: lines, method: facts.method, totalMinutes: facts.totalMinutes });
+}
+
+/** The household's own list of what to do ahead. From now on the recipe never changes it. */
+export async function setMealPrep(sb: Sb, mealId: string, items: PrepItem[]): Promise<MealRow> {
+  return updateMeal(sb, mealId, { prep: cleanPrep(items) as unknown as Json, prep_by_hand: true });
+}
+
+/**
+ * Works out the meal's list again from what is saved on it now, after its steps, method, time or ingredients changed.
+ * A list the household edited by hand is never touched: the write also needs prep_by_hand still false.
+ */
+export async function refreshPrep(sb: Sb, mealId: string): Promise<void> {
+  const { data, error } = await sb
+    .from('meals')
+    .select('name, steps, ingredients, method, total_minutes, prep_by_hand')
+    .eq('id', mealId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.prep_by_hand !== false) return;
+  const { error: writeError } = await sb
+    .from('meals')
+    .update({ prep: prepFor(data) as unknown as Json })
+    .eq('id', mealId)
+    .eq('prep_by_hand', false);
+  if (writeError) throw new Error(writeError.message);
+}
+
 /**
  * The time and method the household set by hand. Only the fields given are written (the facts sheet passes what it
  * changed), so a backfill that landed while the sheet was open keeps what it wrote. Nothing given, nothing written:
@@ -88,7 +130,10 @@ export async function setMealFacts(
   }
   if (patch.makeAhead !== undefined) update.make_ahead = patch.makeAhead === true;
   if (Object.keys(update).length === 0) return null;
-  return updateMeal(sb, mealId, update);
+  const row = await updateMeal(sb, mealId, update);
+  // The facts are saved; a list that could not be worked out again is worked out on the next change.
+  await refreshPrep(sb, mealId).catch(() => {});
+  return row;
 }
 
 type AllergyRow = { id: string; name?: string | null; age?: number | null; allergies: string[] | null; dislikes?: string[] | null };
@@ -174,6 +219,15 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
   });
   // A food swapped in that is anyone's allergy is refused, and nothing is saved.
   refuseAllergySwaps(kept, rows);
+  const facts = factColumns(draft);
+  // What to do ahead, from what is saved. prep_by_hand keeps its default (false), so later recipe changes update it.
+  const prep = prepFor({
+    name: draft.name,
+    steps: facts.steps as MealRow['steps'],
+    ingredients: ingredients as unknown as MealRow['ingredients'],
+    method: facts.method,
+    total_minutes: facts.total_minutes,
+  });
   const { data, error } = await sb
     .from('meals')
     .insert({
@@ -189,7 +243,8 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
       photo_credit: draft.photo?.credit ?? null,
       photo_credit_url: draft.photo?.creditUrl ?? null,
       person_changes: kept as unknown as Database['public']['Tables']['meals']['Insert']['person_changes'],
-      ...factColumns(draft),
+      ...facts,
+      prep: prep as unknown as Json,
     })
     .select()
     .single();
@@ -204,6 +259,8 @@ export async function updateMeal(
 ): Promise<MealRow> {
   const { data, error } = await sb.from('meals').update(patch).eq('id', id).select().single();
   if (error) throw new Error(error.message);
+  // New ingredients can change what is done ahead (a frozen food to thaw). A hand-edited list is left alone.
+  if (patch.ingredients !== undefined) await refreshPrep(sb, id).catch(() => {});
   return data;
 }
 
@@ -410,6 +467,8 @@ export async function setMealSteps(sb: Sb, mealId: string, steps: string[], was:
           .eq(`steps->>${was.length - 1}`, was[was.length - 1])
           .is(`steps->>${was.length}`, null);
   if (error) throw new Error(error.message);
+  // The steps are saved; what to do ahead follows them unless the household set it by hand.
+  await refreshPrep(sb, mealId).catch(() => {});
   const { data, error: readError } = await sb.from('meals').select('steps').eq('id', mealId).single();
   if (readError) throw new Error(readError.message);
   const now = cleanSteps(data?.steps);

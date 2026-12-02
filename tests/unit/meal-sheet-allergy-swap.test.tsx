@@ -53,7 +53,7 @@ async function leaveOut() {
   await act(async () => {
     root.render(
       <MealSheet sb={{} as never} householdId="h1" meal={meal} weekMeal={weekMeal} day="fri" photo={null} people={people}
-        nights={[weekMeal]} mealNames={{}} weekDays={["sun", "mon", "tue", "wed", "thu", "fri", "sat"]} busyDays={[]}
+        nights={[weekMeal]} mealNames={{}} weekDays={["sun", "mon", "tue", "wed", "thu", "fri", "sat"]} busyDays={[]} dinnerTime="18:00"
         onClose={() => {}} onChanged={async () => {}} />,
     );
   });

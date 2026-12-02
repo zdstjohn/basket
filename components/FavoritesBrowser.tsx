@@ -6,6 +6,7 @@ import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { MealTile } from "@/components/MealTile";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
+import { fillPrep } from "@/lib/list/prep-client";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { ButtonLink, IconButton } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -151,6 +152,7 @@ export function FavoritesBrowser({
       }
       // Outside the try and not awaited, so a failed backfill never hides the list. Realtime brings in what it writes.
       if (shown) void fillFacts(mealsNeedingFacts(shown));
+      if (shown) void fillPrep(sb, shown);
     }
     const load = () => flight.run(loadOnce);
     void load();

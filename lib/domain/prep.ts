@@ -288,6 +288,14 @@ export function clockWords(hhmm: string): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${m[2]} ${h < 12 ? 'am' : 'pm'}`;
 }
 
+/** "½ hour", "1 hour", "1½ hours", "8 hours": a length in halves of an hour, singular only for one or a half. */
+export function hoursWords(hours: number): string {
+  const whole = Math.floor(hours);
+  const half = hours - whole >= 0.5;
+  const n = whole === 0 ? (half ? '½' : '0') : `${whole}${half ? '½' : ''}`;
+  return `${n} ${hours === 1 || hours === 0.5 ? 'hour' : 'hours'}`;
+}
+
 /** The line on the dinner's sheet: every item that is on, or null when none is. */
 export function aheadLine(items: PrepItem[], dinnerTime: string): string | null {
   const parts = items
@@ -296,7 +304,7 @@ export function aheadLine(items: PrepItem[], dinnerTime: string): string | null 
       const what = p.text.charAt(0).toLowerCase() + p.text.slice(1);
       if (p.when === 'night_before' || p.hours === null) return `${what} the night before`;
       const by = byTime(p, dinnerTime);
-      return by !== null ? `${what} by ${clockWords(by)}` : `${what} ${p.hours} hours before dinner`;
+      return by !== null ? `${what} by ${clockWords(by)}` : `${what} ${hoursWords(p.hours)} before dinner`;
     });
   return parts.length > 0 ? parts.join(' · ') : null;
 }

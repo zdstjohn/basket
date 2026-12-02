@@ -8,6 +8,7 @@ import {
   clockWords,
   dinnerClock,
   findPrep,
+  hoursWords,
   newPrepItem,
   type PrepItem,
 } from '@/lib/domain/prep';
@@ -66,6 +67,13 @@ describe('prep', () => {
     expect(aheadLine([soak, slow], '18:00')).toBe('soak the dried beans the night before · start the slow cooker by 10:00 am');
     expect(aheadLine([{ ...soak, on: false }], '18:00')).toBeNull();
     expect(aheadLine([slow], dinnerClock('18:00:00'))).toBe('start the slow cooker by 10:00 am');
+  });
+  it('says one hour, not one hours, when dinner is too early for a time of day', () => {
+    const at = (hours: number): PrepItem => ({ id: 'm', kind: 'marinate', text: 'Marinate the tofu', when: 'hours_before', hours, on: true });
+    expect(aheadLine([at(1)], '00:30')).toBe('marinate the tofu 1 hour before dinner');
+    expect(aheadLine([at(2)], '00:30')).toBe('marinate the tofu 2 hours before dinner');
+    expect(aheadLine([at(1.5)], '00:30')).toBe('marinate the tofu 1½ hours before dinner');
+    expect([0.5, 1, 1.5, 2, 12].map(hoursWords)).toEqual(['½ hour', '1 hour', '1½ hours', '2 hours', '12 hours']);
   });
   it('cleans whatever is stored', () => {
     expect(cleanPrep('nope')).toEqual([]);

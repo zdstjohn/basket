@@ -6,6 +6,7 @@ import { fetchRecipePageAt, ImportError } from '@/lib/recipes/import-url';
 import { takeFactsSlot } from '@/lib/recipes/facts-limit';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
 import { httpUrl, isSpoonacularUrl } from '@/lib/recipes/url';
+import { refreshPrep } from '@/lib/db/queries/meals';
 import type { Database } from '@/lib/db/types';
 
 // One 8 s page fetch and a few database calls.
@@ -112,6 +113,11 @@ export async function POST(req: Request) {
 
     const fromPage = PAGE_FACTS.some((c) => c in found);
     const cols = FACT_ORDER.filter((c) => c in found);
+    // Steps or a method change what the dinner needs ahead. A list set by hand is never touched; a failure is let go,
+    // as the list is worked out again the next time the meal is shown.
+    const prepAfter = async (): Promise<void> => {
+      if (cols.includes('steps') || cols.includes('method')) await refreshPrep(sb, id).catch(() => {});
+    };
     if (cols.length > 0) {
       // One write for every fact and the check, so each open screen reloads once. It needs every written column still
       // empty; if one was filled meanwhile it matches no row, and the per-column writes below keep that value.
@@ -122,7 +128,10 @@ export async function POST(req: Request) {
         console.error('meal facts write_failed');
         return unavailable();
       }
-      if (hit && hit.length > 0) return NextResponse.json({ found: fromPage });
+      if (hit && hit.length > 0) {
+        await prepAfter();
+        return NextResponse.json({ found: fromPage });
+      }
     }
 
     // One update per column, each only where that column is still empty: a value the family saved meanwhile stays.
@@ -134,6 +143,7 @@ export async function POST(req: Request) {
         return unavailable();
       }
     }
+    await prepAfter();
     if (!(await markChecked())) return unavailable();
     // Only what the page itself gave counts as found; a method read from the title alone does not.
     return NextResponse.json({ found: fromPage });

@@ -34,6 +34,7 @@ import { busyDays as allBusyDays } from "@/lib/domain/busy";
 import { findFlags, ingredientNames } from "@/lib/domain/flags";
 import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
+import { dinnerClock } from "@/lib/domain/prep";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import { useFlipList } from "@/lib/motion/flip";
 import { tick } from "@/lib/motion/haptics";
@@ -552,6 +553,7 @@ export function WeekScreen({ household }: { household: Household }) {
           mealNames={mealNames}
           weekDays={days}
           busyDays={busyDays}
+          dinnerTime={dinnerClock(household.dinner_time)}
           enter={grown ? "none" : "slide"}
           onGrownClose={grown ? () => void closeDinner() : undefined}
           onClose={() => {

@@ -57,6 +57,7 @@ const today = {
   rating_count: null,
   likes: null,
   facts_checked_at: null,
+  prep: [],
 };
 
 describe('saveMeal needs an ingredient', () => {
@@ -164,5 +165,25 @@ describe('a meal saved from a Spoonacular option', () => {
     const [spoon] = await fakeSpoonacular('tacos');
     const d = await draftFromOption({ ...spoon, source: 'sites', totalMinutes: 35, steps: ['Bake at 400°F.'] }, familyOfFive);
     expect(d).toMatchObject({ steps: ['Bake at 400°F.'], totalMinutes: 35, method: 'oven' });
+  });
+});
+
+describe('saveMeal keeps what to do ahead with the meal', () => {
+  it('saves an empty list for the tacos fixture, and never says it was set by hand', async () => {
+    process.env.AI_FAKE = '1';
+    const [spoon] = await fakeSpoonacular('tacos');
+    const d = await draftFromOption({ ...spoon, source: 'sites', totalMinutes: 35, steps: ['Bake at 400°F.'] }, familyOfFive);
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...d, isFavorite: true });
+    expect(inserted[0]).toMatchObject({ prep: [] });
+    expect(inserted[0]).not.toHaveProperty('prep_by_hand');
+  });
+
+  it('saves one slow cooker item for a draft named Slow cooker chili', async () => {
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...draft, name: 'Slow cooker chili', isFavorite: true });
+    const row = inserted[0] as { prep: { id: string; kind: string; when: string; hours: number }[] };
+    expect(row.prep).toEqual([{ id: 'slow', kind: 'slow_cooker', text: 'Start the slow cooker', when: 'hours_before', hours: 8, on: true }]);
+    expect(row).not.toHaveProperty('prep_by_hand');
   });
 });

@@ -107,7 +107,7 @@ describe("cook double with nobody in the household", () => {
     await act(async () => {
       root.render(
         <MealSheet sb={{} as never} householdId="h1" meal={tacosRow} weekMeal={one} day="wed" photo={null} people={[]}
-          nights={[one]} mealNames={{}} weekDays={week as never} busyDays={[]} onClose={() => {}} onChanged={async () => {}} />,
+          nights={[one]} mealNames={{}} weekDays={week as never} busyDays={[]} dinnerTime="18:00" onClose={() => {}} onChanged={async () => {}} />,
       );
     });
     const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cook double")!;

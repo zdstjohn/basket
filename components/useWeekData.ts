@@ -10,6 +10,7 @@ import { cleanDays } from "@/lib/domain/busy";
 import type { Person } from "@/lib/domain/types";
 import { weekStartFor, type Day } from "@/lib/domain/weeks";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
+import { fillPrep } from "@/lib/list/prep-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { subscribeHousehold } from "@/lib/realtime";
@@ -77,6 +78,7 @@ export function useWeekData(household: Household) {
     }
     // Outside the try and not awaited, so a failed backfill can never blank the week. Realtime brings in what it writes.
     if (shown) void fillFacts(mealsNeedingFacts(shown));
+    if (shown) void fillPrep(sb, shown);
   }, [sb, household.id, household.week_start, household.time_zone]);
   // One load at a time: a call while one is out joins it, and it repeats once at the end.
   const [flight] = useState(() => singleFlight());

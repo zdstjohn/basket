@@ -37,6 +37,8 @@ vi.mock('@/lib/db/server', () => ({
     }),
   }),
 }));
+const refreshPrep = vi.fn();
+vi.mock('@/lib/db/queries/meals', () => ({ refreshPrep: (...a: unknown[]) => refreshPrep(...a) }));
 vi.mock('@/lib/db/queries/household', () => ({ getMyHousehold: (...a: unknown[]) => getMyHousehold(...a) }));
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
@@ -96,6 +98,7 @@ beforeEach(() => {
   getMyHousehold.mockResolvedValue({ id: 'h1' });
   single.mockResolvedValue(row());
   updateResult.mockReturnValue(matched);
+  refreshPrep.mockResolvedValue(undefined);
   fetchRecipePage.mockResolvedValue(page());
   log = vi.spyOn(console, 'log').mockImplementation(() => {});
   err = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -363,5 +366,27 @@ describe('POST /api/meals/facts', () => {
     expect(await res.json()).toEqual({ found: false });
     expect(err).toHaveBeenCalledWith('meal facts unreadable');
     expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
+  });
+
+  it('works out what to do ahead after writing steps, before answering', async () => {
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(refreshPrep).toHaveBeenCalledTimes(1);
+    expect(refreshPrep.mock.calls[0][1]).toBe(ID);
+  });
+
+  it('still answers when working out what to do ahead fails', async () => {
+    refreshPrep.mockRejectedValue(new Error('boom'));
+    const res = await POST(req({ mealId: ID }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: true });
+  });
+
+  it('does not work out what to do ahead when it wrote nothing', async () => {
+    single.mockResolvedValue(row({ source_url: null }));
+    await POST(req({ mealId: ID }));
+    single.mockResolvedValue(row({ facts_checked_at: '2026-11-01T00:00:00Z' }));
+    await POST(req({ mealId: ID }));
+    expect(refreshPrep).not.toHaveBeenCalled();
   });
 });

@@ -98,3 +98,39 @@ describe('setMealSteps', () => {
     await expect(setMealSteps(sb, 'm1', ['A'], null)).rejects.toThrow('That didn’t save.');
   });
 });
+
+describe('setMealSteps refreshes what to do ahead', () => {
+  it('a soak step is followed by a refresh that finds it', async () => {
+    const steps = ['Soak the dried beans overnight.'];
+    const ops: Op[] = [];
+    const row = { steps, name: 'Bean stew', ingredients: [], method: null, total_minutes: null, prep_by_hand: false };
+    const sb = {
+      from(table: string) {
+        const op: Op = { table, verb: 'select', payload: undefined, filters: [] };
+        ops.push(op);
+        const builder: unknown = new Proxy(
+          {},
+          {
+            get(_t, prop: string) {
+              if (prop === 'then') return (resolve: (v: unknown) => unknown) => resolve({ data: row, error: null });
+              return (...args: unknown[]) => {
+                if (prop === 'update') {
+                  op.verb = 'update';
+                  op.payload = args[0];
+                } else if (prop === 'eq' || prop === 'is') op.filters.push([prop, ...args]);
+                return builder;
+              };
+            },
+          },
+        );
+        return builder;
+      },
+    } as unknown as SupabaseClient<Database>;
+    await setMealSteps(sb, 'm1', steps, null);
+    const ups = ops.filter((o) => o.verb === 'update');
+    expect(ups).toHaveLength(2);
+    const prep = (ups[1].payload as { prep: { kind: string }[] }).prep;
+    expect(prep.map((p) => p.kind)).toContain('soak');
+    expect(ups[1].filters).toContainEqual(['eq', 'prep_by_hand', false]);
+  });
+});
