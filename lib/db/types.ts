@@ -185,6 +185,7 @@ export type Database = {
           category_store: Json
           created_at: string
           cushion_cents: number
+          dinner_time: string
           fulfillment: string
           id: string
           kroger_location_id: string | null
@@ -204,6 +205,7 @@ export type Database = {
           category_store?: Json
           created_at?: string
           cushion_cents?: number
+          dinner_time?: string
           fulfillment?: string
           id?: string
           kroger_location_id?: string | null
@@ -223,6 +225,7 @@ export type Database = {
           category_store?: Json
           created_at?: string
           cushion_cents?: number
+          dinner_time?: string
           fulfillment?: string
           id?: string
           kroger_location_id?: string | null
@@ -476,6 +479,8 @@ export type Database = {
           photo_preview: string | null
           photo_url: string | null
           photo_width: number | null
+          prep: Json | null
+          prep_by_hand: boolean
           rating: number | null
           rating_count: number | null
           source_url: string | null
@@ -505,6 +510,8 @@ export type Database = {
           photo_preview?: string | null
           photo_url?: string | null
           photo_width?: number | null
+          prep?: Json | null
+          prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
           source_url?: string | null
@@ -534,6 +541,8 @@ export type Database = {
           photo_preview?: string | null
           photo_url?: string | null
           photo_width?: number | null
+          prep?: Json | null
+          prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
           source_url?: string | null
@@ -779,6 +788,87 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          device: string
+          endpoint: string
+          id: string
+          last_ok_at: string | null
+          p256dh: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          device?: string
+          endpoint: string
+          id?: string
+          last_ok_at?: string | null
+          p256dh: string
+          user_id?: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          device?: string
+          endpoint?: string
+          id?: string
+          last_ok_at?: string | null
+          p256dh?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      reminder_prefs: {
+        Row: {
+          evening_on: boolean
+          evening_time: string
+          quiet_end: string
+          quiet_start: string
+          timed_on: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          evening_on?: boolean
+          evening_time?: string
+          quiet_end?: string
+          quiet_start?: string
+          timed_on?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          evening_on?: boolean
+          evening_time?: string
+          quiet_end?: string
+          quiet_start?: string
+          timed_on?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      reminder_sends: {
+        Row: {
+          key: string
+          sent_at: string
+          user_id: string
+        }
+        Insert: {
+          key: string
+          sent_at?: string
+          user_id: string
+        }
+        Update: {
+          key?: string
+          sent_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       spend_limits: {
         Row: {
           only_row: boolean
@@ -948,6 +1038,7 @@ export type Database = {
           id: string
           leftover_of: string | null
           meal_id: string
+          prep_done: string[]
           servings_override: number | null
           slot: string
           updated_by: string | null
@@ -960,6 +1051,7 @@ export type Database = {
           id?: string
           leftover_of?: string | null
           meal_id: string
+          prep_done?: string[]
           servings_override?: number | null
           slot: string
           updated_by?: string | null
@@ -972,6 +1064,7 @@ export type Database = {
           id?: string
           leftover_of?: string | null
           meal_id?: string
+          prep_done?: string[]
           servings_override?: number | null
           slot?: string
           updated_by?: string | null
@@ -1123,6 +1216,22 @@ export type Database = {
       is_owner: { Args: { h: string }; Returns: boolean }
       kroger_limited: { Args: never; Returns: boolean }
       kroger_spend: { Args: { h: string; n: number }; Returns: number }
+      prep_ids_ok: { Args: { a: string[] }; Returns: boolean }
+      prep_mark: {
+        Args: { p_done: boolean; p_item: string; p_week_meal: string }
+        Returns: string[]
+      }
+      push_test_allowed: { Args: never; Returns: boolean }
+      reminders_claim: {
+        Args: { p_keys: string[]; p_user: string; token: string }
+        Returns: string[]
+      }
+      reminders_material: { Args: { token: string }; Returns: Json }
+      reminders_report: {
+        Args: { p_gone: string[]; p_ok: string[]; token: string }
+        Returns: number
+      }
+      reminders_tick: { Args: never; Returns: undefined }
       store_sales: {
         Args: { h: string }
         Returns: {

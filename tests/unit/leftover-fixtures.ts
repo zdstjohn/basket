@@ -25,6 +25,8 @@ export const tacosRow: MealRow = {
   make_ahead: false,
   method: null,
   person_changes: [],
+  prep: null,
+  prep_by_hand: false,
   rating: null,
   rating_count: null,
   steps: null,
@@ -42,6 +44,7 @@ export const wm = (id: string, day: string, mealId: string, o: Partial<WeekMeal>
   servings_override: null,
   updated_by: null,
   leftover_of: null,
+  prep_done: [],
   ...o,
 });
 

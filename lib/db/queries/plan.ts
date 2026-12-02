@@ -14,7 +14,7 @@ type Sb = SupabaseClient<Database>;
 export const PLAN_COLUMNS =
   'id, created_at, household_id, name, base_servings, ingredients, veg_swap, everyone_vegetarian, is_favorite, is_regular, ' +
   'photo_credit, photo_credit_url, photo_path, photo_preview, photo_url, photo_width, source_url, times_planned, ' +
-  'facts_checked_at, likes, make_ahead, method, person_changes, rating, rating_count, total_minutes';
+  'facts_checked_at, likes, make_ahead, method, person_changes, prep, prep_by_hand, rating, rating_count, total_minutes';
 
 /** Every saved meal that could be planned: favorites and any meal planned before. Named columns, never `steps`. Newest first, at most 500. */
 export async function listPlanMeals(sb: Sb, householdId: string): Promise<MealRow[]> {

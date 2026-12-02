@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(391);
+select plan(484);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1110,6 +1110,389 @@ select is((select count(*)::int from vault.secrets where name = 'cron_secret'), 
 select is((select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job where jobname like 'basket-%'),
           'basket-cleanup 11 9 * * 1, basket-daily 37 14 * * 0,1,2,5,6, basket-hourly 7 * * * 3,4', '0023 the three basket jobs are scheduled');
 select ok((select count(*) = 2 from pg_catalog.pg_extension where extname in ('pg_cron', 'pg_net')), '0023 pg_cron and pg_net are installed');
+
+-- 0024: prep reminders. Fixtures as the superuser. A and C (HA) and B (HB) are the shared users and are never deleted;
+-- E (owner of the throwaway household HE) and F (a member of HE) are made here, and E is deleted in the cascade test.
+-- HA gets dinners dated its local today (DA), tomorrow and the day after in week WR (week_start DA), a lunch today, an
+-- empty-prep dinner dated today in WR6 (week_start DA - 6), and in WR5 (week_start DA - 5) a doubled night dated DA - 5
+-- whose leftovers night is dated tomorrow (two dinners cannot share one day of one week, so the leftovers that would
+-- otherwise fall in the window live in their own week). Tokens: TR1 reminders (claimed), TR2 reminders (unclaimed),
+-- TB1 basket (claimed).
+reset role;
+create function pg_temp.kv(key text) returns text language sql stable as $$ select v from t_kv where k = key $$;
+create function pg_temp.id(key text) returns uuid language sql stable as $$ select v::uuid from t_kv where k = key $$;
+create function pg_temp.dname(d date) returns text language sql immutable as $$
+  select (array['sun','mon','tue','wed','thu','fri','sat'])[extract(dow from d)::int + 1] $$;
+grant execute on function pg_temp.kv(text), pg_temp.id(text), pg_temp.dname(date) to public;
+create temp table t_json (k text primary key, j jsonb);
+grant all on t_json to public;
+
+insert into auth.users (id, email, aud, role) values
+  ('eeeeeeee-0000-4000-8000-00000000000e', 'e@example.test', 'authenticated', 'authenticated'),
+  ('ffffffff-0000-4000-8000-00000000000f', 'f@example.test', 'authenticated', 'authenticated');
+insert into t_kv values ('UA', 'aaaaaaaa-0000-4000-8000-00000000000a'), ('UB', 'bbbbbbbb-0000-4000-8000-00000000000b'),
+  ('UC', 'cccccccc-0000-4000-8000-00000000000c'), ('UE', 'eeeeeeee-0000-4000-8000-00000000000e'),
+  ('UF', 'ffffffff-0000-4000-8000-00000000000f'),
+  ('P', '[{"id":"soak","kind":"soak","text":"Soak the dried beans","when":"night_before","hours":null,"on":true}]');
+select pg_temp.act_as(pg_temp.id('UE'));
+insert into t_kv select 'HE', public.create_household('Echo family')::text;
+reset role;
+insert into public.members (household_id, user_id, role) values (pg_temp.id('HE'), pg_temp.id('UF'), 'member');
+update public.households set time_zone = 'Europe/Paris' where id = pg_temp.id('HE');
+update public.households set slots = '{dinner,lunch}' where id = pg_temp.id('HA');
+insert into t_kv
+  select 'DA', (now() at time zone case when exists (select 1 from pg_catalog.pg_timezone_names z where z.name = h.time_zone)
+                                      then h.time_zone else 'America/Los_Angeles' end)::date::text
+  from public.households h where h.id = pg_temp.id('HA');
+insert into t_kv select 'DE', (now() at time zone 'Europe/Paris')::date::text;
+
+-- Weeks: found or made (made ones are removed at the end).
+create function pg_temp.week(key text, h uuid, d date) returns void language plpgsql as $$
+declare made int;
+begin
+  insert into public.weeks (household_id, week_start) values (h, d) on conflict (household_id, week_start) do nothing;
+  get diagnostics made = row_count;
+  insert into t_kv select key, w.id::text from public.weeks w where w.household_id = h and w.week_start = d;
+  insert into t_kv values (key || '_MADE', made::text);
+end $$;
+select pg_temp.week('WR', pg_temp.id('HA'), pg_temp.kv('DA')::date);
+select pg_temp.week('WR6', pg_temp.id('HA'), pg_temp.kv('DA')::date - 6);
+select pg_temp.week('WR5', pg_temp.id('HA'), pg_temp.kv('DA')::date - 5);
+select pg_temp.week('WE', pg_temp.id('HE'), pg_temp.kv('DE')::date);
+
+with m as (insert into public.meals (household_id, name, prep) values (pg_temp.id('HA'), 'Bean chili', pg_temp.kv('P')::jsonb) returning id)
+insert into t_kv select 'MP', id::text from m;
+with m as (insert into public.meals (household_id, name, prep) values (pg_temp.id('HA'), 'Quick pasta', '[]') returning id)
+insert into t_kv select 'MZ', id::text from m;
+with m as (insert into public.meals (household_id, name, prep) values (pg_temp.id('HE'), 'Echo stew', pg_temp.kv('P')::jsonb) returning id)
+insert into t_kv select 'ME', id::text from m;
+
+create function pg_temp.wm(key text, h uuid, w uuid, d text, s text, m uuid, so numeric, lo uuid) returns void language sql as $$
+  with x as (
+    insert into public.week_meals (household_id, week_id, day, slot, meal_id, servings_override, leftover_of)
+    values (h, w, d, s, m, so, lo) returning id)
+  insert into t_kv select key, x.id::text from x;
+$$;
+select pg_temp.wm('WM_TODAY', pg_temp.id('HA'), pg_temp.id('WR'), pg_temp.dname(pg_temp.kv('DA')::date), 'dinner', pg_temp.id('MP'), null, null);
+select pg_temp.wm('WM_TOMO', pg_temp.id('HA'), pg_temp.id('WR'), pg_temp.dname(pg_temp.kv('DA')::date + 1), 'dinner', pg_temp.id('MP'), 8, null);
+select pg_temp.wm('WM_AFTER', pg_temp.id('HA'), pg_temp.id('WR'), pg_temp.dname(pg_temp.kv('DA')::date + 2), 'dinner', pg_temp.id('MP'), null, null);
+select pg_temp.wm('WM_LUNCH', pg_temp.id('HA'), pg_temp.id('WR'), pg_temp.dname(pg_temp.kv('DA')::date), 'lunch', pg_temp.id('MP'), null, null);
+select pg_temp.wm('WM_EMPTY', pg_temp.id('HA'), pg_temp.id('WR6'), pg_temp.dname(pg_temp.kv('DA')::date), 'dinner', pg_temp.id('MZ'), null, null);
+select pg_temp.wm('WM_COOK', pg_temp.id('HA'), pg_temp.id('WR5'), pg_temp.dname(pg_temp.kv('DA')::date - 5), 'dinner', pg_temp.id('MP'), 8, null);
+select pg_temp.wm('WM_LEFT', pg_temp.id('HA'), pg_temp.id('WR5'), pg_temp.dname(pg_temp.kv('DA')::date + 1), 'dinner', pg_temp.id('MP'), 0, pg_temp.id('WM_COOK'));
+select pg_temp.wm('WM_E', pg_temp.id('HE'), pg_temp.id('WE'), pg_temp.dname(pg_temp.kv('DE')::date), 'dinner', pg_temp.id('ME'), null, null);
+
+insert into t_kv values ('TR1', repeat('1', 64)), ('TR2', repeat('2', 64)), ('TB1', repeat('3', 64)),
+  ('EP_A', 'https://web.push.apple.com/a-0123456789'), ('EP_C', 'https://fcm.googleapis.com/fcm/send/c-0123456789'),
+  ('EP_F', 'https://fcm.googleapis.com/fcm/send/f-0123456789');
+insert into public.cron_tokens (token_hash, job, expires_at) values
+  (extensions.digest(repeat('1', 64), 'sha256'), 'reminders', now() + interval '10 minutes'),
+  (extensions.digest(repeat('2', 64), 'sha256'), 'reminders', now() + interval '10 minutes'),
+  (extensions.digest(repeat('3', 64), 'sha256'), 'basket', now() + interval '10 minutes');
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values (pg_temp.id('UF'), pg_temp.kv('EP_F'), repeat('p', 40), repeat('k', 16));
+select pg_temp.act_as(null);
+insert into t_kv select 'CLAIMED', (public.cron_ok(pg_temp.kv('TR1'), 'reminders') and public.cron_ok(pg_temp.kv('TB1'), 'basket'))::text;
+reset role;
+select is(pg_temp.kv('CLAIMED'), 'true', '0024 the fixture tokens TR1 and TB1 are claimed');
+
+-- push_subscriptions: your own phones only.
+select pg_temp.act_as(pg_temp.id('UA'));
+select lives_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth, device) values (pg_temp.kv('EP_A'), repeat('p', 40), repeat('k', 16), 'iphone')$q$, '0024 A links a phone');
+reset role;
+select pg_temp.act_as(pg_temp.id('UC'));
+select lives_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth, device) values (pg_temp.kv('EP_C'), repeat('p', 40), repeat('k', 16), 'android')$q$, '0024 C links a phone');
+select throws_ok($q$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (pg_temp.id('UA'), 'https://fcm.googleapis.com/fcm/send/c-for-a-0123', repeat('p', 40), repeat('k', 16))$q$, '42501', null, '0024 C cannot link a phone for A');
+select is((select count(*)::int from public.push_subscriptions where user_id = pg_temp.id('UA')), 0, '0024 C, in A''s household, reads none of A''s phones');
+select is(pg_temp.rows_changed($q$delete from public.push_subscriptions where user_id = pg_temp.id('UA')$q$), 0, '0024 C deletes none of A''s phones');
+reset role;
+select pg_temp.act_as(pg_temp.id('UA'));
+select is((select count(*)::int from public.push_subscriptions where user_id = pg_temp.id('UA')), 1, '0024 A reads its own phone');
+reset role;
+select pg_temp.act_as(pg_temp.id('UB'));
+select is((select count(*)::int from public.push_subscriptions where user_id = pg_temp.id('UA')), 0, '0024 B reads none of A''s phones');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.push_subscriptions$q$, '42501', null, '0024 anon cannot read push_subscriptions');
+reset role;
+select pg_temp.act_as(pg_temp.id('UA'));
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://evil.example/x0123456789012345', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 an endpoint on another host is refused');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('http://fcm.googleapis.com/x0123456789', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 a plain http endpoint is refused');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.googleapis.com.evil.example/x01234', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 a push host as a prefix of another host is refused');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://push.apple.com.evil.example/x0123456', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 push.apple.com as a prefix of another host is refused');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.googleapis.com@evil.example/x0123', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 a push host as user info is refused');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://user@fcm.googleapis.com/x01234567', repeat('p', 40), repeat('k', 16))$q$, '23514', null, '0024 user info before a push host is refused');
+select lives_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://updates.push.services.mozilla.com/wpush/v2/abc', repeat('p', 40), repeat('k', 16))$q$, '0024 a Mozilla push endpoint is accepted');
+select lives_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://wns2-by3p.notify.windows.com/w/?token=abc', repeat('p', 40), repeat('k', 16))$q$, '0024 a Windows push endpoint is accepted');
+select lives_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) select 'https://fcm.googleapis.com/fcm/send/a-extra-' || g, repeat('p', 40), repeat('k', 16) from generate_series(1, 5) g$q$, '0024 A links up to 8 phones');
+select throws_ok($q$insert into public.push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.googleapis.com/fcm/send/a-extra-9', repeat('p', 40), repeat('k', 16))$q$, 'P0001', 'too_many_devices', '0024 a 9th phone is refused');
+select throws_ok($q$update public.push_subscriptions set endpoint = 'https://fcm.googleapis.com/fcm/send/a-moved-0' where user_id = pg_temp.id('UA')$q$, '42501', null, '0024 a phone cannot be updated');
+select is(pg_temp.rows_changed($q$delete from public.push_subscriptions where endpoint <> pg_temp.kv('EP_A')$q$), 7, '0024 A unlinks its own extra phones');
+reset role;
+
+-- reminder_prefs: your own settings only.
+select pg_temp.act_as(pg_temp.id('UA'));
+select lives_ok($q$insert into public.reminder_prefs (evening_time) values ('20:00')$q$, '0024 A saves its reminder settings');
+select is(pg_temp.rows_changed($q$update public.reminder_prefs set evening_on = false, updated_at = now() where user_id = pg_temp.id('UA')$q$), 1, '0024 A updates its reminder settings');
+select throws_ok($q$update public.reminder_prefs set evening_time = '19:40' where user_id = pg_temp.id('UA')$q$, '23514', null, '0024 a time off the quarter hour is refused');
+reset role;
+select pg_temp.act_as(pg_temp.id('UC'));
+select is((select count(*)::int from public.reminder_prefs where user_id = pg_temp.id('UA')), 0, '0024 C reads none of A''s settings');
+select is(pg_temp.rows_changed($q$update public.reminder_prefs set timed_on = false where user_id = pg_temp.id('UA')$q$), 0, '0024 C updates none of A''s settings');
+select throws_ok($q$insert into public.reminder_prefs (user_id) values (pg_temp.id('UA'))$q$, '42501', null, '0024 C cannot save settings for A');
+reset role;
+select pg_temp.act_as(pg_temp.id('UB'));
+select is((select count(*)::int from public.reminder_prefs where user_id = pg_temp.id('UA')), 0, '0024 B reads none of A''s settings');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.reminder_prefs$q$, '42501', null, '0024 anon cannot read reminder_prefs');
+reset role;
+
+-- reminder_sends: nobody through the API.
+select pg_temp.act_as(pg_temp.id('UA'));
+select throws_ok($q$select * from public.reminder_sends$q$, '42501', null, '0024 a member cannot read reminder_sends');
+select throws_ok($q$insert into public.reminder_sends (user_id, key) values (pg_temp.id('UA'), 'evening:x')$q$, '42501', null, '0024 a member cannot write reminder_sends');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.reminder_sends$q$, '42501', null, '0024 anon cannot read reminder_sends');
+select throws_ok($q$insert into public.reminder_sends (user_id, key) values (pg_temp.id('UA'), 'evening:x')$q$, '42501', null, '0024 anon cannot write reminder_sends');
+reset role;
+
+-- households.dinner_time
+select is((select to_char(dinner_time, 'HH24:MI') from public.households where id = pg_temp.id('HB')), '18:00', '0024 dinner_time defaults to 18:00');
+select pg_temp.act_as(pg_temp.id('UA'));
+select is(pg_temp.rows_changed($q$update public.households set dinner_time = '17:30' where id = pg_temp.id('HA')$q$), 1, '0024 A sets HA''s dinner time');
+select throws_ok($q$update public.households set dinner_time = '17:40' where id = pg_temp.id('HA')$q$, '23514', null, '0024 a dinner time off the quarter hour is refused');
+select is(pg_temp.rows_changed($q$update public.households set dinner_time = '17:00' where id = pg_temp.id('HB')$q$), 0, '0024 A changes no HB dinner time');
+
+-- meals.prep and prep_by_hand
+select throws_ok($q$update public.meals set prep = '{"a":1}' where id = pg_temp.id('M_A')$q$, '23514', null, '0024 prep that is not an array is refused');
+select is(pg_temp.rows_changed($q$update public.meals set prep_by_hand = true where id = pg_temp.id('M_A')$q$), 1, '0024 A marks an HA meal''s prep as written by hand');
+
+-- prep_mark and the reset trigger
+select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true), array['soak'], '0024 A marks soak done');
+select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true), array['soak'], '0024 marking soak again changes nothing');
+update public.week_meals set servings_override = 5 where id = pg_temp.id('WM_TODAY');
+select is((select prep_done from public.week_meals where id = pg_temp.id('WM_TODAY')), array['soak'], '0024 changing the servings keeps the done marks');
+update public.week_meals set meal_id = pg_temp.id('M_A') where id = pg_temp.id('WM_TODAY');
+select is((select prep_done from public.week_meals where id = pg_temp.id('WM_TODAY')), '{}'::text[], '0024 changing the meal clears the done marks');
+update public.week_meals set meal_id = pg_temp.id('MP'), servings_override = null where id = pg_temp.id('WM_TODAY');
+select throws_ok($q$update public.week_meals set prep_done = '{Bad!}' where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 a direct write of a bad prep id is refused');
+select throws_ok($q$update public.week_meals set prep_done = '{soak,""}' where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 a direct write of an empty prep id is refused');
+select throws_ok($q$update public.week_meals set prep_done = (select array_agg('x' || g) from generate_series(1, 41) g) where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 more than 40 done marks are refused');
+select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true), array['soak'], '0024 A marks soak done on the restored dinner');
+reset role;
+select pg_temp.act_as(pg_temp.id('UC'));
+select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'slow', true), array['soak', 'slow'], '0024 C, in the same household, shares the done marks');
+reset role;
+select pg_temp.act_as(pg_temp.id('UA'));
+select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', false), array['slow'], '0024 A unmarks soak');
+select throws_ok($q$select public.prep_mark(pg_temp.id('WM_TODAY'), 'Bad!', true)$q$, 'P0001', 'bad_request', '0024 prep_mark refuses a bad id');
+reset role;
+select pg_temp.act_as(pg_temp.id('UB'));
+select throws_ok($q$select public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true)$q$, 'P0001', 'not_found', '0024 B cannot mark HA''s dinner');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true)$q$, '42501', null, '0024 anon cannot call prep_mark');
+select throws_ok($q$select public.push_test_allowed()$q$, '42501', null, '0024 anon cannot call push_test_allowed');
+reset role;
+
+-- push_test_allowed: five tests a day.
+select pg_temp.act_as(pg_temp.id('UA'));
+select is((select array_agg(public.push_test_allowed()) from generate_series(1, 5)), array[true, true, true, true, true], '0024 A may send five test pushes');
+select is(public.push_test_allowed(), false, '0024 the sixth test push is refused');
+reset role;
+-- Race (S9): C has two; another tap took :3 while this one counted two (:1 is moved out of the count to stand for that).
+select pg_temp.act_as(pg_temp.id('UC'));
+select is((select array_agg(public.push_test_allowed()) from generate_series(1, 2)), array[true, true], '0024 C sends two test pushes');
+reset role;
+insert into t_kv values ('TD', 'test:' || ((now() at time zone 'utc')::date)::text || ':');
+delete from public.reminder_sends where user_id = pg_temp.id('UC') and key = pg_temp.kv('TD') || '1';
+insert into public.reminder_sends (user_id, key) values (pg_temp.id('UC'), pg_temp.kv('TD') || '3');
+select pg_temp.act_as(pg_temp.id('UC'));
+select is(public.push_test_allowed(), false, '0024 a test push whose number another tap took returns false instead of raising');
+reset role;
+
+-- The cron functions are not for signed-in people.
+select pg_temp.act_as(pg_temp.id('UA'));
+select throws_ok($q$select public.reminders_material(pg_temp.kv('TR1'))$q$, '42501', null, '0024 a member cannot call reminders_material');
+select throws_ok($q$select public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), array['evening:x:y'])$q$, '42501', null, '0024 a member cannot call reminders_claim');
+select throws_ok($q$select public.reminders_report(pg_temp.kv('TR1'), '{}', '{}')$q$, '42501', null, '0024 a member cannot call reminders_report');
+reset role;
+
+-- reminders_material
+select pg_temp.act_as(null);
+select is(public.reminders_material(repeat('d', 64)), '[]'::jsonb, '0024 reminders_material returns nothing for a wrong token');
+select is(public.reminders_material(pg_temp.kv('TB1')), '[]'::jsonb, '0024 a basket token cannot read reminders');
+select is(public.reminders_material(pg_temp.kv('TR2')), '[]'::jsonb, '0024 reminders_material returns nothing for an unclaimed token');
+insert into t_json select 'MAT', public.reminders_material(pg_temp.kv('TR1'));
+reset role;
+select ok((select jsonb_array_length(j) = 3
+                  and (select array_agg(e->>'user_id' order by e->>'user_id') from jsonb_array_elements(j) e)
+                      = array[pg_temp.kv('UA'), pg_temp.kv('UC'), pg_temp.kv('UF')]
+           from t_json where k = 'MAT'),
+          '0024 material lists A, C and F (B has no phone)');
+select is((select array_agg(d->>'week_meal_id' order by d->>'date')
+           from t_json, jsonb_array_elements(j) e, jsonb_array_elements(e->'dinners') d
+           where k = 'MAT' and e->>'user_id' = pg_temp.kv('UA')),
+          array[pg_temp.kv('WM_TODAY'), pg_temp.kv('WM_TOMO')],
+          '0024 A''s dinners are today''s and tomorrow''s only: not the day after, lunch, an empty prep or leftovers');
+select ok((select bool_and((select array_agg(x order by x) from jsonb_object_keys(e) x)
+                           = array['dinner_time', 'dinners', 'prefs', 'subs', 'time_zone', 'user_id'])
+           from t_json, jsonb_array_elements(j) e where k = 'MAT'),
+          '0024 each person has exactly the six top-level keys');
+select ok((select bool_and((select array_agg(x order by x) from jsonb_object_keys(d) x)
+                           = array['date', 'meal_id', 'name', 'prep', 'prep_done', 'week_meal_id'])
+                  and count(*) >= 3
+           from t_json, jsonb_array_elements(j) e, jsonb_array_elements(e->'dinners') d where k = 'MAT'),
+          '0024 each dinner has exactly the six keys');
+select is((select e->'prefs' from t_json, jsonb_array_elements(j) e where k = 'MAT' and e->>'user_id' = pg_temp.kv('UC')),
+          '{"evening_on":true,"evening_time":"19:30","timed_on":true,"quiet_start":"21:00","quiet_end":"07:00"}'::jsonb,
+          '0024 C, with no settings row, gets the defaults');
+select ok((select e->>'dinner_time' = '17:30'
+                  and e->'prefs' = '{"evening_on":false,"evening_time":"20:00","timed_on":true,"quiet_start":"21:00","quiet_end":"07:00"}'::jsonb
+                  and e->'subs' = jsonb_build_array(jsonb_build_object('endpoint', pg_temp.kv('EP_A'), 'p256dh', repeat('p', 40), 'auth', repeat('k', 16)))
+                  and (select d->>'date' = pg_temp.kv('DA') and d->>'name' = 'Bean chili' and d->>'meal_id' = pg_temp.kv('MP')
+                              and d->'prep' = pg_temp.kv('P')::jsonb and d->'prep_done' = '["slow"]'::jsonb
+                       from jsonb_array_elements(e->'dinners') d where d->>'week_meal_id' = pg_temp.kv('WM_TODAY'))
+           from t_json, jsonb_array_elements(j) e where k = 'MAT' and e->>'user_id' = pg_temp.kv('UA')),
+          '0024 A''s dinner time, settings, phone and today''s dinner read back as stored');
+select ok((select e->>'time_zone' = 'Europe/Paris'
+                  and (select array_agg(d->>'week_meal_id') from jsonb_array_elements(e->'dinners') d) = array[pg_temp.kv('WM_E')]
+           from t_json, jsonb_array_elements(j) e where k = 'MAT' and e->>'user_id' = pg_temp.kv('UF')),
+          '0024 F gets HE''s zone and HE''s dinner');
+-- A zone Postgres does not list can only be an old row (0008's trigger refuses new ones): plant one.
+set local session_replication_role = replica;
+update public.households set time_zone = 'Not/AZone' where id = pg_temp.id('HE');
+set local session_replication_role = origin;
+select pg_temp.act_as(null);
+insert into t_json select 'MAT_ZONE', public.reminders_material(pg_temp.kv('TR1'));
+reset role;
+select is((select e->>'time_zone' from t_json, jsonb_array_elements(j) e where k = 'MAT_ZONE' and e->>'user_id' = pg_temp.kv('UF')),
+          'America/Los_Angeles', '0024 an unknown stored zone falls back to Pacific');
+delete from public.members where user_id = pg_temp.id('UF');
+select pg_temp.act_as(null);
+insert into t_json select 'MAT_LEFT', public.reminders_material(pg_temp.kv('TR1'));
+reset role;
+select ok((select jsonb_array_length(j) = 2 and not exists (select 1 from jsonb_array_elements(j) e where e->>'user_id' = pg_temp.kv('UF'))
+           from t_json where k = 'MAT_LEFT'),
+          '0024 someone who left their household is not listed');
+
+-- reminders_claim
+select pg_temp.act_as(null);
+select is(public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), array['evening:2026-12-03:x']), array['evening:2026-12-03:x'], '0024 a key is claimed once');
+select is(public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), array['evening:2026-12-03:x']), '{}'::text[], '0024 the same key is not claimed twice');
+select is(public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), (select array_agg('evening:k' || g) from generate_series(1, 21) g)), '{}'::text[], '0024 21 keys at once claim nothing');
+select is(public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), array['ab']), '{}'::text[], '0024 a key under 3 characters claims nothing');
+select ok(public.reminders_claim(repeat('d', 64), pg_temp.id('UA'), array['evening:2026-12-04:x']) = '{}'::text[]
+          and public.reminders_claim(pg_temp.kv('TB1'), pg_temp.id('UA'), array['evening:2026-12-04:x']) = '{}'::text[],
+          '0024 a wrong or basket token claims nothing');
+
+-- reminders_report
+select is(public.reminders_report(pg_temp.kv('TR1'), array[pg_temp.kv('EP_A')], array[pg_temp.kv('EP_C')]), 1, '0024 reminders_report removes one gone phone');
+select is(public.reminders_report(repeat('d', 64), array[pg_temp.kv('EP_A')], array[pg_temp.kv('EP_A')]), 0, '0024 reminders_report does nothing for a wrong token');
+reset role;
+select ok((select count(*) = 0 from public.push_subscriptions where endpoint = pg_temp.kv('EP_C'))
+          and (select last_ok_at is not null from public.push_subscriptions where endpoint = pg_temp.kv('EP_A')),
+          '0024 the gone phone is deleted and the working one is stamped');
+
+-- reminders_tick (as the superuser; vault holds app_url from 0023's block). pg_temp.tick() runs one tick and records
+-- the queue's last id before it (Q0), the number of new queue rows (TICK_N) and the tokens that existed before it.
+create temp table t_tok24 (token_hash bytea);
+create function pg_temp.tick() returns void language plpgsql as $$
+declare q0 bigint;
+begin
+  select coalesce(max(id), 0) into q0 from net.http_request_queue;
+  delete from t_tok24;
+  insert into t_tok24 select token_hash from public.cron_tokens;
+  perform public.reminders_tick();
+  delete from t_kv where k in ('Q0', 'TICK_N');
+  insert into t_kv values ('Q0', q0::text),
+    ('TICK_N', (select count(*) from net.http_request_queue where id > q0)::text);
+end $$;
+insert into public.reminder_sends (user_id, key, sent_at) values
+  (pg_temp.id('UA'), 'old:15', now() - interval '15 days'), (pg_temp.id('UA'), 'old:13', now() - interval '13 days');
+select pg_temp.tick();
+select is(pg_temp.kv('TICK_N'), '1', '0024 a tick with a phone and a prep dinner posts once');
+select ok((select q.url like '%/api/cron/reminders' and q.headers->>'authorization' ~ '^Bearer [0-9a-f]{64}$'
+                  and extensions.digest(substr(q.headers->>'authorization', 8), 'sha256')
+                      = (select c.token_hash from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok24))
+           from net.http_request_queue q where q.id > pg_temp.kv('Q0')::bigint)
+          and (select count(*) = 1 and bool_and(c.job = 'reminders') from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok24)),
+          '0024 the tick posts one fresh reminders token to /api/cron/reminders');
+select ok((select count(*) = 0 from public.reminder_sends where key = 'old:15')
+          and (select count(*) = 1 from public.reminder_sends where key = 'old:13'),
+          '0024 the tick drops sends older than 14 days and keeps newer ones');
+update public.meals set prep = '[]' where id in (pg_temp.id('MP'), pg_temp.id('ME'));
+select pg_temp.tick();
+select ok(pg_temp.kv('TICK_N') = '0' and (select count(*) = 0 from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok24)),
+          '0024 with no prep due, a tick makes no call and no token');
+update public.meals set prep = pg_temp.kv('P')::jsonb where id in (pg_temp.id('MP'), pg_temp.id('ME'));
+delete from public.push_subscriptions where user_id in (pg_temp.id('UA'), pg_temp.id('UC'), pg_temp.id('UF'));
+select pg_temp.tick();
+select ok(pg_temp.kv('TICK_N') = '0' and (select count(*) = 0 from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok24)),
+          '0024 with no phones, a tick makes no call and no token');
+
+-- Privileges and settings.
+select ok(not exists (select 1
+                      from unnest(array['public.reminders_tick()', 'public.week_meals_prep_reset()', 'public.push_subscriptions_cap()']) f,
+                           unnest(array['anon', 'authenticated', 'public']) r
+                      where has_function_privilege(r, f, 'execute')),
+          '0024 the tick and the two trigger functions are not callable by anon, signed-in people or public');
+select ok((select bool_and(has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute')
+                           and not has_function_privilege('public', f, 'execute'))
+           from unnest(array['public.reminders_material(text)', 'public.reminders_claim(text,uuid,text[])',
+                             'public.reminders_report(text,text[],text[])']) f),
+          '0024 the three cron functions are callable by anon only');
+select ok((select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
+                           and not has_function_privilege('public', f, 'execute'))
+           from unnest(array['public.prep_mark(uuid,text,boolean)', 'public.push_test_allowed()']) f),
+          '0024 prep_mark and push_test_allowed are for signed-in people only');
+select ok((select count(*) = 9 and bool_and('search_path=""' = any(proconfig))
+                  and bool_and(prosecdef = (proname in ('reminders_material', 'reminders_claim', 'reminders_report',
+                                                        'reminders_tick', 'push_test_allowed')))
+           from pg_catalog.pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname in ('prep_ids_ok', 'reminders_material', 'reminders_claim', 'reminders_report', 'reminders_tick',
+                             'prep_mark', 'push_test_allowed', 'week_meals_prep_reset', 'push_subscriptions_cap')),
+          '0024 the new functions have an empty search_path, and exactly five are security definer');
+select ok((select bool_and(c.relrowsecurity) from pg_catalog.pg_class c
+           where c.oid in ('public.push_subscriptions'::regclass, 'public.reminder_prefs'::regclass, 'public.reminder_sends'::regclass))
+          and not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'reminder_sends')
+          and not has_table_privilege('authenticated', 'public.reminder_sends', 'select,insert,update,delete')
+          and not has_table_privilege('anon', 'public.reminder_sends', 'select,insert,update,delete'),
+          '0024 the three tables have row-level security, and reminder_sends has no policy and no grant');
+select is((select schedule from cron.job where jobname = 'reminders-tick'), '*/15 * * * *', '0024 the reminders tick runs every 15 minutes');
+
+-- Deleting a person removes their phones, settings and sends (the throwaway E only).
+insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values (pg_temp.id('UE'), 'https://fcm.googleapis.com/fcm/send/e-0123456789', repeat('p', 40), repeat('k', 16));
+insert into public.reminder_prefs (user_id) values (pg_temp.id('UE'));
+insert into public.reminder_sends (user_id, key) values (pg_temp.id('UE'), 'evening:2026-12-03:e');
+delete from auth.users where id = pg_temp.id('UE');
+select ok((select count(*) = 0 from public.push_subscriptions where user_id = pg_temp.id('UE'))
+          and (select count(*) = 0 from public.reminder_prefs where user_id = pg_temp.id('UE'))
+          and (select count(*) = 0 from public.reminder_sends where user_id = pg_temp.id('UE')),
+          '0024 deleting a person removes their phones, settings and sends');
+
+-- Put the shared fixtures back as they were.
+delete from public.week_meals where id in (pg_temp.id('WM_LEFT'), pg_temp.id('WM_COOK'), pg_temp.id('WM_TODAY'), pg_temp.id('WM_TOMO'),
+                                           pg_temp.id('WM_AFTER'), pg_temp.id('WM_LUNCH'), pg_temp.id('WM_EMPTY'));
+delete from public.weeks where (id = pg_temp.id('WR') and pg_temp.kv('WR_MADE') = '1')
+                            or (id = pg_temp.id('WR6') and pg_temp.kv('WR6_MADE') = '1')
+                            or (id = pg_temp.id('WR5') and pg_temp.kv('WR5_MADE') = '1');
+delete from public.meals where id in (pg_temp.id('MP'), pg_temp.id('MZ'));
+delete from public.reminder_sends where user_id in (pg_temp.id('UA'), pg_temp.id('UC'));
+delete from public.reminder_prefs where user_id = pg_temp.id('UA');
+update public.meals set prep_by_hand = false where id = pg_temp.id('M_A');
+update public.households set slots = '{dinner}', dinner_time = '18:00' where id = pg_temp.id('HA');
+select ok((select count(*) = 3 from public.members m
+           where (m.user_id, m.household_id, m.role) in ((pg_temp.id('UA'), pg_temp.id('HA'), 'owner'),
+                                                         (pg_temp.id('UC'), pg_temp.id('HA'), 'member'),
+                                                         (pg_temp.id('UB'), pg_temp.id('HB'), 'owner')))
+          and (select count(*) = 3 from auth.users where id in (pg_temp.id('UA'), pg_temp.id('UB'), pg_temp.id('UC')))
+          and (select slots = '{dinner}' from public.households where id = pg_temp.id('HA')),
+          '0024 A, B and C and their memberships are still there, and HA''s slots are back');
 
 select * from finish();
 rollback;

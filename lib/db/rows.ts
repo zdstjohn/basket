@@ -12,3 +12,5 @@ export type CartSendRow = Row<"cart_sends">;
 export type KrogerMatchRow = Row<"kroger_matches">;
 export type VerdictRow = Row<"meal_verdicts">;
 export type UseUpRow = Row<"week_use_up">;
+export type PushSubscriptionRow = Row<"push_subscriptions">;
+export type ReminderPrefsRow = Row<"reminder_prefs">;

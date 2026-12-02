@@ -322,6 +322,8 @@ describe('PLAN_COLUMNS', () => {
     make_ahead: true,
     method: true,
     person_changes: true,
+    prep: true,
+    prep_by_hand: true,
     rating: true,
     rating_count: true,
     total_minutes: true,
