@@ -542,7 +542,7 @@ export function usePlanDraft(household: Household) {
     verdicts: pool?.verdicts ?? [],
     dinners: pool?.dinners ?? [],
     today,
-    cost: { cents: totals.cents, unpriced: totals.unpriced, pricing, exact: !!raw?.locationId && totals.safeway === 0 },
+    cost: { cents: totals.cents, unpriced: totals.unpriced, safeway: totals.safeway, pricing, exact: !!raw?.locationId && totals.safeway === 0 },
     offline,
     /** "Use this week" waits while new recipes are being found (P12). */
     canUse: session !== null && canUse(session),

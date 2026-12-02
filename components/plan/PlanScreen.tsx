@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { krogerStore } from "@/lib/kroger/banner";
@@ -177,6 +178,7 @@ export function PlanScreen({ household }: { household: Household }) {
                 targetCents={household.budget_cents}
                 cushionCents={household.cushion_cents}
                 exact={cost.exact}
+                extraNote={safewayNote(cost.safeway)}
                 totalTestId="plan-total"
               />
               {meterNote({ drafted, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (

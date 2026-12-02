@@ -13,6 +13,7 @@ import type { ListItem, Store } from "@/lib/domain/list";
 import { parseMoneyToCents } from "@/lib/domain/money-input";
 import type { Offer } from "@/lib/domain/packages";
 import type { KrogerStore } from "@/lib/kroger/banner";
+import { useStoreSetup } from "@/components/StoreSetup";
 import { shownStores, storeLabel, krogerImageUrl } from "@/lib/list/prices";
 
 /** An action: a 48 px row split from the next by a hairline, with a chevron. */
@@ -55,6 +56,7 @@ export function ListSheet(props: Props) {
 
 function ListSheetBody(props: Props) {
   const close = useSheetClose();
+  const { safeway } = useStoreSetup();
   // Once an action is chosen the sheet keeps showing what it showed, so the labels don't flip while it leaves.
   const [leaving, setLeaving] = useState<Pick<Props, "item" | "hasProduct" | "canSwap" | "canFind" | "product"> | null>(null);
   const { onHave, onNeed, onMove, onPrice, onBudget, onSwap } = props;
@@ -129,7 +131,7 @@ function ListSheetBody(props: Props) {
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>
             )}
-            {shownStores(false).filter((s) => s !== item.store).map((s) => (
+            {shownStores(safeway).filter((s) => s !== item.store).map((s) => (
               <button key={s} type="button" className={action} onClick={() => go(() => onMove(s))}>
                 Move to {storeLabel(s, kroger)}
                 <Icon icon={ChevronRight} className="text-ink-soft" />

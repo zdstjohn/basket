@@ -14,20 +14,22 @@ import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { GROUPS } from "@/lib/list/groups";
 import type { KrogerStore } from "@/lib/kroger/banner";
-import { isStore, shownStores, storeLabel } from "@/lib/list/prices";
+import { useStoreSetup } from "@/components/StoreSetup";
+import { shownStores, storeLabel } from "@/lib/list/prices";
 
 type Group = (typeof GROUPS)[number];
 
 /** The store choices for one kind of food. Choosing saves and closes the sheet. */
 function StoreRows({ kind, current, kroger, onChoose }: { kind: string; current: Store; kroger: KrogerStore; onChoose: (store: Store) => void }) {
   const name = useId();
+  const { safeway } = useStoreSetup();
   const close = useSheetClose();
   return (
     <div className="px-4 pb-4">
       <RadioRows
         label={kind}
         name={name}
-        options={shownStores(false).map((s) => ({ value: s, label: storeLabel(s, kroger) }))}
+        options={shownStores(safeway).map((s) => ({ value: s, label: storeLabel(s, kroger) }))}
         value={current}
         onChange={(store) => {
           onChoose(store);
@@ -49,9 +51,11 @@ export function StoresSection({ household, kroger }: { household: Household; kro
   const [organic, setOrganic] = useState(household.prefer_organic);
   const [organicError, setOrganicError] = useState(false);
 
+  const { safeway } = useStoreSetup();
+  // A saved Safeway shows as the Kroger store while Instacart is off; it stays saved, as every other kind's choice does.
   const storeOf = (g: Group): Store => {
     const raw = chosen[g.roles[0]];
-    return isStore(raw) ? raw : "fred_meyer";
+    return (shownStores(safeway) as unknown[]).includes(raw) ? (raw as Store) : "fred_meyer";
   };
 
   async function choose(roles: Group["roles"], store: Store) {

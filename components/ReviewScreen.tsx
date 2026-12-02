@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Check } from "lucide-react";
+import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { displayName } from "@/components/ListRow";
 import { ReviewLine } from "@/components/ReviewLine";
@@ -439,7 +440,8 @@ export function ReviewScreen({
                 totalCents={totals.totalCents}
                 targetCents={household.budget_cents}
                 cushionCents={household.cushion_cents}
-                exact
+                exact={list.safewayCounted === 0}
+                extraNote={safewayNote(list.safewayCounted)}
                 totalTestId="week-total"
               />
             </div>

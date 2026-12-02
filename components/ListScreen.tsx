@@ -22,7 +22,7 @@ import { splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
 import { reconnectedStrip, STRIP_MS } from "@/lib/list/offline-strip";
 import { krogerStore } from "@/lib/kroger/banner";
-import { storeLabel } from "@/lib/list/prices";
+import { storeLabel, safewayNote } from "@/lib/list/prices";
 import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
@@ -351,7 +351,8 @@ export function ListScreen({ household }: { household: Household }) {
           totalCents={totals.totalCents}
           targetCents={household.budget_cents}
           cushionCents={household.cushion_cents}
-          exact={productMode}
+          exact={productMode && list.safewayCounted === 0}
+          extraNote={safewayNote(list.safewayCounted)}
           totalTestId="list-total"
         />
         {totals.missingEstimates > 0 && (

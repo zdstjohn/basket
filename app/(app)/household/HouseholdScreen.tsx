@@ -82,7 +82,7 @@ export function HouseholdScreen({
   const [inviteState, setInviteState] = useState<"idle" | "working" | "error">("idle");
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLDivElement>(null);
-  const { cartChains } = useStoreSetup();
+  const { cartChains, safeway } = useStoreSetup();
   const [krogerName, setKrogerName] = useState(household.kroger_location_name);
   const kroger = krogerStore(krogerName, cartChains);
   const notices = fmNotices(kroger.name);
@@ -345,6 +345,11 @@ export function HouseholdScreen({
                 </li>
               );
             })}
+            {safeway && (
+              <li>
+                <Row title="Safeway" detail="Through Instacart. Prices and checkout are in Instacart." base={rowBase} />
+              </li>
+            )}
             {((cartEnabled && kroger.canSendCart) || connected) && (
               <li>
                 <Row

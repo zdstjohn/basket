@@ -5,10 +5,18 @@ import { budgetSentence } from "@/lib/domain/budget";
 import { rollDirection } from "@/lib/motion/roll";
 import { RollingNumber } from "./RollingNumber";
 
-type Props = { totalCents: number; targetCents: number; cushionCents: number; exact: boolean; totalTestId?: string };
+type Props = {
+  totalCents: number;
+  targetCents: number;
+  cushionCents: number;
+  exact: boolean;
+  totalTestId?: string;
+  /** A line under the lead, before the usual note (the Safeway note: those rows count at Basket's estimate). */
+  extraNote?: string | null;
+};
 
 /** How the week sits against the budget, as a sentence. No bar, pill, meter or red. */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId }: Props) {
+export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote }: Props) {
   const [last, setLast] = useState({ cents: totalCents, dir: "up" as "up" | "down" });
   if (last.cents !== totalCents) setLast({ cents: totalCents, dir: rollDirection(last.cents, totalCents) });
 
@@ -31,6 +39,7 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
         </strong>
         {p.of}
       </p>
+      {extraNote && <p className="text-ink-soft">{extraNote}</p>}
       {p.note && (
         <p key={p.note} className="bk-fade-in text-ink-soft" style={{ animationDelay: "120ms" }}>
           {note}

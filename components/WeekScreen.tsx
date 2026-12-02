@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChevronRight, History, X } from "lucide-react";
+import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { BusyLine } from "@/components/busy/BusyLine";
 import { BusyNightsSheet } from "@/components/busy/BusyNightsSheet";
@@ -508,7 +509,8 @@ export function WeekScreen({ household }: { household: Household }) {
           totalCents={list.totals.totalCents}
           targetCents={household.budget_cents}
           cushionCents={household.cushion_cents}
-          exact={!!household.kroger_location_id}
+          exact={!!household.kroger_location_id && list.safewayCounted === 0}
+          extraNote={safewayNote(list.safewayCounted)}
           totalTestId="week-total"
         />
         <ButtonLink variant="main" href="/list">

@@ -36,7 +36,7 @@ import {
 } from "@/lib/list/offline";
 import { backoffDelay, FAILED_REQUEST_HOLD_MS, retryAfter, retryWithBackoff, singleFlight } from "@/lib/list/single-flight";
 import {
-  estimateFor, priceKey, storeFor, toPriceMap, userCentsFor, userCentsPerBase,
+  estimateFor, priceKey, safewayCounted, storeFor, toPriceMap, userCentsFor, userCentsPerBase,
   type PriceRow, type PriceSource,
 } from "@/lib/list/prices";
 import { subscribeHousehold } from "@/lib/realtime";
@@ -416,6 +416,8 @@ export function useWeekList(household: Household, weekId: string | null) {
   const built = useMemo(() => (raw ? buildList(raw) : null), [raw]);
   const items: ListItem[] = useMemo(() => built?.items ?? [], [built]);
   const totals = useMemo(() => listTotals(items), [items]);
+  // Safeway rows in the total, at Basket's estimate: the total is then never exact and says so.
+  const safewayRows = useMemo(() => safewayCounted(items), [items]);
   const state: BudgetState = budgetState(totals.totalCents, household.budget_cents, household.cushion_cents);
   const products = useMemo(() => built?.products ?? {}, [built]);
   const productMode = built?.productMode ?? false;
@@ -700,6 +702,7 @@ export function useWeekList(household: Household, weekId: string | null) {
 
   return {
     items,
+    safewayCounted: safewayRows,
     totals,
     state,
     loading: !raw && !error,

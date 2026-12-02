@@ -57,7 +57,7 @@ export function safewayCounted(items: ListItem[]): number {
 
 /** The budget's note when it counts Safeway rows at Basket's estimate; null when it counts none. */
 export function safewayNote(n: number): string | null {
-  if (n <= 0) return null;
+  if (!(n > 0)) return null;
   return `Includes ${n} Safeway ${n === 1 ? 'item' : 'items'} at Basket’s estimate. Instacart’s prices and fees are its own.`;
 }
 
