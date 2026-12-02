@@ -30,6 +30,8 @@
 - **e2e.** The seed's `test_cron_token(job)` lets e2e call the real `/api/cron/reminders`.
 - **web-push.** `npm view web-push`: `4.0.0` (2026-11-06), `"type": "module"`, named exports only (`sendNotification`, `WebPushError`, `generateVAPIDKeys`), no bundled types, Node ≥ 16. The installed Next.js guide (`node_modules/next/dist/docs/01-app/02-guides/progressive-web-apps.md`) shows `import webpush from 'web-push'`, which fails on 4.0.0 (no default export). Use named imports and a local `types/web-push.d.ts`. `@types/web-push` is 3.6.4: do not install it.
 - **Ingredient names.** The ingredient-name hotfix (`lib/domain/food-name.ts`) cleans names at save. `findPrep` reads the cleaned lines.
+- **Fable's review** (`.superpowers/sdd/plan-review-g.md`): M1–M8 and S1–S12 are applied, and so are its rulings on the seven open items.
+- **Controller ruling on thaw (M1).** A thaw step is made only when the recipe says to thaw, defrost or move the food to the fridge. A frozen ingredient alone never makes one. Foods that cook from frozen never get a thaw step: nuggets, fish sticks, frozen pizza, edamame, and veggie burgers cooked from frozen. The design's line "a recipe with no steps still gets thaw reminders from its ingredients" is overruled by this; the release note says so.
 
 ## Global Constraints
 
@@ -78,12 +80,12 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ
 ## Review Focus
 
 1. **A wrong or missing reminder from the patterns.** The cases that matter:
-   - "frozen peas" is not a thaw, but "frozen veggie burgers" is (artboard 09).
+   - A frozen food is a thaw only when a step says thaw, defrost or "move to the fridge". Frozen chicken thighs with no such step, nuggets, fish sticks, frozen pizza, edamame and veggie burgers cooked from frozen are never thaws, and "cook from frozen, no need to thaw" is not one either.
    - "marinate 20 minutes" is just cooking.
    - "low for 6 to 8 hours" is 8.
    - "Slow-cooker …" in the title with no steps is still a slow cooker.
    - "Leftovers keep overnight in the fridge" is not a step to do ahead.
-   - A soak phrase longer than five words falls back.
+   - A soak phrase longer than four words falls back.
 
    A person expects the reminder they would have written themselves, or none. *(Task 2 table tests.)*
 2. **Time edges.**
@@ -94,6 +96,8 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ
    - The night daylight saving ends.
    - Saturday evening when tomorrow is in next week's row.
    - A bad stored time zone.
+   - A phone that is offline when a message is sent: the TTL must end before quiet hours start, or before the "by" time (M5).
+   - `dinner_time` read as `"18:00:00"`, or missing on a household loaded before the deploy (M7).
 
    A person expects silence at night, never a stale "start by" after its time, and the right weekday. *(Task 3 tests; pgTAP date case in Task 1.)*
 3. **Twice, or to the wrong phone.**
@@ -101,6 +105,8 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ
    - One person with two phones; two people one after the other on one phone (`'taken'`).
    - A member who left the household.
    - A push service answering 404/410.
+   - A deploy missing a VAPID value: nothing may be claimed (M4).
+   - A sign-out whose unlink failed, followed by a different person signing in on the same phone (S2).
 
    A person expects one message per phone, and nothing after leaving. *(Tasks 1, 7, 9.)*
 4. **Done on one phone while the other is open, or while a run is under way.** Done must leave the other card within the week's existing realtime reload, and a later run must not send for it. Swapping the dinner for another clears its Done marks (trigger). *(Tasks 1, 5, 10.)*
@@ -109,6 +115,7 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ
    - `http://fcm.googleapis.com/…`
    - `https://fcm.googleapis.com.evil.example/…`
    - `https://push.apple.com.evil.example/`
+   - `https://fcm.googleapis.com@evil.example/x` and `https://user@fcm.googleapis.com/x`
    - an IP address
 
    The table refuses it, and the sender treats it as gone. *(Tasks 1, 6.)*
@@ -120,16 +127,18 @@ Claude-Session: https://claude.ai/code/session_01Hf29AdVWKYk2WSmcXdZKkQ
 | Task | Tier |
 |---|---|
 | 1 Migration 0024, pgTAP, types | full |
-| 2 What a dinner needs ahead (pure) | batched (with Task 4) |
+| 2 What a dinner needs ahead (pure) | full |
 | 3 What is due now, and the words (pure) | full |
 | 4 Prep kept with the meal; the Ahead line and sheet | full |
 | 5 "To do ahead" on This week, one Done for both phones | full |
 | 6 Push plumbing: sender, host list, worker handlers, guards | full |
 | 7 Linking a phone; the test route; sign-out unlinks | full |
-| 8 The Reminders section in Household | batched (with Task 7) |
+| 8 The Reminders section in Household | batched (with Task 7; the shared review runs after Task 8, not during Task 7) |
 | 9 The cron route sends what is due, once | full |
 | 10 End to end on fakes, both browsers | full |
 | 11 Docs, spec copy, version | batched (docs only) |
+
+**Faster, at no cost to the result:** Tasks 2 and 6 touch no shared files and need nothing from Task 1, so they can run alongside it.
 
 ## File Structure
 
@@ -165,7 +174,12 @@ scripts/e2e-local.sh, .github/workflows/ci.yml (mod) PUSH_FAKE and a test public
 e2e/reminders.spec.ts, e2e/helpers/reminders.ts
 ```
 
-**Files shared with phase (h)** (planned in parallel): `components/WeekScreen.tsx`, `app/(app)/household/HouseholdScreen.tsx`, `supabase/tests/rls_test.sql` (`plan(N)` line), `lib/db/types.ts`, `package.json` (version). Each g edit there is one line or one block. Expect a hand-merge on `plan(N)` and the types. g never edits a 0025 file.
+**Files shared with phase (h)** (planned in parallel): `components/WeekScreen.tsx`, `app/(app)/household/HouseholdScreen.tsx`, `supabase/tests/rls_test.sql` (`plan(N)` line), `lib/db/types.ts`, `package.json` (version). Each g edit there is one line or one block. g never edits a 0025 file.
+
+**Merge rule with (h)** (Fable's ruling):
+- Whichever phase lands second runs `git merge origin/main`.
+- It takes `plan(N)` from the file's own count, and regenerates `lib/db/types.ts` from the local stack instead of merging it by hand.
+- The 0024 pgTAP block leaves the shared fixtures as it found them (M8), so the two blocks stay independent.
 
 ---
 
@@ -180,7 +194,9 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
   - `meals.prep jsonb` with constraint `meals_prep_shape check (prep is null or (jsonb_typeof(prep) = 'array' and pg_column_size(prep) < 8192))`.
   - `meals.prep_by_hand boolean not null default false`.
   - `households.dinner_time time not null default '18:00'`, with check `extract(second from dinner_time) = 0 and extract(minute from dinner_time)::int % 15 = 0`. Then `grant update (dinner_time) on public.households to authenticated;`.
-  - `week_meals.prep_done text[] not null default '{}'`, with check `cardinality(prep_done) <= 40`.
+  - `week_meals.prep_done text[] not null default '{}'`, with checks `cardinality(prep_done) <= 40` and `public.prep_ids_ok(prep_done)` (S10).
+    - Members have table-level update on `week_meals`, so `prep_mark`'s own check can be bypassed. The table check closes that.
+    - `public.prep_ids_ok(a text[]) returns boolean` is `language sql immutable`, with `set search_path = ''`: `select coalesce(bool_and(x ~ '^[a-z0-9]{1,12}$'), true) from unnest(a) x`. Its default execute grant stays, because the check runs as the writer.
 - **Trigger** `week_meals_prep_reset` (before update, security invoker): when `new.meal_id is distinct from old.meal_id`, set `new.prep_done := '{}'`. Revoke execute on its function from public, anon and authenticated.
 - **`push_subscriptions`:**
   - Columns: `id uuid pk default gen_random_uuid()`, `created_at timestamptz not null default now()`, `user_id uuid not null default auth.uid() references auth.users on delete cascade`, `endpoint text not null unique`, `p256dh text not null`, `auth text not null`, `device text not null default 'other'`, `last_ok_at timestamptz`.
@@ -214,7 +230,7 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
     - Sets `last_ok_at = now()` where `endpoint = any(p_ok)`, deletes where `endpoint = any(p_gone)`, and returns the number deleted.
   - `public.reminders_tick() returns void`, security definer:
     1. Deletes `reminder_sends` older than 14 days.
-    2. Returns if `push_subscriptions` is empty.
+    2. Returns unless there is a reason to call (S8: most ticks then make no HTTP call and mint no token). A reason is a household that has both a member with a `push_subscriptions` row and a `slot = 'dinner'`, `leftover_of is null` dinner whose meal has a non-empty `prep` array, dated within that household's local today or tomorrow. The date uses the same rule as `reminders_material`.
     3. Otherwise `perform public.cron_call('reminders', '/api/cron/reminders')`.
   - `public.prep_mark(p_week_meal uuid, p_item text, p_done boolean) returns text[]`
     - **Security invoker**: RLS decides who may mark.
@@ -223,7 +239,7 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
     - No row → `raise exception 'not_found'`.
   - `public.push_test_allowed() returns boolean`, security definer:
     - Returns false when `auth.uid()` is null, or when the user already has 5 `reminder_sends` keys starting with `'test:' || (now() at time zone 'utc')::date || ':'`.
-    - Otherwise inserts `'test:<date>:<n+1>'` and returns true.
+    - Otherwise inserts `'test:<date>:<n+1>'` with `on conflict do nothing` (S9: two taps at once count the same `n`). It returns true only when a row was inserted, and false otherwise.
 - **Grants:**
   - `reminders_material`, `reminders_claim`, `reminders_report`: revoke from public and authenticated; grant to **anon** (the cron route, like 0023's four).
   - `prep_mark`, `push_test_allowed`: revoke from public and anon; grant to authenticated.
@@ -235,20 +251,25 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
 - [ ] **Step 0: Check the base.** `ls supabase/migrations | tail -1` prints `0023_store_sales.sql`. No `0024_*` or `0025_*` exists. `grep -c "cron_run_ok" supabase/migrations/0023_store_sales.sql` is at least 1. Note the current `plan(N)`. Otherwise stop and tell the controller.
 - [ ] **Step 1: Write the failing pgTAP block.**
 
-  **Fixtures** (as the superuser). Users: A and C are members of HA, B is in HB.
-  - On HA, find or insert a `weeks` row whose `week_start` is HA's local today. Insert dinners on the day names of today, tomorrow and the day after, each a meal with `prep = '[{"id":"soak","kind":"soak","text":"Soak the dried beans","when":"night_before","hours":null,"on":true}]'`.
-  - Add:
-    - a `lunch`-slot row on today, after `update households set slots = '{dinner,lunch}'` for HA;
-    - a meal with `prep = '[]'` on a second week row's today;
-    - tomorrow's dinner doubled (`servings_override = 8`) with a leftovers row (`leftover_of` = it) on the day after tomorrow.
-  - Give A one `push_subscriptions` row (`https://web.push.apple.com/a-0123456789`) and C one (`https://fcm.googleapis.com/fcm/send/c-0123456789`).
-  - Mint tokens by inserting `cron_tokens` rows with `extensions.digest(t, 'sha256')`, job `'reminders'`, 10-minute expiry, as 0023's block does (`TR1`, `TR2`). Add `TB1` for job `'basket'`. Claim `TR1` and `TB1` with `cron_ok` as anon.
+  **Fixtures** (as the superuser).
+  - **The block leaves the shared fixtures as it found them (M8).** It never deletes A, B or C, or their memberships, and it puts HA's `slots` back at the end. Phase (h) appends its block after this one.
+  - **Who.** The read-only cases use the shared users: A and C are members of HA, B is in HB. The destructive cases use users created inside this block:
+    - **E**, a throwaway owner of a new household HE (`create_household` as E). E is deleted in the cascade test.
+    - **F**, who joins HE as a member and is used for the "person left" case.
+  - **Dinners on HA.**
+    - Find or insert a `weeks` row whose `week_start` is HA's local today.
+    - Insert dinners on the day names of today, tomorrow and the day after, each a meal with `prep = '[{"id":"soak","kind":"soak","text":"Soak the dried beans","when":"night_before","hours":null,"on":true}]'`.
+    - A `lunch`-slot row on **today's** day name in that same week, after `update households set slots = '{dinner,lunch}'` for HA. Its meal has a non-empty prep, so only the slot excludes it.
+    - A meal with `prep = '[]'` on a second week row whose `week_start` is HA's local today − 6, on **today's** day name, so that its date is today and only the empty prep excludes it.
+    - Tomorrow's dinner doubled (`servings_override = 8`) with a leftovers row (`leftover_of` = it) on the day after tomorrow.
+  - **Phones.** A gets one `push_subscriptions` row (`https://web.push.apple.com/a-0123456789`), C gets one (`https://fcm.googleapis.com/fcm/send/c-0123456789`) and F gets one. HE gets a dinner today with a non-empty prep.
+  - **Tokens.** Mint them by inserting `cron_tokens` rows with `extensions.digest(t, 'sha256')`, job `'reminders'`, 10-minute expiry, as 0023's block does (`TR1`, `TR2`). Add `TB1` for job `'basket'`. Claim `TR1` and `TB1` with `cron_ok` as anon.
 
   **Tests**, each with a `'0024 …'` description:
   - `push_subscriptions`:
     - A reads own row (1); C, in A's household, reads 0 of A's rows; B reads 0.
     - C's `delete … where user_id = A` affects 0 rows. anon select → `42501`.
-    - Inserting as A with endpoint `https://evil.example/x0123456789012345`, `http://fcm.googleapis.com/x0123456789`, `https://fcm.googleapis.com.evil.example/x01234` or `https://push.apple.com.evil.example/x0123456` → `23514`.
+    - Inserting as A with endpoint `https://evil.example/x0123456789012345`, `http://fcm.googleapis.com/x0123456789`, `https://fcm.googleapis.com.evil.example/x01234`, `https://push.apple.com.evil.example/x0123456`, `https://fcm.googleapis.com@evil.example/x0123` or `https://user@fcm.googleapis.com/x01234567` → `23514`.
     - `https://updates.push.services.mozilla.com/wpush/v2/abc` and `https://wns2-by3p.notify.windows.com/w/?token=abc` → ok.
     - A's 9th row → `P0001 too_many_devices`.
     - `update … set endpoint` as A → `42501`.
@@ -259,36 +280,40 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
   - `households.dinner_time`: A sets HA `'17:30'` (ok); `'17:40'` → `23514`; A's update on HB affects 0 rows.
   - `meals.prep`: `'{"a":1}'` → `23514`. A can set `prep_by_hand = true` on an HA meal.
   - Trigger: after A marks `soak` on today's dinner, updating `servings_override` keeps `{soak}`; updating `meal_id` to another HA meal gives `{}`.
+  - Element check (S10): A's direct `update week_meals set prep_done = '{Bad!}'` → `23514`, and so does `'{soak,""}'`.
   - `prep_mark`:
     - A marks `soak` → `{soak}`; again → `{soak}`.
     - C (same household) marks `slow` → `{soak,slow}` (shared Done); A unmarks `soak` → `{slow}`.
     - B on HA's row → `P0001 not_found`. `'Bad!'` → `P0001 bad_request`. anon → `42501`.
   - `push_test_allowed()` as A: true five times, false the sixth. As anon → `42501`.
+    - Race (S9): with a `test:<today>:3` row inserted by hand after two calls, the third call returns false instead of raising.
   - As A (authenticated): `reminders_material`, `reminders_claim` and `reminders_report` each → `42501`.
   - As anon:
     - `reminders_material(repeat('d',64))` = `'[]'`. `reminders_material(TB1)` = `'[]'`: a basket token can't read reminders.
     - `reminders_material(TR2)` = `'[]'`: unclaimed.
     - With `TR1`:
-      - a two-element array (A and C; B has no phone);
+      - a three-element array (A, C and F; B has no phone);
       - A's `dinners` holds exactly today's and tomorrow's `week_meal_id`s: not the day after, not lunch, not the `[]` meal, not the leftovers row;
       - the top-level keys are exactly `user_id, time_zone, dinner_time, prefs, subs, dinners`;
       - each dinner's keys are exactly `week_meal_id, meal_id, date, name, prep, prep_done`;
       - C's `prefs` equals the defaults `{"evening_on":true,"evening_time":"19:30","timed_on":true,"quiet_start":"21:00","quiet_end":"07:00"}`.
-    - After `update households set time_zone = 'Not/AZone'` on HA: material still returns, with `time_zone` = `'America/Los_Angeles'`.
-    - After `delete from members where user_id = C`: material has only A. This is the "person left" case.
+    - **Bad stored zone (M3).** 0008's `households_time_zone` trigger refuses an invalid zone, even for the superuser. So the update on HE runs inside `set local session_replication_role = replica; update households set time_zone = 'Not/AZone' where id = HE; set local session_replication_role = origin;`. Material still returns, with HE's `time_zone` = `'America/Los_Angeles'`.
+    - **Person left.** After `delete from members where user_id = F`, F is absent from material.
   - `reminders_claim`:
     - `(TR1, A, array['evening:2026-12-03:x'])` → that key; again → `'{}'`.
     - 21 keys → `'{}'`; wrong token → `'{}'`.
   - `reminders_report(TR1, array[A's endpoint], array[C's endpoint])` → 1. C's row is gone, and A's `last_ok_at` is not null.
   - `reminders_tick()` as superuser:
-    - With A's subscription present: exactly one new `net.http_request_queue` row whose url ends in `/api/cron/reminders`, an `authorization` header matching `^Bearer [0-9a-f]{64}$`, and one new `cron_tokens` row with `job = 'reminders'`.
-    - After `delete from push_subscriptions`: no new queue row.
+    - With A's subscription and HA's prep dinners present: exactly one new `net.http_request_queue` row whose url ends in `/api/cron/reminders`, an `authorization` header matching `^Bearer [0-9a-f]{64}$`, and one new `cron_tokens` row with `job = 'reminders'`.
+    - With subscriptions present but every today and tomorrow dinner's meal set to `prep = '[]'` (S8): no new queue row and no new token. Restore the prep afterwards.
+    - After `delete from push_subscriptions` (this block's own rows): no new queue row.
     - A `reminder_sends` row with `sent_at = now() - interval '15 days'` is gone after a tick, and one from 13 days ago is kept.
   - Privileges and settings:
     - `reminders_tick`, `week_meals_prep_reset` and `push_subscriptions_cap` are not executable by anon, authenticated or public.
-    - The six new functions have `search_path=""`. `prosecdef` is true for exactly `reminders_material`, `reminders_claim`, `reminders_report`, `reminders_tick` and `push_test_allowed`.
+    - The seven new functions (including `prep_ids_ok`) have `search_path=""`. `prosecdef` is true for exactly `reminders_material`, `reminders_claim`, `reminders_report`, `reminders_tick` and `push_test_allowed`.
   - `select schedule from cron.job where jobname = 'reminders-tick'` = `'*/15 * * * *'`.
-  - Deleting user A (superuser) removes A's rows in all three new tables.
+  - Deleting the throwaway user E (superuser) removes E's rows in all three new tables. It never deletes A, B or C.
+  - Last: `update households set slots = '{dinner}'` for HA. Check that A, B and C still exist with their memberships.
 - [ ] **Step 2: Run** `npx supabase test db`. Expected: FAIL (relations and functions missing).
 - [ ] **Step 3: Write the migration.** Follow 0023's layout: header, tables, RLS and grants, functions, grants, job. Use no secret and no `vault.create_secret`.
 - [ ] **Step 4: Run** `npx supabase db reset && npx supabase test db`. Expected: all pass, including "every table in public has row-level security" and 0023's unchanged `basket-%` job assertion.
@@ -297,14 +322,14 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
 
 ---
 
-### Task 2: What a dinner needs ahead (pure) — review tier: **batched** (with Task 4)
+### Task 2: What a dinner needs ahead (pure) — review tier: **full**
 
 **Files:**
 - Create: `lib/domain/prep.ts`
 - Test: `tests/unit/prep.test.ts`
 
 **Interfaces:**
-- Consumes: `IngredientLine`, `CookMethod` (`lib/domain/types.ts`), `guessRole` (`lib/domain/roles.ts`).
+- Consumes: `IngredientLine`, `CookMethod` (`lib/domain/types.ts`).
 - Produces:
   ```ts
   export type PrepKind = 'thaw' | 'marinate' | 'soak' | 'slow_cooker' | 'other';
@@ -315,17 +340,23 @@ e2e/reminders.spec.ts, e2e/helpers/reminders.ts
   export function cleanDone(raw: unknown): string[];               // strings matching ^[a-z0-9]{1,12}$, unique, at most 40
   export function byTime(item: PrepItem, dinnerTime: string): string | null;   // "HH:MM"; null for night_before, or when it would fall before 00:00
   export function clockWords(hhmm: string): string;                // "10:00 am", "12:30 pm", "12:00 am"; accepts "HH:MM" or "HH:MM:SS"
+  export const DEFAULT_DINNER = '18:00';
+  export function dinnerClock(raw: unknown): string;               // M7: "HH:MM" from "HH:MM" or "HH:MM:SS"; DEFAULT_DINNER for anything missing or malformed. Every boundary that reads households.dinner_time goes through it.
   export function aheadLine(items: PrepItem[], dinnerTime: string): string | null;
   export function newPrepItem(): PrepItem;                         // id 'u' + 6 random [a-z0-9], kind 'other', text '', night_before, hours null, on
   ```
 - **`findPrep` rules.** Item ids are `thaw`, `marinate`, `soak`, `slow` and `other`, at most one of each, in that order, all `on: true`. No AI.
   - **Length of time in a step.** `overnight`, or hours: digits, decimals, `½`, `1 1/2`, and ranges `6 to 8` / `6-8` / `6–8`, where a range takes the longer. They come before `hour(s)` / `hr(s)`, optionally after `at least` or `up to`. Minutes are ignored.
   - **When.** Overnight or ≥ 8 h → `night_before`. 1 h to under 8 h → `hours_before`, rounded up to a half. Under 1 h, or no length → no item (for marinate and soak).
-  - **The food phrase.** The words after the verb (`thaw|defrost|marinate|soak`), skipping a leading `the`, up to the first of: `for`, `in`, `overnight`, `until`, `at`, `with`, `then`, `and`, `or`, `to`, `under`, a digit, or punctuation. It must be 1–5 words; otherwise there is no phrase.
-  - **thaw:**
-    - An ingredient whose `canonical` or `note` holds the word "frozen", whose `role` is `meat`, `fish` or `veg_protein`, or whose `role` is `frozen` while `guessRole(canonical without "frozen")` is one of those three. The text is `Move the ${canonical without "frozen", trimmed} from the freezer to the fridge`.
-    - Otherwise, a step with thaw/thawed/defrost: the same sentence with the step's food phrase. With no phrase, it uses the first `meat`/`fish`/`veg_protein` ingredient; with none of those, there is no item.
-    - Always `night_before`.
+  - **The food phrase.** The words after the verb (`thaw|defrost|move|marinate|soak`), skipping a leading `the`, up to the first of: `for`, `in`, `overnight`, `until`, `at`, `with`, `then`, `and`, `or`, `to`, `from`, `under`, a digit, or punctuation. It must be 1–4 words; otherwise there is no phrase (M2).
+  - **thaw** (controller ruling on M1). Only when the recipe says so; a frozen ingredient alone never makes one.
+    - **Trigger.** A step with `thaw`/`thawed`/`thawing`/`defrost`, or with `move` … `to the fridge` / `from the freezer`. A step that also says `from frozen`, `no need to thaw`, `do not thaw`, `don't thaw` or `without thawing` never counts.
+    - **Text.** `Move the ${food} from the freezer to the fridge`. `food` is:
+      1. the step's food phrase;
+      2. else the first ingredient whose `canonical` or `note` holds "frozen" and whose role is `meat`, `fish` or `veg_protein`, with "frozen" removed;
+      3. else the first `meat`/`fish`/`veg_protein` ingredient;
+      4. with none of those, there is no item.
+    - Always `night_before`. Frozen vegetables and foods that cook from frozen (nuggets, fish sticks, frozen pizza, edamame, veggie burgers) get nothing, because no step tells you to thaw them.
   - **marinate:** a step with a word starting `marinat` and a length of time. Text `Marinate the ${phrase}`; with no phrase, the first `meat`/`fish`/`veg_protein` ingredient's canonical; with none, `Start the marinade`.
   - **soak:** a step with a word starting `soak` and a length of time. Text `Soak the ${phrase}`; with no phrase, `Soak what the recipe says to`.
   - **slow cooker:**
@@ -356,11 +387,18 @@ const ing = (canonical: string, role: Role, note?: string): IngredientLine => ({
 const base = { name: 'Dinner', steps: null, ingredients: [], method: null, totalMinutes: null };
 const row = (p: PrepItem) => [p.id, p.text, p.when, p.hours];
 it.each([
-  ['frozen meat', { ...base, ingredients: [ing('frozen chicken thighs', 'meat')] }, [['thaw', 'Move the chicken thighs from the freezer to the fridge', 'night_before', null]]],
-  ['frozen in the note', { ...base, ingredients: [ing('cod fillets', 'fish', 'frozen')] }, [['thaw', 'Move the cod fillets from the freezer to the fridge', 'night_before', null]]],
-  ['frozen veggie burgers (artboard 09)', { ...base, ingredients: [ing('frozen veggie burgers', 'frozen')] }, [['thaw', 'Move the veggie burgers from the freezer to the fridge', 'night_before', null]]],
-  ['frozen peas are not a thaw', { ...base, ingredients: [ing('frozen peas', 'frozen')] }, []],
+  // thaw: only when the recipe says so (controller ruling)
   ['thaw named in a step', { ...base, steps: ['Thaw the shrimp overnight in the fridge.'], ingredients: [ing('shrimp', 'fish')] }, [['thaw', 'Move the shrimp from the freezer to the fridge', 'night_before', null]]],
+  ['defrost, food from the frozen ingredient', { ...base, steps: ['Defrost overnight.'], ingredients: [ing('frozen chicken thighs', 'meat')] }, [['thaw', 'Move the chicken thighs from the freezer to the fridge', 'night_before', null]]],
+  ['frozen in the note, and a thaw step', { ...base, steps: ['Let it thaw in the fridge overnight.'], ingredients: [ing('cod fillets', 'fish', 'frozen')] }, [['thaw', 'Move the cod fillets from the freezer to the fridge', 'night_before', null]]],
+  ['move to the fridge', { ...base, steps: ['Move the veggie burgers from the freezer to the fridge the night before.'], ingredients: [ing('frozen veggie burgers', 'veg_protein')] }, [['thaw', 'Move the veggie burgers from the freezer to the fridge', 'night_before', null]]],
+  ['frozen chicken with no thaw step', { ...base, ingredients: [ing('frozen chicken thighs', 'meat')] }, []],
+  ['frozen nuggets cook from frozen', { ...base, steps: ['Bake 15 minutes.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+  ['frozen fish sticks', { ...base, ingredients: [ing('frozen fish sticks', 'fish')] }, []],
+  ['frozen pizza', { ...base, ingredients: [ing('frozen pepperoni pizza', 'frozen')] }, []],
+  ['frozen edamame', { ...base, ingredients: [ing('frozen edamame', 'veg_protein')] }, []],
+  ['veggie burgers cooked from frozen', { ...base, steps: ['Cook the veggie burgers from frozen, no need to thaw.'], ingredients: [ing('frozen veggie burgers', 'veg_protein')] }, []],
+  ['frozen peas are not a thaw', { ...base, ingredients: [ing('frozen peas', 'frozen')] }, []],
   ['marinate 4 hours', { ...base, steps: ['Marinate the tofu for at least 4 hours.'], ingredients: [ing('extra firm tofu', 'veg_protein')] }, [['marinate', 'Marinate the tofu', 'hours_before', 4]]],
   ['marinate overnight', { ...base, steps: ['Marinate the chicken overnight.'], ingredients: [ing('chicken thighs', 'meat')] }, [['marinate', 'Marinate the chicken', 'night_before', null]]],
   ['marinate 20 minutes is cooking', { ...base, steps: ['Marinate the shrimp for 20 minutes.'], ingredients: [ing('shrimp', 'fish')] }, []],
@@ -378,7 +416,7 @@ it.each([
 ])('findPrep: %s', (_n, input, want) => expect(findPrep(input).map(row)).toEqual(want));
 
 it('finds several, in a fixed order', () => {
-  const got = findPrep({ ...base, name: 'Slow cooker chili', steps: ['Soak the dried beans overnight.', 'Cook on low for 8 hours.'], ingredients: [ing('frozen ground beef', 'meat')] });
+  const got = findPrep({ ...base, name: 'Slow cooker chili', steps: ['Thaw the ground beef overnight.', 'Soak the dried beans overnight.', 'Cook on low for 8 hours.'], ingredients: [ing('frozen ground beef', 'meat')] });
   expect(got.map((p) => p.id)).toEqual(['thaw', 'soak', 'slow']);
 });
 it('reads times of day', () => {
@@ -387,12 +425,17 @@ it('reads times of day', () => {
   expect(byTime({ ...slow, hours: 6.5 }, '17:30')).toBe('11:00');
   expect(byTime({ ...slow, hours: 12 }, '11:00')).toBeNull();
   expect(['10:00', '12:30', '00:00', '19:30', '18:00:00'].map(clockWords)).toEqual(['10:00 am', '12:30 pm', '12:00 am', '7:30 pm', '6:00 pm']);
+  expect(byTime(slow, dinnerClock('18:00:00'))).toBe('10:00');
+});
+it('reads the household’s dinner time safely (M7)', () => {
+  expect(['18:00:00', '17:30', undefined, null, 'soon', '25:00', 1800].map(dinnerClock)).toEqual(['18:00', '17:30', '18:00', '18:00', '18:00', '18:00', '18:00']);
 });
 it('writes the line on the dinner’s sheet', () => {
   const soak: PrepItem = { id: 'soak', kind: 'soak', text: 'Soak the dried beans', when: 'night_before', hours: null, on: true };
   const slow: PrepItem = { id: 'slow', kind: 'slow_cooker', text: 'Start the slow cooker', when: 'hours_before', hours: 8, on: true };
   expect(aheadLine([soak, slow], '18:00')).toBe('soak the dried beans the night before · start the slow cooker by 10:00 am');
   expect(aheadLine([{ ...soak, on: false }], '18:00')).toBeNull();
+  expect(aheadLine([slow], dinnerClock('18:00:00'))).toBe('start the slow cooker by 10:00 am');
 });
 it('cleans whatever is stored', () => {
   expect(cleanPrep('nope')).toEqual([]);
@@ -434,9 +477,9 @@ it('cleans whatever is stored', () => {
   export interface Prefs { eveningOn: boolean; eveningTime: string; timedOn: boolean; quietStart: string; quietEnd: string }
   export interface PushSub { endpoint: string; p256dh: string; auth: string }
   export interface UserMaterial { userId: string; timeZone: string; dinnerTime: string; prefs: Prefs; subs: PushSub[]; dinners: PrepDinner[] }
-  export interface DueMessage { key: string; title: string; body: string; tag: string; ttlSeconds: number }
+  export interface DueMessage { key: string; title: string; body: string; tag: string; ttlSeconds: number; urgency: 'normal' | 'high' }
   export const EVENING_LATE_MIN = 90; export const TIMED_LEAD_MIN = 30;
-  export function parseMaterial(raw: unknown): UserMaterial[];      // zod per person; a malformed person is dropped, the rest kept; prep via cleanPrep, prep_done via cleanDone; times HH:MM
+  export function parseMaterial(raw: unknown): UserMaterial[];      // zod per person; a malformed person is dropped, the rest kept; prep via cleanPrep, prep_done via cleanDone; dinner_time via dinnerClock; times HH:MM
   export function localNow(now: Date, timeZone: string): { date: string; tomorrow: string; minutes: number };   // bad zone → America/Los_Angeles
   export function inQuiet(minutes: number, quietStart: string, quietEnd: string): boolean;   // start inclusive, end exclusive, wraps midnight; start === end → never
   export function openItems(d: PrepDinner): PrepItem[];             // on, and id not in prepDone
@@ -456,11 +499,14 @@ it('cleans whatever is stored', () => {
       - a dinner dated `tomorrow` has `openItems`;
       - `E ≤ m < min(E + 90, 1440)`;
       - `!inQuiet(m)`.
-    - One message per such dinner, built with `eveningMessage`. Key and tag `evening:${tomorrow}:${weekMealId}`; TTL 10 800.
+    - One message per such dinner, built with `eveningMessage`. Key and tag `evening:${tomorrow}:${weekMealId}`; `urgency: 'normal'`.
+    - **TTL (M5)** is the smaller of the seconds until `E + 90` and the seconds until quiet hours next start, with a floor of 60. A phone that is offline is then never handed the summary inside quiet hours.
   - **Timed.**
     - When `prefs.timedOn`, for each dinner dated **today**, each open `hours_before` item with a non-null `byTime` is checked. `by` is its time in minutes and `send = by − 30`.
     - It is due when `send ≥ 0`, `send ≤ m < by`, `!inQuiet(send)` and `!inQuiet(m)`. Checking `send` means a reminder whose moment fell in quiet hours is never sent later (owner answer 3A).
-    - Key and tag `timed:${date}:${weekMealId}:${item.id}`; TTL 1 800.
+    - Key and tag `timed:${date}:${weekMealId}:${item.id}`.
+    - **TTL (M5)** is the seconds until `by`, with a floor of 60, so it never arrives after its time.
+    - **Urgency** is `'high'` (S7). FCM may hold `normal` messages while an Android phone dozes, and Dad uses Android; confirm FCM's handling of the Urgency header at implementation and note it in the commit body.
   - **`eveningMessage`:**
     - Title: `Tomorrow: ${name}`.
     - Body: `Tonight: a, b and c.` from the night_before items (and hours_before items whose `byTime` is null), then ` Tomorrow: d by 10:00 am and e by 2:00 pm.` from the rest.
@@ -484,7 +530,7 @@ it('cleans whatever is stored', () => {
   - `mat(o)` builds one `UserMaterial` with default prefs, dinner at 18:00, and two dinners: today's (`2026-11-25`, wm `wm-tofu`, "Crispy sesame tofu", marinate 4 h) and tomorrow's (`2026-11-26`, wm `wm-chili`, meal `meal-chili`, "Slow-cooker three-bean chili", soak + slow 8 h). `o` can override `prefs`, `dinnerTime`, `done` (tomorrow's `prepDone`), `itemsOff` or `dinners`.
   - `rawOk` is one person in the exact SQL shape of Task 1.
   - Item fixtures: `soak`, `slow` (8 h) and `thaw` ("Move the chicken thighs from the freezer to the fridge").
-  - `chiliOn(date)` is the chili dinner on that date. `tofuDoneOn(date)` is the tofu dinner with `prepDone: ['marinate']`. `dinnersWith(done)` is `mat().dinners` with tomorrow's `prepDone = done`.
+  - `chiliOn(date, over?)` is the chili dinner on that date, with optional field overrides. `tofuDoneOn(date)` is the tofu dinner with `prepDone: ['marinate']`. `dinnersWith(done)` is `mat().dinners` with tomorrow's `prepDone = done`.
 
 ```ts
 // reminders-due.test.ts
@@ -518,6 +564,19 @@ it('uses the household’s clock, across the clock change and a week boundary', 
   expect(localNow(new Date('2026-11-29T04:00:00Z'), 'America/Los_Angeles')).toEqual({ date: '2026-11-28', tomorrow: '2026-11-29', minutes: 1200 });
   expect(localNow(new Date('2026-11-29T04:00:00Z'), 'Not/AZone').date).toBe('2026-11-28');
 });
+it('never outlives its moment (M5)', () => {
+  const ev = dueFor(mat(), at('20:45', '2026-11-25'))[0];
+  expect(ev.ttlSeconds).toBe(15 * 60);                       // quiet starts at 21:00, before E + 90 (21:00 too)
+  expect(dueFor(mat({ prefs: { quietStart: '23:00' } }), at('19:30', '2026-11-25'))[0].ttlSeconds).toBe(90 * 60);
+  const timed = dueFor(mat(), at('13:45', '2026-11-25')).find((m) => m.key.startsWith('timed:'))!;
+  expect(timed.ttlSeconds).toBe(15 * 60);                    // by 14:00
+  expect(timed.urgency).toBe('high');
+  expect(ev.urgency).toBe('normal');
+  expect(dueFor(mat(), at('13:59', '2026-11-25')).find((m) => m.key.startsWith('timed:'))!.ttlSeconds).toBe(60);   // floor
+});
+it('takes dinner_time in either form (M7)', () => {
+  expect(keys(mat({ dinnerTime: '18:00:00' }), at('13:30', '2026-11-25'))).toEqual(keys(mat(), at('13:30', '2026-11-25')));
+});
 it('keys are stable, so a second run claims nothing new', () => {
   expect(keys(mat(), at('19:30', '2026-11-25'))).toEqual(keys(mat(), at('19:44', '2026-11-25')));
   expect(keys(mat(), at('19:30', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili']);
@@ -544,7 +603,16 @@ it('builds a declarative payload and keeps it short', () => {
   expect(p.notification.title.length).toBeLessThanOrEqual(80);
   expect(p.notification.body.length).toBeLessThanOrEqual(180);
 });
-it('never puts a person in a message', () => {
+it('payload keeps the task first and stays within the cut for long words', () => {
+  const task = { ...slow, text: 'Start the ' + 'big '.repeat(16) + 'pot' };   // 77 characters, hand-typed
+  const m = timedMessage('Crispy sesame tofu with broccolini and brown rice and a very long name indeed', task, '18:00');
+  const p = JSON.parse(pushPayload({ ...m, tag: 't' }, 'https://basket.test')).notification;
+  expect(p.title.startsWith('Start the big')).toBe(true);
+  expect(p.title.length).toBeLessThanOrEqual(80);
+  expect(p.body.length).toBeLessThanOrEqual(180);
+});
+// Checks only that the code adds no person's details of its own; a dinner name or a hand-typed task is shown as the family typed it.
+it('adds no person’s details of its own to a message', () => {
   const all = [eveningMessage('Chili', [soak, slow, thaw], '18:00'), timedMessage('Chili', slow, '18:00'), testMessage()].flatMap((m) => [m.title, m.body]).join(' ');
   for (const w of ['Mom', 'Dad', 'kid', 'allerg', 'year']) expect(all).not.toContain(w);
 });
@@ -557,6 +625,13 @@ it('lists the card rows in order, with the words', () => {
   ]);
   expect(rows(1090).map((r) => r[1])).toEqual(['Soak the dried beans', 'Start the slow cooker']);
   expect(rows(600, ['soak']).map((r) => r[1])).toEqual(['Marinate the tofu', 'Start the slow cooker']);
+  expect(cardRows(dinnersWith([]), { date: '2026-11-25', tomorrow: '2026-11-26', minutes: 600 }, '18:00:00').length).toBe(3);   // M7
+});
+it('one meal planned twice keeps separate Done marks', () => {
+  const twice = [chiliOn('2026-11-25', { weekMealId: 'wm-a', prepDone: ['slow'] }), chiliOn('2026-11-26', { weekMealId: 'wm-b', prepDone: [] })];
+  const r = cardRows(twice, { date: '2026-11-25', tomorrow: '2026-11-26', minutes: 600 }, '18:00');
+  expect(r.filter((x) => x.weekMealId === 'wm-a').map((x) => x.itemId)).toEqual(['soak']);
+  expect(r.filter((x) => x.weekMealId === 'wm-b').map((x) => x.itemId)).toEqual(['soak', 'slow']);
 });
 ```
 
@@ -578,7 +653,8 @@ it('lists the card rows in order, with the words', () => {
     - `setMealSteps` and `setMealFacts` call `refreshPrep` after a successful write.
   - `app/api/meals/facts/route.ts`: after a write that included `steps` or `method`, `await refreshPrep(sb, id).catch(() => {})` before answering.
   - `components/MealSheet.tsx`: one line directly after `<MealFacts … />`, `<AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />`, plus the new `dinnerTime: string` prop.
-  - `components/WeekScreen.tsx`: passes `dinnerTime={household.dinner_time}` to `MealSheet`.
+  - `components/WeekScreen.tsx`: passes `dinnerTime={dinnerClock(household.dinner_time)}` to `MealSheet` (M7: the column reads `"18:00:00"`, and a household loaded before the deploy has none).
+  - `lib/db/queries/meals.ts` `updateMeal`: when the patch has `ingredients`, call `refreshPrep` after the write (S6). It already leaves a hand-edited list alone.
   - `components/useWeekData.ts`: next to `fillFacts`, `if (shown) void fillPrep(sb, shown);`.
   - `components/FavoritesBrowser.tsx`: the same next to its `fillFacts`.
   - `components/ui/Switch.tsx`: an optional `disabled?: boolean` passed to the input, with `opacity-60` on the track when set.
@@ -623,6 +699,7 @@ it('lists the card rows in order, with the words', () => {
   - `refreshPrep` on a row with `prep_by_hand: false` sends an update carrying `.eq('prep_by_hand', false)`. On `prep_by_hand: true` it sends no update.
   - `saveMeal`'s insert payload has `prep` (`[]` for the tacos fixture, one `slow` item for a draft named "Slow cooker chili") and no `prep_by_hand`.
   - `setMealSteps` with `['Soak the dried beans overnight.']` is followed by a `refreshPrep` update containing a `soak` item. `setMealFacts({ method: 'slow_cooker' })` is followed by a `refreshPrep` update.
+  - `updateMeal` with new `ingredients` is followed by a `refreshPrep` read and update. With only a `name` patch, there is no `refreshPrep`.
   - The facts route calls `refreshPrep` after writing steps, and not when it wrote nothing.
   - `fillPrep`:
     - asks for at most 20;
@@ -661,7 +738,9 @@ it('lists the card rows in order, with the words', () => {
   export function usePrepToDo(household: Household, sb: Sb, changes: number): { rows: CardRow[]; justDone: CardRow[]; mark(row: CardRow, done: boolean): Promise<void>; error: boolean; offline: boolean };
   ```
 - **`usePrepToDo`:**
-  - **Loading.** It loads on mount and whenever `changes` moves, like `useDinnerToAsk`, and opens **no second subscription**. A newer load replaces an older one. The dates come from `localNow(new Date(), household.time_zone)`.
+  - **Loading.** It loads on mount and whenever `changes` moves, like `useDinnerToAsk`, and opens **no second subscription**. A newer load replaces an older one.
+    - The dates come from `localNow(new Date(), household.time_zone)`.
+    - The dinner time is `dinnerClock(household.dinner_time)` (M7). Since `household` is as old as the page, it is read fresh with the load (`households.dinner_time`), as `useWeekData` reads `busy_days`.
   - **Old meals.** It calls `void fillPrep(sb, unworked)`.
   - **Errors.** A failed load keeps the last rows and shows nothing new.
   - **Ticking.** It recomputes `cardRows` once a minute, so a started dinner drops off.
@@ -694,6 +773,7 @@ it('lists the card rows in order, with the words', () => {
     - `markPrep` rejecting brings the row back with the alert.
     - Offline disables "Done".
     - No rows renders nothing.
+    - A household whose `dinner_time` reads `"18:00:00"`, or is missing, shows "Tomorrow by 10:00 am" (M7).
 - [ ] **Step 2: Run** `npx vitest run tests/unit/prep-queries.test.ts tests/unit/prep-card.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the four checks. Expected: green.
@@ -711,6 +791,7 @@ it('lists the card rows in order, with the words', () => {
   - `proxy.ts`: add `sw-push.js` to the matcher's skip list.
   - `next.config.ts`: a second `headers()` entry `{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] }`, as the installed PWA guide recommends.
   - `tests/unit/next-config-headers.test.ts`: **changed assertion**, `toHaveLength(1)` → `toHaveLength(2)`, plus the sw.js entry.
+  - `tests/unit/sales-guard.test.ts`: `secretish` gains `@/lib/push/send` and `@/lib/reminders/run`. It is a widening of a forbidden list, and the expected value stays `toEqual([])`.
 - Test: `tests/unit/sw-push.test.ts`, `tests/unit/push-hosts.test.ts`, `tests/unit/push-send.test.ts`, `tests/unit/push-guard.test.ts`
 
 **Interfaces:**
@@ -725,10 +806,11 @@ it('lists the card rows in order, with the words', () => {
   }
   // hosts.ts
   export const PUSH_HOSTS = ['push.apple.com', 'fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com'] as const;
-  export function allowedEndpoint(url: string): boolean;   // https, no port, hostname === one or endsWith('.' + one)
+  export function allowedEndpoint(url: string): boolean;   // https, no port, empty username and password (S4), hostname === one or endsWith('.' + one)
   // send.ts (import 'server-only' first)
   export type SendResult = 'ok' | 'gone' | 'failed';
-  export async function sendPush(sub: PushSub, payload: string, opts: { ttlSeconds: number }): Promise<SendResult>;
+  export function pushReady(): boolean;   // M4: PUSH_FAKE on, or both VAPID keys present and VAPID_SUBJECT starting mailto: or https:
+  export async function sendPush(sub: PushSub, payload: string, opts: { ttlSeconds: number; urgency: 'normal' | 'high' }): Promise<SendResult>;
   export function sentByFake(): { endpoint: string; payload: string }[];   // globalThis-held list (shared across route bundles); PUSH_FAKE only
   ```
   ```js
@@ -739,12 +821,13 @@ it('lists the card rows in order, with the words', () => {
 - **`sendPush`:**
   1. `allowedEndpoint` false → `'gone'`.
   2. `fakeOn('PUSH_FAKE')` → push `{ endpoint, payload }` onto `globalThis.__basketPushFake` (at most 200 kept) and return `'ok'`.
-  3. If `VAPID_SUBJECT` doesn't start with `mailto:` or `https:`, or the public or private key is missing, throw `Error('push_not_configured')`.
-  4. Otherwise `sendNotification({ endpoint, keys }, payload, { TTL, urgency: 'normal', timeout: 8000, vapidDetails })`:
+  3. `!pushReady()` → throw `Error('push_not_configured')`. Callers check `pushReady()` first (M4), so this is only a backstop.
+  4. Otherwise `sendNotification({ endpoint, keys }, payload, { TTL, urgency, timeout: 4000, vapidDetails })`:
      - `WebPushError` 404 or 410 → `'gone'`;
      - 400, 403 or 413 → `'failed'`;
      - anything else → one retry, then `'failed'`.
-  - Nothing about the payload or the endpoint is logged.
+     - The timeout is 4 s (S5), so a send with its retry takes at most about 8 s.
+  - Nothing about the payload or the endpoint is logged, and **the error object is never logged** (`WebPushError` carries the endpoint and the response body).
 - **Worker handlers** (appended to `public/sw.js`):
   - **`push`:** `let data = null; try { data = event.data ? event.data.json() : null } catch {}`, then `const n = self.notificationFrom(data); event.waitUntil(self.registration.showNotification(n.title, n.options));`.
   - **`notificationclick`:**
@@ -757,7 +840,7 @@ it('lists the card rows in order, with the words', () => {
 - **`push-guard.test.ts`** (a grep, like `sales-guard`):
   - `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` appear only in `lib/push/send.ts` under `app/`, `components/`, `lib/` and `public/`.
   - `send.ts` starts with `import 'server-only'`.
-  - No `"use client"` file imports `@/lib/push/send` or `web-push`.
+  - No `"use client"` file imports `@/lib/push/send`, `@/lib/reminders/run` or `web-push`. Also extend `sales-guard.test.ts`'s existing client-import pattern (`secretish`) with `@/lib/push/send` and `@/lib/reminders/run`.
   - `public/*.js` contains no `VAPID`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -769,11 +852,15 @@ it.each([
   ['https://wns2-by3p.notify.windows.com/w/?token=a', true], ['http://fcm.googleapis.com/x', false], ['https://fcm.googleapis.com.evil.example/x', false],
   ['https://evil.example/fcm.googleapis.com', false], ['https://127.0.0.1/x', false], ['https://fcm.googleapis.com:8443/x', false],
   ['not a url', false], ['https://push.apple.com.evil.example/', false],
+  ['https://fcm.googleapis.com@evil.example/x', false], ['https://user@fcm.googleapis.com/x', false],
 ])('allowedEndpoint(%s) = %s', (u, want) => expect(allowedEndpoint(u)).toBe(want));
 // sw-push.test.ts (createRequire, as sw-nav.test.ts)
 it('reads a declarative message', () => {
   expect(notificationFrom({ web_push: 8030, notification: { title: 'Tomorrow: Chili', body: 'Tonight: soak the dried beans.', navigate: 'https://basket.test/week', tag: 'k' } }))
     .toEqual({ title: 'Tomorrow: Chili', options: { body: 'Tonight: soak the dried beans.', tag: 'k', data: { url: 'https://basket.test/week' }, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' } });
+});
+it('carries the payload’s tag, so a declarative copy and the worker’s collapse to one', () => {
+  expect(notificationFrom({ web_push: 8030, notification: { title: 'T', body: 'B', navigate: 'https://basket.test/week', tag: 'evening:2026-11-26:wm' } }).options.tag).toBe('evening:2026-11-26:wm');
 });
 it.each([[null], ['text'], [{}], [{ notification: {} }], [{ notification: { title: 7 } }]])('always has something to show: %j', (d) => {
   const n = notificationFrom(d); expect(n.title).toBe('Basket'); expect(n.options.body).toBe('Open Basket to see what’s next.');
@@ -792,13 +879,14 @@ it('sw.js imports sw-push.js and has both handlers', () => {
 // push-send.test.ts (vi.mock('web-push'); env stubbed with vi.stubEnv; never a real key)
 //  - a disallowed endpoint → 'gone', sendNotification not called
 //  - PUSH_FAKE=1 → 'ok', sentByFake() has it, sendNotification not called
-//  - missing VAPID_PRIVATE_KEY → rejects 'push_not_configured'; VAPID_SUBJECT 'me@example.com' (no mailto:) → same
+//  - pushReady(): false with VAPID_PRIVATE_KEY missing, false with VAPID_SUBJECT 'me@example.com' (no mailto:), true with all three right, true with PUSH_FAKE=1
+//  - missing VAPID_PRIVATE_KEY → sendPush rejects 'push_not_configured'
 //  - WebPushError 410 → 'gone'; 404 → 'gone'; 413 → 'failed' with one call; 500 then 201 → 'ok' with two calls; 500 twice → 'failed'
-//  - called with { TTL: 1800, urgency: 'normal', timeout: 8000 } and the three vapidDetails
-//  - console.log / console.error never called with the endpoint or the payload
+//  - called with { TTL: 1800, urgency: 'high', timeout: 4000 } and the three vapidDetails
+//  - console.log / console.error never called with the endpoint, the payload, or the WebPushError object (or its body)
 ```
 
-- [ ] **Step 2: Run** `npx vitest run tests/unit/push-hosts.test.ts tests/unit/sw-push.test.ts tests/unit/push-send.test.ts tests/unit/push-guard.test.ts tests/unit/next-config-headers.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run** `npx vitest run tests/unit/push-hosts.test.ts tests/unit/sw-push.test.ts tests/unit/push-send.test.ts tests/unit/push-guard.test.ts tests/unit/next-config-headers.test.ts tests/unit/sales-guard.test.ts`. Expected: FAIL on the new cases.
 - [ ] **Step 3: Implement.** Import with `import { sendNotification, WebPushError } from 'web-push'`, never a default import. The route runs on the Node.js runtime, the default. If `npm run build` cannot bundle web-push, add `serverExternalPackages: ['web-push']` to `next.config.ts` and say so in the commit body.
 - [ ] **Step 4: Run** the four checks, then `scripts/e2e-local.sh e2e/pwa.spec.ts e2e/cook.spec.ts`. The worker still registers and `/cook` still opens offline. Expected: green.
 - [ ] **Step 5: Commit** `feat(push): web-push sender for the four push services, and the worker shows every message`. List the changed header assertion in the body.
@@ -808,18 +896,19 @@ it('sw.js imports sw-push.js and has both handlers', () => {
 ### Task 7: Linking a phone; the test route; sign-out unlinks — review tier: **full**
 
 **Files:**
-- Create: `lib/push/client.ts`, `app/api/push/test/route.ts`, `app/api/test/push/route.ts`
+- Create: `lib/push/client.ts`, `app/api/push/test/route.ts`. The e2e-only `app/api/test/push` route and the CI env move to Task 10 (S11).
 - Modify:
   - `lib/db/queries/reminders.ts`: add the prefs and subscription functions.
   - `lib/db/queries/household.ts`: `HouseholdPatch` gains `"dinner_time"`.
-  - `lib/signout.ts`: `LeaveDeps.beforeSignOut?: () => Promise<void>`, awaited first with a 3 s cap and its errors swallowed.
+  - `lib/signout.ts`:
+    - `LeaveDeps.beforeSignOut?: () => Promise<void>`, awaited first with a 3 s cap and its errors swallowed.
+    - `OWN_KEYS` gains `/^basket:push-on$/` (S2).
   - `components/household/SignOutButton.tsx`: passes `beforeSignOut: () => turnOffQuietly(sb)`.
   - `components/RegisterServiceWorker.tsx`: after `register` resolves, `void syncSubscription(createBrowserClient())`.
-  - `scripts/e2e-local.sh` and `.github/workflows/ci.yml` (build step and both e2e steps): `PUSH_FAKE=1` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY=<a P-256 public key generated once for tests with npx web-push generate-vapid-keys; its private half is discarded, never committed>`.
 - Test: `tests/unit/push-client.test.ts`, `tests/unit/push-test-route.test.ts`, `tests/unit/reminder-prefs.test.ts`, one case added to `tests/unit/signout.test.ts`
 
 **Interfaces:**
-- Consumes: `sendPush`, `allowedEndpoint` (Task 6); `testMessage`, `pushPayload` (Task 3); `requireHousehold` (`lib/api/household-context.ts`).
+- Consumes: `sendPush`, `pushReady`, `allowedEndpoint` (Task 6); `testMessage`, `pushPayload` (Task 3); `requireHousehold` (`lib/api/household-context.ts`).
 - Produces:
   ```ts
   // reminders.ts (added)
@@ -831,7 +920,8 @@ it('sw.js imports sw-push.js and has both handlers', () => {
   export async function deleteSubscription(sb: Sb, endpoint: string): Promise<void>;
   // client.ts
   export type PushState = 'unsupported' | 'needs_home_screen' | 'blocked' | 'off' | 'on';
-  export const PUSH_ON_KEY = 'basket:push-on';
+  export const PUSH_ON_KEY = 'basket:push-on';   // value: the user id that turned it on (S2)
+  export const READY_MS = 5000;                   // S3
   export function pushState(env: { hasPush: boolean; isIos: boolean; standalone: boolean; permission: NotificationPermission | null; linked: boolean }): PushState;
   export function readPushEnv(): Promise<Parameters<typeof pushState>[0]>;   // browser only; linked = a browser subscription whose endpoint is in mySubscriptions
   export function keyBytes(base64url: string): Uint8Array;
@@ -850,25 +940,25 @@ it('sw.js imports sw-push.js and has both handlers', () => {
   - `hasPush` means `serviceWorker`, `PushManager` and `Notification` all exist. `isIos` is an iPhone/iPad/iPod UA, or `Macintosh` with `maxTouchPoints > 1`. `standalone` is `matchMedia('(display-mode: standalone)')` or `navigator.standalone`.
 - **`turnOn`** is called straight from the button's click handler. `Notification.requestPermission()` is its **first** await.
   1. If permission is not granted → `'blocked'`.
-  2. `(await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!) })`, then `saveSubscription`.
-  3. On `'taken'` (the endpoint belongs to whoever used this phone before): unsubscribe, subscribe again, save again.
-  4. `savePrefs({})`, so the row exists, and `localStorage[PUSH_ON_KEY] = '1'`.
-  5. `fetch('/api/push/test', { method: 'POST' })`. A failure here does not fail turning on.
+  2. `navigator.serviceWorker.ready`, raced against `READY_MS` (S3: it never settles when no worker is registered, as in dev or after a failed registration). If it doesn't settle → `'failed'`.
+  3. `registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!) })`, then `saveSubscription`.
+  4. On `'taken'` (the endpoint belongs to whoever used this phone before): unsubscribe, subscribe again, save again.
+  5. `savePrefs({})`, so the row exists, and `localStorage[PUSH_ON_KEY] = <the signed-in user id>`.
+  6. `fetch('/api/push/test', { method: 'POST' })`. A failure here does not fail turning on.
   - Any throw → `'failed'`, and a subscription made in this call is unsubscribed.
 - **`turnOff`** calls `deleteSubscription(endpoint)`, then `subscription.unsubscribe()`, and removes `PUSH_ON_KEY`.
-- **`syncSubscription`.** With permission granted:
-  - a browser subscription missing from `mySubscriptions` → `saveSubscription`;
-  - no browser subscription and `PUSH_ON_KEY` set → try one `subscribe` + save, silently. This is the "phone dropped its link" row in design §4.
+- **`syncSubscription`** acts only when `localStorage[PUSH_ON_KEY]` equals the signed-in user's id (S2). Notification permission belongs to the site, not the account, so a different person on the same phone is never linked quietly. With that, and permission granted:
+  - a browser subscription missing from `mySubscriptions` → `saveSubscription`; on `'taken'` it does nothing;
+  - no browser subscription → try one `subscribe` + save, silently. This is the "phone dropped its link" row in design §4.
+  - The worker-ready wait is capped at `READY_MS` here too.
 - **`POST /api/push/test`:**
   - `requireHousehold()` (no gate: no paid call).
+  - `!pushReady()` → `503 { error: 'not_configured' }`, before the daily count is touched (M4).
   - `rpc('push_test_allowed')` false → `429 { error: 'too_many' }`.
   - No rows → `409 { error: 'no_device' }`.
-  - Otherwise `sendPush(pushPayload({ ...testMessage(), tag: 'test' }, origin), { ttlSeconds: 300 })` to each row, deleting `'gone'` rows with the user's session.
-  - `push_not_configured` → `503 { error: 'not_configured' }`; else `200 { sent: n }`.
+  - Otherwise `sendPush(pushPayload({ ...testMessage(), tag: 'test' }, origin), { ttlSeconds: 300, urgency: 'normal' })` to each row, deleting `'gone'` rows with the user's session.
+  - `200 { sent: n }`.
   - `origin = new URL(req.url).origin`. Log line `push test <status>`.
-- **`GET /api/test/push`:**
-  - 404 unless `E2E === '1'`, `VERCEL !== '1'`, the Supabase URL is local (copy `app/api/test/login`'s guard) **and** `fakeOn('PUSH_FAKE')`.
-  - Returns `sentByFake()` filtered by `?endpoint=`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -889,17 +979,23 @@ it.each([
 //  - turnOn: requestPermission is called before any other awaited call (call-order spy); 'denied' → 'blocked', subscribe never called
 //  - turnOn: saveSubscription 'taken' then 'ok' → unsubscribe once, subscribe twice, 'on', PUSH_ON_KEY set, test route POSTed once
 //  - turnOn: subscribe throws → 'failed'; save throws → 'failed' and the new subscription is unsubscribed
+//  - turnOn: serviceWorker.ready never settles → 'failed' after READY_MS (fake timers), subscribe never called (S3)
+//  - turnOn success stores the signed-in user id under PUSH_ON_KEY
 //  - turnOffQuietly resolves when deleteSubscription rejects, and when it never settles (fake timers, 3 s)
-//  - syncSubscription: granted + browser sub not on the server → saveSubscription once; permission 'default' → nothing; never calls requestPermission
+//  - syncSubscription: PUSH_ON_KEY = this user, granted, browser sub not on the server → saveSubscription once
+//  - syncSubscription: PUSH_ON_KEY holds a different user id (a sign-out whose unlink failed) → no saveSubscription, no subscribe (S2)
+//  - syncSubscription: saveSubscription answers 'taken' → nothing more; permission 'default' → nothing; never calls requestPermission
 // reminder-prefs.test.ts
 //  - getPrefs with no row → DEFAULT_PREFS; with '20:15:00' stored → eveningTime '20:15'
 //  - savePrefs({ eveningTime: '20:15' }) upserts { evening_time: '20:15' } on user_id
 //  - saveSubscription maps code 23505 → 'taken'; other errors throw
 // push-test-route.test.ts — each asserts status and body
 //  - signed out → 401; push_test_allowed false → 429 { error: 'too_many' }; no rows → 409 { error: 'no_device' }
-//  - two rows, one 'gone' → 200 { sent: 1 } and that endpoint deleted; push_not_configured → 503 { error: 'not_configured' }
+//  - two rows, one 'gone' → 200 { sent: 1 } and that endpoint deleted
+//  - pushReady() false → 503 { error: 'not_configured' } and push_test_allowed never called
 //  - the payload sent has web_push 8030 and title 'Reminders are on'; console never called with an endpoint or the payload
-// signout.test.ts — add: beforeSignOut runs before auth.signOut; a rejecting or never-settling beforeSignOut still signs out within 3 s
+// signout.test.ts — add: beforeSignOut runs before auth.signOut; a rejecting or never-settling beforeSignOut still signs out within 3 s;
+//   clearDeviceData removes 'basket:push-on'
 ```
 
 - [ ] **Step 2: Run** `npx vitest run tests/unit/push-client.test.ts tests/unit/reminder-prefs.test.ts tests/unit/push-test-route.test.ts tests/unit/signout.test.ts`. Expected: FAIL.
@@ -909,7 +1005,7 @@ it.each([
 
 ---
 
-### Task 8: The Reminders section in Household — review tier: **batched** (with Task 7)
+### Task 8: The Reminders section in Household — review tier: **batched** (with Task 7; the shared review runs after this task)
 
 **Files:**
 - Create: `components/household/RemindersSection.tsx`
@@ -917,7 +1013,7 @@ it.each([
 - Test: `tests/unit/reminders-section.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 7's client and queries, `updateHousehold`, `Switch`, `SelectField`, `Button`, `ErrorBanner`/`Banner`, `SkeletonLines`, `useOffline`.
+- Consumes: Task 7's client and queries, `inQuiet` (Task 3), `dinnerClock` (Task 2), `updateHousehold`, `Switch`, `SelectField`, `Button`, `ErrorBanner`/`Banner`, `SkeletonLines`, `useOffline`.
 - Produces: `export function RemindersSection({ household }: { household: Household }): JSX.Element`.
 - **Layout and copy:** artboards 03, 04 and 05, word for word. The section is `section aria-labelledby="household-reminders"` with `h2` "Reminders", styled like the other Household sections.
   - **Loading:** `SkeletonLines` the height of the off card.
@@ -932,7 +1028,8 @@ it.each([
       - **Evening summary** / "The night before, if there’s something to do". It has a `Switch` (label "Evening summary"), and `SelectField` "At" with quarter hours 4:00 pm–10:00 pm, disabled when the switch is off.
       - **Timed reminders** / "Like “start the slow cooker by 10:00 am”". It has a `Switch` (label "Timed reminders").
       - **Quiet hours** / "Nothing is sent between these". It has two `SelectField`s, "Quiet from" and "Quiet until", each with all 96 quarter hours, and "to" between them.
-      - **Dinner is usually at** / "For everyone in the household". It has `SelectField` with quarter hours 4:00 pm–9:00 pm, saved with `updateHousehold(sb, household.id, { dinner_time })`.
+      - **Dinner is usually at** / "For everyone in the household". It has `SelectField` with quarter hours 4:00 pm–9:00 pm, showing `dinnerClock(household.dinner_time)` and saved with `updateHousehold(sb, household.id, { dinner_time })`.
+    - **Evening time inside quiet hours (M6).** When the saved evening time is inside the saved quiet hours (`inQuiet`), one `text-small text-ink-soft` line sits under the Evening summary row: "That’s inside your quiet hours, so it won’t be sent." This is new copy beyond the artboards; the release note tells the owner.
     - Ghost "Send a test" and ghost "Turn off on this phone". Turning off asks nothing and takes one tap.
     - Each change saves at once. A failed save puts the control back to what is saved, with `role="alert"` "That didn’t save. Try again."
   - **Send a test:**
@@ -953,6 +1050,7 @@ it.each([
   - In the on state, changing "At" to 8:15 pm calls `savePrefs({ eveningTime: '20:15' })`. When it rejects, the select returns to 7:30 pm and the alert shows.
   - "Dinner is usually at" calls `updateHousehold` with `dinner_time: '17:30'`.
   - "Send a test" with 429 shows "That’s enough tests for today."
+  - Evening at 9:15 pm with quiet from 9:00 pm shows "That’s inside your quiet hours, so it won’t be sent." Evening at 7:30 pm does not.
   - Offline disables every control.
 - [ ] **Step 2: Run** `npx vitest run tests/unit/reminders-section.test.tsx`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -974,7 +1072,7 @@ it.each([
 - Test: `tests/unit/reminders-run.test.ts`, `tests/unit/cron-reminders-route.test.ts`
 
 **Interfaces:**
-- Consumes: `parseMaterial`, `dueFor` (Task 3), `pushPayload` (Task 3), `sendPush` (Task 6), `createAnonClient`, `fakeOn`.
+- Consumes: `parseMaterial`, `dueFor` (Task 3), `pushPayload` (Task 3), `sendPush`, `pushReady` (Task 6), `createAnonClient`, `fakeOn`.
 - Produces:
   ```ts
   // run.ts (import 'server-only' first; every outside thing injected)
@@ -982,18 +1080,19 @@ it.each([
     material: () => Promise<unknown>;
     claim: (userId: string, keys: string[]) => Promise<string[]>;
     report: (ok: string[], gone: string[]) => Promise<void>;
-    send: (sub: PushSub, payload: string, opts: { ttlSeconds: number }) => Promise<SendResult>;
+    send: (sub: PushSub, payload: string, opts: { ttlSeconds: number; urgency: 'normal' | 'high' }) => Promise<SendResult>;
     now: Date; origin: string;
+    elapsedMs: () => number;   // time since the route started (injected for tests)
   }
-  export const MAX_SENDS = 300; export const AT_ONCE = 10;
+  export const MAX_SENDS = 300; export const AT_ONCE = 10; export const STOP_CLAIMING_MS = 40_000;
   export async function runReminders(d: RunDeps): Promise<{ sent: number; gone: number; failed: number }>;
   export function dbDeps(sb: SupabaseClient<Database>, token: string): Pick<RunDeps, 'material' | 'claim' | 'report'>;   // the three rpc calls; an rpc error throws
   ```
 - **`runReminders`:**
   1. `parseMaterial(await material())`.
   2. For each person, `dueFor`; nothing due → the next person.
-  3. People are claimed only while `sends + messages × phones ≤ MAX_SENDS`. Someone left unclaimed is picked up 15 minutes later if still due.
-  4. `claim(userId, keys)` → send only the messages whose keys came back, each to every one of that person's phones, `AT_ONCE` at a time, with each message's TTL.
+  3. People are claimed only while `sends + messages × phones ≤ MAX_SENDS` **and** `elapsedMs() < STOP_CLAIMING_MS` (S5). With the 4 s send timeout and one retry, everything claimed finishes inside `maxDuration = 60`. Someone left unclaimed is picked up 15 minutes later if still due.
+  4. `claim(userId, keys)` → send only the messages whose keys came back, each to every one of that person's phones, `AT_ONCE` at a time, with each message's own TTL and urgency.
   5. A throw from `claim` for one person skips that person.
   6. One `report(ok, gone)` at the end, skipped when both lists are empty. Return the counts.
 - **`POST /api/cron/reminders`:**
@@ -1001,16 +1100,19 @@ it.each([
   2. `^Bearer ([0-9a-f]{64})$` on the authorization header, else `401 { error: 'unauthorized' }` **before any database call**.
   3. The body is empty or `{ at?: string }`; `at` is honoured only when `fakeOn('PUSH_FAKE')` (e2e clock) and ignored otherwise. Bad JSON → 400.
   4. `createAnonClient()`, then `rpc('cron_ok', { token, job: 'reminders' })`. Not `true` → 401.
-  5. `runReminders({ ...dbDeps(sb, token), send: sendPush, now, origin: new URL(req.url).origin })`.
-  6. `push_not_configured` → `503 { error: 'not_configured' }`; any other throw → `500 { error: 'failed' }`.
-  7. Log one line, `reminders ${sent} sent, ${gone} gone, ${failed} failed`. Only `POST` is exported.
+  5. `!pushReady()` → `503 { error: 'not_configured' }` **before `material` or any claim** (M4). A misconfigured deploy then claims nothing, and that evening's summary still goes out once the env is fixed, within its window.
+  6. `runReminders({ ...dbDeps(sb, token), send: sendPush, now, origin: new URL(req.url).origin, elapsedMs })`.
+  7. A `push_not_configured` thrown anyway → 503; any other throw → `500 { error: 'failed' }`.
+  8. Log one line, `reminders ${sent} sent, ${gone} gone, ${failed} failed`. Only `POST` is exported.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 // reminders-run.test.ts — material: P1 (two phones) with the evening summary due at 19:30 LA, P2 with nothing due.
 //  - claim called once, for P1, with ['evening:2026-11-26:wm-chili']; send called twice (both phones) with a payload whose JSON has
-//    web_push 8030, title 'Tomorrow: Slow-cooker three-bean chili' and navigate `${origin}/week`, TTL 10800; report(both endpoints, []); { sent: 2, gone: 0, failed: 0 }
+//    web_push 8030, title 'Tomorrow: Slow-cooker three-bean chili' and navigate `${origin}/week`, ttlSeconds 5400 and urgency 'normal' (from dueFor);
+//    report(both endpoints, []); { sent: 2, gone: 0, failed: 0 }
+//  - elapsedMs() past STOP_CLAIMING_MS before the second person → only the first is claimed (S5)
 //  - claim returns [] (another run got there first) → send never called, report not called, { sent: 0, gone: 0, failed: 0 }
 //  - one phone 'gone' → report's gone list has it, { sent: 1, gone: 1, failed: 0 }; 'failed' → counted, in neither list
 //  - claim throws for P1 → no send for P1, P3 still sent, the run resolves
@@ -1022,7 +1124,8 @@ it.each([
 //  - cron_ok false → 401; cron_ok error → 500 { error: 'failed' }
 //  - cron_ok true → 200 { sent, gone, failed }, and every reminders_* rpc carried the same token
 //  - body { at: '2026-11-26T03:30:00Z' } is used as now only with PUSH_FAKE=1; without it the real clock is used
-//  - sendPush throwing push_not_configured → 503; a reminders_material rpc error → 500
+//  - pushReady() false → 503 { error: 'not_configured' } and neither reminders_material nor reminders_claim is called (M4)
+//  - sendPush throwing push_not_configured anyway → 503; a reminders_material rpc error → 500
 // sales-guard.test.ts — the changed and added assertions above
 ```
 
@@ -1036,13 +1139,19 @@ it.each([
 ### Task 10: End to end on fakes, both browsers — review tier: **full**
 
 **Files:**
-- Create: `e2e/reminders.spec.ts`, `e2e/helpers/reminders.ts`
-- Test: itself
+- Create: `e2e/reminders.spec.ts`, `e2e/helpers/reminders.ts`, and `app/api/test/push/route.ts` (moved here from Task 7, S11).
+  - The route answers `GET` with 404 unless `E2E === '1'`, `VERCEL !== '1'`, the Supabase URL is local (copy `app/api/test/login`'s guard) **and** `fakeOn('PUSH_FAKE')`.
+  - It returns `sentByFake()` filtered by `?endpoint=`.
+- Modify: `scripts/e2e-local.sh` and `.github/workflows/ci.yml` (the build step and both e2e steps). Add `PUSH_FAKE=1` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY=<a P-256 public key generated once for tests with npx web-push generate-vapid-keys>`. Its private half is discarded and never committed. The fake sender needs no keys, because `pushReady()` is true under `PUSH_FAKE`.
+- Test: itself, plus `tests/unit/test-push-route.test.ts`: 404 without each of the four conditions, and the list when all hold.
 
 **Helpers** (`e2e/helpers/reminders.ts`, reusing `clientFor`, `getOrCreateWeek`, `setWeekMeal`, `mintToken`'s shape):
 - `seedDinnerOn(email, date, { name, steps?, method? })` makes a meal and plans it as dinner on that date in the right week row, with the member's own session.
 - `mintRemindersToken()` calls `rpc('test_cron_token', { job: 'reminders' })`.
 - `runReminders(request, atIso)` POSTs `/api/cron/reminders` with a fresh token and `{ at }`.
+  - **Clock caveat (S12).** `at` moves only the route's clock. `reminders_material` still picks dinners by the database's real local today and tomorrow, so `at` must fall on the household's **real** local today or tomorrow.
+  - Use `localAt(timeZone, dayOffset, 'HH:MM')`, which computes that instant in the household's zone (`America/Los_Angeles`), not in the runner's UTC. Otherwise CI fails for a few hours each Pacific evening.
+  - Seeded dates use `todayIn(household.time_zone)` and `addDays`.
 - `fakeSends(request, endpoint)` calls `GET /api/test/push?endpoint=`.
 - `stubPush(context, endpoint)` is an `addInitScript` that replaces `PushManager.prototype.subscribe`/`getSubscription` with a fake. The fake's `toJSON()` gives that endpoint, an 87-character `p256dh` and a 22-character `auth`. The endpoint is `https://fcm.googleapis.com/fcm/send/e2e-<random>`.
 
@@ -1062,11 +1171,11 @@ Every test makes its own household with `createHousehold`. The spec never contac
   4. **Turning on, the test, the evening run, Done stops it** (pixel-7 only).
      - `grantPermissions(['notifications'])` + `stubPush`. Household → "Turn on reminders on this phone" → "On for this phone". `fakeSends` has one payload with `"web_push":8030` and "Reminders are on".
      - Set "At" to 8:15 pm and reload: it stays 8:15 pm.
-     - Seed tomorrow's slow-cooker dinner. `runReminders` at 20:15 local returns `sent: 1`, and `fakeSends` gains "Tomorrow: Slow cooker chili".
+     - Seed tomorrow's slow-cooker dinner. `runReminders` at `localAt(tz, 0, '20:15')` returns `sent: 1`, and `fakeSends` gains "Tomorrow: Slow cooker chili".
      - The same `at` again returns `sent: 0` (claimed once).
-     - Mark it done, then `runReminders` at the next day's 09:30 (timed window) returns `sent: 0`.
+     - Seed a slow-cooker dinner on **today** and tap "Done" on its "Start the slow cooker" row. `runReminders` at `localAt(tz, 0, '09:30')` returns `sent: 0`. This stays inside the real today, as S12 requires.
      - "Turn off on this phone" shows the off card again, and it stays off after a reload.
-  5. **Quiet hours** (pixel-7). Quiet from 6:00 pm to 11:00 pm, evening at 8:15 pm: `runReminders` at 20:15 returns `sent: 0`.
+  5. **Quiet hours** (pixel-7). Quiet from 6:00 pm to 11:00 pm, evening at 8:15 pm: the section shows "That’s inside your quiet hours, so it won’t be sent.", and `runReminders` at `localAt(tz, 0, '20:15')` returns `sent: 0`.
   6. **Blocked and Safari states.**
      - pixel-7 with permission denied (init script) shows "Notifications are blocked for Basket on this phone".
      - iphone-17 (WebKit, not standalone) shows "On iPhone, reminders need the Home Screen icon" and no "Turn on" button.
@@ -1100,7 +1209,9 @@ Releases follow the owner's standing approval. **The owner's actions are:** one 
 0. **Gates.**
    - A whole-branch review by the advisor model against Review Focus.
    - CI is green on `family-g`, including `e2e/reminders.spec.ts` in both browsers.
-   - If `origin/main` moved past `12b8364`, `git merge origin/main` (never rebase). If phase (h)'s `0025_*` arrived, check that it does not touch the same tables or functions. Then run the checks, push, and wait for green.
+   - If `origin/main` moved past `12b8364`, `git merge origin/main` (never rebase). If phase (h)'s `0025_*` arrived, check that it does not touch the same tables or functions.
+   - Follow the merge rule with (h): `plan(N)` from the file's own count, and `lib/db/types.ts` regenerated from the local stack.
+   - Then run the checks, push, and wait for green.
 1. **Ask the owner for the contact email** (question 4). Say it is used only by Apple and Google if something is wrong with Basket's messages, and is never shown in the app. Wait for the answer. The subject is `mailto:<address>`.
 2. **Keys and env, before the deploy, without showing a secret anywhere.**
    - In a shell, generate the key pair into a `mktemp` file (mode 600) with `npx web-push@4.0.0 generate-vapid-keys --json`.
@@ -1114,10 +1225,11 @@ Releases follow the owner's standing approval. **The owner's actions are:** one 
    - `apply_migration` (name `prep_reminders`) with the body of `0024_prep_reminders.sql`, plus one line not in the repo file: `insert into supabase_migrations.schema_migrations (version, name) values ('0024', 'prep_reminders') on conflict do nothing;`.
    - **The owner taps the confirmation.** If the 5 s lock timeout fires, nothing was applied, so try again later.
    - Vault already holds `app_url` (from 0023). Add nothing to Vault.
+   - Order: step 2's env goes in before this step. The route then answers 503 and claims nothing (M4) until the deploy carries the keys.
    - **Read-only checks:**
      - `relrowsecurity` is true on the three new tables.
      - `select jobname, schedule from cron.job where jobname = 'reminders-tick'` returns `*/15 * * * *`.
-     - `select count(*) from public.push_subscriptions` returns 0, so ticks make no call until a phone is linked.
+     - `select count(*) from public.push_subscriptions` returns 0, so ticks make no call until a phone is linked and a dinner needs something ahead (S8).
      - `select count(*) from pg_proc where proname = 'test_cron_token'` returns **0**.
      - `get_advisors` (security) lists the three `reminders_*` functions as anon-executable definer functions; record that this is expected (token-locked, like 0023's four). Anything else new: stop.
 4. **Fast-forward main.** `git checkout main && git pull --ff-only && git merge --ff-only family-g && git push origin main`.
@@ -1143,9 +1255,12 @@ Releases follow the owner's standing approval. **The owner's actions are:** one 
    - that sign-out turns it off on that phone.
 
    **What departs from the approved design:**
-   - "Frozen veggie burgers" counts as a thaw (artboard 09), as do frozen meat and fish.
+   - A thaw reminder comes only when the recipe says to thaw, defrost or move the food to the fridge (controller ruling). A frozen ingredient alone gives none, so a recipe with no steps gets no thaw; "+ Add something to do ahead" covers it. Foods that cook from frozen (nuggets, fish sticks, frozen pizza, edamame, veggie burgers) never get one.
+   - New line in Reminders: "That’s inside your quiet hours, so it won’t be sent." It shows when the evening time is set inside quiet hours.
    - Meals saved before this release get their "Ahead" line the first time they show on This week or in Favorites.
    - There is no "move a dinner" control today. A dinner taken off and put back on another day starts with nothing marked done.
+
+   **Question for the owner after a week of use:** most dinners need nothing ahead, so nearly every dinner's sheet says "Ahead: nothing found". Would a bare "Add something to do ahead" link read better?
 
 **Stop and start.**
 - **Stop:** `select cron.unschedule('reminders-tick');`. Nothing is sent, and the card still works.
@@ -1159,8 +1274,8 @@ Releases follow the owner's standing approval. **The owner's actions are:** one 
 - Moving a timed reminder out of quiet hours or sending it anyway (owner answer 3A).
 - A morning summary, snooze, notification action buttons, "how was dinner?" by push, cook timers by push (phase f question 1), and reminders for breakfast or lunch (phase h).
 - A long-lived cron secret, Vercel Cron, or a second Vault entry.
-- Re-finding prep when ingredients are edited later (Edit/Add on the sheet covers it). Re-finding a list someone edited by hand.
+- Re-finding a list someone edited by hand.
+- A thaw step from a frozen ingredient alone (controller ruling).
 - A "move dinner to another day" control.
-- A warning when the evening time falls inside quiet hours.
 - `@types/web-push` (3.x types for a CJS build; a local `types/web-push.d.ts` covers the three names used).
 - Badging (`app_badge`), images or vibration patterns in notifications.
