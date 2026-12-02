@@ -3,7 +3,7 @@ import { createChunks, stringToBase64URL } from "@supabase/ssr";
 import { describe, expect, it } from "vitest";
 
 type Cookie = { name: string; value: string };
-const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved, sessionUsers, signedInUsers, savedForUser } = createRequire(import.meta.url)(
+const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved, sessionUsers, signedInUsers, savedForUser, savedPage, cookNavigation } = createRequire(import.meta.url)(
   "../../public/sw-nav.js",
 ) as {
   sessionUsers: (cookies: Cookie[]) => string[];
@@ -21,6 +21,15 @@ const { offlineStart, raceSaved, saveOnce, precachePlan, stampSaved, sessionUser
     path: string,
     fetchPath: (p: string) => Promise<{ ok: boolean; redirected: boolean }>,
   ) => Promise<void>;
+  savedPage: (pathname: string) => string | null;
+  cookNavigation: (
+    network: Promise<unknown>,
+    saved: () => Promise<unknown>,
+    ms: number,
+    sleep: (ms: number) => Promise<void>,
+    early: () => Promise<unknown>,
+    fallback: () => unknown | Promise<unknown>,
+  ) => Promise<unknown>;
   raceSaved: (
     network: Promise<unknown>,
     saved: () => Promise<unknown>,
@@ -200,5 +209,46 @@ describe("stampSaved owner", () => {
   it("records who the page was saved for, and nobody when unknown", async () => {
     expect((await stampSaved(new Response("hi"), 1, "u-1")).headers.get("x-basket-saved-for")).toBe("u-1");
     expect((await stampSaved(new Response("hi"), 1)).headers.get("x-basket-saved-for")).toBeNull();
+  });
+});
+
+describe("savedPage", () => {
+  it.each([["/list", "/list"], ["/cook", "/cook"], ["/cook/", null], ["/cooking", null], ["/week", null], ["", null]])("savedPage(%s)", (p, want) =>
+    expect(savedPage(p)).toBe(want));
+});
+
+describe("cookNavigation", () => {
+  const never = () => new Promise<void>(() => {});
+  const fallback = () => "fallback";
+
+  it("serves the network's answer when it comes first", async () => {
+    let called = false;
+    const out = await cookNavigation(Promise.resolve("net"), async () => "kept", 10, never, async () => "kept", () => ((called = true), "fb"));
+    expect(out).toBe("net");
+    expect(called).toBe(false);
+  });
+
+  it("serves the kept copy when the network is still out at the timer and early finds it", async () => {
+    const out = await cookNavigation(never(), async () => "kept", 10, () => Promise.resolve(), async () => "kept", fallback);
+    expect(out).toBe("kept");
+  });
+
+  it("keeps waiting for the network when early finds nothing", async () => {
+    let answer!: (v: string) => void;
+    const network = new Promise<string>((r) => (answer = r));
+    const p = cookNavigation(network, async () => "kept", 10, () => Promise.resolve(), async () => undefined, fallback);
+    await new Promise((r) => setTimeout(r, 5));
+    answer("net");
+    expect(await p).toBe("net");
+  });
+
+  it("serves the kept copy when the network fails", async () => {
+    const out = await cookNavigation(Promise.reject(new Error("off")), async () => "kept", 10, never, async () => undefined, fallback);
+    expect(out).toBe("kept");
+  });
+
+  it("serves the fallback's answer when the network fails and nothing is kept", async () => {
+    const out = await cookNavigation(Promise.reject(new Error("off")), async () => undefined, 10, never, async () => undefined, fallback);
+    expect(out).toBe("fallback");
   });
 });

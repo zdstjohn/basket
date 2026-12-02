@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 
 /**
- * Lets the shopping list open with no signal: a small service worker (public/sw.js) keeps the list page
+ * Lets the shopping list (or the cook page) open with no signal: a small service worker (public/sw.js) keeps that page
  * and its scripts. Returns true once they are saved. Only in production builds.
  */
-export function useOfflineShell(enabled: boolean): boolean {
+export function useOfflineShell(enabled: boolean, page: "/list" | "/cook" = "/list"): boolean {
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (!enabled || process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
@@ -23,13 +23,13 @@ export function useOfflineShell(enabled: boolean): boolean {
           .getEntriesByType("resource")
           .map((r) => new URL(r.name).pathname)
           .filter((p) => p.startsWith("/_next/static/"));
-        reg.active?.postMessage({ type: "precache", page: "/list", assets: [...new Set(assets)] });
+        reg.active?.postMessage({ type: "precache", page, assets: [...new Set(assets)] });
       })
       .catch(() => {});
     return () => {
       alive = false;
       navigator.serviceWorker.removeEventListener("message", onMessage);
     };
-  }, [enabled]);
+  }, [enabled, page]);
   return saved;
 }

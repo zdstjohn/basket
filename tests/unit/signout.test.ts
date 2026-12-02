@@ -30,6 +30,12 @@ describe("clearDeviceData", () => {
     expect([...s.data.keys()]).toEqual(["basket:look", "planner"]);
   });
 
+  it("removes the kept recipes, places, timers and typed steps, and leaves look-alikes", async () => {
+    const s = storage(["cook:abc", "cook-place:abc", "cook-timers", "cook-steps:abc", "cookie-notice", "basket:look"]);
+    await clearDeviceData({ storage: s, cacheStorage: null, worker: null });
+    expect([...s.data.keys()]).toEqual(["cookie-notice", "basket:look"]);
+  });
+
   it("deletes the saved page and tells the service worker to clear", async () => {
     const del = vi.fn(async () => true);
     const post = vi.fn();
