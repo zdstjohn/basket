@@ -320,6 +320,25 @@ describe("SalesScreen honesty", () => {
     expect(foods).toEqual(["Chicken thighs", "Bell peppers", "Peanuts"]);
   });
 
+  it("an aisle title never repeats: an allergen food joins its aisle, listed last in it", async () => {
+    hook.people = [mom, dad, { ...daughter, allergies: ["peanuts", "mushrooms"] }];
+    const sale = (food: string, name: string): Sale => ({
+      ...thighs, food, weeks: 4, thin: false,
+      row: row({ food, name, regularCents: 399, promoCents: 299, history: [399, 399, 399, 399] }),
+      saleCents: 299, usualCents: 399, offCents: 100,
+    });
+    const mushrooms = sale("mushrooms", "White mushrooms");
+    const milk = sale("milk", "Whole milk");
+    // As the view orders them: aisles in walking order, then the allergen food last of all.
+    hook.view.sales = [thighs, peppers, milk, mushrooms];
+    await render();
+    const headings = all("h3").map((h) => h.textContent);
+    expect(headings).toEqual(["Meat and seafood", "Produce", "Dairy and eggs"]);
+    const produce = all("h3").find((h) => h.textContent === "Produce")?.parentElement;
+    const foods = [...(produce?.querySelectorAll("[data-testid=sale-row]") ?? [])].map((r) => r.getAttribute("aria-label")?.split(",")[0]);
+    expect(foods).toEqual(["Bell peppers", "Mushrooms"]);
+  });
+
   it("never sounds like a guarantee", async () => {
     await render();
     await openRow("Chicken thighs");

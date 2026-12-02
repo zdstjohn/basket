@@ -9,7 +9,7 @@ import { toMeal } from "@/lib/db/queries/meals";
 import type { Household } from "@/lib/db/rows";
 import type { Sale } from "@/lib/domain/sales";
 import { headlineSales } from "@/lib/sales/dinners";
-import { groupIndexOf } from "@/lib/sales/view";
+import { allergicTo, groupIndexOf } from "@/lib/sales/view";
 import { GROUPS } from "@/lib/list/groups";
 import { foodsCount, offlineLine, SALES_COPY, savesWords, showAll, staleLine, storeLine } from "@/lib/sales/words";
 import { noOpenLine, USE_UP_COPY } from "@/lib/use-up/words";
@@ -21,16 +21,22 @@ import { useSalesScreen } from "./useSalesScreen";
 
 const SHOWN = 3;
 
-/** Runs of sales under their aisle titles, in the view's order (allergen foods stay last, P22). */
-function runs(sales: Sale[]): { title: string; sales: Sale[] }[] {
-  const out: { title: string; sales: Sale[] }[] = [];
+/**
+ * The sales under their aisle titles, each title once. Aisles keep the order they first appear in (the view's order),
+ * and inside an aisle the foods that match a household allergy go last (P22).
+ */
+function runs(sales: Sale[], allergic: (food: string) => boolean): { title: string; sales: Sale[] }[] {
+  const byTitle = new Map<string, Sale[]>();
   for (const sale of sales) {
     const title = (GROUPS[groupIndexOf(sale.food)] ?? GROUPS[GROUPS.length - 1]).title;
-    const last = out[out.length - 1];
-    if (last && last.title === title) last.sales.push(sale);
-    else out.push({ title, sales: [sale] });
+    const list = byTitle.get(title);
+    if (list) list.push(sale);
+    else byTitle.set(title, [sale]);
   }
-  return out;
+  return [...byTitle].map(([title, list]) => ({
+    title,
+    sales: [...list.filter((x) => !allergic(x.food)), ...list.filter((x) => allergic(x.food))],
+  }));
 }
 
 /**
@@ -171,8 +177,8 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
                 <h2 className="text-heading text-ink">{SALES_COPY.foods}</h2>
                 <span className="text-small text-ink-soft">{foodsCount(headline.length)}</span>
               </div>
-              {runs(headline).map((group, i) => (
-                <div key={`${group.title}-${i}`} className="flex flex-col">
+              {runs(headline, allergicTo(s.people)).map((group) => (
+                <div key={group.title} className="flex flex-col">
                   <h3 className="text-small font-semibold text-ink-soft">{group.title}</h3>
                   <ul className="flex flex-col divide-y divide-line">
                     {group.sales.map((sale) => (
