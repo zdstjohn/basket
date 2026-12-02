@@ -35,7 +35,7 @@ export interface SalesScreenData {
   nextNight: Day | null;
   everyNightPlanned: boolean;
   locationName: string | null;
-  /** The saved dinners could not be read (the sales may still show). */
+  /** The saved dinners, or the week they are planned into, could not be read (the sales may still show). */
   dinnersFailed?: boolean;
   plan(row: MealRow, acknowledged?: string): Promise<PlanShow>;
 }
@@ -48,7 +48,7 @@ interface Pool {
 }
 
 export function useSalesScreen(household: Household): SalesScreenData {
-  const { sb, data, changes, reload: reloadWeek } = useWeekData(household);
+  const { sb, data, error: weekError, changes, reload: reloadWeek } = useWeekData(household);
   const slot = household.slots?.[0] ?? "dinner";
   const days = useMemo(() => daysOfWeek(household.week_start as Day), [household.week_start]);
   const today = todayIn(household.time_zone);
@@ -160,7 +160,8 @@ export function useSalesScreen(household: Household): SalesScreenData {
   return {
     view,
     dinners,
-    dinnersFailed: poolFailed && pool === null,
+    // A failed week read fails the dinners as a failed pool read does: Try again (view.reload) reads both again.
+    dinnersFailed: (poolFailed && pool === null) || (weekError && data === null),
     photos: pool?.photos ?? {},
     people: people ?? [],
     verdicts: pool?.verdicts ?? [],
