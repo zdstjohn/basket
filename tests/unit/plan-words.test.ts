@@ -4,7 +4,7 @@ import type { Person } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import {
   PLAN_COPY, addedLine, addsLine, budgetSwapLine, entryLine, exhaustedLine, meterNote, openWhy, reasonLine,
-  notSavedLine, toAddLine, undoFailedLine, undoneLine, whyLists, type WordsCtx,
+  notSavedLine, saleWords, toAddLine, undoFailedLine, undoneLine, whyLists, type WordsCtx,
 } from '@/lib/domain/plan-words';
 
 const person = (id: string, name: string, age = 30): Person => ({ id, name, age, diet: 'none', appetite: 1, dislikes: [] });
@@ -270,5 +270,34 @@ describe('wording rules', () => {
   });
   it('never says nothing cheaper exists', () => {
     expect(everything.filter((s) => /nothing cheaper|no cheaper|cheapest/i.test(s))).toEqual([]);
+  });
+});
+
+describe('what’s on sale', () => {
+  it('saleWords: is for one singular food, are for a plural food or two; the first two foods, capitalised', () => {
+    expect(saleWords(['chicken thighs'])).toBe('Chicken thighs are on sale');
+    expect(saleWords(['milk'])).toBe('Milk is on sale');
+    expect(saleWords(['rice'])).toBe('Rice is on sale');
+    expect(saleWords(['chicken thighs', 'bell peppers', 'milk'])).toBe('Chicken thighs and bell peppers are on sale');
+    expect(saleWords(['milk', 'rice'])).toBe('Milk and rice are on sale');
+  });
+
+  it('reasonLine puts it after A regular, before the verdict', () => {
+    const got = reasonLine(
+      [pt('all_liked', { points: 30 }), pt('sale', { points: 4, foods: ['chicken thighs'] }), pt('regular', { points: 6 })],
+      ctx({ verdict: verdict({ m: 'up', s: 'up' }) }),
+    );
+    expect(got).toBe('A regular · Chicken thighs are on sale');
+    seen(got);
+  });
+
+  it('whyLists says it this week, after the use-up line', () => {
+    const { forIt } = whyLists(
+      [pt('regular'), pt('sale', { points: 4, foods: ['chicken thighs'] }), pt('use_up', { points: 8, foods: ['zucchini'] })],
+      ctx(),
+    );
+    expect(forIt).toContain('Chicken thighs are on sale this week');
+    expect(forIt.slice(0, 3)).toEqual(['Uses up the zucchini you said won’t last', 'Chicken thighs are on sale this week', 'A regular in your house']);
+    seen(...forIt);
   });
 });

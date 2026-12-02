@@ -193,3 +193,22 @@ describe('planBase and use it up', () => {
     expect(baseWith().usesUp).toBeUndefined();
   });
 });
+
+describe('planBase and what’s on sale', () => {
+  const cost = () => ({ cents: 0, unpriced: new Set<string>() });
+  const baseWith = (saleFoods?: string[]) => planBase({
+    days: SUN, weekStart: '2026-11-29', today: '2026-11-29', slot: 'dinner', weekMeals: [], weekMealRows: rows,
+    pool: [tacosRow], people: [], verdicts: [], dinners: [], busy: [],
+    budget: { targetCents: 15000, cushionCents: 2000 }, cost, ...(saleFoods ? { saleFoods } : {}),
+  });
+
+  it('finds the sale foods a dinner uses', () => {
+    expect(baseWith(['chicken thighs']).onSale!(jambalaya)).toEqual(['chicken thighs']);
+    expect(baseWith(['chicken thighs', 'milk']).onSale!(jambalaya)).toEqual(['chicken thighs']);
+  });
+
+  it('sets no onSale with no foods, or none given', () => {
+    expect(baseWith([]).onSale).toBeUndefined();
+    expect(baseWith().onSale).toBeUndefined();
+  });
+});

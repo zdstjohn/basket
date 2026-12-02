@@ -31,7 +31,7 @@ const DAYS: Record<Day, true> = { sun: true, mon: true, tue: true, wed: true, th
 const POINT_KEYS: Record<PointKey, true> = {
   all_liked: true, most_liked: true, favorite: true, regular: true, rested: true, shares: true, cost: true, over_budget: true,
   over_cushion: true, wont_eat: true, no_swap: true, same_protein: true, same_cuisine: true, quick: true, new: true,
-  use_up: true,
+  use_up: true, sale: true,
 };
 const OPEN_WHY: Record<OpenWhy, true> = { none_quick: true, none_left: true, chosen: true };
 

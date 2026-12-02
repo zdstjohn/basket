@@ -49,7 +49,7 @@ export interface PlanCandidate {
 export interface Fixed { day: Day; meal: Meal | null /* null: a leftovers night */; sourceUrl: string | null; foods: string[] }
 
 export type PointKey = 'all_liked' | 'most_liked' | 'favorite' | 'regular' | 'rested' | 'shares' | 'cost' | 'over_budget'
-  | 'over_cushion' | 'wont_eat' | 'no_swap' | 'same_protein' | 'same_cuisine' | 'quick' | 'new' | 'use_up';
+  | 'over_cushion' | 'wont_eat' | 'no_swap' | 'same_protein' | 'same_cuisine' | 'quick' | 'new' | 'use_up' | 'sale';
 
 export interface Point {
   key: PointKey; points: number;
@@ -61,7 +61,7 @@ export const POINTS = {
   allLiked: 30, mostLiked: 20, favorite: 12, regular: 6, restedPerWeek: 1, restedMax: 8, restedNever: 4,
   share: 5, shareMax: 15, centsPerPoint: 300, overBudget: -10, overCushion: -40, wontEat: -8, wontEatMax: -16,
   noSwap: -50, noSwapNights: 1, sameProtein: -100, sameCuisine: -60, newBase: 10,
-  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16,
+  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16, sale: 4, saleMax: 8,
 } as const;
 
 /** Everything except what the draft session owns. */
@@ -75,6 +75,8 @@ export interface PlanBase {
   usesUp?(meal: Meal): string[];
   /** Nights before today (lib/plan supplies them): their fixed dinners are eaten and take no use-it-up food. */
   pastNights?: Day[];
+  /** The sale foods this dinner uses (lib/plan supplies it); absent: none. */
+  onSale?(meal: Meal): string[];
 }
 
 export interface PlanInput extends PlanBase {
@@ -105,6 +107,7 @@ interface Ctx {
   protein(m: Meal): Protein | null;
   cuisine(m: Meal): Cuisine | null;
   usesUp(m: Meal): string[];
+  onSale(m: Meal): string[];
 }
 
 function memo<K extends object, V>(f: (k: K) => V): (k: K) => V {
@@ -137,6 +140,7 @@ function context(input: PlanInput): Ctx {
     protein: memo((m: Meal) => mainProtein(m)),
     cuisine: memo((m: Meal) => cuisineOf(m)),
     usesUp: memo((m: Meal) => input.usesUp?.(m) ?? []),
+    onSale: memo((m: Meal) => input.onSale?.(m) ?? []),
   };
 }
 
@@ -276,6 +280,11 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
   // Use it up: each food scores once a week. Fixed nights claim it first, then the earliest drafted night.
   const used = usesUpHere(ctx, c, day, others);
   if (used.length > 0) add({ key: 'use_up', points: Math.min(used.length * POINTS.useUp, POINTS.useUpMax), foods: used });
+
+  // What's really on sale this week: every dinner that uses a sale food, not once a week. Only a nudge: it never
+  // brings back an allergen dinner (runs) or a second no-swap night (limitNoSwap), and adds no request of its own.
+  const sale = ctx.onSale(c.meal);
+  if (sale.length > 0) add({ key: 'sale', points: Math.min(sale.length * POINTS.sale, POINTS.saleMax), foods: sale });
 
   if (withCost) {
     const { adds, week } = addsOf(ctx, c, others);

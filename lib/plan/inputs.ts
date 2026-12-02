@@ -97,11 +97,14 @@ export function planBase(o: {
   budget: { targetCents: number; cushionCents: number }; cost: PlanBase['cost'];
   /** The week's use-it-up foods; absent or empty: Plan my week favours none. */
   useUp?: string[];
+  /** This week's headline sale foods the household buys (planSaleFoods); absent or empty: none. */
+  saleFoods?: string[];
 }): PlanBase {
   const fixed = fixedNights(o.weekMeals, o.weekMealRows, o.slot)
     .filter((f) => o.days.includes(f.day))
     .sort((a, b) => o.days.indexOf(a.day) - o.days.indexOf(b.day));
   const useUp = o.useUp ?? [];
+  const saleFoods = o.saleFoods ?? [];
   const onFixed = new Set(o.weekMeals.filter((r) => r.slot === o.slot && isDay(r.day) && o.days.includes(r.day)).map((r) => r.meal_id));
   return {
     days: o.days,
@@ -121,5 +124,6 @@ export function planBase(o: {
         pastNights: o.days.filter((d) => dinnerDate(o.weekStart, d) < o.today),
       }
       : {}),
+    ...(saleFoods.length > 0 ? { onSale: (meal: Meal) => usesFoods(mealLines(meal), saleFoods) } : {}),
   };
 }

@@ -6,6 +6,7 @@ import type { OpenWhy, Point } from './plan';
 import type { Person } from './types';
 import { CUISINE_LABEL, PROTEIN_LABEL } from './variety';
 import { verdictWords, type Verdict } from './verdicts';
+import { singular } from './words';
 import type { Day } from './weeks';
 
 // Every sentence Plan my week shows. Points and scores are never shown: they stay in the planner.
@@ -55,6 +56,17 @@ const sharedFoods = (p: Point): string => joinAnd(p.foods ?? []);
 /** The first two use-it-up foods a dinner uses. */
 const leftFoods = (p: Point): string => joinAnd((p.foods ?? []).slice(0, 2));
 
+/**
+ * "Chicken thighs are on sale", "Milk is on sale", "Chicken thighs and bell peppers are on sale": the first two foods,
+ * "are" for two or for one whose last word is plural.
+ */
+export function saleWords(foods: string[]): string {
+  const two = foods.slice(0, 2);
+  const last = (two[0] ?? '').trim().split(/\s+/).pop()?.toLowerCase() ?? '';
+  const are = two.length > 1 || singular(last) !== last;
+  return `${capital(joinAnd(two))} ${are ? 'are' : 'is'} on sale`;
+}
+
 export function reasonLine(points: Point[], ctx: WordsCtx): string {
   const parts: string[] = [];
   const isNew = has(points, 'new');
@@ -73,6 +85,8 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
   const useUp = find(points, 'use_up');
   if (useUp && (useUp.foods?.length ?? 0) > 0) parts.push(`Uses up the ${leftFoods(useUp)}`);
   if (has(points, 'regular')) parts.push('A regular');
+  const sale = find(points, 'sale');
+  if (sale && (sale.foods?.length ?? 0) > 0) parts.push(saleWords(sale.foods ?? []));
   if (has(points, 'all_liked') || has(points, 'most_liked')) {
     const v = verdictShort(ctx);
     if (v) parts.push(v);
@@ -101,6 +115,8 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
 
   const useUp = find(points, 'use_up');
   if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses up the ${leftFoods(useUp)} you said won’t last`);
+  const sale = find(points, 'sale');
+  if (sale && (sale.foods?.length ?? 0) > 0) forIt.push(`${saleWords(sale.foods ?? [])} this week`);
   if (has(points, 'regular')) forIt.push('A regular in your house');
   if (has(points, 'all_liked') || has(points, 'most_liked')) {
     const w = ctx.verdict ? verdictWords(ctx.verdict) : null;

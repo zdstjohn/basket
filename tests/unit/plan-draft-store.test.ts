@@ -83,6 +83,20 @@ describe('draft-store', () => {
     expect(loadStored('h1', WEEK, TODAY)).toEqual(withUseUp);
   });
 
+  it('a night with a sale point round-trips with it', () => {
+    const withSale: StoredDraft = {
+      ...good(),
+      nights: [{ day: 'mon', kind: 'draft', mealId: 'jambalaya', isNew: false, addsCents: 1200, points: [{ key: 'sale', points: 4, foods: ['chicken thighs'] }] }],
+    };
+    saveStored('h1', withSale);
+    expect(loadStored('h1', WEEK, TODAY)).toEqual(withSale);
+  });
+
+  it('a draft stored before sale points existed still loads', () => {
+    s.setItem(KEY, JSON.stringify({ savedAt: Date.now(), value: good() }));
+    expect(loadStored('h1', WEEK, TODAY)).toEqual(good());
+  });
+
   it('a draft stored before `spent` existed loads with none spent', () => {
     const older: Partial<StoredDraft> = good();
     delete older.spent;

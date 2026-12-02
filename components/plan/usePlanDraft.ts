@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ApiFailure, draftFromOption, newRecipes } from "@/components/add-meal/api";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekData } from "@/components/useWeekData";
+import { useStoreSales } from "@/components/sales/useStoreSales";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { listPlanMeals } from "@/lib/db/queries/plan";
 import { mealPhotoSrcs, toFacts, toMeal } from "@/lib/db/queries/meals";
@@ -27,6 +28,8 @@ import { costFn, foodsToPrice } from "@/lib/plan/cost";
 import { changedWeek, markAdded, mergeAdded, saveNotice, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
 import { clearStored, loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
+import { SALES_WAIT_MS, salesSettled } from "@/lib/plan/sales-wait";
+import { planSaleFoods } from "@/lib/sales/dinners";
 import {
   decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines, withMatches,
 } from "@/lib/plan/flow";
@@ -154,6 +157,28 @@ export function usePlanDraft(household: Household) {
   const raw = useMemo(() => (listRaw ? withMatches(listRaw, fetched) : null), [listRaw, fetched]);
   const cost = useMemo(() => (raw ? costFn(raw) : null), [raw]);
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // What's really on sale (the one sales read: no Kroger or AI request). The first draft waits for it at most 2 s
+  // (P19); then, or on an error or with no store, it drafts with none. The foods are held once taken, so a late
+  // answer never reshuffles the draft.
+  const sales = useStoreSales(household);
+  const [salesStart] = useState(() => Date.now());
+  const [salesClock, setSalesClock] = useState(salesStart);
+  const salesLoading = sales.state === "loading";
+  useEffect(() => {
+    if (!salesLoading) return;
+    const t = setTimeout(() => setSalesClock(Date.now()), Math.max(0, salesStart + SALES_WAIT_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [salesLoading, salesStart]);
+  const [saleFoods, setSaleFoods] = useState<string[] | null>(null);
+  if (saleFoods === null && raw && salesSettled(sales.state, salesStart, salesClock)) {
+    setSaleFoods(
+      sales.state === "ready" && sales.current
+        ? planSaleFoods(sales.sales, { alwaysHave: raw.alwaysHave, useUp: raw.useUp ?? [] })
+        : [],
+    );
+  }
+
   // The scorer's base, always from the latest data.
   const base = useMemo<PlanBase | null>(() => {
     if (!data || !pool || !cost) return null;
@@ -172,8 +197,9 @@ export function usePlanDraft(household: Household) {
       budget: { targetCents: household.budget_cents, cushionCents: household.cushion_cents },
       cost,
       useUp: raw?.useUp ?? [],
+      saleFoods: saleFoods ?? [],
     });
-  }, [data, pool, cost, raw, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
+  }, [data, pool, cost, raw, saleFoods, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
 
   const empty = pool !== null && !plannable(pool.rows, pool.verdicts);
 
@@ -187,7 +213,7 @@ export function usePlanDraft(household: Household) {
   // Load, after the skeleton has painted. `sent` remembers what the session was last given, so a later read that
   // brings nothing new sends nothing.
   const sent = useRef<{ data: unknown; pool: unknown; raw: unknown }>({ data: null, pool: null, raw: null });
-  const ready = !!base && !!data && !empty;
+  const ready = !!base && !!data && !empty && saleFoods !== null;
 
   // The skeleton waits at most 10 s for the week, the pool and the list inputs; then Try again (I2).
   const [waitedOut, setWaitedOut] = useState(false);
