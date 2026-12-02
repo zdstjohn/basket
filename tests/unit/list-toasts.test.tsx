@@ -9,7 +9,7 @@ import type { ListItem } from "@/lib/domain/list";
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children?: ReactNode }) => <a href={href}>{children}</a>,
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/list" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/list", useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@/components/useOfflineShell", () => ({ useOfflineShell: () => false }));
 
 const { item, needIt } = vi.hoisted(() => {

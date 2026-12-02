@@ -75,6 +75,12 @@
   --bk-stagger: 40ms;         /* week-open reveal; cap at 8 steps */
   --bk-press-scale: 0.97;     /* tiles and buttons; 0.94 for icon buttons */
   --bk-move: 1;               /* multiplier for travel distances; 0 under reduced motion */
+
+  /* ---- Instacart's dark CTA (its own brand colours, the same in both looks) ---- */
+  --bk-instacart-kale: #003D29;
+  --bk-instacart-cashew: #FAF1E5;
+  --bk-instacart-h: 46px;
+  --bk-instacart-px: 18px;
 }
 
 /* ---- Color: Cast Iron (dark) ---- */
@@ -181,6 +187,8 @@
   --color-on-photo: var(--bk-on-photo);
   --color-on-photo-accent: var(--bk-on-photo-accent);
   --color-packshot: var(--bk-packshot);
+  --color-instacart-kale: var(--bk-instacart-kale);
+  --color-instacart-cashew: var(--bk-instacart-cashew);
 
   --font-display: var(--bk-font-display);
   --font-sans: var(--bk-font-sans);
@@ -216,6 +224,7 @@
   --radius-md: 6px; /* 56–200 px: buttons, pinboard tiles */
   --radius-lg: 10px; /* over 200 px: hero photo inside a gutter, sheets (top corners) */
   --radius-full: 9999px; /* avatars and the switch thumb only */
+  --radius-instacart: 29.5px; /* Instacart's CTA only */
 
   --shadow-1: var(--bk-shadow-1); /* a pressed-and-held tile, the toast */
   --shadow-2: var(--bk-shadow-2); /* sheets, menus */

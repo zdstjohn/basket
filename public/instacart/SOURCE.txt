@@ -1,0 +1,10 @@
+logo.svg is Instacart's full-colour carrot logo, copied byte for byte (unmodified).
+
+Downloaded from: https://docs.instacart.com/assets/files/Instacart_logos-57199d80485c89007384e11523992fe8.zip
+Linked from the logos page: https://docs.instacart.com/developer_platform_api/guide/concepts/design/logos (updated May 14, 2026)
+File inside the zip: 🥕 Instacart Logos/Logos - Carrot/RGB/SVG/Instacart_Carrot.svg
+SHA-256: e2190d7f1f0bfe398551258f8a6c510a13afd0de8d14f09eb4ac5f5805ba678f
+Downloaded: 2026-12-02
+
+Checked before copying: no <script>, no on*= attributes, no href. Used at 22 px beside "Shop on Instacart",
+per https://docs.instacart.com/developer_platform_api/guide/concepts/design/cta_design

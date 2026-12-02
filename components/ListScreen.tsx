@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Clock, MapPin } from "lucide-react";
 import { BudgetSentence } from "@/components/BudgetSentence";
+import { InstacartSend } from "@/components/InstacartSend";
 import { ListRow } from "@/components/ListRow";
 import { ListSheet } from "@/components/ListSheet";
 import { StoreTabs } from "@/components/StoreTabs";
@@ -22,7 +24,7 @@ import { splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
 import { reconnectedStrip, STRIP_MS } from "@/lib/list/offline-strip";
 import { krogerStore } from "@/lib/kroger/banner";
-import { storeLabel, safewayNote } from "@/lib/list/prices";
+import { shownStores, storeLabel, safewayNote } from "@/lib/list/prices";
 import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
@@ -37,15 +39,36 @@ const PANEL = "list-panel";
 const MOVE_DELAY_MS = 300;
 const heading = "mb-2 mt-6 text-heading";
 
+/** What the Instacart route's `ic` means. Each says only what Basket knows: nothing was sent, or try later. */
+const IC_COPY: Record<string, string> = {
+  not_authorized: "Instacart didn’t answer. Nothing was sent. Try again in a minute.",
+  unavailable: "Instacart didn’t answer. Nothing was sent. Try again in a minute.",
+  refused: "Instacart couldn’t read this list. Nothing was sent.",
+  busy: "Instacart is busy. Try again in a minute.",
+  slow: "Instacart is busy. Try again in a minute.",
+  empty: "Nothing to send to Instacart.",
+};
+
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
 
-export function ListScreen({ household }: { household: Household }) {
+export function ListScreen({ household, initialStore, ic }: { household: Household; initialStore?: string; ic?: string }) {
   const week = useWeekId(household);
-  const { cartChains } = useStoreSetup();
+  const router = useRouter();
+  const { cartChains, safeway } = useStoreSetup();
   const kroger = krogerStore(household.kroger_location_name, cartChains);
   const list = useWeekList(household, week.id);
   const { items, totals, checked, priceSource, priceDetail, products, productMode } = list;
-  const [store, setStore] = useState<Store>("fred_meyer");
+  // ?store= picks a tab only when that tab is shown (Safeway only with Instacart set up).
+  const [store, setStore] = useState<Store>(() =>
+    shownStores(safeway).find((s) => s === initialStore) ?? "fred_meyer",
+  );
+  // The Instacart route's answer (?ic=), said once: it is taken from the address on the first render only.
+  const [icToast, setIcToast] = useState<string | null>(() => (safeway && ic && Object.hasOwn(IC_COPY, ic) ? IC_COPY[ic] : null));
+  useEffect(() => {
+    if (safeway && ic) router.replace("/list?store=safeway");
+    // Only the address this screen opened with is cleared; a later ?ic= is a new page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [swapKey, setSwapKey] = useState<string | null>(null);
   // The swap the item sheet asked for: it opens once that sheet has finished closing.
@@ -337,6 +360,7 @@ export function ListScreen({ household }: { household: Household }) {
 
       <div className="mt-auto" />
       <div data-testid="list-bar" className={barAboveNav}>
+        {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
         {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
           <ButtonLink variant="main" href="/list/review" className="mb-2">
             Review and send to {kroger.name}
@@ -374,6 +398,8 @@ export function ListScreen({ household }: { household: Household }) {
           focusAction
         />
       )}
+
+      {icToast && <Toast message={icToast} tone={ic === "empty" ? "ok" : "bad"} onDone={() => setIcToast(null)} testId="instacart-answer" />}
 
       {useUpToast && (
         <Toast

@@ -13,7 +13,7 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/list" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/list", useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@/components/useOfflineShell", () => ({
   useOfflineShell: () => false,
 }));
