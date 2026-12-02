@@ -472,6 +472,11 @@ describe('keeps: sale-word cleanups', () => {
     ['Whole Milk Half Gallon', false],
     ['Half & Half Iced Tea Lemonade', false],
     ['Kroger Heavy Whipping Cream', false],
+    ['Claussen Half Sour Pickles', false],
+    ['Half Moon Cookies', false],
+    ['Califia Farms Oat Half & Half', false],
+    ['Silk Almond Half & Half', false],
+    ['Coffee Mate Half & Half Creamer', false],
   ])('half and half, however the label writes it: %s -> %s', (name, kept) => {
     expect(keeps(halfAndHalf, candidate(name))).toBe(kept);
   });
