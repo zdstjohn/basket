@@ -77,7 +77,7 @@ export function toCandidates(products: KrogerProduct[], term: string): Candidate
 /** Kroger's first twenty products for a search term at one store. */
 export async function searchProducts(term: string, locationId: string): Promise<KrogerProduct[]> {
   const body = isKrogerFake()
-    ? (fakeProductsResponse(term) as { data?: KrogerProduct[] })
+    ? (fakeProductsResponse(term, locationId) as { data?: KrogerProduct[] })
     : await krogerGet<{ data?: KrogerProduct[] }>('/products', {
         'filter.term': term,
         'filter.locationId': locationId,
