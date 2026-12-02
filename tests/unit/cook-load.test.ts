@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MealRow } from '@/lib/db/rows';
-import { fetchCookSnapshot, FILL_WAIT_MS, loadCook, readCookParams } from '@/lib/cook/load';
+import { FETCH_CAP_MS, fetchCookSnapshot, FILL_WAIT_MS, loadCook, readCookParams, SLOW_MS } from '@/lib/cook/load';
 import { loadCook as readKept, saveCook, type CookSnapshot } from '@/lib/cook/store';
 import { stub, type Op } from '../helpers/sb-stub';
 
@@ -113,7 +113,8 @@ function deps(over: Partial<Parameters<typeof loadCook>[0]> = {}) {
     placeToday: false,
     save: vi.fn(() => true),
     fill: vi.fn(async () => 1),
-    wait: vi.fn(async () => undefined),
+    // A wait never ends unless a test says so: the network answers first.
+    wait: vi.fn((ms: number): Promise<void> => new Promise(() => void ms)),
     online: vi.fn(() => true),
     onGettingSteps: vi.fn(),
     onFresh: vi.fn(),
@@ -149,7 +150,7 @@ describe('loadCook', () => {
     const d = deps({
       fetch: vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(snap()),
       fill: vi.fn(() => new Promise(() => {})),
-      wait: vi.fn(async (ms: number) => void ms),
+      wait: vi.fn((ms: number) => (ms === FILL_WAIT_MS ? Promise.resolve() : new Promise<void>(() => {}))),
     });
     const s = await loadCook(d);
     expect(d.wait).toHaveBeenCalledWith(FILL_WAIT_MS);
@@ -190,6 +191,62 @@ describe('loadCook', () => {
     resolve(fresh);
     await vi.waitFor(() => expect(d.onFresh).toHaveBeenCalledWith(fresh, true));
     expect(d.save).toHaveBeenCalledWith(fresh);
+  });
+
+  describe('no signal or a weak one', () => {
+    const never = () => new Promise<CookSnapshot | null>(() => {});
+    const waitFor = (fires: number) => vi.fn((ms: number) => (ms === fires ? Promise.resolve() : new Promise<void>(() => {})));
+
+    it('offline with the recipe on the phone: opens the phone’s copy without asking the network', async () => {
+      const kept = snap();
+      const d = deps({ cached: () => kept, online: () => false, fetch: vi.fn(never) });
+      expect(await loadCook(d)).toEqual({ kind: 'ready', snap: kept, fromPhone: true, kept: true });
+      expect(d.fetch).not.toHaveBeenCalled();
+      expect(d.wait).not.toHaveBeenCalled();
+    });
+
+    it('offline with no copy: says it is not on this phone at once', async () => {
+      const d = deps({ online: () => false, fetch: vi.fn(never) });
+      expect(await loadCook(d)).toEqual({ kind: 'offline_missing' });
+      expect(d.fetch).not.toHaveBeenCalled();
+    });
+
+    it('slow network with a copy: opens it after 4 s, then saves and refreshes when the read lands', async () => {
+      const kept = snap();
+      const fresh = snap({ steps: ['New.'] });
+      let resolve!: (s: CookSnapshot) => void;
+      const d = deps({ cached: () => kept, wait: waitFor(SLOW_MS), fetch: vi.fn(() => new Promise<CookSnapshot | null>((r) => (resolve = r))) });
+      expect(SLOW_MS).toBe(4000);
+      expect(await loadCook(d)).toEqual({ kind: 'ready', snap: kept, fromPhone: true, kept: true });
+      expect(d.wait).toHaveBeenCalledWith(SLOW_MS);
+      expect(d.save).not.toHaveBeenCalled();
+      resolve(fresh);
+      await vi.waitFor(() => expect(d.onFresh).toHaveBeenCalledWith(fresh, true));
+      expect(d.save).toHaveBeenCalledWith(fresh);
+    });
+
+    it('slow network with a copy: a read that fails late changes nothing', async () => {
+      let reject!: (e: Error) => void;
+      const d = deps({ cached: () => snap(), wait: waitFor(SLOW_MS), fetch: vi.fn(() => new Promise<CookSnapshot | null>((_, r) => (reject = r))) });
+      expect((await loadCook(d)).kind).toBe('ready');
+      reject(new Error('late'));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(d.onFresh).not.toHaveBeenCalled();
+    });
+
+    it('a copy and a network that answers inside 4 s: the network’s copy opens', async () => {
+      const fresh = snap({ steps: ['New.'] });
+      const d = deps({ cached: () => snap(), fetch: vi.fn(async () => fresh) });
+      expect(await loadCook(d)).toEqual({ kind: 'ready', snap: fresh, fromPhone: false, kept: true });
+    });
+
+    it('no copy, online, a read that never answers: shows the error by the timeout', async () => {
+      const d = deps({ wait: waitFor(FETCH_CAP_MS), fetch: vi.fn(never) });
+      expect(FETCH_CAP_MS).toBe(12000);
+      expect(await loadCook(d)).toEqual({ kind: 'error' });
+      expect(d.wait).toHaveBeenCalledWith(FETCH_CAP_MS);
+      expect(d.wait).not.toHaveBeenCalledWith(SLOW_MS);
+    });
   });
 
   it('mid-cook: a failed refresh is ignored', async () => {

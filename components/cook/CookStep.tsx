@@ -26,7 +26,7 @@ export function CookStep({
   const { meal, people, servingsOverride } = snap;
   const text = steps[index] ?? "";
   const scaled = cookFactor(servingsOverride ?? householdServings(people), meal.baseServings) !== 1;
-  const named = stepLines(text, lines);
+  const named = stepLines(text, lines, { steps, index });
   return (
     <div className="flex flex-col gap-4">
       <p data-testid="cook-step" className="text-title leading-8 text-ink">

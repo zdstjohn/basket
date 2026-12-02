@@ -233,7 +233,10 @@ function recipeMatch(stepWords: string[], line: CookLine, recipes: CookLine[]): 
 
 interface Matched { line: CookLine; at: number }
 
-function matchStep(step: string, lines: CookLine[]): Matched[] {
+/** Where a step stands: its words, the recipe lines it names (and at which word), and whether one of them is the meat. */
+interface StepHits { stepWords: string[]; hits: Map<CookLine, number>; meatNamed: boolean }
+
+function stepHits(step: string, lines: CookLine[]): StepHits {
   const stepWords = words(step);
   const recipes = lines.filter((l) => l.kind === 'recipe');
   const hits = new Map<CookLine, number>();
@@ -241,25 +244,58 @@ function matchStep(step: string, lines: CookLine[]): Matched[] {
     const i = recipeMatch(stepWords, l, recipes);
     if (i >= 0) hits.set(l, i);
   }
-  const meatNamed = [...hits.keys()].some((l) => isProtein(l.role));
+  return { stepWords, hits, meatNamed: [...hits.keys()].some((l) => isProtein(l.role)) };
+}
+
+/** True when the step names `food`: by its head word, or through a recipe line it names that is that food. */
+function namesFood(s: StepHits, food: string): boolean {
+  const h = head(food);
+  if (h !== null && s.stepWords.includes(h)) return true;
+  return [...s.hits.keys()].some((l) => matchFood(food, l.canonical) !== null);
+}
+
+/**
+ * The steps a person's swap goes on: the steps that name the food it replaces; else the steps that name the meat;
+ * else step 1. A swap is never on no step.
+ */
+function swapSteps(replaces: string, all: StepHits[]): number[] {
+  const own = all.flatMap((s, i) => (namesFood(s, replaces) ? [i] : []));
+  if (own.length > 0) return own;
+  const meat = all.flatMap((s, i) => (s.meatNamed ? [i] : []));
+  return meat.length > 0 ? meat : [0];
+}
+
+type Place = { steps: string[]; index: number };
+
+function matchStep(step: string, lines: CookLine[], place?: Place): Matched[] {
+  const here = stepHits(step, lines);
+  let all: StepHits[] | null = null;
   const out: Matched[] = [];
   for (const l of lines) {
     if (l.kind === 'recipe') {
-      const i = hits.get(l);
+      const i = here.hits.get(l);
       if (i !== undefined) out.push({ line: l, at: i });
     } else if (l.kind === 'person_swap') {
-      const h = l.replaces === null ? null : head(l.replaces);
-      if (h !== null && stepWords.includes(h)) out.push({ line: l, at: -1 });
-    } else if (meatNamed) {
+      if (l.replaces === null) continue;
+      if (place) {
+        all ??= place.steps.map((s) => stepHits(s, lines));
+        if (swapSteps(l.replaces, all).includes(place.index)) out.push({ line: l, at: -1 });
+      } else if (namesFood(here, l.replaces)) {
+        out.push({ line: l, at: -1 });
+      }
+    } else if (here.meatNamed) {
       out.push({ line: l, at: -1 });
     }
   }
   return out;
 }
 
-/** The lines a step names, in list order. */
-export function stepLines(step: string, lines: CookLine[]): CookLine[] {
-  return matchStep(step, lines).map((m) => m.line);
+/**
+ * The lines a step names, in list order. Given every step (`place`), a person's swap that no step names by its food
+ * goes on the steps that name the meat, or on step 1.
+ */
+export function stepLines(step: string, lines: CookLine[], place?: Place): CookLine[] {
+  return matchStep(step, lines, place).map((m) => m.line);
 }
 
 /** Canonicals of recipe lines named in two or more steps (the step shows "in all" beside them). */
@@ -323,16 +359,46 @@ export function notesFor(at: { steps: string[]; index: number } | null, meal: Me
   }
 
   const notes: StepNote[] = [];
+  const skippers = meatSkippers(meal, people);
   if (instead !== null) {
     if (swapLine) notes.push({ tone: 'swap', who: joinNames(recipients), line: swapLine, instead });
-    for (const p of meatSkippers(meal, people)) {
+    for (const p of skippers) {
       if (!swapCovers(meal, p, people)) notes.push({ tone: 'change', who: personLabel(p, people), text: COOK_COPY.noSwap });
     }
   }
 
+  // A person's own swap is on the steps `swapSteps` gives it (never on none). Where that step is about the meat and
+  // the swap is their main in its place, it reads like the vegetarian swap; otherwise as their change.
   const live = liveChanges(meal, people);
-  const kept = at === null ? live : live.filter((c) => matched.some((m) => matchFood(c.food, m.line.canonical) !== null));
-  for (const text of changeNotes({ ...meal, personChanges: kept }, people)) {
+  let all: StepHits[] | null = null;
+  const changes: typeof live = [];
+  for (const c of live) {
+    if (at === null) {
+      changes.push(c);
+      continue;
+    }
+    if (c.action !== 'swap' || !c.swap) {
+      if (matched.some((m) => matchFood(c.food, m.line.canonical) !== null)) changes.push(c);
+      continue;
+    }
+    all ??= at.steps.map((s) => stepHits(s, lines));
+    if (!swapSteps(c.food, all).includes(at.index)) continue;
+    const person = people.find((p) => p.id === c.personId);
+    const vegName = meal.vegSwap?.canonical;
+    const main =
+      person !== undefined &&
+      skippers.includes(person) &&
+      !recipients.includes(person) &&
+      (c.swap.role === 'veg_protein' || (vegName !== undefined && matchFood(c.food, vegName) !== null));
+    const who = person ? personLabel(person, people) : '';
+    const name = normFood(c.swap.canonical);
+    const line =
+      lines.find((l) => l.kind === 'person_swap' && l.replaces === c.food && l.canonical === name && l.forWhom === who) ??
+      lines.find((l) => l.kind === 'recipe' && l.canonical === name);
+    if (instead !== null && main && line) notes.push({ tone: 'swap', who, line, instead });
+    else changes.push(c);
+  }
+  for (const text of changeNotes({ ...meal, personChanges: changes }, people)) {
     const cut = text.indexOf(': ');
     notes.push(cut < 0 ? { tone: 'change', who: '', text } : { tone: 'change', who: text.slice(0, cut), text: text.slice(cut + 2) });
   }

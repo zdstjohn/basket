@@ -157,6 +157,21 @@ describe('stepLines', () => {
     expect(stepLines('Add the onion.', lines).map((l) => l.canonical)).toEqual(['yellow onion']);
   });
 
+  describe('a person’s own swap, given every step', () => {
+    const tofuSwap: Meal = { ...tacos, personChanges: [{ personId: 'mom', food: 'black beans', action: 'swap', swap: tofu }] };
+    const tofuLines = cookLines(tofuSwap, familyOfFive, null);
+    const sonSwap: Meal = { ...soup, personChanges: [{ personId: 'son', food: 'mushrooms', action: 'swap', swap: zucchini }] };
+    const sonLines = cookLines(sonSwap, familyOfFive, null);
+    it.each([
+      ['on the step that names the food it replaces', tofuLines, ['Rinse the black beans.', 'Cook the chicken.', 'Warm the tortillas.'], [['firm tofu'], ['boneless chicken thighs'], ['corn tortillas']]],
+      ['on the steps that name the meat when no step names that food', tofuLines, ['Cook the chicken.', 'Warm the tortillas.', 'Add the chicken back.'], [['boneless chicken thighs', 'firm tofu'], ['corn tortillas'], ['boneless chicken thighs', 'firm tofu']]],
+      ['on step 1 when no step names that food or the meat', tofuLines, ['Warm the tortillas.', 'Fill and serve.'], [['corn tortillas', 'firm tofu'], []]],
+      ['on the steps that name the food, by the recipe line’s own word', sonLines, ['Slice the cremini.', 'Add the beans.'], [['cremini mushrooms', 'zucchini'], ['white beans']]],
+      ['on step 1 of a meatless dinner when no step names that food', sonLines, ['Dice the onion.', 'Add the beans.'], [['yellow onion', 'zucchini'], ['white beans']]],
+    ] as const)('stepLines puts it %s', (_name, lines, steps, want) =>
+      expect(steps.map((s, index) => stepLines(s, lines, { steps: [...steps], index }).map((l) => l.canonical))).toEqual(want));
+  });
+
   it('says when a food is used in several steps', () =>
     expect([...usedInSeveralSteps(['Add half the broth.', 'Add the rest of the broth.', 'Add the thyme.'], [L('vegetable broth'), L('dried thyme')])]).toEqual(['vegetable broth']));
 });
@@ -194,6 +209,45 @@ describe('notesFor', () => {
   it('says when a meat skipper has no swap', () => {
     const m = { ...tacos, vegSwap: null };
     expect(notesFor(null, m, familyOfFive, cookLines(m, familyOfFive, null))).toEqual([{ tone: 'change', who: 'Mom', text: 'no swap yet' }]);
+  });
+
+  it('says on step 1 when a meat skipper has no swap and no step names the meat', () => {
+    const m = { ...tacos, vegSwap: null };
+    const lines = cookLines(m, familyOfFive, null);
+    const steps = ['Warm the tortillas.', 'Fill and serve.'];
+    expect(notesFor(at(steps, 0), m, familyOfFive, lines)).toEqual([{ tone: 'change', who: 'Mom', text: 'no swap yet' }]);
+    expect(notesFor(at(steps, 1), m, familyOfFive, lines)).toEqual([]);
+  });
+
+  describe('Mom’s own swap in place of the vegetarian swap', () => {
+    const m: Meal = { ...tacos, personChanges: [{ personId: 'mom', food: 'black beans', action: 'swap', swap: tofu }] };
+    const lines = cookLines(m, familyOfFive, null);
+    const tofuLine = lines.find((l) => l.kind === 'person_swap');
+    it.each([
+      ['on the step that names the meat', ['Cook the chicken in a skillet.', 'Warm the tortillas.'],
+        [[{ tone: 'swap', who: 'Mom', line: tofuLine, instead: 'chicken' }], []]],
+      ['on step 1 when no step names the meat', ['Warm the tortillas.', 'Fill and serve.'],
+        [[{ tone: 'swap', who: 'Mom', line: tofuLine, instead: 'chicken thighs' }], []]],
+      ['on the step that names the food it replaces', ['Rinse the black beans.', 'Cook the chicken.'],
+        [[{ tone: 'change', who: 'Mom', text: 'firm tofu instead of black beans' }], []]],
+    ] as const)('shows %s', (_name, steps, want) =>
+      expect(steps.map((_, i) => notesFor(at([...steps], i), m, familyOfFive, lines))).toEqual(want));
+
+    it('still names her swap when the labels fell back', () => {
+      const bare: CookLine[] = lines.map((l) => ({ ...l, kind: 'recipe', forWhom: null, replaces: null, asWritten: false }));
+      const [note] = notesFor(at(['Cook the chicken.'], 0), m, familyOfFive, bare);
+      expect(note).toMatchObject({ tone: 'swap', who: 'Mom', instead: 'chicken', line: { canonical: 'firm tofu', qty: tofuLine?.qty } });
+    });
+  });
+
+  it('puts a person’s swap on step 1 of a meatless dinner when no step names the food', () => {
+    const m: Meal = { ...soup, personChanges: [{ personId: 'son', food: 'mushrooms', action: 'swap', swap: zucchini }] };
+    const lines = cookLines(m, familyOfFive, null);
+    const note = { tone: 'change', who: 'Son', text: 'zucchini instead of mushrooms' };
+    expect(notesFor(at(['Dice the onion.', 'Add the beans.'], 0), m, familyOfFive, lines)).toEqual([note]);
+    expect(notesFor(at(['Dice the onion.', 'Add the beans.'], 1), m, familyOfFive, lines)).toEqual([]);
+    expect(notesFor(at(['Dice the onion.', 'Add the mushrooms.'], 0), m, familyOfFive, lines)).toEqual([]);
+    expect(notesFor(at(['Dice the onion.', 'Add the mushrooms.'], 1), m, familyOfFive, lines)).toEqual([note]);
   });
 
   it('repeats a person’s change on the steps that name the food', () => {

@@ -232,9 +232,15 @@ test("cook mode: no steps, with a link, then add and change them", async ({ page
   const read = async () => (await sb.from("meals").select("steps").eq("id", ids["Broccolini quinoa pilaf"]).single()).data?.steps;
   expect(await read()).toEqual(["Simmer the quinoa for 1 minute.", "Fluff and serve."]);
 
+  // An edit closed with ✕ is thrown away: the next open shows the saved steps.
   await page.getByRole("button", { name: "Ingredients" }).click();
   await page.getByRole("button", { name: "Change the steps" }).click();
   const change = page.getByRole("dialog", { name: "Change the steps" });
+  await change.getByLabel("Steps").fill("pasted by mistake");
+  await change.getByRole("button", { name: "Close" }).click();
+  await expect(change).toHaveCount(0);
+  await page.getByRole("button", { name: "Ingredients" }).click();
+  await page.getByRole("button", { name: "Change the steps" }).click();
   await expect(change.getByLabel("Steps")).toHaveValue("Simmer the quinoa for 1 minute.\nFluff and serve.");
   await change.getByLabel("Steps").fill("Rinse the quinoa.\nFluff and serve.");
   await change.getByRole("button", { name: "Save steps" }).click();
@@ -330,9 +336,9 @@ test.describe("no signal", () => {
     await expect(leave).toHaveCount(0);
     await expect(page.getByText("Step 1 of 2")).toBeVisible();
 
-    // A recipe never opened on this phone cannot be had without signal, and says so.
+    // A recipe never opened on this phone cannot be had without signal, and says so at once (no network retries).
     await page.goto("/cook?meal=00000000-0000-4000-8000-000000000000");
-    await expect(page.getByRole("heading", { name: "You’re offline, and this recipe isn’t on this phone yet" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: "You’re offline, and this recipe isn’t on this phone yet" })).toBeVisible({ timeout: 5_000 });
 
     await context.setOffline(false);
     await page.goto("/household");

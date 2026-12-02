@@ -37,9 +37,19 @@ export function useCookData(
       onGettingSteps: () => {
         if (alive) setState({ kind: "loading", gettingSteps: true });
       },
-      // A fresh copy replaces the screen's only while it is still Get ready (no place saved); otherwise it waits for next time.
+      // A fresh copy replaces the screen's while it is still Get ready (no place saved). Mid-cook it brings the people,
+      // allergy flags, amounts and notes at once, but the steps on screen stay put so she never jumps a step.
       onFresh: (snap, kept) => {
-        if (alive && loadPlace(mealId, today) === null) setState({ kind: "ready", snap, fromPhone: false, kept });
+        if (!alive) return;
+        if (loadPlace(mealId, today) === null) {
+          setState({ kind: "ready", snap, fromPhone: false, kept });
+          return;
+        }
+        setState((cur) =>
+          cur.kind === "ready" && cur.snap.mealId === snap.mealId
+            ? { kind: "ready", snap: { ...snap, steps: cur.snap.steps }, fromPhone: false, kept }
+            : cur,
+        );
       },
     }).then((s) => {
       if (alive) setState(s);

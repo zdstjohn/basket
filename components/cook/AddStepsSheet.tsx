@@ -38,7 +38,9 @@ export function AddStepsSheet({
   const sb = useMemo(() => createBrowserClient(), []);
   // What the box was opened against. After the other phone wins, it is what the meal has now.
   const [base, setBase] = useState<string[] | null>(was && was.length > 0 ? was : null);
-  const [text, setText] = useState(() => loadDraft<string>(key) ?? (was && was.length > 0 ? was.join("\n") : ""));
+  // "Change the steps" always opens on the saved steps. A draft lives only while the sheet is open (closing throws it
+  // away), so the one left behind is a reload mid-edit, and only "Add the steps" picks it back up.
+  const [text, setText] = useState(() => (was && was.length > 0 ? was.join("\n") : (loadDraft<string>(key) ?? "")));
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -49,6 +51,12 @@ export function AddStepsSheet({
     setText(next);
     setFailed(false);
     saveDraft(key, next);
+  };
+
+  // ✕, back or a swipe: the edit is not wanted. Saving closes through onClose directly, after its own clearDraft.
+  const close = () => {
+    clearDraft(key);
+    onClose();
   };
 
   const save = async () => {
@@ -79,7 +87,7 @@ export function AddStepsSheet({
   };
 
   return (
-    <Sheet label={title} title={title} onClose={onClose}>
+    <Sheet label={title} title={title} onClose={close}>
       <div className="flex flex-col gap-4 px-4 pb-6">
         <p className="text-body text-ink">Paste or type them, one step on each line. Only your household sees them.</p>
         {changed && (

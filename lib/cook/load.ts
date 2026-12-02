@@ -69,6 +69,10 @@ export async function fetchCookSnapshot(sb: Sb, householdId: string, mealId: str
 
 /** How long the steps are given to be found before the recipe opens without them. */
 export const FILL_WAIT_MS = 6000;
+/** How long a recipe that is on the phone waits on the network before the phone's copy opens (the worker's SLOW_MS). */
+export const SLOW_MS = 4000;
+/** The longest a recipe that is not on the phone waits on the network before the error shows (the data timeout). */
+export const FETCH_CAP_MS = 12_000;
 
 export async function loadCook(deps: {
   mealId: string;
@@ -98,14 +102,33 @@ export async function loadCook(deps: {
     return { kind: 'ready', snap: held, fromPhone: true, kept: true };
   }
 
-  let snap: CookSnapshot | null;
-  try {
-    snap = await deps.fetch();
-  } catch {
+  // No signal: the phone's answer, at once. Supabase retries a failed read three times (about 7 s) otherwise.
+  if (!deps.online()) return held ? { kind: 'ready', snap: held, fromPhone: true, kept: true } : { kind: 'offline_missing' };
+
+  // A weak signal: the read races a wait. With a copy on the phone, that copy opens after SLOW_MS and the read, when it
+  // lands, is saved and refreshes the screen. With no copy, the error shows by FETCH_CAP_MS.
+  const fetching = deps.fetch();
+  type Got = { k: 'got'; snap: CookSnapshot | null } | { k: 'failed' } | { k: 'slow' };
+  const first = await Promise.race<Got>([
+    fetching.then((s): Got => ({ k: 'got', snap: s }), (): Got => ({ k: 'failed' })),
+    deps.wait(held ? SLOW_MS : FETCH_CAP_MS).then((): Got => ({ k: 'slow' })),
+  ]);
+  if (first.k === 'slow') {
+    if (!held) return { kind: 'error' };
+    void fetching.then(
+      (fresh) => {
+        if (fresh) deps.onFresh(fresh, deps.save(fresh));
+      },
+      () => undefined, // A late failure changes nothing.
+    );
+    return { kind: 'ready', snap: held, fromPhone: true, kept: true };
+  }
+  if (first.k === 'failed') {
     const kept = deps.cached();
     if (kept) return { kind: 'ready', snap: kept, fromPhone: true, kept: true };
     return deps.online() ? { kind: 'error' } : { kind: 'offline_missing' };
   }
+  let snap = first.snap;
   if (!snap) return { kind: 'error' };
 
   if (snap.needsFacts) {
