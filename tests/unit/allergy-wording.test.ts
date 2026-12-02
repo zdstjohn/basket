@@ -35,6 +35,9 @@ const strict = [
   'lib/use-up/actions.ts',
   'lib/use-up/put-back.ts',
   ...sourceFiles('components/use-up'),
+  // Store sales: a sale line never sounds like a guarantee about a food.
+  'lib/domain/sales.ts',
+  ...sourceFiles('lib/sales'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
