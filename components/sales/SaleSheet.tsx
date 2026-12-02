@@ -52,7 +52,7 @@ export function SaleSheet({
 
         <div className="grid grid-cols-2 gap-2">
           <div className="flex flex-col gap-1 rounded-md bg-sale-tint p-3 text-sale">
-            <span className="text-small font-semibold">{SALES_COPY.thisWeek}</span>
+            <span className="text-small font-semibold">{current ? SALES_COPY.thisWeek : SALES_COPY.lastChecked}</span>
             <span className="break-words">
               <span className="text-title font-bold">{now}</span>
               {per ? <span className="text-small"> {per}</span> : null}

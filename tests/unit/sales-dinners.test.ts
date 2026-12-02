@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { MealRow } from '@/lib/db/rows';
-import { saleOf, type Sale, type StoreRow } from '@/lib/domain/sales';
+import { bestForFood, saleOf, type Sale, type StoreRow } from '@/lib/domain/sales';
 import type { ScaledLine } from '@/lib/domain/scaling';
 import type { Meal, Quantity } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import { familyOfFive } from '@/lib/fixtures/household';
 import { jambalaya, pilaf, ratatouille } from '@/lib/fixtures/plan';
 import {
-  headlineSales, isHeadline, MAX_PACKAGES, mealSaving, organicFirstFor, planSaleFoods, saleDinners, saleFoodsIn, skipFood, type Skip,
+  headlineSales, isHeadline, MAX_PACKAGES, mealSaving, organicFirstFor, planSaleFoods, saleDinners, saleFoodsIn, saleFoodsUsed, skipFood, type Skip,
 } from '@/lib/sales/dinners';
 import { sameFood } from '@/lib/use-up/match';
 import { familyWords, onSaleLine, salesLine, savesWords } from '@/lib/sales/words';
@@ -159,6 +159,37 @@ describe('mealSaving', () => {
     expect(s).toEqual({ cents: 250, foods: ['chicken thighs'], parts: [{ food: 'chicken thighs', cents: 250, amount: 2.5, weight: true }] });
   });
 
+  describe('the cheapest product of the household’s kind (I2)', () => {
+    const dozen = each(12);
+    const store = (o: Partial<StoreRow>): StoreRow => ({
+      food: 'eggs', upc: 'x', name: 'Eggs', sizeText: '12 ct', size: dozen, soldBy: 'UNIT', regularCents: 899, promoCents: 699,
+      seenOn: '2026-12-02', history: [899, 899, 899, 899], ...o,
+    });
+    const brand = store({ upc: 'brand', name: 'Vital Farms Large Eggs' });
+    const eggLine: ScaledLine = { canonical: 'eggs', qty: each(12), role: 'dairy', sources: ['F'] };
+
+    it('a dearer sale is named but saves nothing, and gives no plan point', () => {
+      const cheap = store({ upc: 'store', name: 'Kroger Large Eggs', regularCents: 349, promoCents: null, history: [349, 349, 349, 349] });
+      const [eggs] = bestForFood([brand, cheap], () => false);
+      expect(one(eggLine, [eggs])).toEqual({ cents: 0, foods: ['eggs'], parts: [] });
+      expect(planSaleFoods([eggs], none)).toEqual([]);
+      expect(headlineSales([eggs]).map((s) => s.food)).toEqual(['eggs']);
+    });
+
+    it('the saving is the cheaper sale’s, not the name brand’s', () => {
+      const cheap = store({ upc: 'store', name: 'Kroger Large Eggs', regularCents: 349, promoCents: 299, history: [349, 349, 349, 349] });
+      const [eggs] = bestForFood([brand, cheap], () => false);
+      expect(eggs.offCents).toBe(200);
+      expect(one(eggLine, [eggs])).toEqual({ cents: 50, foods: ['eggs'], parts: [{ food: 'eggs', cents: 50, amount: 1, weight: false }] });
+      expect(planSaleFoods([eggs], none)).toEqual(['eggs']);
+    });
+
+    it('the sale that is the cheapest keeps its own saving', () => {
+      const [eggs] = bestForFood([brand], () => false);
+      expect(one(eggLine, [eggs]).cents).toBe(200);
+    });
+  });
+
   it('no sales, no foods', () => {
     expect(mealSaving({ lines, names: ['chicken thighs'], sales: [], skip: none, current: true })).toEqual({ cents: 0, foods: [], parts: [] });
   });
@@ -245,6 +276,67 @@ describe('saleFoodsIn', () => {
     expect(saleFoodsIn(['3 cloves garlic'], [garlicSale])).toEqual([]);
     expect(saleFoodsIn(['2 tbsp olive oil'], [oil])).toEqual([]);
     expect(saleFoodsIn([], [thighs])).toEqual([]);
+  });
+});
+
+// I1: a sale claim is never made for a line that is another food ("coconut milk" is not milk).
+describe('saleFoodsUsed', () => {
+  it.each<[string, string, string]>([
+    ['1 can coconut milk', 'milk', 'a longer basket food claims the line'],
+    ['1 cup almond milk', 'milk', 'an avoid word of milk'],
+    ['1 cup oat milk', 'milk', 'an avoid word of milk'],
+    ['sweetened condensed milk', 'milk', 'an avoid word of milk'],
+    ['2 sweet potatoes', 'potatoes', 'a longer basket food claims the line'],
+    ['1 pint grape tomatoes', 'grapes', 'an avoid word of grapes'],
+    ['2 tbsp grape jelly', 'grapes', 'an avoid word of grapes'],
+    ['1 cup cherry tomatoes', 'tomatoes', 'a longer basket food claims the line'],
+    ['1 (15 oz) can diced tomatoes', 'tomatoes', 'an avoid word of tomatoes'],
+    ['1/2 cup bread crumbs', 'bread', 'an avoid word of bread'],
+    ['4 slices garlic bread', 'bread', 'an avoid word of bread'],
+    ['2 tbsp apple cider vinegar', 'apples', 'an avoid word of apples'],
+    ['1 can cream of mushroom soup', 'mushrooms', 'an avoid word of mushrooms'],
+  ])('“%s” does not use %s (%s)', (line, food) => {
+    expect(saleFoodsUsed([line], [food])).toEqual([]);
+  });
+
+  it.each<[string, string]>([
+    ['2 cups milk', 'milk'],
+    ['1 cup whole milk', 'milk'],
+    ['1 can coconut milk', 'coconut milk'],
+    ['2 sweet potatoes', 'sweet potatoes'],
+    ['4 russet potatoes', 'potatoes'],
+    ['1 lb grapes', 'grapes'],
+    ['1 cup cherry tomatoes', 'cherry tomatoes'],
+    ['3 roma tomatoes', 'tomatoes'],
+    ['2 slices sandwich bread', 'bread'],
+    ['2 apples, sliced', 'apples'],
+    ['8 oz mushrooms', 'mushrooms'],
+    ['1 lb boneless chicken thighs', 'chicken thighs'],
+    ['1 red onion', 'red onions'],
+    ['2 onions', 'onions'],
+  ])('“%s” still uses %s', (line, food) => {
+    expect(saleFoodsUsed([line], [food])).toEqual([food]);
+  });
+
+  it('a line that is another food does not hide the food on another line', () => {
+    expect(saleFoodsUsed(['1 can coconut milk', '1 cup milk'], ['milk'])).toEqual(['milk']);
+  });
+
+  it('keeps the order of the foods given', () => {
+    expect(saleFoodsUsed(['2 cups milk', '1 lb chicken thighs'], ['chicken thighs', 'milk'])).toEqual(['chicken thighs', 'milk']);
+  });
+
+  const coconut = sale('milk', { size: ml(64 * FL_OZ), regular: 349, promo: 249 });
+  it('the dinner tile does not name milk for coconut milk', () => {
+    const l: ScaledLine = { canonical: 'coconut milk', qty: ml(400), role: 'pantry', sources: ['R'] };
+    expect(one(l, [coconut])).toEqual({ cents: 0, foods: [], parts: [] });
+  });
+  it('the search card does not name milk, potatoes or grapes for the other food', () => {
+    const potatoes = sale('potatoes', { size: lb(5), regular: 499, promo: 349 });
+    const grapes = sale('grapes', { size: null, regular: 299, promo: 199, weight: true });
+    const raw = ['1 can coconut milk', '2 sweet potatoes', '1 pint grape tomatoes'];
+    expect(saleFoodsIn(raw, [coconut, potatoes, grapes])).toEqual([]);
+    expect(saleFoodsIn(['2 cups milk', '4 russet potatoes', '1 lb red grapes'], [coconut, potatoes, grapes])).toEqual(['milk', 'potatoes', 'grapes']);
   });
 });
 

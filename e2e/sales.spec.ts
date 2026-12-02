@@ -115,15 +115,19 @@ test("the check, the week line and the screen: tiles with the saving, rows with 
   await setup(page, request, "sales-screen");
 
   await page.goto("/week");
-  await expect(salesLine(page)).toContainText("On sale at Fred Meyer:");
+  await expect(salesLine(page)).toHaveText(/^On sale at Fred Meyer: /);
   await expect(salesLine(page)).toContainText("chicken thighs");
+  // Only headline sales are named, and only the first two: milk (a sale here, third in aisle order) is counted, never
+  // named, and penne (5% off, not a sale) is not there at all.
+  await expect(salesLine(page)).not.toContainText(/milk/i);
+  await expect(salesLine(page)).not.toContainText(/penne|pasta/i);
   await salesLine(page).getByRole("link", { name: "See what’s on sale" }).click();
   await expect(page).toHaveURL(/\/week\/sales$/);
 
   const paid = watchPaid(page);
   await openSales(page);
   await expect(page.getByText(/^Fred Meyer · Tacoma-Sprague · prices checked \w+$/)).toBeVisible();
-  await expect(page.getByText("New at your store: for the first few weeks a sale is compared with today’s regular price.")).toBeVisible();
+  await expect(page.getByText("We haven’t seen this price at your store before, so it’s compared with the store’s regular price.")).toBeVisible();
 
   await expect(saleDinners(page).first()).toContainText("Chicken sausage jambalaya");
   await expect(saleDinners(page).first().getByTestId("sale-saves")).toHaveText(/^Saves about (\$\d+|\d+¢) · chicken thighs, bell peppers$/);

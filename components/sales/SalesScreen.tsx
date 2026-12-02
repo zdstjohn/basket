@@ -83,7 +83,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
           </div>
         )}
 
-        {(state === "none_yet" || state === "nothing") && (
+        {(state === "none_yet" || (state === "nothing" && view.current)) && (
           <div className="flex flex-col gap-1">
             <p className="text-body font-semibold text-ink">
               {state === "none_yet" ? SALES_COPY.noneYetTitle : SALES_COPY.nothingTitle}
@@ -91,6 +91,9 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
             <p className="text-small text-ink-soft">{state === "none_yet" ? SALES_COPY.noneYetBody : SALES_COPY.nothingBody}</p>
           </div>
         )}
+
+        {/* Old prices with nothing on sale say nothing about this week: only when we check next (M1). */}
+        {state === "nothing" && !view.current && <p className="text-body text-ink">{SALES_COPY.noneYetBody}</p>}
 
         {state === "error" && (
           <ErrorBanner message={SALES_COPY.loadFailed} actionLabel={SALES_COPY.tryAgain} onAction={view.reload} />

@@ -77,10 +77,11 @@ export function AddMealScreen({
   // The foods this week wants used up; [] until read, and if the read fails.
   const [useUp, setUseUp] = useState<string[]>([]);
   // This week's sales, only when they are current: a card names the headline sale foods it uses (Task 9).
-  const salesView = useStoreSales(household);
+  // Destructured: the hook returns a new object each render, so the memo depends on these three only.
+  const { state: salesState, current: salesCurrent, sales: saleList } = useStoreSales(household);
   const sales = useMemo(
-    () => (salesView.state === "ready" && salesView.current ? salesView.sales : []),
-    [salesView.state, salesView.current, salesView.sales],
+    () => (salesState === "ready" && salesCurrent ? saleList : []),
+    [salesState, salesCurrent, saleList],
   );
   const [paste, setPaste] = useState("");
   const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");

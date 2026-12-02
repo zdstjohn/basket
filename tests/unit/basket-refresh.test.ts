@@ -414,6 +414,19 @@ describe('keeps', () => {
     expect(keeps(butter, candidate('Ritz Butter Crackers'))).toBe(false);
   });
 
+  it('never keeps grape tomatoes or jelly for grapes, or crumbs, flour or garlic bread for bread (M2)', () => {
+    const grapes = basketEntry('grapes')!;
+    const bread = basketEntry('bread')!;
+    for (const name of ['Grape Tomatoes', 'Welch’s Concord Grape Jelly', 'Grape Juice', 'Grape Nuts Cereal']) {
+      expect(keeps(grapes, candidate(name))).toBe(false);
+    }
+    for (const name of ['Garlic Bread', 'Plain Bread Crumbs', 'Bread Flour', 'Banana Bread', 'Bread & Butter Pickles', 'Stuffing Mix Bread']) {
+      expect(keeps(bread, candidate(name))).toBe(false);
+    }
+    expect(keeps(grapes, candidate('Red Seedless Grapes'))).toBe(true);
+    expect(keeps(bread, candidate('Kroger White Sandwich Bread'))).toBe(true);
+  });
+
   it('keeps the real thing', () => {
     expect(keeps(milk, candidate('Kroger Vitamin D Whole Milk'))).toBe(true);
     expect(keeps(butter, candidate('Kroger Salted Butter Sticks'))).toBe(true);

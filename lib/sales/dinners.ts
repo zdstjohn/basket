@@ -1,5 +1,5 @@
 // What a saved dinner really saves at this week's sales (family phase d). Pure: no database, no React.
-// Foods are named generously (usesFoods), but dollars count only for a strict match (sameFood) and an exact need:
+// A sale food is named only for a line that is that food (saleFoodsUsed), and dollars count only for a strict match (sameFood) and an exact need:
 // exact pounds for a by-the-pound food, at least half a package (then whole packages, at most 8) otherwise, and
 // never for a pantry basic. A spoonful is named and never counted.
 import { toMeal } from '@/lib/db/queries/meals';
@@ -7,13 +7,14 @@ import type { MealRow } from '@/lib/db/rows';
 import { normFood } from '@/lib/domain/list';
 import { ORGANIC_ROLES } from '@/lib/domain/organic';
 import { packagesExact, packagesNeeded, POUND } from '@/lib/domain/packages';
-import type { Sale } from '@/lib/domain/sales';
+import { moneyOf, type Sale } from '@/lib/domain/sales';
 import { scaleMeal, type ScaledLine } from '@/lib/domain/scaling';
 import type { Person, Quantity, Role } from '@/lib/domain/types';
 import { isRetired, orderFavorites, type Verdict } from '@/lib/domain/verdicts';
 import { isBasic } from '@/lib/recipes/search/overlap';
-import { coversItem, foodKey, mealLines, sameFood, usesFoods } from '@/lib/use-up/match';
-import { roleOf } from './basket';
+import { words } from '@/lib/domain/words';
+import { coversItem, foodKey, foodLine, mealLines, sameFood, usesFoods } from '@/lib/use-up/match';
+import { BASKET, basketEntry, roleOf } from './basket';
 
 /** More packages than this means the size was misread: the food is named, never counted. */
 export const MAX_PACKAGES = 8;
@@ -28,6 +29,34 @@ export function isHeadline(sale: Sale): boolean {
 /** The sales the week line (salesLine) and search cards (onSaleLine) may name: headline, and the kind the household buys. */
 export function headlineSales(sales: Sale[]): Sale[] {
   return sales.filter((s) => isHeadline(s) && !s.kindMiss);
+}
+
+const BASKET_FOODS: readonly string[] = BASKET.map((b) => b.food);
+
+/** The `avoid` words of a basket food, as singular words. */
+const avoidOf = (food: string): ReadonlySet<string> => new Set(words((basketEntry(food)?.avoid ?? []).join(' ')));
+
+/**
+ * Which of `foods` (sale foods) these lines really use, in `foods` order (I1). Each line is matched against every basket
+ * food too, so a longer basket food claims its line first ("coconut milk", "sweet potatoes", "cherry tomatoes" are not
+ * milk, potatoes or tomatoes), and a line with one of the food's own `avoid` words ("almond milk", "grape tomatoes",
+ * "bread crumbs") never counts for it. usesFoods alone is generous; a sale claim is not.
+ */
+export function saleFoodsUsed(lines: string[], foods: string[]): string[] {
+  if (foods.length === 0) return [];
+  const all = [...new Set([...BASKET_FOODS, ...foods])];
+  const wanted = new Set(foods);
+  const found = new Set<string>();
+  for (const line of lines) {
+    const lineWords = words(foodLine(line));
+    for (const food of usesFoods([line], all)) {
+      if (!wanted.has(food)) continue;
+      const avoid = avoidOf(food);
+      if (lineWords.some((w) => avoid.has(w))) continue;
+      found.add(food);
+    }
+  }
+  return foods.filter((f) => found.has(f));
 }
 
 export interface Skip {
@@ -62,25 +91,31 @@ interface Bucket {
   parts: Quantity[];
 }
 
-/** The part a sale saves for these needs, or null when the need is not exact enough to count. */
+/**
+ * The part a sale saves for these needs, or null when the need is not exact enough to count. Uses the cheapest product
+ * of the household's kind (moneyOf, I2), and none when that product is not on sale.
+ */
 function partFor(b: Bucket): SavingPart | null {
   const { sale, canonical, parts } = b;
-  if (sale.row.soldBy === 'WEIGHT') {
+  const money = moneyOf(sale);
+  if (!money) return null;
+  const { row, offCents } = money;
+  if (row.soldBy === 'WEIGHT') {
     const pounds = packagesExact(canonical, parts, POUND);
     if (!(pounds > 0)) return null;
-    return { food: sale.food, cents: Math.round(pounds * sale.offCents), amount: Math.round(pounds * 10) / 10, weight: true };
+    return { food: sale.food, cents: Math.round(pounds * offCents), amount: Math.round(pounds * 10) / 10, weight: true };
   }
-  const exact = packagesExact(canonical, parts, sale.row.size);
+  const exact = packagesExact(canonical, parts, row.size);
   if (!(exact >= 0.5)) return null;
-  const count = packagesNeeded(canonical, parts, sale.row.size);
+  const count = packagesNeeded(canonical, parts, row.size);
   if (count > MAX_PACKAGES) return null;
-  return { food: sale.food, cents: count * sale.offCents, amount: count, weight: false };
+  return { food: sale.food, cents: count * offCents, amount: count, weight: false };
 }
 
 /** What one dinner's lines save at these sales (P2, P21, P23). `names` is mealLines(meal). */
 export function mealSaving(o: { lines: ScaledLine[]; names: string[]; sales: Sale[]; skip: Skip; current: boolean }): Saving {
   const { lines, names, sales, skip, current } = o;
-  const named = new Set(usesFoods(names, sales.map((s) => s.food)).filter((f) => !skipFood(f, skip)));
+  const named = new Set(saleFoodsUsed(names, sales.map((s) => s.food)).filter((f) => !skipFood(f, skip)));
 
   const groups = new Map<string, { canonical: string; role: Role; parts: Quantity[] }>();
   for (const l of lines) {
@@ -140,13 +175,13 @@ export function saleDinners(rows: MealRow[], people: Person[], sales: Sale[], sk
 
 /** Search cards: the headline sale foods (of the household's kind) these lines use; raw recipe lines are fine. */
 export function saleFoodsIn(lines: string[], sales: Sale[]): string[] {
-  return usesFoods(lines, headlineSales(sales).map((s) => s.food));
+  return saleFoodsUsed(lines, headlineSales(sales).map((s) => s.food));
 }
 
-/** Plan my week: headline sales of the household's kind that it does not skip. */
+/** Plan my week: headline sales of the household's kind that it does not skip and that are the cheapest way to buy the food (moneyOf, I2). */
 export function planSaleFoods(sales: Sale[], skip: Skip): string[] {
   return headlineSales(sales)
-    .filter((s) => !skipFood(s.food, skip))
+    .filter((s) => moneyOf(s) !== null && !skipFood(s.food, skip))
     .map((s) => s.food);
 }
 

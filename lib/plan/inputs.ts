@@ -12,6 +12,7 @@ import { lovedScore } from '@/lib/recipes/search/loved';
 import { isBasic } from '@/lib/recipes/search/overlap';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 import { mealQuick, optionQuick } from '@/lib/recipes/search/quick';
+import { saleFoodsUsed } from '@/lib/sales/dinners';
 import { mealLines, usesFoods } from '@/lib/use-up/match';
 
 /** The kinds of food that go off within the week: a dinner sharing one of these with another saves food. */
@@ -124,6 +125,6 @@ export function planBase(o: {
         pastNights: o.days.filter((d) => dinnerDate(o.weekStart, d) < o.today),
       }
       : {}),
-    ...(saleFoods.length > 0 ? { onSale: (meal: Meal) => usesFoods(mealLines(meal), saleFoods) } : {}),
+    ...(saleFoods.length > 0 ? { onSale: (meal: Meal) => saleFoodsUsed(mealLines(meal), saleFoods) } : {}),
   };
 }

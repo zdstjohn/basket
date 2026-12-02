@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { adWeekStart, bestForFood, median, MIN_WEEKS, orderSales, saleOf, type Sale, type StoreRow } from '@/lib/domain/sales';
+import { adWeekStart, bestForFood, median, MIN_WEEKS, moneyOf, orderSales, saleOf, type Sale, type StoreRow } from '@/lib/domain/sales';
+import type { Quantity } from '@/lib/domain/types';
 
 const row = (o: Partial<StoreRow>): StoreRow => ({
   food: 'chicken thighs', upc: '0020000000101', name: 'Chicken thighs', sizeText: '1 lb',
@@ -97,6 +98,13 @@ describe('bestForFood', () => {
     expect(bestForFood([thin, full], never).map((s) => s.row.upc)).toEqual(['full']);
   });
 
+  it('a sale checked against earlier weeks beats a first-week tag, even a bigger one (M3)', () => {
+    const first = row({ upc: 'first', regularCents: 400, promoCents: 300, history: [] });
+    const checked = row({ upc: 'checked', regularCents: 400, promoCents: 340, history: [400, 400, 400] });
+    expect(bestForFood([first, checked], never).map((s) => s.row.upc)).toEqual(['checked']);
+    expect(bestForFood([checked, first], never).map((s) => s.row.upc)).toEqual(['checked']);
+  });
+
   it('breaks a tie by the lower price, then the name', () => {
     const big = row({ upc: 'big', name: 'B thighs', regularCents: 1000, promoCents: 800, history: FULL });
     const small = row({ upc: 'small', name: 'C thighs', regularCents: 500, promoCents: 400, history: [500, 500, 500, 500] });
@@ -153,6 +161,72 @@ describe('bestForFood', () => {
   });
 
   it('gives nothing for nothing', () => expect(bestForFood([], never)).toEqual([]));
+
+  // I2: the dollars use the cheapest product per unit of the food, within the household's kind.
+  describe('what the dollars use', () => {
+    const dozen: Quantity = { amount: 12, kind: 'count', base: 'each' };
+    const eggs = (o: Partial<StoreRow>): StoreRow =>
+      row({ food: 'eggs', soldBy: 'UNIT', size: dozen, history: [899, 899, 899, 899], ...o });
+    const brand = eggs({ upc: 'brand', name: 'Vital Farms Large Eggs', regularCents: 899, promoCents: 699 });
+
+    it('a sale is its own product when nothing of its kind costs less per unit', () => {
+      const dear = eggs({ upc: 'other', name: 'Pete and Gerry’s Eggs', regularCents: 999, promoCents: null, history: [999, 999, 999, 999] });
+      const [got] = bestForFood([brand, dear], never);
+      expect(got.row.upc).toBe('brand');
+      expect(moneyOf(got)).toEqual({ row: brand, offCents: 200 });
+    });
+
+    it('a dearer name-brand sale gives no dollars when a store-brand dozen not on sale costs less', () => {
+      const store = eggs({ upc: 'store', name: 'Kroger Grade A Large Eggs', regularCents: 349, promoCents: null, history: [349, 349, 349, 349] });
+      const [got] = bestForFood([brand, store], never);
+      expect(got.row.upc).toBe('brand');
+      expect(got.kindMiss).toBe(false);
+      expect(moneyOf(got)).toBeNull();
+    });
+
+    it('per unit: an 18-count at $4.99 is cheaper than a dozen at $3.49', () => {
+      const big = eggs({ upc: 'big', name: 'Kroger Large Eggs 18 ct', size: { amount: 18, kind: 'count', base: 'each' }, regularCents: 499, promoCents: null });
+      const store = eggs({ upc: 'store', name: 'Kroger Grade A Large Eggs', regularCents: 349, promoCents: 299, history: [349, 349, 349, 349] });
+      // 299/12 ≈ 24.9¢ an egg, 499/18 ≈ 27.7¢: the sale dozen is still the cheapest.
+      expect(moneyOf(bestForFood([store, big], never)[0])).toEqual({ row: store, offCents: 50 });
+    });
+
+    it('when the cheaper product is itself a real sale, the dollars use it', () => {
+      const store = eggs({ upc: 'store', name: 'Kroger Grade A Large Eggs', regularCents: 349, promoCents: 299, history: [349, 349, 349, 349] });
+      const [got] = bestForFood([brand, store], never);
+      expect(got.row.upc).toBe('brand'); // the larger share off is still the one shown
+      expect(moneyOf(got)).toEqual({ row: store, offCents: 50 });
+    });
+
+    it('a cheaper tag that is not a real sale (there every week) is still what the family would buy', () => {
+      const store = eggs({ upc: 'store', name: 'Kroger Grade A Large Eggs', regularCents: 399, promoCents: 299, history: [299, 299, 299, 299] });
+      expect(moneyOf(bestForFood([brand, store], never)[0])).toBeNull();
+    });
+
+    it('by the pound: a cheaper plain pack not on sale stops the dollars', () => {
+      const sale = row({ upc: 'sale', name: 'Foster Farms Chicken Thighs', regularCents: 399, promoCents: 299, history: [399, 399, 399, 399] });
+      const plain = row({ upc: 'plain', name: 'Kroger Chicken Thighs', regularCents: 249, promoCents: null, history: [249, 249, 249, 249] });
+      expect(moneyOf(bestForFood([sale, plain], never)[0])).toBeNull();
+    });
+
+    it('only the household’s kind counts (P7): a cheaper organic row does not stop a plain household’s dollars', () => {
+      const plainSale = eggs({ upc: 'plain', name: 'Kroger Large Eggs', regularCents: 449, promoCents: 349, history: [449, 449, 449, 449] });
+      const organicCheap = eggs({ upc: 'org', name: 'Simple Truth Organic Eggs', regularCents: 299, promoCents: null, history: [299, 299, 299, 299] });
+      expect(moneyOf(bestForFood([plainSale, organicCheap], () => false)[0])).toEqual({ row: plainSale, offCents: 100 });
+    });
+
+    it('only the household’s kind counts (P7): for an organic household a cheaper plain row does not stop the dollars', () => {
+      const organicSale = eggs({ upc: 'org', name: 'Simple Truth Organic Eggs', regularCents: 599, promoCents: 449, history: [599, 599, 599, 599] });
+      const plainCheap = eggs({ upc: 'plain', name: 'Kroger Large Eggs', regularCents: 299, promoCents: null, history: [299, 299, 299, 299] });
+      expect(moneyOf(bestForFood([organicSale, plainCheap], () => true)[0])).toEqual({ row: organicSale, offCents: 150 });
+    });
+
+    it('sizes that cannot be compared are left out', () => {
+      const unsized = eggs({ upc: 'unsized', name: 'Kroger Eggs', size: null, regularCents: 199, promoCents: null });
+      const litre = eggs({ upc: 'carton', name: 'Kroger Egg Whites', size: { amount: 473, kind: 'volume', base: 'ml' }, regularCents: 199, promoCents: null });
+      expect(moneyOf(bestForFood([brand, unsized, litre], never)[0])).toEqual({ row: brand, offCents: 200 });
+    });
+  });
 });
 
 describe('orderSales', () => {

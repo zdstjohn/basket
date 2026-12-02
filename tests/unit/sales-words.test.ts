@@ -17,7 +17,9 @@ describe('SALES_COPY', () => {
   it('holds the fixed sentences', () => {
     expect(SALES_COPY.title).toBe('On sale this week');
     expect(SALES_COPY.rule).toBe('Only real sales: at least 10% under what it usually costs at your store. Tags that are there every week don’t count.');
-    expect(SALES_COPY.thin).toBe('New at your store: for the first few weeks a sale is compared with today’s regular price.');
+    expect(SALES_COPY.thin).toBe('We haven’t seen this price at your store before, so it’s compared with the store’s regular price.');
+    expect(SALES_COPY.thisWeek).toBe('This week');
+    expect(SALES_COPY.lastChecked).toBe('Last checked');
     expect(SALES_COPY.noDinners).toBe('None of your saved dinners use these. Tap a food to search with it.');
     expect(SALES_COPY.foods).toBe('What’s on sale');
     expect(SALES_COPY.loadFailed).toBe('We couldn’t load the sales. Try again.');

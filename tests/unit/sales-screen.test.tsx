@@ -143,9 +143,20 @@ describe("SalesScreen states", () => {
     expect(host.textContent).toContain(SALES_COPY.noneYetBody);
     state("nothing");
     hook.view.checkedOn = "2026-11-25";
+    hook.view.current = true;
     await render();
     expect(host.textContent).toContain(SALES_COPY.nothingTitle);
     expect(host.textContent).toContain(SALES_COPY.nothingBody);
+  });
+
+  it("nothing on sale in old prices: never “Nothing is really on sale this week.”, but when we check next (M1)", async () => {
+    state("nothing");
+    hook.view.checkedOn = "2026-11-11";
+    await render();
+    expect(host.textContent).not.toContain(SALES_COPY.nothingTitle);
+    expect(host.textContent).not.toContain(SALES_COPY.nothingBody);
+    expect(host.textContent).toContain(SALES_COPY.noneYetBody);
+    expect(host.textContent).toContain(staleLine("2026-11-11"));
   });
 
   it("sales that are only pantry basics, under 50¢ or another kind count as nothing, and are named nowhere", async () => {
@@ -290,6 +301,26 @@ describe("SalesScreen honesty", () => {
     await openRow("Chicken thighs");
     expect(sheet()!.textContent).not.toContain("Saves about");
     expect(sheet()!.textContent).not.toContain("for your family");
+    // M1: last week's price is not "This week".
+    expect(sheet()!.textContent).toContain(SALES_COPY.lastChecked);
+    expect(sheet()!.textContent).not.toContain(SALES_COPY.thisWeek);
+  });
+
+  it("the thin line shows only for a sale with no earlier week (I3)", async () => {
+    hook.view.sales = [thighs, { ...peppers, weeks: 1 }];
+    await render();
+    expect(host.textContent).not.toContain(SALES_COPY.thin);
+    hook.view.sales = [thighs, { ...peppers, weeks: 0 }];
+    await render();
+    expect(host.textContent).toContain(SALES_COPY.thin);
+  });
+
+  it("one earlier week: the sheet says what it cost the last time (Task 11 review)", async () => {
+    hook.view.sales = [thighs, { ...peppers, weeks: 1 }];
+    await render();
+    await openRow("Bell peppers");
+    expect(sheet()!.textContent).toContain("Usual price is what it cost the last time we saw it at your store.");
+    expect(sheet()!.textContent).not.toContain("first week");
   });
 
   it("no open night: no search link, the full-week sentence, every + off", async () => {

@@ -3,6 +3,7 @@ import type { RecipeDraft } from '@/lib/ai/schemas';
 import type { MealRow } from '@/lib/db/rows';
 import { planWeek } from '@/lib/domain/plan';
 import { daysOfWeek } from '@/lib/domain/weeks';
+import type { Meal } from '@/lib/domain/types';
 import { jambalaya } from '@/lib/fixtures/plan';
 import { tacos } from '@/lib/fixtures/tacos';
 import { draftMeal, fixedNights, freshFoods, newCandidate, openNights, planBase, rowCandidate } from '@/lib/plan/inputs';
@@ -205,6 +206,16 @@ describe('planBase and what’s on sale', () => {
   it('finds the sale foods a dinner uses', () => {
     expect(baseWith(['chicken thighs']).onSale!(jambalaya)).toEqual(['chicken thighs']);
     expect(baseWith(['chicken thighs', 'milk']).onSale!(jambalaya)).toEqual(['chicken thighs']);
+  });
+
+  it('never counts a line that is another food (I1)', () => {
+    const curry: Meal = { ...jambalaya, id: 'curry', ingredients: [
+      { canonical: 'coconut milk', amount: 1, unit: 'can', role: 'pantry' },
+      { canonical: 'sweet potatoes', amount: 2, unit: 'each', role: 'produce' },
+      { canonical: 'grape tomatoes', amount: 1, unit: 'pint', role: 'produce' },
+    ], vegSwap: null };
+    expect(baseWith(['milk', 'potatoes', 'grapes']).onSale!(curry)).toEqual([]);
+    expect(baseWith(['coconut milk', 'sweet potatoes', 'tomatoes']).onSale!(curry)).toEqual(['coconut milk', 'sweet potatoes', 'tomatoes']);
   });
 
   it('sets no onSale with no foods, or none given', () => {
