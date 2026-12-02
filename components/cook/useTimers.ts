@@ -56,6 +56,10 @@ export function useTimers(): Timers {
     };
   }, [any]);
 
+  // Leaving Cook mode (a back, a Done, a link) ends any ring and clears an owed one. The timers stay saved by their end
+  // time, so coming back still shows a finished one in words.
+  useEffect(() => () => stopRing(), []);
+
   // A finished timer rings once, while the page is visible. An owed ring still sounds on the next tap.
   useEffect(() => {
     if (document.visibilityState !== "visible") return;
