@@ -32,7 +32,8 @@ export interface Recommendation {
 }
 
 const G_PER_LB = 453.59237;
-const POUND: Quantity = { amount: G_PER_LB, kind: 'mass', base: 'g' };
+/** One pound: the size a by-the-pound product is priced per. */
+export const POUND: Quantity = { amount: G_PER_LB, kind: 'mass', base: 'g' };
 const MATCHED_LIMIT = 5;
 const UNMATCHED_LIMIT = 3;
 const OPTIONS_LIMIT = 5;
@@ -77,14 +78,19 @@ function partNeeds(canonical: string, rawPart: Quantity, size: Quantity | null):
   return convert(canonical, part.amount, part.kind, size.kind) / size.amount;
 }
 
-/** Whole packages (or pounds, for a by-the-pound size of 1 lb) to buy, 1 to 99. */
-export function packagesNeeded(canonical: string, parts: Quantity[], size: Quantity | null): number {
+/** The exact packages (fractional) these parts need: packagesNeeded's sum before rounding; 0 when nothing counts. */
+export function packagesExact(canonical: string, parts: Quantity[], size: Quantity | null): number {
   let sum = 0;
   for (const p of parts) {
     const n = partNeeds(canonical, p, size);
     if (Number.isFinite(n) && n > 0) sum += n;
   }
-  return clampCount(sum);
+  return sum;
+}
+
+/** Whole packages (or pounds, for a by-the-pound size of 1 lb) to buy, 1 to 99. */
+export function packagesNeeded(canonical: string, parts: Quantity[], size: Quantity | null): number {
+  return clampCount(packagesExact(canonical, parts, size));
 }
 
 /** The candidates worth choosing among: the first five relevant ones, else the first three of all. */

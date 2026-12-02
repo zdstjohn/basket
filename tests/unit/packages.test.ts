@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { perBase, offerFor, packagesNeeded, poolOf, recommend, type Candidate } from '@/lib/domain/packages';
+import { perBase, offerFor, packagesExact, packagesNeeded, poolOf, POUND, recommend, type Candidate } from '@/lib/domain/packages';
 import { quantityOrCount } from '@/lib/domain/units';
 import { parseSize } from '@/lib/kroger/size';
 import type { Quantity } from '@/lib/domain/types';
@@ -229,5 +229,22 @@ describe('recommend with preferOrganic', () => {
   it('without preferOrganic the cheapest wins', () => {
     const r = recommend('baby spinach', need, [plain, organic]);
     expect(r.pick?.candidate.upc).toBe(plainUpc);
+  });
+});
+
+describe('packagesExact', () => {
+  const halfGallon: Quantity = { amount: 64 * 29.5735295625, kind: 'volume', base: 'ml' };
+  const oneEach: Quantity = { amount: 1, kind: 'count', base: 'each' };
+  const cloves: Quantity = { amount: 2, kind: 'count', base: 'each', countUnit: 'cloves' };
+  it('is the fraction of a package a spoonful needs', () => {
+    expect(packagesExact('milk', [{ amount: 59, kind: 'volume', base: 'ml' }], halfGallon)).toBeCloseTo(0.031, 3);
+  });
+  it('is 0 when nothing counts, while packagesNeeded still buys one', () => {
+    expect(packagesExact('garlic', [cloves], oneEach)).toBe(0);
+    expect(packagesNeeded('garlic', [cloves], oneEach)).toBe(1);
+  });
+  it('is exact pounds against POUND', () => {
+    expect(POUND).toEqual({ amount: 453.59237, kind: 'mass', base: 'g' });
+    expect(packagesExact('chicken thighs', [{ amount: 2.4 * 453.59237, kind: 'mass', base: 'g' }], POUND)).toBeCloseTo(2.4, 9);
   });
 });

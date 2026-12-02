@@ -46,7 +46,9 @@ describe('allergy wording', () => {
     expect(everywhere.length).toBeGreaterThan(50);
     expect(strict.length).toBeGreaterThanOrEqual(7);
     expect(strict).toEqual(
-      expect.arrayContaining(['components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts']),
+      expect.arrayContaining([
+        'components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts', 'lib/sales/dinners.ts',
+      ]),
     );
   });
   it('never claims a recipe is free of an allergen, anywhere in the app', () => {

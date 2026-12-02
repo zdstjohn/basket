@@ -49,14 +49,18 @@ export function foodKey(food: string): string {
   return words(food).join(' ');
 }
 
-/** STRICT. False for a pantry or frozen row. Otherwise true when both sides have the same words, in order, once DESCRIBERS are set aside (and "whole" too, on a dairy or bakery row only); never for an empty side. */
-export function coversItem(food: string, item: { canonical: string; role: Role }): boolean {
-  if (NEVER_COVERED.has(item.role)) return false;
+/** The same food: both sides have the same words, in order, once DESCRIBERS are set aside (and "whole" too, on a dairy or bakery row only); never for an empty side. Any role. */
+export function sameFood(food: string, item: { canonical: string; role: Role }): boolean {
   const wholeAside = WHOLE_ASIDE.has(item.role);
   const core = (s: string): string[] => words(s).filter((w) => !DESCRIBERS.has(w) && !(wholeAside && w === 'whole'));
   const a = core(food);
   const b = core(item.canonical);
   return a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
+}
+
+/** STRICT. False for a pantry or frozen row; otherwise sameFood. */
+export function coversItem(food: string, item: { canonical: string; role: Role }): boolean {
+  return !NEVER_COVERED.has(item.role) && sameFood(food, item);
 }
 
 /** Every one of `foods` that covers this list row, in `foods` order ([] usually). */
