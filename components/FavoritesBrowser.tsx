@@ -22,6 +22,7 @@ import { lastHad, latestAnswer, mealLine, orderFavorites, type Dinner, type Verd
 import { todayIn } from "@/lib/domain/weeks";
 import type { Person } from "@/lib/domain/types";
 import { favoritesCosts, storeFor, toPriceMap, type PriceRow } from "@/lib/list/prices";
+import { useStoreSetup } from "@/components/StoreSetup";
 import { singleFlight } from "@/lib/list/single-flight";
 import { subscribeHousehold } from "@/lib/realtime";
 import type { Flag } from "@/lib/domain/flags";
@@ -160,10 +161,11 @@ export function FavoritesBrowser({
     };
   }, [sb, household.id, showChips, attempt, flight]);
 
+  const { safeway } = useStoreSetup();
   const storeOf = useMemo(
     () => (canonical: string, role: Parameters<typeof storeFor>[1]) =>
-      storeFor(canonical, role, pricing?.itemStores ?? new Map(), (household.category_store ?? {}) as Record<string, unknown>),
-    [pricing, household.category_store],
+      storeFor(canonical, role, pricing?.itemStores ?? new Map(), (household.category_store ?? {}) as Record<string, unknown>, { safeway }),
+    [pricing, household.category_store, safeway],
   );
   const lines = useMemo(
     () => (rows && pricing ? rows.map((r) => ({ id: r.id, lines: scaleMeal(toMeal(r), people) })) : []),

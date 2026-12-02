@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { StoreSetupProvider } from "@/components/StoreSetup";
 import { cartChains } from "@/lib/kroger/cart-chains";
+import { isInstacartConfigured } from "@/lib/instacart/config";
 import { BottomNav } from "@/components/BottomNav";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
 import { createServerClient } from "@/lib/db/server";
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <StoreSetupProvider cartChains={cartChains()} safeway={false}>
+    <StoreSetupProvider cartChains={cartChains()} safeway={isInstacartConfigured()}>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
         <main className="flex flex-1 flex-col">{children}</main>
         <BottomNav />

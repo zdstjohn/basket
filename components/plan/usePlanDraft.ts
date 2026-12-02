@@ -23,6 +23,7 @@ import type { Dinner, Verdict } from "@/lib/domain/verdicts";
 import { daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
+import { safewayCounted } from "@/lib/list/prices";
 import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
 import { changedWeek, markAdded, mergeAdded, saveNotice, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
@@ -501,9 +502,14 @@ export function usePlanDraft(household: Household) {
   // ---------------------------------------------------------------------------------------------------------------
   // What the screen shows.
   const totals = useMemo(() => {
-    if (!raw || !base) return { cents: 0, unpriced: 0 };
+    if (!raw || !base) return { cents: 0, unpriced: 0, safeway: 0 };
+    // `raw` is the list's own, so it carries the Safeway switch.
     const { items } = buildList({ ...raw, entries: [...raw.entries, ...drafted.map((meal) => ({ meal, servings: null }))] });
-    return { cents: base.cost(drafted).cents, unpriced: items.filter((i) => !i.haveIt && i.estimateCents === null).length };
+    return {
+      cents: base.cost(drafted).cents,
+      unpriced: items.filter((i) => !i.haveIt && i.estimateCents === null).length,
+      safeway: safewayCounted(items),
+    };
   }, [raw, base, drafted]);
 
   const state = screenState({
@@ -536,7 +542,7 @@ export function usePlanDraft(household: Household) {
     verdicts: pool?.verdicts ?? [],
     dinners: pool?.dinners ?? [],
     today,
-    cost: { cents: totals.cents, unpriced: totals.unpriced, pricing, exact: !!raw?.locationId },
+    cost: { cents: totals.cents, unpriced: totals.unpriced, pricing, exact: !!raw?.locationId && totals.safeway === 0 },
     offline,
     /** "Use this week" waits while new recipes are being found (P12). */
     canUse: session !== null && canUse(session),

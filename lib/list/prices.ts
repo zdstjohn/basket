@@ -1,5 +1,5 @@
 import type { ScaledLine } from '@/lib/domain/scaling';
-import type { Store } from '@/lib/domain/list';
+import type { ListItem, Store } from '@/lib/domain/list';
 import type { Quantity, Role } from '@/lib/domain/types';
 import type { KrogerStore } from '@/lib/kroger/banner';
 
@@ -36,12 +36,30 @@ export function krogerImageUrl(url: string | null | undefined): string | null {
 
 export type PriceMap = Map<string, PriceRow>;
 
-export const STORES: Store[] = ['fred_meyer', 'amazon', 'costco'];
+/** Every store a saved row may name. What is shown on screen is `shownStores`. */
+export const STORES: Store[] = ['fred_meyer', 'amazon', 'costco', 'safeway'];
 export const STORE_NAMES: Record<Store, string> = {
   fred_meyer: 'Fred Meyer',
   amazon: 'Amazon',
   costco: 'Costco',
+  safeway: 'Safeway',
 };
+
+/** The stores to offer and show: Safeway only while Instacart is set up. */
+export function shownStores(safeway: boolean): Store[] {
+  return safeway ? [...STORES] : STORES.filter((s) => s !== 'safeway');
+}
+
+/** Safeway rows counted in the total: to buy, inside the budget, with a price (Basket's estimate or one you typed). */
+export function safewayCounted(items: ListItem[]): number {
+  return items.filter((i) => i.store === 'safeway' && !i.haveIt && !i.outsideBudget && i.estimateCents !== null).length;
+}
+
+/** The budget's note when it counts Safeway rows at Basket's estimate; null when it counts none. */
+export function safewayNote(n: number): string | null {
+  if (n <= 0) return null;
+  return `Includes ${n} Safeway ${n === 1 ? 'item' : 'items'} at Basket’s estimate. Instacart’s prices and fees are its own.`;
+}
 
 /** What a store is called on screen: the household's own Kroger store for the Kroger slot, else its fixed name. */
 export function storeLabel(store: Store, kroger: KrogerStore): string {
@@ -83,17 +101,22 @@ export function userCentsPerBase(totalCents: number, qty: Quantity): number {
   return qty.amount > 0 ? totalCents / qty.amount : 0;
 }
 
-/** An item's store: its own choice, else its category's, else Fred Meyer. */
+/**
+ * An item's store: its own choice, else its category's, else Fred Meyer. A saved Safeway counts only with
+ * `opts.safeway` (Instacart set up); otherwise it is passed over and the next rule applies. Nothing saved is lost.
+ */
 export function storeFor(
   canonical: string,
   role: Role,
   itemStores: ReadonlyMap<string, Store>,
   categoryStore: Record<string, unknown>,
+  opts: { safeway?: boolean } = {},
 ): Store {
+  const usable = (s: unknown): s is Store => isStore(s) && (s !== 'safeway' || !!opts.safeway);
   const own = itemStores.get(canonical);
-  if (own) return own;
+  if (usable(own)) return own;
   const cat = categoryStore[role];
-  return isStore(cat) ? cat : 'fred_meyer';
+  return usable(cat) ? cat : 'fred_meyer';
 }
 
 /** What one meal costs this household, or null when any line has no price. */

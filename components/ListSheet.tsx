@@ -13,7 +13,7 @@ import type { ListItem, Store } from "@/lib/domain/list";
 import { parseMoneyToCents } from "@/lib/domain/money-input";
 import type { Offer } from "@/lib/domain/packages";
 import type { KrogerStore } from "@/lib/kroger/banner";
-import { STORES, storeLabel, krogerImageUrl } from "@/lib/list/prices";
+import { shownStores, storeLabel, krogerImageUrl } from "@/lib/list/prices";
 
 /** An action: a 48 px row split from the next by a hairline, with a chevron. */
 const action = "flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-body text-ink bk-press";
@@ -129,7 +129,7 @@ function ListSheetBody(props: Props) {
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>
             )}
-            {STORES.filter((s) => s !== item.store).map((s) => (
+            {shownStores(false).filter((s) => s !== item.store).map((s) => (
               <button key={s} type="button" className={action} onClick={() => go(() => onMove(s))}>
                 Move to {storeLabel(s, kroger)}
                 <Icon icon={ChevronRight} className="text-ink-soft" />

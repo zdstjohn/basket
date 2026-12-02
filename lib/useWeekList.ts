@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStoreSetup } from "@/components/StoreSetup";
 import { createBrowserClient } from "@/lib/db/client";
 import { getPreferOrganic, listPeople } from "@/lib/db/queries/household";
 import { clearChoice, listChoices, listMatches, setChoice } from "@/lib/db/queries/kroger";
@@ -64,6 +65,8 @@ export interface ListInputs {
   preferOrganic?: boolean;
   /** This week's use-it-up foods; an older cache has none. */
   useUp?: string[];
+  /** Instacart is set up, so Safeway is a store; an older cache has none (off). The hook sets it before building. */
+  safeway?: boolean;
 }
 
 /** The list for this week, or null when what is held belongs to another week (or none is chosen). */
@@ -126,6 +129,34 @@ function withChoice(choices: Choice[], canonical: string, patch: { upc?: string 
   return [...choices.filter((c) => c.canonical !== canonical), next];
 }
 
+/**
+ * The parts nobody has priced yet that Basket estimates: Fred Meyer with no store chosen, and Safeway while it is a
+ * store. `held` says a price key was asked already (out, answered, or failed within the hold).
+ */
+export function estimatesToAsk(
+  raw: ListInputs,
+  items: ListItem[],
+  held: (key: string) => boolean,
+): { canonical: string; qty: Quantity; store: Store }[] {
+  const estimated = (s: Store): boolean => (s === "fred_meyer" && !raw.locationId) || (s === "safeway" && !!raw.safeway);
+  const saved = toPriceMap(raw.prices);
+  // One question per part: a row can need a volume price and a count price.
+  const missing: { canonical: string; qty: Quantity; store: Store }[] = [];
+  const seen = new Set<string>();
+  for (const i of items) {
+    if (i.haveIt || !estimated(i.store)) continue;
+    // A "to taste" note is not worth pricing when the row has a real amount.
+    const asked = i.parts.filter((p) => !isVague(p) || i.parts.every(isVague));
+    for (const p of asked) {
+      const k = priceKey(i.canonical, i.store, p.kind);
+      if (held(k) || seen.has(k) || saved.has(k)) continue;
+      seen.add(k);
+      missing.push({ canonical: i.canonical, qty: p, store: i.store });
+    }
+  }
+  return missing;
+}
+
 export function buildList(raw: ListInputs) {
   const prices = toPriceMap(raw.prices);
   const itemStores = new Map(raw.itemStores);
@@ -138,16 +169,17 @@ export function buildList(raw: ListInputs) {
   const state = foldItemState(raw.itemState);
   const flagged = (f: "have_it" | "checked" | "outside_budget") =>
     new Set(Object.entries(state).filter(([, s]) => s[f]).map(([k]) => k));
-  // Only Fred Meyer, with no store chosen, still guesses a price. A shelf product sets the price in
-  // product mode (below), and at Amazon and Costco only a price you typed counts.
-  const guessing = (s: Store): boolean => s === "fred_meyer" && !productMode;
+  // Fred Meyer with no store chosen, and Safeway (Basket can't see its prices), count at Basket's estimate. A shelf
+  // product sets the Fred Meyer price in product mode (below), and at Amazon and Costco only a price you typed counts.
+  const safeway = !!raw.safeway;
+  const guessing = (s: Store): boolean => (s === "fred_meyer" && !productMode) || (s === "safeway" && safeway);
   const built = buildShoppingList({
     scaled,
     staples: raw.staples,
     alwaysHave: raw.alwaysHave,
     haveIt: flagged("have_it"),
     outsideBudget: flagged("outside_budget"),
-    storeFor: (c, r) => storeFor(c, r, itemStores, raw.categoryStore),
+    storeFor: (c, r) => storeFor(c, r, itemStores, raw.categoryStore, { safeway }),
     estimateFor: (c, q, s) => (guessing(s) ? estimateFor(prices, c, q, s) : null),
     userCents: (c, q, s) => userCentsFor(prices, c, q, s),
   });
@@ -204,8 +236,13 @@ export function buildList(raw: ListInputs) {
 export function useWeekList(household: Household, weekId: string | null) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [held, setRaw] = useState<ListInputs | null>(null);
+  // Whether Safeway is a store comes from the server's setup on every build, never from a cache.
+  const { safeway } = useStoreSetup();
   // Last week's list stays in `held` until the new one lands, but is never shown, cached or tapped under the new id.
-  const raw = useMemo(() => rawForWeek(held, weekId), [held, weekId]);
+  const raw = useMemo(() => {
+    const r = rawForWeek(held, weekId);
+    return r && r.safeway !== safeway ? { ...r, safeway } : r;
+  }, [held, weekId, safeway]);
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState(false);
   const [live, setLive] = useState(false);
@@ -476,26 +513,9 @@ export function useWeekList(household: Household, weekId: string | null) {
   // Price whatever nobody has priced yet: one request per store.
   useEffect(() => {
     if (!raw || offline) return;
-    // Only Fred Meyer with no store chosen is still priced by the model; a chosen store uses real products,
-    // and Amazon and Costco show only a price you typed.
-    if (raw.locationId) return;
-    const saved = toPriceMap(raw.prices);
-    // One question per part: a row can need a volume price and a count price.
-    const missing: { canonical: string; qty: Quantity; store: Store }[] = [];
-    const seen = new Set<string>();
-    for (const i of items) {
-      if (i.haveIt || i.store !== "fred_meyer") continue;
-      // A "to taste" note is not worth pricing when the row has a real amount.
-      const asked = i.parts.filter((p) => !isVague(p) || i.parts.every(isVague));
-      for (const p of asked) {
-        const k = priceKey(i.canonical, i.store, p.kind);
-        if (retryAfter(requested.current.get(k), now) > 0 || seen.has(k)) continue;
-        const have = saved.get(k);
-        if (have) continue;
-        seen.add(k);
-        missing.push({ canonical: i.canonical, qty: p, store: i.store });
-      }
-    }
+    // Fred Meyer with no store chosen and Safeway are priced by the model; a chosen Fred Meyer store uses real
+    // products, and Amazon and Costco show only a price you typed.
+    const missing = estimatesToAsk(raw, items, (k) => retryAfter(requested.current.get(k), now) > 0);
     if (missing.length === 0) return;
     for (const m of missing) requested.current.set(priceKey(m.canonical, m.store, m.qty.kind), Infinity);
     for (const [store, wanted] of groupMissing(missing)) {

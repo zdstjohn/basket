@@ -5,6 +5,7 @@ import { EstimatesBodySchema } from '@/lib/ai/schemas';
 import { aiGate, holdCents, recordUsage } from '@/lib/ai/usage';
 import { krogerStore } from '@/lib/kroger/banner';
 import { cartChains } from '@/lib/kroger/cart-chains';
+import { isInstacartConfigured } from '@/lib/instacart/config';
 import { gateResponse, isResponse, readJson, requireHousehold } from '@/lib/api/household-context';
 
 export async function POST(req: Request) {
@@ -12,6 +13,10 @@ export async function POST(req: Request) {
   const ctx = await requireHousehold();
   if (isResponse(ctx)) return ctx;
   if (!body.success) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+  // Safeway is a store only while Instacart is set up: without it nobody may spend on Safeway guesses.
+  if (body.data.store === 'safeway' && !isInstacartConfigured()) {
+    return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+  }
   const { sb, household } = ctx;
 
   const usage: UsageReport[] = [];

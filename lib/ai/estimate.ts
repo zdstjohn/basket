@@ -49,6 +49,7 @@ const STORE_NAMES: Record<Store, string> = {
   fred_meyer: 'Fred Meyer',
   amazon: 'Amazon (Amazon Fresh / pantry)',
   costco: 'Costco',
+  safeway: 'Safeway',
 };
 const BASE_NAMES = { g: 'gram', ml: 'milliliter', each: 'each item' } as const;
 

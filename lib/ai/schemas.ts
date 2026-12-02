@@ -155,7 +155,7 @@ export const EstimatesBodySchema = z.object({
       }),
     )
     .max(120),
-  store: z.enum(['fred_meyer', 'amazon', 'costco']),
+  store: z.enum(['fred_meyer', 'amazon', 'costco', 'safeway']),
 });
 
 /** Send products to the Fred Meyer cart. `quantity` is the wanted total for that product; prices come from the server's cache. */

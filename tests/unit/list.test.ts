@@ -276,7 +276,7 @@ describe('listTotals', () => {
     expect(t.missingEstimates).toBe(1);
   });
 
-  it('always has all three stores', () => {
+  it('always has every store, Safeway included', () => {
     const t = listTotals([]);
     expect(t).toEqual({
       totalCents: 0,
@@ -284,6 +284,7 @@ describe('listTotals', () => {
         fred_meyer: { cents: 0, count: 0 },
         amazon: { cents: 0, count: 0 },
         costco: { cents: 0, count: 0 },
+        safeway: { cents: 0, count: 0 },
       },
       missingEstimates: 0,
     });

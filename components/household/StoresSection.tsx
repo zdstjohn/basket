@@ -14,7 +14,7 @@ import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { GROUPS } from "@/lib/list/groups";
 import type { KrogerStore } from "@/lib/kroger/banner";
-import { isStore, STORES, storeLabel } from "@/lib/list/prices";
+import { isStore, shownStores, storeLabel } from "@/lib/list/prices";
 
 type Group = (typeof GROUPS)[number];
 
@@ -27,7 +27,7 @@ function StoreRows({ kind, current, kroger, onChoose }: { kind: string; current:
       <RadioRows
         label={kind}
         name={name}
-        options={STORES.map((s) => ({ value: s, label: storeLabel(s, kroger) }))}
+        options={shownStores(false).map((s) => ({ value: s, label: storeLabel(s, kroger) }))}
         value={current}
         onChange={(store) => {
           onChoose(store);

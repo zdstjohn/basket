@@ -19,6 +19,9 @@ vi.mock('@/lib/ai/provider', async (orig) => {
   return { ...m, generateStructured: vi.fn(m.generateStructured) };
 });
 
+let instacartOn = false;
+vi.mock('@/lib/instacart/config', () => ({ isInstacartConfigured: () => instacartOn }));
+
 import { POST } from '@/app/api/estimates/route';
 import { estimateCents, estimatePrices } from '@/lib/ai/estimate';
 import { generateStructured } from '@/lib/ai/provider';
@@ -186,5 +189,27 @@ describe('POST /api/estimates', () => {
   it('400 on a bad body', async () => {
     sbRef = mockSb([]).sb;
     expect((await POST(req({ items: 'x', store: 'costco' }))).status).toBe(400);
+  });
+
+  it('prices Safeway when Instacart is set up', async () => {
+    sbRef = mockSb([]).sb;
+    instacartOn = true;
+    try {
+      const res = await POST(req({ ...body, store: 'safeway' }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ prices: { eggs: 50 }, kroger: {} });
+      expect(vi.mocked(generateStructured).mock.calls[0][0].system).toContain('Safeway');
+    } finally {
+      instacartOn = false;
+    }
+  });
+
+  it('400 for Safeway when Instacart is not set up, without calling the model', async () => {
+    sbRef = mockSb([]).sb;
+    instacartOn = false;
+    const res = await POST(req({ ...body, store: 'safeway' }));
+    expect(res.status).toBe(400);
+    expect(aiGate).not.toHaveBeenCalled();
+    expect(generateStructured).not.toHaveBeenCalled();
   });
 });

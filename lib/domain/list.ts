@@ -2,7 +2,8 @@ import type { ScaledLine } from './scaling';
 import type { IngredientLine, Quantity, Role } from './types';
 import { addQuantities, isVague, quantityOrCount } from './units';
 
-export type Store = 'fred_meyer' | 'amazon' | 'costco';
+/** Safeway is shopped through an Instacart link; it is a store only while Instacart is set up. */
+export type Store = 'fred_meyer' | 'amazon' | 'costco' | 'safeway';
 
 export interface ListItem {
   /** The food name (`canonical`): one row per food, and the key of its have-it / got-it flags. */
@@ -23,7 +24,7 @@ export interface ListItem {
   usingUp?: string[];
 }
 
-const STORES: Store[] = ['fred_meyer', 'amazon', 'costco'];
+const STORES: Store[] = ['fred_meyer', 'amazon', 'costco', 'safeway'];
 const ROLES: Role[] = [
   'meat', 'fish', 'veg_protein', 'produce', 'dairy', 'bakery', 'frozen', 'pantry', 'other',
 ];
@@ -142,6 +143,7 @@ export function listTotals(items: ListItem[]): {
     fred_meyer: { cents: 0, count: 0 },
     amazon: { cents: 0, count: 0 },
     costco: { cents: 0, count: 0 },
+    safeway: { cents: 0, count: 0 },
   };
   let totalCents = 0;
   let missingEstimates = 0;
