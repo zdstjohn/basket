@@ -24,6 +24,7 @@ import { TonightHero } from "@/components/week/TonightHero";
 import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { SalesLine } from "@/components/sales/SalesLine";
 import { useWeekData } from "@/components/useWeekData";
+import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekList } from "@/lib/useWeekList";
@@ -453,6 +454,7 @@ export function WeekScreen({ household }: { household: Household }) {
           )}
         </div>
 
+        <PrepCard household={household} sb={sb} changes={changes} />
         {data && card && data.people.length > 0 && (
           <VerdictCard
             key={`${card.dinner.mealId}|${card.dinner.date}`}
