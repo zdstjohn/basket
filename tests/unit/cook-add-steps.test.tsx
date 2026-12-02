@@ -126,6 +126,16 @@ describe("Change the steps", () => {
   });
 });
 
+describe("offline", () => {
+  it("says to keep the sheet open and Save once back, and cannot save", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => root.render(<Harness was={SAVED} />));
+    expect(host.textContent).toContain("You’re offline. Keep this open and Save once you’re back.");
+    const save = [...host.querySelectorAll("button")].find((b) => b.textContent === "Save steps")!;
+    expect(save.disabled).toBe(true);
+  });
+});
+
 describe("Add the steps", () => {
   it("keeps the draft while the sheet is open, so a reload brings it back", () => {
     act(() => root.render(<Harness was={null} />));

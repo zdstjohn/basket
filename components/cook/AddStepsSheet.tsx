@@ -13,7 +13,7 @@ import { saveCook, type CookSnapshot } from "@/lib/cook/store";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
 import { cleanSteps, MAX_STEPS_CHARS } from "@/lib/domain/method";
 
-const OFFLINE_LINE = "You’re offline. Your steps will keep here until you’re back.";
+const OFFLINE_LINE = "You’re offline. Keep this open and Save once you’re back.";
 const CHANGED_LINE = "These steps were changed on the other phone. Here they are now.";
 
 const sameSteps = (a: string[], b: string[]): boolean => a.length === b.length && a.every((s, i) => s === b[i]);
