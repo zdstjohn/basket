@@ -65,10 +65,10 @@ describe('priceText and priceWords', () => {
 
 describe('knowWords', () => {
   it('full history', () => expect(knowWords(sale({ weeks: 6 }))).toBe('Usual price is the middle of what it cost over the last 6 weeks at your store.'));
-  it('thin, a few weeks', () =>
-    expect(knowWords(sale({ thin: true, weeks: 3 }))).toBe('We’ve watched this for 3 weeks, so for now it’s compared with today’s regular price.'));
-  it('thin, one week', () =>
-    expect(knowWords(sale({ thin: true, weeks: 1 }))).toBe('We’ve watched this for 1 week, so for now it’s compared with today’s regular price.'));
+  it('thin, a few weeks: still the middle of the weeks watched', () =>
+    expect(knowWords(sale({ thin: true, weeks: 3 }))).toBe('Usual price is the middle of what it cost over the last 3 weeks at your store.'));
+  it('thin, one week: what it cost that week', () =>
+    expect(knowWords(sale({ thin: true, weeks: 1 }))).toBe('Usual price is what it cost last week at your store.'));
   it('the first week', () =>
     expect(knowWords(sale({ thin: true, weeks: 0 }))).toBe('This is the first week we’ve watched this, so for now it’s compared with today’s regular price.'));
 });

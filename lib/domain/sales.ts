@@ -25,7 +25,7 @@ export interface Sale {
   saleCents: number;
   usualCents: number;
   offCents: number;
-  /** Fewer than MIN_WEEKS earlier weeks: the sale is compared with today's regular price. */
+  /** Fewer than MIN_WEEKS earlier weeks. The usual price is still the median of those weeks; with none, today's regular price. */
   thin: boolean;
   weeks: number;
   /** The product is not the kind this household buys (organic for a Prefer-organic household's organic-kind food, plain otherwise): named, never in dollars or the plan point. */
@@ -55,7 +55,9 @@ export function saleOf(row: StoreRow): Sale | null {
   if (promo === null || !(promo > 0) || !(promo < row.regularCents)) return null;
   const weeks = row.history.length;
   const thin = weeks < MIN_WEEKS;
-  const usual = thin ? row.regularCents : median(row.history);
+  // Any earlier week we watched sets the usual price (a tag there every week is not a sale); only a product with no
+  // earlier week at all is compared with the tag's own regular price.
+  const usual = weeks === 0 ? row.regularCents : median(row.history);
   if (promo * 10 > usual * 9) return null;
   return {
     food: row.food,
