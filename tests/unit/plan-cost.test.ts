@@ -11,7 +11,7 @@ import { PLAN_MEALS } from '@/lib/fixtures/plan';
 import { parseSize } from '@/lib/kroger/size';
 import { weekEntries } from '@/lib/list/entries';
 import type { MatchRow } from '@/lib/list/matches';
-import { costFn, foodsToPrice, organicFor, weekCost } from '@/lib/plan/cost';
+import { costFn, extraCost, foodsToPrice, organicFor, weekCost } from '@/lib/plan/cost';
 import { buildList, type ListInputs } from '@/lib/useWeekList';
 import { tacosRow, wm } from './leftover-fixtures';
 
@@ -216,5 +216,20 @@ describe('timing', () => {
     for (let i = 0; i < runs; i++) weekCost(raw, seven);
     const ms = (performance.now() - t0) / runs;
     expect(Number.isFinite(ms)).toBe(true);
+  });
+});
+
+describe('the usual breakfasts and lunchboxes in the budget', () => {
+  const lunchbox: ListInputs['extra'] = [{ canonical: 'granola bars', qty: { amount: 5, kind: 'count', base: 'each' }, role: 'pantry', sources: ['Son’s lunchbox'] }];
+  const withBars = (extra?: ListInputs['extra']): ListInputs =>
+    base({ entries: [{ meal: salsa, servings: null }], matches: [...MATCHES, match('granola bars', [cand('5 ct', 300)])], extra });
+  it('weekCost includes the usuals', () => {
+    const cents = weekCost(withBars(lunchbox), []).cents - weekCost(withBars(), []).cents;
+    expect(cents).toBe(300);
+  });
+  it('extraCost is exactly what they add; 0 with none', () => {
+    expect(extraCost(withBars(lunchbox))).toBe(300);
+    expect(extraCost(withBars())).toBe(0);
+    expect(extraCost(withBars([]))).toBe(0);
   });
 });
