@@ -12,6 +12,7 @@ export function CookStep({
   index,
   lines,
   timers,
+  timerNote,
 }: {
   snap: CookSnapshot;
   steps: string[];
@@ -19,6 +20,8 @@ export function CookStep({
   lines: CookLine[];
   /** The timer buttons for this step's times. */
   timers?: ReactNode;
+  /** Under the step's lines, when the step has a time. */
+  timerNote?: ReactNode;
 }): ReactElement {
   const { meal, people, servingsOverride } = snap;
   const text = steps[index] ?? "";
@@ -37,6 +40,7 @@ export function CookStep({
           <IngredientList lines={named} inAll={usedInSeveralSteps(steps, lines)} />
         </section>
       )}
+      {timerNote}
     </div>
   );
 }
