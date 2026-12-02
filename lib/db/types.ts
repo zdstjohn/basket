@@ -84,6 +84,24 @@ export type Database = {
           },
         ]
       }
+      basket_misses: {
+        Row: {
+          food: string
+          location_id: string
+          missed_on: string
+        }
+        Insert: {
+          food: string
+          location_id: string
+          missed_on: string
+        }
+        Update: {
+          food?: string
+          location_id?: string
+          missed_on?: string
+        }
+        Relationships: []
+      }
       cart_sends: {
         Row: {
           created_at: string
@@ -137,6 +155,27 @@ export type Database = {
             referencedColumns: ["id", "household_id"]
           },
         ]
+      }
+      cron_tokens: {
+        Row: {
+          claimed_at: string | null
+          expires_at: string
+          job: string
+          token_hash: string
+        }
+        Insert: {
+          claimed_at?: string | null
+          expires_at: string
+          job: string
+          token_hash: string
+        }
+        Update: {
+          claimed_at?: string | null
+          expires_at?: string
+          job?: string
+          token_hash?: string
+        }
+        Relationships: []
       }
       households: {
         Row: {
@@ -805,6 +844,48 @@ export type Database = {
           },
         ]
       }
+      store_basket_prices: {
+        Row: {
+          created_at: string
+          food: string
+          location_id: string
+          name: string
+          promo_cents: number | null
+          regular_cents: number
+          seen_on: string
+          size: Json | null
+          size_text: string
+          sold_by: string
+          upc: string
+        }
+        Insert: {
+          created_at?: string
+          food: string
+          location_id: string
+          name: string
+          promo_cents?: number | null
+          regular_cents: number
+          seen_on: string
+          size?: Json | null
+          size_text?: string
+          sold_by: string
+          upc: string
+        }
+        Update: {
+          created_at?: string
+          food?: string
+          location_id?: string
+          name?: string
+          promo_cents?: number | null
+          regular_cents?: number
+          seen_on?: string
+          size?: Json | null
+          size_text?: string
+          sold_by?: string
+          upc?: string
+        }
+        Relationships: []
+      }
       week_item_state: {
         Row: {
           checked: boolean
@@ -1007,10 +1088,33 @@ export type Database = {
     }
     Functions: {
       accept_invite: { Args: { p_token: string }; Returns: string }
+      ad_week_start: { Args: { d: string }; Returns: string }
       ai_gate: { Args: { h: string; hold_cents: number }; Returns: string }
       ai_spend_since: { Args: { h: string; since: string }; Returns: number }
+      basket_due: {
+        Args: {
+          foods: string[]
+          max_rows: number
+          only_loc?: string | null
+          token: string
+        }
+        Returns: {
+          food: string
+          location_id: string
+        }[]
+      }
+      basket_spend: { Args: { n: number; token: string }; Returns: boolean }
+      basket_tick: { Args: never; Returns: undefined }
+      basket_week: { Args: never; Returns: string }
+      basket_write: {
+        Args: { loc: string; missed: string[]; rows: Json; token: string }
+        Returns: number
+      }
       create_household: { Args: { p_name: string }; Returns: string }
       create_invite: { Args: never; Returns: string }
+      cron_call: { Args: { job: string; path: string }; Returns: undefined }
+      cron_ok: { Args: { job: string; token: string }; Returns: boolean }
+      cron_run_ok: { Args: { job: string; token: string }; Returns: boolean }
       is_member: { Args: { h: string }; Returns: boolean }
       is_member_of_photo_folder: {
         Args: { object_name: string }
@@ -1019,6 +1123,22 @@ export type Database = {
       is_owner: { Args: { h: string }; Returns: boolean }
       kroger_limited: { Args: never; Returns: boolean }
       kroger_spend: { Args: { h: string; n: number }; Returns: number }
+      store_sales: {
+        Args: { h: string }
+        Returns: {
+          food: string
+          history: number[]
+          name: string
+          promo_cents: number | null
+          regular_cents: number
+          seen_on: string
+          size: Json | null
+          size_text: string
+          sold_by: string
+          upc: string
+        }[]
+      }
+      test_cron_token: { Args: { job?: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never

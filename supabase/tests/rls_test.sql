@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(339);
+select plan(389);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -905,6 +905,190 @@ select ok((select 'search_path=""' = any(proconfig) and not prosecdef from pg_ca
           '0022 week_use_up_limit runs as the caller, with an empty search_path, and nobody can call it directly');
 select ok((select count(*) = 3 and bool_and(roles = '{authenticated}'::name[]) from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'week_use_up'),
           '0022 the three week_use_up policies apply to signed-in members only');
+
+-- 0023: store prices behind a single-use cron token. Fixtures as the superuser: HA and HB share store 70100001; HX
+-- (no members, not trusted) uses 70100002. Tokens are inserted as digests: T1 basket, T2 basket but expired, T3 for
+-- another job, T4 basket and never claimed. PT is Pacific today and AW its ad week.
+update public.households set kroger_location_id = '70100001' where id in ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'HB'));
+with x as (insert into public.households (name, kroger_location_id) values ('X family', '70100002') returning id)
+insert into t_kv select 'HX', id::text from x;
+insert into t_kv values ('T1', repeat('a', 64)), ('T2', repeat('b', 64)), ('T3', repeat('c', 64)), ('T4', repeat('e', 64)),
+  ('PT', ((now() at time zone 'America/Los_Angeles')::date)::text);
+insert into t_kv select 'AW', public.ad_week_start((select v::date from t_kv where k = 'PT'))::text;
+insert into public.cron_tokens (token_hash, job, expires_at) values
+  (extensions.digest(repeat('a', 64), 'sha256'), 'basket', now() + interval '10 minutes'),
+  (extensions.digest(repeat('b', 64), 'sha256'), 'basket', now() - interval '1 minute'),
+  (extensions.digest(repeat('c', 64), 'sha256'), 'reminders', now() + interval '10 minutes'),
+  (extensions.digest(repeat('e', 64), 'sha256'), 'basket', now() + interval '10 minutes');
+create temp table t_rows (k text primary key, j jsonb not null);
+grant all on t_rows to public;
+insert into t_rows values
+  ('good', '[{"food":"chicken thighs","upc":"0020000000101","name":"Heritage Farm Boneless Skinless Chicken Thighs","sizeText":"1 lb","size":null,"soldBy":"WEIGHT","regularCents":399,"promoCents":299}]'),
+  ('good_and_bad', '[{"food":"chicken thighs","upc":"0020000000101","name":"Heritage Farm Boneless Skinless Chicken Thighs","sizeText":"1 lb","size":null,"soldBy":"WEIGHT","regularCents":399,"promoCents":299},
+                     {"food":"chicken thighs","upc":"002000000010","name":"Twelve digit UPC","sizeText":"1 lb","size":null,"soldBy":"WEIGHT","regularCents":399,"promoCents":null}]'),
+  ('eggs', '[{"food":"eggs","upc":"0001111060933","name":"Kroger Grade A Large Eggs","sizeText":"12 ct","size":{"amount":12,"kind":"count"},"soldBy":"UNIT","regularCents":349,"promoCents":349}]');
+
+-- Nobody reads or writes the three tables through the API.
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select throws_ok($q$select * from public.store_basket_prices$q$, '42501', null, '0023 a member cannot read store_basket_prices');
+select throws_ok($q$insert into public.store_basket_prices (location_id, food, upc, name, sold_by, regular_cents, seen_on) values ('70100001', 'eggs', '0001111060933', 'Eggs', 'UNIT', 1, current_date)$q$, '42501', null, '0023 a member cannot write store_basket_prices');
+select throws_ok($q$select * from public.basket_misses$q$, '42501', null, '0023 a member cannot read basket_misses');
+select throws_ok($q$select * from public.cron_tokens$q$, '42501', null, '0023 a member cannot read cron_tokens');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.store_basket_prices$q$, '42501', null, '0023 anon cannot read store_basket_prices');
+
+-- cron_ok: a token is claimed once, for its own job, before it expires; anything else is false.
+select ok(public.cron_ok((select v from t_kv where k = 'T1'), 'basket'), '0023 cron_ok claims a fresh token');
+select ok(not public.cron_ok((select v from t_kv where k = 'T1'), 'basket'), '0023 cron_ok claims a token only once');
+select ok(not public.cron_ok((select v from t_kv where k = 'T2'), 'basket'), '0023 cron_ok refuses an expired token');
+select ok(not public.cron_ok((select v from t_kv where k = 'T3'), 'basket'), '0023 cron_ok refuses a token made for another job');
+select ok(not public.cron_ok(repeat('d', 64), 'basket') and not public.cron_ok(null, 'basket')
+          and not public.cron_ok(upper((select v from t_kv where k = 'T4')), 'basket'),
+          '0023 cron_ok refuses an unknown, a null and an upper-case token');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select throws_ok($q$select public.cron_ok(repeat('e', 64), 'basket')$q$, '42501', null, '0023 a member cannot call cron_ok');
+reset role;
+
+-- basket_write: only with a claimed, unexpired token, only for a household's store; bad rows are skipped.
+select pg_temp.act_as(null);
+select is(public.basket_write((select v from t_kv where k = 'T4'), '70100001', (select j from t_rows where k = 'good'), '{}'), 0, '0023 basket_write writes nothing with an unclaimed token');
+select is(public.basket_write((select v from t_kv where k = 'T1'), '70100001', (select j from t_rows where k = 'good_and_bad'), '{}'), 1, '0023 basket_write skips a 12-digit UPC row and writes the good one');
+reset role;
+select is((select count(*)::int from public.store_basket_prices where location_id = '70100001'), 1, '0023 exactly one price row for the store');
+select pg_temp.act_as(null);
+insert into t_kv select 'W_EGGS', public.basket_write((select v from t_kv where k = 'T1'), '70100001', (select j from t_rows where k = 'eggs'), '{}')::text;
+reset role;
+select ok((select v from t_kv where k = 'W_EGGS') = '1'
+          and (select promo_cents is null from public.store_basket_prices where location_id = '70100001' and upc = '0001111060933'),
+          '0023 a promo equal to the regular price is stored as no promo');
+select pg_temp.act_as(null);
+select is(public.basket_write((select v from t_kv where k = 'T1'), '99999998', (select j from t_rows where k = 'good'), '{}'), 0, '0023 basket_write writes nothing for a store no household uses');
+select is(public.basket_write((select v from t_kv where k = 'T2'), '70100001', (select j from t_rows where k = 'good'), '{}'), 0, '0023 basket_write writes nothing with an expired token');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select throws_ok($q$select public.basket_write(repeat('a', 64), '70100001', '[]', '{}')$q$, '42501', null, '0023 a member cannot call basket_write');
+select throws_ok($q$select * from public.basket_due(repeat('a', 64), array['eggs'], 10)$q$, '42501', null, '0023 a member cannot call basket_due');
+reset role;
+
+-- basket_due: what is still to look up this week, per store.
+select pg_temp.act_as(null);
+select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100002')), 3, '0023 basket_due lists every food for a store with no prices');
+select is((select array_agg(food) from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100001')), array['bell peppers'], '0023 basket_due leaves out foods the store already has this week');
+select public.basket_write((select v from t_kv where k = 'T1'), '70100001', '[]', array['bell peppers']);
+select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100001')), 0, '0023 a fresh miss is not looked up again');
+reset role;
+update public.basket_misses set missed_on = (select v::date from t_kv where k = 'PT') - 3 where location_id = '70100001' and food = 'bell peppers';
+select pg_temp.act_as(null);
+select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100001')), 1, '0023 a miss from 3 days ago is looked up again');
+select is((select count(*)::int from public.basket_due(repeat('d', 64), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100002')), 0, '0023 basket_due returns nothing for a wrong token');
+select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 61, '70100002')), 0, '0023 basket_due returns nothing for more than 60 rows');
+select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array(select 'food ' || g from generate_series(1, 201) g), 10, '70100002')), 0, '0023 basket_due returns nothing for more than 200 foods');
+insert into t_kv select 'DUE_ALL', coalesce(string_agg(distinct location_id, ','), '') from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 60);
+reset role;
+select ok((select cardinality(string_to_array(nullif(v, ''), ',')) <= 10
+                  and not exists (select 1 from unnest(string_to_array(nullif(v, ''), ',')) l
+                                  where l not in (select kroger_location_id from public.households where kroger_location_id is not null))
+           from t_kv where k = 'DUE_ALL'),
+          '0023 basket_due covers at most 10 stores, all of them households'' stores');
+update public.households set trusted = true where id = (select v::uuid from t_kv where k = 'HX');
+select pg_temp.act_as(null);
+select ok(exists (select 1 from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 60) d where d.location_id = '70100002'),
+          '0023 a trusted household''s store is checked');
+reset role;
+
+-- basket_spend: counts into the all-households total, never past 6,000 a day, never into the untrusted pool.
+insert into public.kroger_global_calls (day, calls) values ((now() at time zone 'utc')::date, 100)
+  on conflict (day) do update set calls = 100;
+insert into t_kv select 'UNTRUSTED', untrusted_calls::text from public.kroger_global_calls where day = (now() at time zone 'utc')::date;
+select pg_temp.act_as(null);
+select ok(public.basket_spend((select v from t_kv where k = 'T1'), 40), '0023 basket_spend counts 40 lookups');
+reset role;
+select ok((select calls = 140 and untrusted_calls = (select v::int from t_kv where k = 'UNTRUSTED') from public.kroger_global_calls where day = (now() at time zone 'utc')::date),
+          '0023 basket_spend adds to the total and not to the untrusted pool');
+update public.kroger_global_calls set calls = 5990 where day = (now() at time zone 'utc')::date;
+select pg_temp.act_as(null);
+select is(public.basket_spend((select v from t_kv where k = 'T1'), 40), false, '0023 basket_spend refuses past 6,000 a day');
+reset role;
+select is((select calls from public.kroger_global_calls where day = (now() at time zone 'utc')::date), 5990, '0023 a refused basket_spend adds nothing');
+update public.kroger_global_calls set calls = 100 where day = (now() at time zone 'utc')::date;
+select pg_temp.act_as(null);
+select is(public.basket_spend(repeat('d', 64), 1), false, '0023 basket_spend refuses a wrong token');
+select is(public.basket_spend((select v from t_kv where k = 'T1'), 61), false, '0023 basket_spend refuses more than 60 at once');
+reset role;
+
+-- store_sales: your own store's latest ad week, and nobody else's.
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select is((select count(*)::int from public.store_sales((select v::uuid from t_kv where k = 'HA'))), 2, '0023 A reads its store''s two products');
+reset role;
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select is((select array_agg(upc order by upc) from public.store_sales((select v::uuid from t_kv where k = 'HB'))), array['0001111060933', '0020000000101'], '0023 B reads the same store''s same two products');
+reset role;
+insert into public.store_basket_prices (location_id, food, upc, name, sold_by, regular_cents, seen_on)
+  values ('70100002', 'chicken thighs', '0020000000999', 'Other store thighs', 'WEIGHT', 399, (select v::date from t_kv where k = 'PT'));
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select is((select count(*)::int from public.store_sales((select v::uuid from t_kv where k = 'HA')) where upc = '0020000000999'), 0, '0023 A never reads another store''s prices');
+select throws_ok($q$select * from public.store_sales((select v::uuid from t_kv where k = 'HB'))$q$, 'P0001', 'not_member', '0023 A cannot read HB''s store sales');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.store_sales((select v::uuid from t_kv where k = 'HA'))$q$, '42501', null, '0023 anon cannot call store_sales');
+reset role;
+update public.households set kroger_location_id = null where id = (select v::uuid from t_kv where k = 'HB');
+select pg_temp.act_as('bbbbbbbb-0000-4000-8000-00000000000b');
+select is((select count(*)::int from public.store_sales((select v::uuid from t_kv where k = 'HB'))), 0, '0023 a household with no store reads no sales');
+reset role;
+insert into public.store_basket_prices (location_id, food, upc, name, sold_by, regular_cents, promo_cents, seen_on)
+select '70100001', 'ground turkey', '0000000000777', 'Ground Turkey', 'UNIT', r, p, (select v::date from t_kv where k = 'AW') + d
+from (values (-28, 299, null::int), (-21, 289, null), (-14, 299, null), (-13, 299, 199), (-7, 279, null), (-70, 150, null)) v(d, r, p);
+insert into public.store_basket_prices (location_id, food, upc, name, sold_by, regular_cents, promo_cents, seen_on)
+  values ('70100001', 'ground turkey', '0000000000777', 'Ground Turkey', 'UNIT', 299, 199, (select v::date from t_kv where k = 'PT')),
+         ('70100001', 'tofu', '0000000000888', 'Firm Tofu', 'UNIT', 249, 199, (select v::date from t_kv where k = 'AW') - 7);
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select is((select history from public.store_sales((select v::uuid from t_kv where k = 'HA')) where upc = '0000000000777'), array[299, 289, 199, 279],
+          '0023 history is each earlier week''s lowest price in the last 60 days, oldest first');
+select is((select count(*)::int from public.store_sales((select v::uuid from t_kv where k = 'HA')) where food = 'tofu'), 0, '0023 a product seen only in an earlier week is not listed');
+reset role;
+
+-- The functions themselves.
+select ok(public.ad_week_start('2026-11-26') = '2026-11-25' and public.ad_week_start('2026-11-25') = '2026-11-25'
+          and public.ad_week_start('2026-11-24') = '2026-11-18', '0023 the ad week starts on the Wednesday on or before the day');
+select ok(not exists (select 1
+                      from unnest(array['public.ad_week_start(date)', 'public.basket_week()', 'public.cron_run_ok(text,text)',
+                                        'public.cron_call(text,text)', 'public.basket_tick()']) f,
+                           unnest(array['anon', 'authenticated', 'public']) r
+                      where has_function_privilege(r, f, 'execute')),
+          '0023 the internal functions are not callable by anon, signed-in people or public');
+select ok((select count(*) = 10 and bool_and('search_path=""' = any(proconfig))
+                  and bool_and(prosecdef = (proname not in ('ad_week_start', 'basket_week')))
+           from pg_catalog.pg_proc
+           where pronamespace = 'public'::regnamespace
+             and proname in ('ad_week_start', 'basket_week', 'cron_ok', 'cron_run_ok', 'cron_call', 'basket_due',
+                             'basket_spend', 'basket_write', 'store_sales', 'basket_tick')),
+          '0023 all ten functions have an empty search_path, and all but the two week functions are security definer');
+select lives_ok($q$do $d$
+  declare n int := (select count(*) from public.cron_tokens);
+  begin
+    perform public.cron_call('basket', '/api/cron/basket');
+    if (select count(*) from public.cron_tokens) <> n then
+      raise exception 'cron_call made a token without app_url';
+    end if;
+  end $d$$q$, '0023 cron_call does nothing, and makes no token, while vault has no app_url');
+select vault.create_secret('http://127.0.0.1:9', 'app_url');
+create temp table t_tok_before as select token_hash from public.cron_tokens;
+select public.cron_call('basket', '/api/cron/basket');
+select ok((select count(*) = 1 and bool_and(c.job = 'basket' and c.claimed_at is null and c.expires_at > now() and c.expires_at <= now() + interval '10 minutes')
+           from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok_before))
+          and (select q.url = 'http://127.0.0.1:9/api/cron/basket'
+                      and q.headers->>'authorization' ~ '^Bearer [0-9a-f]{64}$'
+                      and extensions.digest(substr(q.headers->>'authorization', 8), 'sha256')
+                          = (select c.token_hash from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok_before))
+               from net.http_request_queue q order by q.id desc limit 1),
+          '0023 cron_call stores only the hash of one fresh 10-minute token and posts the token to app_url');
+select is((select count(*)::int from vault.secrets where name = 'cron_secret'), 0, '0023 vault holds no cron_secret');
+select is((select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job where jobname like 'basket-%'),
+          'basket-cleanup 11 9 * * 1, basket-daily 37 14 * * 0,1,2,5,6, basket-hourly 7 * * * 3,4', '0023 the three basket jobs are scheduled');
+select ok((select count(*) = 2 from pg_catalog.pg_extension where extname in ('pg_cron', 'pg_net')), '0023 pg_cron and pg_net are installed');
 
 select * from finish();
 rollback;
