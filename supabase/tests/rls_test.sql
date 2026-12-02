@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(389);
+select plan(391);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -909,7 +909,9 @@ select ok((select count(*) = 3 and bool_and(roles = '{authenticated}'::name[]) f
 -- 0023: store prices behind a single-use cron token. Fixtures as the superuser: HA and HB share store 70100001; HX
 -- (no members, not trusted) uses 70100002. Tokens are inserted as digests: T1 basket, T2 basket but expired, T3 for
 -- another job, T4 basket and never claimed. PT is Pacific today and AW its ad week.
-update public.households set kroger_location_id = '70100001' where id in ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'HB'));
+-- The 0008 section above leaves HA and HB trusted; they are made untrusted here so the store-cap tests below know which
+-- stores rank first (trusted stores first, then the oldest).
+update public.households set kroger_location_id = '70100001', trusted = false where id in ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'HB'));
 with x as (insert into public.households (name, kroger_location_id) values ('X family', '70100002') returning id)
 insert into t_kv select 'HX', id::text from x;
 insert into t_kv values ('T1', repeat('a', 64)), ('T2', repeat('b', 64)), ('T3', repeat('c', 64)), ('T4', repeat('e', 64)),
@@ -985,18 +987,32 @@ select is((select count(*)::int from public.basket_due((select v from t_kv where
 select is((select count(*)::int from public.basket_due(repeat('d', 64), array['chicken thighs', 'bell peppers', 'eggs'], 10, '70100002')), 0, '0023 basket_due returns nothing for a wrong token');
 select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 61, '70100002')), 0, '0023 basket_due returns nothing for more than 60 rows');
 select is((select count(*)::int from public.basket_due((select v from t_kv where k = 'T1'), array(select 'food ' || g from generate_series(1, 201) g), 10, '70100002')), 0, '0023 basket_due returns nothing for more than 200 foods');
-insert into t_kv select 'DUE_ALL', coalesce(string_agg(distinct location_id, ','), '') from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 60);
 reset role;
-select ok((select cardinality(string_to_array(nullif(v, ''), ',')) <= 10
+-- The store cap and its order: 11 untrusted households on their own stores, older than every household there is, so
+-- with HA, HB and HX all untrusted the 10 oldest of them fill the list. Once HX is trusted, its store comes first and
+-- the 9 oldest follow: the 11th fixture store (70109011) and 70100001 (HA and HB, made today) are left out. The food is one no store has a price or a miss for.
+insert into public.households (name, kroger_location_id, created_at)
+select 'Old store ' || g, '701090' || lpad(g::text, 2, '0'), (select min(created_at) from public.households) - (12 - g) * interval '1 day'
+from generate_series(1, 11) g;
+select pg_temp.act_as(null);
+insert into t_kv select 'DUE_ALL', coalesce(string_agg(distinct location_id, ','), '') from public.basket_due((select v from t_kv where k = 'T1'), array['pgtap only food'], 60);
+reset role;
+select ok((select cardinality(string_to_array(nullif(v, ''), ',')) = 10
                   and not exists (select 1 from unnest(string_to_array(nullif(v, ''), ',')) l
                                   where l not in (select kroger_location_id from public.households where kroger_location_id is not null))
+                  and not ('70100002' = any (string_to_array(v, ',')))
            from t_kv where k = 'DUE_ALL'),
-          '0023 basket_due covers at most 10 stores, all of them households'' stores');
+          '0023 basket_due covers exactly 10 stores, all households'' stores, and not the newest untrusted one');
 update public.households set trusted = true where id = (select v::uuid from t_kv where k = 'HX');
 select pg_temp.act_as(null);
-select ok(exists (select 1 from public.basket_due((select v from t_kv where k = 'T1'), array['chicken thighs', 'bell peppers', 'eggs'], 60) d where d.location_id = '70100002'),
-          '0023 a trusted household''s store is checked');
+insert into t_kv select 'DUE_TRUSTED', coalesce(string_agg(distinct location_id, ','), '') from public.basket_due((select v from t_kv where k = 'T1'), array['pgtap only food'], 60);
 reset role;
+select ok((select '70100002' = any (string_to_array(v, ',')) from t_kv where k = 'DUE_TRUSTED'),
+          '0023 a trusted household''s store comes first, ahead of older untrusted stores');
+select ok((select cardinality(string_to_array(v, ',')) = 10 and not ('70100001' = any (string_to_array(v, ',')))
+                  and not ('70109011' = any (string_to_array(v, ',')))
+           from t_kv where k = 'DUE_TRUSTED'),
+          '0023 still 10 stores, and the newest untrusted stores are left out');
 
 -- basket_spend: counts into the all-households total, never past 6,000 a day, never into the untrusted pool.
 insert into public.kroger_global_calls (day, calls) values ((now() at time zone 'utc')::date, 100)
@@ -1085,6 +1101,11 @@ select ok((select count(*) = 1 and bool_and(c.job = 'basket' and c.claimed_at is
                           = (select c.token_hash from public.cron_tokens c where c.token_hash not in (select token_hash from t_tok_before))
                from net.http_request_queue q order by q.id desc limit 1),
           '0023 cron_call stores only the hash of one fresh 10-minute token and posts the token to app_url');
+-- seed.sql's test_cron_token refuses to run where vault holds app_url (a real deployment). app_url was created above,
+-- in this transaction, and rolls back with it.
+select pg_temp.act_as(null);
+select throws_ok($q$select public.test_cron_token()$q$, 'P0001', 'test_only', '0023 test_cron_token refuses to run where vault holds app_url');
+reset role;
 select is((select count(*)::int from vault.secrets where name = 'cron_secret'), 0, '0023 vault holds no cron_secret');
 select is((select string_agg(jobname || ' ' || schedule, ', ' order by jobname) from cron.job where jobname like 'basket-%'),
           'basket-cleanup 11 9 * * 1, basket-daily 37 14 * * 0,1,2,5,6, basket-hourly 7 * * * 3,4', '0023 the three basket jobs are scheduled');
