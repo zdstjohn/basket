@@ -130,10 +130,14 @@ export function quantityOrCount(amount: number, unit: string): Quantity {
   );
 }
 
+/** Counts round up to whole numbers of at least 1 (you buy whole onions); weights and volumes keep their decimals. */
+export function roundUpCount(q: Quantity): Quantity {
+  return q.kind === 'count' ? { ...q, amount: Math.max(1, Math.ceil(q.amount - 1e-9)) } : q;
+}
+
 /** For showing: counts round up to whole numbers (you buy whole onions); other units read as usual. */
 export function formatQuantityRoundedUp(q: Quantity): string {
-  if (q.kind !== 'count') return formatQuantity(q);
-  return formatQuantity({ ...q, amount: Math.max(1, Math.ceil(q.amount - 1e-9)) });
+  return formatQuantity(roundUpCount(q));
 }
 
 const VAGUE = new Set([
