@@ -64,3 +64,4 @@
 - T11: vacuous pinned-control check, service worker untested in WebKit, safe areas not emulated (tonight's real-iPhone check is the test), trim not in `waitUntil`, eviction order.
 - Plan my week (phase c): Plan next week from Saturday (needs a next-week view); share a draft between phones; saved cuisine and protein tags if the word lists prove weak; Cook double as a Plan my week reason; variety for the vegetarian swap (Mom can get black beans three nights running: the rule reads only the main protein).
 - Use it up (phase e): carry a food into next week on request; an amount per food ("half a zucchini"); send the foods to search as ingredients, not as a title query.
+- Cook from the sales (phase d): the household's own `price_observations` are still unused; more than 10 stores; a 'coconut' qualifier so milk sales stop finding coconut-milk dinners by name; '+' inside a sale food's sheet; mix-and-match and digital-coupon prices read as plain sale prices.

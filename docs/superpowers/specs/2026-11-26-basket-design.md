@@ -115,6 +115,7 @@ On a meal containing meat/fish, vegetarian people get a **swapped portion**: the
 
 - **Sale preference**: compare by unit price ($/oz, $/lb, $/each) using Kroger `regular` vs `promo`. A promo on a smaller pack only wins if it's cheaper per unit.
 - **Price history**: log every price seen (store, product, regular, promo, per-unit, date). Logging starts in phase 2 so history exists by phase 4. "Real deal" = current per-unit price ≤ 90% of the 60-day median regular per-unit price (builder may tune).
+- 2026-12 (family phase d): the usual price is the median of what the product actually cost in each earlier week of the last 60 days (the sale price if it had one, else the regular price), never the regular tag; under four weeks a sale is compared with today's regular price and says so; prices from an earlier ad week are never shown as this week's. See docs/superpowers/specs/2026-11-26-family-phase-d-design.md.
 - **Same-item swaps** (other brand or size of the same item): automatic if the household setting is on, otherwise suggested. Anything that changes a meal always asks.
 - **Coupons** (phase 4): first verify whether Kroger offers any official coupon access. If yes, match coupons to the list and show them; clip through the official route if one exists. If no, show "check coupons" links that open the Fred Meyer coupon search for that item, and let the user mark it clipped.
 - **Saved this week**: sum of (regular − paid) on sale items + applied coupons, shown on the review screen and in week history.

@@ -1119,6 +1119,13 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 - "Uses up:" on search cards;
 - the use-up reason in the Plan my week draft.
 
+**Phase (d) rollout list** (added by family phase (d) Task 12). Each of these is checked in Butter and in Cast Iron:
+- the week line;
+- the screen: store line, tiles with "Saves about" and the swap line, "Show all", grouped rows, rule line, every state on artboard 06, and the not-current state;
+- the sheet's two boxes and its dinner rows;
+- "On sale:" on cards;
+- the plan reason.
+
 - [ ] **Step 1: Inventory.** From the seven `design.md` lists and the three legacy list files, write the table of what is left (file, phase, kind, owner stream) into the task report **before changing anything**. If it is more than about fifteen files, tell the controller: the work splits cleanly in two by folder (planning side and shopping-and-household side) and can run as two helpers with the same ownership rule as Streams A and B.
 - [ ] **Step 2: Add the screens** to `e2e/screens/later.ts` (with `setup` for states that need data: a cook-mode step with a timer running, a reminder permission denied, a plan draft, a sale list, a lunchbox with picks) and to `proof/shoot.spec.ts`'s state list.
 - [ ] **Step 3: Write the failing tests**, in the phase's own spec files:
