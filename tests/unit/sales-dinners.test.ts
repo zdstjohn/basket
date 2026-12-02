@@ -176,10 +176,11 @@ describe('mealSaving', () => {
       expect(headlineSales([eggs]).map((s) => s.food)).toEqual(['eggs']);
     });
 
-    it('the saving is the cheaper sale’s, not the name brand’s', () => {
+    it('the cheaper sale is the one named and the one counted, not the name brand', () => {
       const cheap = store({ upc: 'store', name: 'Kroger Large Eggs', regularCents: 349, promoCents: 299, history: [349, 349, 349, 349] });
       const [eggs] = bestForFood([brand, cheap], () => false);
-      expect(eggs.offCents).toBe(200);
+      expect(eggs.row.name).toBe('Kroger Large Eggs');
+      expect(eggs.offCents).toBe(50);
       expect(one(eggLine, [eggs])).toEqual({ cents: 50, foods: ['eggs'], parts: [{ food: 'eggs', cents: 50, amount: 1, weight: false }] });
       expect(planSaleFoods([eggs], none)).toEqual(['eggs']);
     });

@@ -31,12 +31,11 @@ export interface Sale {
   /** The product is not the kind this household buys (organic for a Prefer-organic household's organic-kind food, plain otherwise): named, never in dollars or the plan point. */
   kindMiss: boolean;
   /**
-   * What the dollars use (I2), set by `bestForFood`; read it through `moneyOf`. Absent: this sale's own product.
-   * Another product: a real sale of the same food and kind that costs less per unit. null: a product of the same food
-   * and kind that is not a real sale costs less per unit, so the sale is named with its prices but never in dollars or
-   * the plan point.
+   * Set by `bestForFood` (I2): another product of the same food and kind costs less per unit today (one not on sale,
+   * or a sale with less evidence), so this sale is named with its prices but never in dollars or the plan point.
+   * The product named and the product the dollars use are always this one; read it through `moneyOf`.
    */
-  money?: SaleMoney | null;
+  dearer?: boolean;
 }
 
 export interface SaleMoney {
@@ -44,10 +43,9 @@ export interface SaleMoney {
   offCents: number;
 }
 
-/** The product and cents a sale's dollars use, or null when it gives none (I2). */
+/** The product and cents a sale's dollars use: always its own product, or null when it is `dearer` (I2). */
 export function moneyOf(sale: Sale): SaleMoney | null {
-  if (sale.money === undefined) return { row: sale.row, offCents: sale.offCents };
-  return sale.money;
+  return sale.dearer ? null : { row: sale.row, offCents: sale.offCents };
 }
 
 export const MIN_WEEKS = 4;
@@ -90,18 +88,19 @@ export function saleOf(row: StoreRow): Sale | null {
   };
 }
 
-/** Negative when `a` is the better sale: full history first, then any earlier week over none, then the larger share off, then the lower price, then the name. */
+/** The evidence behind a sale: 0 full history, 1 some earlier weeks, 2 the first week (a tag's own regular price). */
+const tierOf = (s: Sale): number => (!s.thin ? 0 : s.weeks > 0 ? 1 : 2);
+
+/** Negative when `a` is the better sale: more evidence first (M3), then the larger share off, then the lower price, then the name. */
 function better(a: Sale, b: Sale): number {
-  if (a.thin !== b.thin) return a.thin ? 1 : -1;
-  if ((a.weeks === 0) !== (b.weeks === 0)) return a.weeks === 0 ? 1 : -1;
+  const tier = tierOf(a) - tierOf(b);
+  if (tier !== 0) return tier;
   const share = b.offCents * a.usualCents - a.offCents * b.usualCents;
   if (share !== 0) return share;
   if (a.saleCents !== b.saleCents) return a.saleCents - b.saleCents;
   if (a.row.name !== b.row.name) return a.row.name < b.row.name ? -1 : 1;
   return a.row.upc < b.row.upc ? -1 : a.row.upc > b.row.upc ? 1 : 0;
 }
-
-const bestOf = (sales: Sale[]): Sale | undefined => [...sales].sort(better)[0];
 
 const organicRow = (row: StoreRow): boolean => isOrganic({ name: row.name, brand: null });
 
@@ -119,25 +118,36 @@ function unitOf(row: StoreRow): { basis: string; amount: number } | null {
 const todayCents = (row: StoreRow): number =>
   row.promoCents !== null && row.promoCents > 0 && row.promoCents < row.regularCents ? row.promoCents : row.regularCents;
 
+/** True when `a` costs less per unit than `b` (same basis), without dividing. */
+const cheaper = (aCents: number, aAmount: number, bCents: number, bAmount: number): boolean => aCents * bAmount < bCents * aAmount;
+
 /**
- * I2: the product the dollars use, among `rows` (one food, the household's kind): the cheapest per unit today among
- * rows of the same basis as the sale. The sale itself (undefined), another real sale, or null when that row is not a
- * real sale.
+ * The one sale named and counted for a food (I2): the best evidence tier first, then within it the cheapest product per
+ * unit among those comparable with the tier's lead (by `better`); sizes that cannot be compared keep `better`'s order.
  */
-function moneyFor(sale: Sale, rows: StoreRow[]): SaleMoney | null | undefined {
-  const unit = unitOf(sale.row);
-  if (!unit) return undefined;
-  let cheapest: { row: StoreRow; cents: number; amount: number } | null = null;
-  for (const row of rows) {
-    const u = unitOf(row);
-    if (!u || u.basis !== unit.basis || row === sale.row) continue;
-    const cents = todayCents(row);
-    // cents / amount < cheapest.cents / cheapest.amount, without dividing.
-    if (!cheapest || cents * cheapest.amount < cheapest.cents * u.amount) cheapest = { row, cents, amount: u.amount };
+function bestOf(sales: Sale[]): Sale | undefined {
+  const ranked = [...sales].sort(better);
+  const lead = ranked[0];
+  if (!lead) return undefined;
+  const unit = unitOf(lead.row);
+  if (!unit) return lead;
+  let pick = lead;
+  for (const s of ranked) {
+    if (tierOf(s) !== tierOf(lead)) break;
+    const u = unitOf(s.row);
+    if (u && u.basis === unit.basis && cheaper(s.saleCents, u.amount, pick.saleCents, unitOf(pick.row)!.amount)) pick = s;
   }
-  if (!cheapest || !(cheapest.cents * unit.amount < sale.saleCents * cheapest.amount)) return undefined;
-  const other = saleOf(cheapest.row);
-  return other ? { row: other.row, offCents: other.offCents } : null;
+  return pick;
+}
+
+/** I2: another row of the same food and kind, comparable per unit, costs less today than the pick. */
+function dearerThanAny(pick: Sale, rows: StoreRow[]): boolean {
+  const unit = unitOf(pick.row);
+  if (!unit) return false;
+  return rows.some((row) => {
+    const u = unitOf(row);
+    return row !== pick.row && !!u && u.basis === unit.basis && cheaper(todayCents(row), u.amount, pick.saleCents, unit.amount);
+  });
 }
 
 /** One sale per food, first-seen order (P7). The kind the household buys stands first; another kind only when it has none. */
@@ -156,9 +166,9 @@ export function bestForFood(rows: StoreRow[], organicFirst: (food: string) => bo
     const organic = organicFirst(food);
     const preferred = bestOf(sales.filter((s) => organicRow(s.row) === organic));
     if (preferred) {
-      // I2: the dollars use the cheapest product per unit of this food within the household's kind.
-      const money = moneyFor(preferred, foodRows.filter((r) => organicRow(r) === organic));
-      out.push({ ...preferred, kindMiss: false, ...(money === undefined ? {} : { money }) });
+      // I2: the product named is the product counted; a cheaper one of the same kind today means no dollars.
+      const dearer = dearerThanAny(preferred, foodRows.filter((r) => organicRow(r) === organic));
+      out.push({ ...preferred, kindMiss: false, ...(dearer ? { dearer } : {}) });
     } else out.push({ ...(bestOf(sales) as Sale), kindMiss: true });
   }
   return out;

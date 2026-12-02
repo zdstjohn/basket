@@ -191,11 +191,27 @@ describe('bestForFood', () => {
       expect(moneyOf(bestForFood([store, big], never)[0])).toEqual({ row: store, offCents: 50 });
     });
 
-    it('when the cheaper product is itself a real sale, the dollars use it', () => {
+    it('when the cheaper product is itself a real sale with the same evidence, it is the one named and counted', () => {
       const store = eggs({ upc: 'store', name: 'Kroger Grade A Large Eggs', regularCents: 349, promoCents: 299, history: [349, 349, 349, 349] });
-      const [got] = bestForFood([brand, store], never);
-      expect(got.row.upc).toBe('brand'); // the larger share off is still the one shown
-      expect(moneyOf(got)).toEqual({ row: store, offCents: 50 });
+      for (const rows of [[brand, store], [store, brand]]) {
+        const [got] = bestForFood(rows, never);
+        expect(got.row.upc).toBe('store'); // cheapest per unit, though the brand's share off is larger
+        expect(moneyOf(got)).toEqual({ row: store, offCents: 50 });
+      }
+    });
+
+    it('evidence first: a cheaper first-week tag does not outrank a checked sale, and stops its dollars', () => {
+      const firstWeek = eggs({ upc: 'new', name: 'Kroger Grade A Large Eggs', regularCents: 449, promoCents: 299, history: [] });
+      const [got] = bestForFood([firstWeek, brand], never);
+      expect(got.row.upc).toBe('brand');
+      expect(moneyOf(got)).toBeNull();
+    });
+
+    it('a cheaper product whose size cannot be compared does not change the pick', () => {
+      const unsized = eggs({ upc: 'unsized', name: 'Kroger Eggs', size: null, regularCents: 399, promoCents: 349, history: [399, 399, 399, 399] });
+      const [got] = bestForFood([brand, unsized], never);
+      expect(got.row.upc).toBe('brand');
+      expect(moneyOf(got)).toEqual({ row: brand, offCents: 200 });
     });
 
     it('a cheaper tag that is not a real sale (there every week) is still what the family would buy', () => {

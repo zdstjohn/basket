@@ -92,8 +92,8 @@ interface Bucket {
 }
 
 /**
- * The part a sale saves for these needs, or null when the need is not exact enough to count. Uses the cheapest product
- * of the household's kind (moneyOf, I2), and none when that product is not on sale.
+ * The part a sale saves for these needs, or null when the need is not exact enough to count. Uses the sale's own
+ * product (moneyOf, I2), and none when another product of the household's kind costs less per unit today.
  */
 function partFor(b: Bucket): SavingPart | null {
   const { sale, canonical, parts } = b;
