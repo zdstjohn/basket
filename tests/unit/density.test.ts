@@ -51,6 +51,17 @@ describe('eachGrams', () => {
     expect(eachGrams('eggs')).toBe(50);
     expect(eachGrams('egg')).toBe(50);
   });
+  it('knows the packaged foods sold as loose items (h1)', () => {
+    const weights: [string, number][] = [
+      ['bagels', 100], ['frozen waffles', 35], ['flour tortillas', 45], ['pita bread', 60],
+      ['string cheese', 28], ['granola bars', 24], ['fruit leather', 14],
+    ];
+    for (const [name, g] of weights) expect(eachGramsKnown(name)).toBe(g);
+    expect(eachGramsKnown('flour tortillas')).toBe(45);
+    for (const [k, g] of [['bagel', 100], ['waffle', 35], ['tortilla', 45], ['pita', 60], ['string cheese', 28], ['granola bar', 24], ['fruit leather', 14]] as const) {
+      expect(eachGrams(k)).toBe(g);
+    }
+  });
   it('defaults to 150 g, and says when it does not know', () => {
     expect(eachGrams('dragonfruit')).toBe(150);
     expect(eachGramsKnown('dragonfruit')).toBeNull();
