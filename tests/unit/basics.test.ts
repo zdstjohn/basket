@@ -7,7 +7,7 @@ import type { Role } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
 import type { ScaledLine } from '@/lib/domain/scaling';
 import {
-  activeDays, basicLines, cleanPicks, ownPick, planBasic, weekBasics,
+  activeDays, basicLines, cleanPicks, ownPick, planBasic, weekBasics, weekIndex,
   type Basic, type OwnUnit, type Pick, type PickFood, type PickKind,
 } from '@/lib/domain/basics';
 import { BREAKFASTS, LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from '@/lib/domain/basic-picks';
@@ -64,6 +64,37 @@ it('puts the week together and drops a lunchbox whose child is gone', () => {
   expect(got.planned.map((x) => [x.basic.id, x.days.length])).toEqual([['x', 4], ['b', 4]]);
   expect(total(got.lines, 'bread')).toBe(8);
   expect(total(got.lines, 'cereal')).toBeCloseTo(4 * 236.588 * 3.8, 0);   // cups are ml in a Quantity
+});
+it('carries the rotation across weeks, so seven mains on five school days all get a turn', () => {
+  const mains = Array.from({ length: 7 }, (_, i) => p('m' + i, 'main', [food('food' + i)]));
+  const b = box(mains);
+  const weeks = ['2026-11-30', '2026-12-07', '2026-12-14'];
+  expect(weekIndex('2026-12-07')).toBe(weekIndex('2026-11-30') + 1);
+  const seen = (n: number) => new Set(weeks.slice(0, n).flatMap((w) => weekBasics([b], familyOfFive, school, { daysOff: [], breakfastPlanned: [], weekStart: w }, () => 's').planned[0].plan.map((d) => d.picks[0].key)));
+  expect(seen(1).size).toBe(5);
+  expect(seen(2).size).toBe(7);
+  expect(seen(3).size).toBe(7);
+  // Deterministic, and a week's own days still run in order from where the last week left off.
+  const wk = (w: string) => weekBasics([b], familyOfFive, school, { daysOff: [], breakfastPlanned: [], weekStart: w }, () => 's').planned[0].plan.map((d) => d.picks[0].key);
+  expect(wk('2026-11-30')).toEqual(wk('2026-11-30'));
+  expect(wk('2026-12-07')[0]).toBe('m' + ((weekIndex('2026-12-07') * 5) % 7));
+});
+it('rotates only through the days that are on, and a day off does not use up a turn', () => {
+  const mains = ['a', 'b', 'c', 'd', 'e'].map((k) => p(k, 'main', [food(k)]));
+  const b = box(mains);
+  const got = weekBasics([b], familyOfFive, school, { daysOff: ['tue', 'thu'], breakfastPlanned: [], weekStart: '2026-12-07' }, () => 's').planned[0];
+  expect(got.days).toEqual(['mon', 'wed', 'fri']);
+  const start = (weekIndex('2026-12-07') * 5) % 5;
+  expect(got.plan.map((d) => d.picks[0].key)).toEqual([0, 1, 2].map((n) => mains[(start + n) % 5].key));
+  expect(got.plan.map((d) => d.day)).toEqual(['mon', 'wed', 'fri']);
+});
+it('skips an adult’s lunchbox, and the children’s still rotate', () => {
+  const mains = [p('x', 'main', [food('x')]), p('y', 'main', [food('y')])];
+  const adult: Basic = { ...box(mains), id: 'a', personId: 'dad' };
+  const kid: Basic = { ...box(mains), id: 'k', personId: 'son' };
+  const got = weekBasics([adult, kid], familyOfFive, school, { daysOff: [], breakfastPlanned: [], weekStart: '2026-12-07' }, () => 's');
+  expect(got.planned.map((x) => x.basic.id)).toEqual(['k']);
+  expect(got.lines.length).toBeGreaterThan(0);
 });
 it('cleans what the database hands back, entry by entry', () => {
   const good = { key: 'own:snack:seaweed snacks', name: 'Seaweed snacks', kind: 'snack', foods: [{ canonical: 'seaweed snacks', amount: 1, unit: 'pack', role: 'pantry' }] };
