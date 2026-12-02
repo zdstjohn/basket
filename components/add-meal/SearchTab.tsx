@@ -14,7 +14,10 @@ import type { Flag } from "@/lib/domain/flags";
 import type { Person } from "@/lib/domain/types";
 import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
 import { isMostLoved, ratingLine } from "@/lib/recipes/search/loved";
-import { sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
+import { linesOf, sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
+import type { Sale } from "@/lib/domain/sales";
+import { saleFoodsIn } from "@/lib/sales/dinners";
+import { onSaleLine } from "@/lib/sales/words";
 import { hiddenLine, optionQuick, quickSplit } from "@/lib/recipes/search/quick";
 import { usesFoods } from "@/lib/use-up/match";
 import { usesUpLine } from "@/lib/use-up/words";
@@ -42,12 +45,14 @@ function MetaLine({
   line,
   quick,
   usesUp,
+  onSale,
   shares,
 }: {
   loved: boolean;
   line: string;
   quick: string | null;
   usesUp: { strong: string; rest: string } | null;
+  onSale: { strong: string; rest: string } | null;
   shares: string | null;
 }) {
   return (
@@ -71,6 +76,11 @@ function MetaLine({
       {usesUp && (
         <span data-testid="result-uses-up" className="mt-0.5 block break-words text-label">
           <strong className="font-semibold text-ink">{usesUp.strong}</strong> <span className="text-ink">{usesUp.rest}</span>
+        </span>
+      )}
+      {onSale && (
+        <span data-testid="result-on-sale" className="mt-0.5 block break-words text-label">
+          <strong className="font-semibold text-sale">{onSale.strong}</strong> <span className="text-sale">{onSale.rest}</span>
         </span>
       )}
       {shares && (
@@ -112,6 +122,7 @@ export function SearchTab({
   people,
   made,
   useUp,
+  sales = [],
   onNeedWeek,
   picking,
   onPick,
@@ -133,6 +144,11 @@ export function SearchTab({
   made: Map<string, string>;
   /** The foods this week wants used up; a card that uses one says so. */
   useUp: string[];
+  /**
+   * This week's sales, only when they are current (else []). A card names the headline sale foods it uses (P8), allergen
+   * cards too; no dollars, and the sort order never changes for it.
+   */
+  sales?: Sale[];
   /** Called when "Fits this week" is chosen, so the week is only read when it is wanted. */
   onNeedWeek: () => void;
   picking: boolean;
@@ -354,9 +370,11 @@ export function SearchTab({
                         const flags = flagsByOption.get(o) ?? [];
                         const reason = optionQuick(o);
                         const quickLabel = reason ? QUICK_LABEL[reason] : null;
+                        const onSale = saleFoodsIn(linesOf(o), sales);
                         const lines = cardLines({
                           quick: !!quickLabel,
                           usesUp: usesUp.length > 0,
+                          onSale: onSale.length > 0,
                           shares: !!sharesLine(shared),
                           made: made.has(o.url),
                           allergy: flags.some((f) => f.kind === "allergy"),
@@ -366,12 +384,13 @@ export function SearchTab({
                         const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
                         const quick = lines.includes("quick") ? quickLabel : null;
                         const usesUpWords = lines.includes("usesUp") ? usesUpLine(usesUp) : null;
+                        const onSaleWords = lines.includes("onSale") ? onSaleLine(onSale) : null;
                         return (
                           <li key={o.url}>
                             <button
                               type="button"
                               data-testid="result-card"
-                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpWords ? `, ${usesUpWords.strong} ${usesUpWords.rest}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
+                              aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpWords ? `, ${usesUpWords.strong} ${usesUpWords.rest}` : ""}${onSaleWords ? `, ${onSaleWords.strong} ${onSaleWords.rest}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
                               disabled={picking}
                               onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
                               className="block w-full rounded-md bg-surface text-left text-ink bk-press"
@@ -393,7 +412,7 @@ export function SearchTab({
                                 <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
                                   {o.site}
                                 </span>
-                                <MetaLine loved={m.loved} line={m.line} quick={quick} usesUp={usesUpWords} shares={shares} />
+                                <MetaLine loved={m.loved} line={m.line} quick={quick} usesUp={usesUpWords} onSale={onSaleWords} shares={shares} />
                                 {madeLine && (
                                   <span data-testid="result-made" className="mt-0.5 block break-words text-label text-ink">
                                     {madeLine}

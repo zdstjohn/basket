@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RecipePage, draftFlags } from "@/components/add-meal/RecipePage";
 import { PasteTab } from "@/components/add-meal/PasteTab";
 import { SearchTab } from "@/components/add-meal/SearchTab";
+import { useStoreSales } from "@/components/sales/useStoreSales";
 import { draftFromOption, messageFor } from "@/components/add-meal/api";
 import { FavoritesBrowser } from "@/components/FavoritesBrowser";
 import { BusyBanner } from "@/components/busy/BusyBanner";
@@ -75,6 +76,12 @@ export function AddMealScreen({
   const [query, setQuery] = useState(seed ?? "");
   // The foods this week wants used up; [] until read, and if the read fails.
   const [useUp, setUseUp] = useState<string[]>([]);
+  // This week's sales, only when they are current: a card names the headline sale foods it uses (Task 9).
+  const salesView = useStoreSales(household);
+  const sales = useMemo(
+    () => (salesView.state === "ready" && salesView.current ? salesView.sales : []),
+    [salesView.state, salesView.current, salesView.sales],
+  );
   const [paste, setPaste] = useState("");
   const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
@@ -460,6 +467,7 @@ export function AddMealScreen({
             people={people}
             made={made}
             useUp={useUp}
+            sales={sales}
             onNeedWeek={wantWeek}
             picking={picking}
             onPick={(o, img) => void pick(o, img)}
