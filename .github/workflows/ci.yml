@@ -44,6 +44,9 @@ jobs:
       # A fresh runner can rarely find a Supabase port taken mid-start; one clean retry on this throwaway runner.
       - name: Start local Supabase
         run: npx supabase start || { sleep 5; npx supabase stop --no-backup || true; npx supabase start; }
+      # The seed-only token function lets e2e call the real /api/cron/basket. Idempotent; refuses a database holding app_url.
+      - name: Load the test-only seed
+        run: psql "$(npx supabase status -o env | grep '^DB_URL=' | cut -d'"' -f2)" -v ON_ERROR_STOP=1 -f supabase/seed.sql
       - name: Export local Supabase keys for e2e
         run: |
           echo "NEXT_PUBLIC_SUPABASE_URL=$(npx supabase status -o env | grep '^API_URL=' | cut -d'"' -f2)" >> "$GITHUB_ENV"
