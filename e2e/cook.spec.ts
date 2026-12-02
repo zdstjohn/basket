@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
-import { planMeal, seedFavorites } from "./helpers/db";
+import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { dinnerDate, weekStartFor } from "../lib/domain/weeks";
 import { addFromSearch } from "./helpers/flows-a";
@@ -190,4 +190,63 @@ test("cook mode [clock]: the screen is held on, and says so when it cannot be", 
   await other.goto(page.url());
   await expect(other.getByText(MAY_DIM_LINE)).toBeVisible();
   await other.close();
+});
+
+test("cook mode: no steps, with a link, then add and change them", async ({ page }) => {
+  const email = await createHousehold(page, "cook-nosteps");
+  const ids = await seedFavorites(email, [
+    { meal: { ...soup, name: "Broccolini quinoa pilaf" }, steps: null, sourceUrl: "https://www.budgetbytes.com/fake-pilaf" },
+  ]);
+  await planMeal(email, ids["Broccolini quinoa pilaf"], "mon");
+  await page.goto("/week");
+
+  const paid = await openCook(page, "Broccolini quinoa pilaf");
+  await expect(page.getByRole("heading", { name: "We don’t have the steps for this one" })).toBeVisible();
+  const link = page.getByRole("link", { name: "Open the recipe on Budget Bytes" });
+  await expect(link).toHaveAttribute("href", "https://www.budgetbytes.com/fake-pilaf");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(page.getByText("Timers only ring while Basket is on screen. Come back here before one ends.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Set a timer" }).click();
+  await page.getByRole("button", { name: "15 min", exact: true }).click();
+  await page.getByRole("button", { name: "Start 15 min timer" }).click();
+  await expect(page.getByRole("group", { name: "15 min timer, 15:00 left" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add the steps yourself" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add the steps" });
+  const box = dialog.getByLabel("Steps");
+  await box.fill("a".repeat(1100));
+  await expect(dialog.getByText("Step 1 is longer than 1,000 characters. Put a line break where the next step starts.")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save steps" })).toBeDisabled();
+  await box.fill("1. Simmer the quinoa for 1 minute.\n2. Fluff and serve.");
+  await expect(dialog.getByText("2 steps · 1 timer found")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save steps" }).click();
+  await expect(page.getByText("Step 1 of 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start 1 min timer" })).toBeVisible();
+
+  const sb = await clientFor(email);
+  const read = async () => (await sb.from("meals").select("steps").eq("id", ids["Broccolini quinoa pilaf"]).single()).data?.steps;
+  expect(await read()).toEqual(["Simmer the quinoa for 1 minute.", "Fluff and serve."]);
+
+  await page.getByRole("button", { name: "Ingredients" }).click();
+  await page.getByRole("button", { name: "Change the steps" }).click();
+  const change = page.getByRole("dialog", { name: "Change the steps" });
+  await expect(change.getByLabel("Steps")).toHaveValue("Simmer the quinoa for 1 minute.\nFluff and serve.");
+  await change.getByLabel("Steps").fill("Rinse the quinoa.\nFluff and serve.");
+  await change.getByRole("button", { name: "Save steps" }).click();
+  await expect(page.getByTestId("cook-step")).toHaveText("Rinse the quinoa.");
+  expect(await read()).toEqual(["Rinse the quinoa.", "Fluff and serve."]);
+  expect(paid).toEqual([]);
+});
+
+test("cook mode: a meal typed by hand has no link to follow", async ({ page }) => {
+  const email = await createHousehold(page, "cook-handmade");
+  const ids = await seedFavorites(email, [{ meal: { ...soup, name: "Leftover fried rice" }, steps: null }]);
+  await planMeal(email, ids["Leftover fried rice"], "mon");
+  await page.goto("/week");
+
+  await openCook(page, "Leftover fried rice");
+  await expect(page.getByRole("heading", { name: "This one has no steps yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Open the recipe/ })).toHaveCount(0);
+  await expect(page.getByText("Timers only ring while Basket is on screen")).toHaveCount(0);
 });

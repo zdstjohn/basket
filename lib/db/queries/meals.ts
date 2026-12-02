@@ -3,7 +3,7 @@ import type { Database } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
 import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
-import { cleanFacts, cleanMinutes, METHOD_LABEL } from '@/lib/domain/method';
+import { cleanFacts, cleanMinutes, cleanSteps, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 import { matchFood } from '@/lib/domain/families';
 import { mealTag } from '@/lib/week/note';
@@ -383,4 +383,30 @@ export async function listMealsBySource(
     .not('source_url', 'is', null);
   if (error) throw new Error(error.message);
   return (data ?? []).flatMap((r) => (r.source_url ? [{ id: r.id, source_url: r.source_url, times_planned: r.times_planned }] : []));
+}
+
+/**
+ * Saves steps the family typed or pasted. `was` is what the screen showed: null or [] adds them only where the meal has
+ * none; otherwise it changes them only while the meal still has those steps. Returns the steps the meal has now.
+ * The steps are never logged. Nothing else on the meal is written.
+ */
+export async function setMealSteps(sb: Sb, mealId: string, steps: string[], was: string[] | null): Promise<string[]> {
+  const cleaned = cleanSteps(steps);
+  if (cleaned === null) throw new Error('no_steps');
+  const base = sb.from('meals').update({ steps: cleaned }).eq('id', mealId);
+  // Not a whole-list match: that would put up to 30,000 characters in the request's address. The count, the first and the
+  // last step say the meal still has what the screen showed.
+  const { error } =
+    was === null || was.length === 0
+      ? await base.is('steps->>0', null)
+      : await base
+          .eq('steps->>0', was[0])
+          .eq(`steps->>${was.length - 1}`, was[was.length - 1])
+          .is(`steps->>${was.length}`, null);
+  if (error) throw new Error(error.message);
+  const { data, error: readError } = await sb.from('meals').select('steps').eq('id', mealId).single();
+  if (readError) throw new Error(readError.message);
+  const now = cleanSteps(data?.steps);
+  if (now === null) throw new Error('That didn’t save.');
+  return now;
 }

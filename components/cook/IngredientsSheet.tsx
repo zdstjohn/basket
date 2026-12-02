@@ -1,7 +1,10 @@
+"use client";
+
 import type { ReactElement, ReactNode } from "react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { Sheet } from "@/components/Sheet";
 import { Button } from "@/components/ui/Button";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { ReadyList } from "./GetReady";
 import type { CookLine } from "@/lib/cook/lines";
 import type { CookSnapshot } from "@/lib/cook/store";
@@ -22,10 +25,11 @@ export function IngredientsSheet({
   onClose: () => void;
   /** Task 5 wires this; until it is given there is no button. */
   onSetTimer?: () => void;
-  /** Task 6 wires this; until it is given there is no link. */
+  /** Given only when the recipe has steps; without it there is no link. */
   onChangeSteps?: () => void;
   screenOn?: ReactNode;
 }): ReactElement {
+  const offline = useOffline();
   const flags = snap.people.length === 0 ? [] : mealFlags(snap.meal, snap.people);
   return (
     <Sheet label="Ingredients" title="Ingredients" onClose={onClose}>
@@ -39,7 +43,7 @@ export function IngredientsSheet({
         )}
         {screenOn}
         {onChangeSteps && (
-          <button type="button" onClick={onChangeSteps} className={`${quietLink} self-start`}>
+          <button type="button" onClick={onChangeSteps} disabled={offline} className={`${quietLink} self-start disabled:opacity-50`}>
             Change the steps
           </button>
         )}

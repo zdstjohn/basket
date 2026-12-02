@@ -10,15 +10,17 @@ import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { cookLines } from "@/lib/cook/lines";
 import { readCookParams, type CookState } from "@/lib/cook/load";
 import { unlockSound } from "@/lib/cook/ring";
-import { clearPlace, loadPlace, savePlace } from "@/lib/cook/store";
-import { findTimes } from "@/lib/cook/timers";
+import { clearPlace, loadPlace, savePlace, type CookSnapshot } from "@/lib/cook/store";
+import { findTimes, isDone } from "@/lib/cook/timers";
 import { todayIn } from "@/lib/domain/weeks";
 import { barBottom, cookAction, cookBack, screenTop } from "@/lib/ui";
 import { CookStep } from "./CookStep";
 import { CookTopBar } from "./CookTopBar";
 import { GetReady } from "./GetReady";
+import { AddStepsSheet } from "./AddStepsSheet";
 import { IngredientsSheet } from "./IngredientsSheet";
 import { LeaveSheet } from "./LeaveSheet";
+import { NoSteps } from "./NoSteps";
 import { SetTimerSheet } from "./SetTimerSheet";
 import { TimerButton, TIMERS_RING_WHILE_OPEN } from "./TimerButton";
 import { TimerDone } from "./TimerDone";
@@ -48,7 +50,7 @@ export function CookScreen({ household }: { household: Household }): ReactElemen
     () => null,
   );
   const params = useMemo(() => (search === null ? null : readCookParams(search)), [search]);
-  const { state, reload } = useCookData(household, params);
+  const { state, reload, setSnap } = useCookData(household, params);
   const kept = useOfflineShell(state.kind === "ready", "/cook");
   const offlineReady = kept && state.kind === "ready" && state.kept;
 
@@ -109,7 +111,7 @@ export function CookScreen({ household }: { household: Household }): ReactElemen
       </div>
     );
   } else if (state.kind === "ready") {
-    body = <CookReady key={state.snap.mealId} ready={state} household={household} leave={leave} line={line} />;
+    body = <CookReady key={state.snap.mealId} ready={state} household={household} leave={leave} line={line} setSnap={setSnap} />;
   } else {
     body = <></>;
   }
@@ -125,11 +127,13 @@ function CookReady({
   household,
   leave,
   line,
+  setSnap,
 }: {
   ready: Ready;
   household: Household;
   leave: () => Promise<void>;
   line: ReactElement | false;
+  setSnap: (s: CookSnapshot) => void;
 }): ReactElement {
   const { snap, fromPhone } = ready;
   const offline = useOffline();
@@ -144,6 +148,8 @@ function CookReady({
   });
   const [sheet, setSheet] = useState(false);
   const [timerSheet, setTimerSheet] = useState(false);
+  // Fixed when it opens: what the screen showed then. Null is the meal with no steps.
+  const [editing, setEditing] = useState<{ was: string[] | null } | null>(null);
   const [leaving, setLeaving] = useState<"stop" | "done" | null>(null);
   const timers = useTimers();
   const screenOn = useScreenOn(true);
@@ -186,31 +192,59 @@ function CookReady({
     />
   );
 
+  const addSheet = editing && (
+    <AddStepsSheet
+      snap={snap}
+      was={editing.was}
+      onClose={() => setEditing(null)}
+      onSaved={(next, closing) => {
+        setSnap(next);
+        // Steps just added open at step 1.
+        if (closing && editing.was === null) go(0);
+      }}
+    />
+  );
+  const doneBar = (
+    <div className={barBottom}>
+      {line}
+      <button type="button" className={cookAction} onClick={() => askLeave("done")}>
+        Done cooking
+      </button>
+    </div>
+  );
+
+  // One place for the sheet, whichever screen is under it: steps arriving from the other phone must not close it.
+  const withSheet = (view: ReactElement): ReactElement => (
+    <>
+      {view}
+      {addSheet}
+    </>
+  );
+
   if (steps === null) {
-    // Task 6 replaces this with the screen that lets her add steps.
-    return (
+    return withSheet(
       <>
-        {top("Get ready")}
-        {strip}
-        <div className="flex flex-1 flex-col gap-4 bk-gutter pt-4 pb-6">
-          <h1 className="font-display text-title text-ink">{snap.meal.name}</h1>
-          <p className="text-body text-ink">This recipe has no steps yet.</p>
-        </div>
+        <NoSteps
+          snap={snap}
+          lines={lines}
+          top={top("Cooking")}
+          strip={strip}
+          footer={doneBar}
+          screenOn={screenOn}
+          timerRunning={timers.timers.some((t) => !isDone(t, timers.now))}
+          onSetTimer={() => setTimerSheet(true)}
+          onAdd={() => setEditing({ was: null })}
+        />
+        {timerSheet && <SetTimerSheet mealId={snap.mealId} mealName={snap.meal.name} timers={timers} onClose={() => setTimerSheet(false)} />}
         {leaveSheet}
-        <div className={barBottom}>
-          {line}
-          <button type="button" className={cookAction} onClick={() => askLeave("done")}>
-            Done cooking
-          </button>
-        </div>
-      </>
+      </>,
     );
   }
 
   const index = Math.min(step, steps.length - 1);
   const last = index === steps.length - 1;
   const found = step < 0 ? [] : findTimes(steps[index]);
-  return (
+  return withSheet(
     <>
       {top(step < 0 ? "Get ready" : `Step ${index + 1} of ${steps.length}`, step < 0 ? undefined : () => setSheet(true))}
       {strip}
@@ -238,6 +272,10 @@ function CookReady({
           onSetTimer={() => {
             setSheet(false);
             setTimerSheet(true);
+          }}
+          onChangeSteps={() => {
+            setSheet(false);
+            setEditing({ was: steps });
           }}
           screenOn={<ScreenOnLine state={screenOn} />}
         />
@@ -276,6 +314,6 @@ function CookReady({
           </div>
         )}
       </div>
-    </>
+    </>,
   );
 }
