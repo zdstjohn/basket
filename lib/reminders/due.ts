@@ -1,7 +1,9 @@
 import { z } from 'zod';
-import { byTime, cleanDone, cleanPrep, dinnerClock, type PrepItem } from '@/lib/domain/prep';
+import { byTime, cleanDone, cleanPrep, clockMinutes as toMinutes, dinnerClock, type PrepItem } from '@/lib/domain/prep';
 import { addDays } from '@/lib/week/format';
-import { eveningMessage, timedMessage } from '@/lib/reminders/message';
+import { eveningMessage, openItems, timedMessage } from '@/lib/reminders/message';
+
+export { openItems };
 
 /*
  * What is due for one person right now. Pure: the cron route feeds it reminders_material's
@@ -10,8 +12,9 @@ import { eveningMessage, timedMessage } from '@/lib/reminders/message';
  * Evening summary: the evening before a dinner that has open prep, inside [E, E + 90) and
  * outside quiet hours. Timed: 30 minutes before an hours_before item's time, only when
  * neither that moment nor now is in quiet hours, so a reminder that fell in quiet hours is
- * never sent late. Each message's TTL ends before its moment passes (and, for the evening,
- * before quiet hours start), so an offline phone is never handed a stale or late one.
+ * never sent late. Each message's TTL ends before its moment passes and before the next quiet
+ * hours start, so an offline phone is never handed a stale or late one. A message with under
+ * a minute left is not sent at all: a 60-second floor would carry it past that end.
  */
 
 export interface PrepDinner {
@@ -87,10 +90,10 @@ const personSchema = z.object({
     quiet_end: clock,
   }),
   subs: z.array(z.object({ endpoint: z.string(), p256dh: z.string(), auth: z.string() })),
-  dinners: z.array(dinnerSchema),
+  dinners: z.array(z.unknown()),
 });
 
-/** reminders_material's rows; a malformed person is dropped and the rest kept. */
+/** reminders_material's rows; a malformed person is dropped and the rest kept, and so is a malformed dinner. */
 export function parseMaterial(raw: unknown): UserMaterial[] {
   if (!Array.isArray(raw)) return [];
   const out: UserMaterial[] = [];
@@ -110,14 +113,20 @@ export function parseMaterial(raw: unknown): UserMaterial[] {
         quietEnd: p.prefs.quiet_end,
       },
       subs: p.subs.map((s) => ({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth })),
-      dinners: p.dinners.map((d) => ({
-        weekMealId: d.week_meal_id,
-        mealId: d.meal_id,
-        date: d.date,
-        name: d.name,
-        prep: d.prep,
-        prepDone: d.prep_done,
-      })),
+      dinners: p.dinners.flatMap((raw) => {
+        const d = dinnerSchema.safeParse(raw);
+        if (!d.success) return [];
+        return [
+          {
+            weekMealId: d.data.week_meal_id,
+            mealId: d.data.meal_id,
+            date: d.data.date,
+            name: d.data.name,
+            prep: d.data.prep,
+            prepDone: d.data.prep_done,
+          },
+        ];
+      }),
     });
   }
   return out;
@@ -156,8 +165,6 @@ function wallOf(t: number, timeZone: string): number {
   return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
 }
 
-const toMinutes = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-
 /** The instant of a local wall time (minutes may run past midnight). The earlier one when the clock repeats. */
 function instantOf(date: string, minutes: number, timeZone: string): number {
   const wall = Date.parse(`${date}T00:00:00Z`) + minutes * 60_000;
@@ -184,11 +191,11 @@ export function inQuiet(minutes: number, quietStart: string, quietEnd: string): 
 
 /* ---------------------------------------------------------------- what is due */
 
-export function openItems(d: PrepDinner): PrepItem[] {
-  return d.prep.filter((p) => p.on && !d.prepDone.includes(p.id));
+/** Seconds from now to the earliest end, or null when under a minute is left (it is not sent). */
+function ttlUntil(ends: number[], now: number): number | null {
+  const s = Math.floor((Math.min(...ends) - now) / 1000);
+  return s >= TTL_FLOOR ? s : null;
 }
-
-const ttlUntil = (target: number, now: number): number => Math.max(TTL_FLOOR, Math.floor((target - now) / 1000));
 
 export function dueFor(u: UserMaterial, now: Date): DueMessage[] {
   const zone = u.timeZone;
@@ -198,20 +205,22 @@ export function dueFor(u: UserMaterial, now: Date): DueMessage[] {
   const dinnerTime = dinnerClock(u.dinnerTime);
   const { prefs } = u;
   const quiet = (x: number): boolean => inQuiet(x, prefs.quietStart, prefs.quietEnd);
+  // The next time quiet hours start (none when they are off). Only asked outside quiet hours, so it is later today
+  // or tomorrow.
+  const nextQuiet: number[] = [];
+  if (prefs.quietStart !== prefs.quietEnd) {
+    const qs = toMinutes(prefs.quietStart);
+    nextQuiet.push(instantOf(at.date, qs > m ? qs : qs + DAY_MIN, zone));
+  }
   const out: DueMessage[] = [];
 
   if (prefs.eveningOn && !quiet(m)) {
     const e = toMinutes(prefs.eveningTime);
     const end = Math.min(e + EVENING_LATE_MIN, DAY_MIN);
     if (e <= m && m < end) {
-      const targets = [instantOf(at.date, end, zone)];
-      if (prefs.quietStart !== prefs.quietEnd) {
-        const qs = toMinutes(prefs.quietStart);
-        targets.push(instantOf(at.date, qs > m ? qs : qs + DAY_MIN, zone));
-      }
-      const ttlSeconds = ttlUntil(Math.min(...targets), t);
+      const ttlSeconds = ttlUntil([instantOf(at.date, end, zone), ...nextQuiet], t);
       for (const d of u.dinners) {
-        if (d.date !== at.tomorrow) continue;
+        if (ttlSeconds === null || d.date !== at.tomorrow) continue;
         const items = openItems(d);
         if (items.length === 0) continue;
         const key = `evening:${at.tomorrow}:${d.weekMealId}`;
@@ -230,14 +239,11 @@ export function dueFor(u: UserMaterial, now: Date): DueMessage[] {
         const by = toMinutes(byClock);
         const send = by - TIMED_LEAD_MIN;
         if (send < 0 || m < send || m >= by || quiet(send) || quiet(m)) continue;
+        // Gone by its "by" time, and never delivered once quiet hours have started.
+        const ttlSeconds = ttlUntil([instantOf(d.date, by, zone), ...nextQuiet], t);
+        if (ttlSeconds === null) continue;
         const key = `timed:${d.date}:${d.weekMealId}:${item.id}`;
-        out.push({
-          key,
-          tag: key,
-          ...timedMessage(d.name, item, dinnerTime),
-          ttlSeconds: ttlUntil(instantOf(d.date, by, zone), t),
-          urgency: 'high',
-        });
+        out.push({ key, tag: key, ...timedMessage(d.name, item, dinnerTime), ttlSeconds, urgency: 'high' });
       }
     }
   }

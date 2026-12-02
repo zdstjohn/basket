@@ -1,4 +1,4 @@
-import { byTime, clockWords, dinnerClock, type PrepItem } from '@/lib/domain/prep';
+import { byTime, clockMinutes as toMinutes, clockWords, dinnerClock, type PrepItem } from '@/lib/domain/prep';
 import type { PrepDinner } from '@/lib/reminders/due';
 
 /*
@@ -17,8 +17,6 @@ function listOf(parts: string[]): string {
   if (parts.length <= 1) return parts.join('');
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
-
-const toMinutes = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 /** Items with a time of their own, earliest first; the order they came in when equal. */
 function timedOf(items: PrepItem[], dinnerTime: string): { item: PrepItem; by: string }[] {
@@ -86,7 +84,11 @@ export interface CardRow {
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' });
 const weekday = (ymd: string): string => WEEKDAY.format(new Date(`${ymd}T00:00:00Z`));
 
-const open = (d: PrepDinner): PrepItem[] => d.prep.filter((p) => p.on && !d.prepDone.includes(p.id));
+/** A dinner's items that are on and not done yet. */
+export function openItems(d: Pick<PrepDinner, 'prep' | 'prepDone'>): PrepItem[] {
+  return d.prep.filter((p) => p.on && !d.prepDone.includes(p.id));
+}
+const open = openItems;
 
 export function cardRows(
   dinners: PrepDinner[],

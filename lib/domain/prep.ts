@@ -270,6 +270,9 @@ export function dinnerClock(raw: unknown): string {
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
+/** Minutes after midnight of an "HH:MM" (or "HH:MM:SS") already checked as a clock. */
+export const clockMinutes = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
 /** The time of day an hours_before item is due; null for night_before or before midnight. */
 export function byTime(item: PrepItem, dinnerTime: string): string | null {
   if (item.when !== 'hours_before' || item.hours === null) return null;

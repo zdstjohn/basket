@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dueFor, inQuiet, localNow, openItems, parseMaterial, type UserMaterial } from '@/lib/reminders/due';
-import { at, chiliOn, mat, rawOk, tofuDoneOn } from './reminders-fixtures';
+import { at, chiliOn, marinate, mat, rawOk, tofuDoneOn, tofuOn } from './reminders-fixtures';
 
 const keys = (u: UserMaterial, t: Date) => dueFor(u, t).map((m) => m.key);
 
@@ -60,6 +60,46 @@ describe('dueFor', () => {
     const m = dueFor(u, new Date('2026-11-01T07:30:00Z')); // 00:30 PDT
     expect(m.map((x) => x.key)).toEqual(['evening:2026-11-02:wm-chili']);
     expect(m[0].ttlSeconds).toBe(150 * 60);
+  });
+
+  it('a timed reminder also ends when quiet hours start (review: 20:50, by 21:10, quiet at 21:00)', () => {
+    // Marinate 1 h before a 22:10 dinner: by 21:10, sent from 20:40.
+    const u = mat({ dinners: [tofuOn('2026-11-25', { prep: [{ ...marinate, hours: 1 }] })], dinnerTime: '22:10' });
+    const m = dueFor(u, at('20:50', '2026-11-25'));
+    expect(m.map((x) => x.key)).toEqual(['timed:2026-11-25:wm-tofu:marinate']);
+    expect(m[0].ttlSeconds).toBe(10 * 60); // to 21:00, not 21:10
+    const off = mat({ dinners: u.dinners, dinnerTime: '22:10', prefs: { quietStart: '08:00', quietEnd: '08:00' } });
+    expect(dueFor(off, at('20:50', '2026-11-25'))[0].ttlSeconds).toBe(20 * 60); // quiet hours off: to 21:10
+  });
+
+  it('sends nothing with under a minute left, so the 60 s floor never runs into quiet hours or past by', () => {
+    const half = (hhmm: string) => new Date(at(hhmm, '2026-11-25').getTime() + 30_000);
+    // Timed, 30 s before 21:00 quiet hours (by 21:10).
+    const u = mat({ dinners: [tofuOn('2026-11-25', { prep: [{ ...marinate, hours: 1 }] })], dinnerTime: '22:10' });
+    expect(keys(u, half('20:59'))).toEqual([]);
+    // Timed, 30 s before its by time (14:00), quiet hours far away.
+    expect(keys(mat(), half('13:59')).filter((k) => k.startsWith('timed:'))).toEqual([]);
+    // Evening, 30 s before quiet hours.
+    expect(keys(mat(), half('20:59')).filter((k) => k.startsWith('evening:'))).toEqual([]);
+    // Exactly a minute left is still sent.
+    expect(dueFor(u, at('20:59', '2026-11-25'))[0].ttlSeconds).toBe(60);
+  });
+
+  it('counts the TTL in real seconds across the spring-forward change', () => {
+    // 2026-03-08: 02:00 jumps to 03:00 in Los Angeles. Evening at 01:00 with quiet hours off; E + 90 is 02:30,
+    // which never happens on the clock, so the message lasts to 03:30 PDT: 90 min of real time after 01:00 PST.
+    const u = mat({
+      dinners: [chiliOn('2026-03-09')],
+      prefs: { eveningTime: '01:00', quietStart: '08:00', quietEnd: '08:00' },
+    });
+    const m = dueFor(u, new Date('2026-03-08T09:00:00Z')); // 01:00 PST
+    expect(m.map((x) => x.key)).toEqual(['evening:2026-03-09:wm-chili']);
+    expect(m[0].ttlSeconds).toBe(90 * 60);
+    // Timed after the change: marinate 4 h before a 08:00 dinner, by 04:00 PDT; at 03:30 PDT, 30 min are left.
+    const t = mat({ dinners: [tofuOn('2026-03-08')], dinnerTime: '08:00', prefs: { quietStart: '08:00', quietEnd: '08:00' } });
+    const timed = dueFor(t, new Date('2026-03-08T10:30:00Z')); // 03:30 PDT
+    expect(timed.map((x) => x.key)).toEqual(['timed:2026-03-08:wm-tofu:marinate']);
+    expect(timed[0].ttlSeconds).toBe(30 * 60);
   });
 
   it('caps the evening window at midnight', () => {
@@ -126,6 +166,12 @@ describe('parseMaterial', () => {
     expect(parseMaterial([{ ...rawOk, dinners: [{ ...rawOk.dinners[0], prep: 'junk', prep_done: [1] }] }])[0].dinners[0]).toMatchObject({ prep: [], prepDone: [] });
   });
 
+  it('drops only a malformed dinner, not the person', () => {
+    const [u] = parseMaterial([{ ...rawOk, dinners: [{ week_meal_id: '', date: 'soon' }, rawOk.dinners[0], 'junk'] }]);
+    expect(u.userId).toBe(rawOk.user_id);
+    expect(u.dinners.map((d) => d.weekMealId)).toEqual([rawOk.dinners[0].week_meal_id]);
+  });
+
   it('maps every field and normalises the times', () => {
     const [u] = parseMaterial([{ ...rawOk, dinner_time: '17:30:00', prefs: { ...rawOk.prefs, quiet_start: '22:00:00' } }]);
     expect(u).toEqual({
@@ -147,6 +193,7 @@ describe('parseMaterial', () => {
     });
     expect(parseMaterial([{ ...rawOk, dinner_time: null }])[0].dinnerTime).toBe('18:00');
     expect(parseMaterial([{ ...rawOk, prefs: { ...rawOk.prefs, evening_time: '7pm' } }])).toEqual([]);
-    expect(parseMaterial([{ ...rawOk, dinners: [{ ...rawOk.dinners[0], date: 'Thursday' }] }])).toEqual([]);
+    // Fix round 1 (ruling 3): a bad dinner drops only that dinner; the person stays.
+    expect(parseMaterial([{ ...rawOk, dinners: [{ ...rawOk.dinners[0], date: 'Thursday' }] }])[0].dinners).toEqual([]);
   });
 });
