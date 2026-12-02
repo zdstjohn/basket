@@ -35,6 +35,8 @@ const strict = [
   'lib/use-up/actions.ts',
   'lib/use-up/put-back.ts',
   ...sourceFiles('components/use-up'),
+  // Cook mode adds no allergy copy of its own: it shows the meal's flags word for word.
+  ...sourceFiles('lib/cook'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
