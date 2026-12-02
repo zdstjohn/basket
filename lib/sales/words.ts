@@ -47,7 +47,7 @@ const REGULAR = 'so for now it’s compared with today’s regular price.';
 
 /** How we know the usual price. */
 export function knowWords(sale: Sale): string {
-  if (sale.weeks === 1) return 'Usual price is what it cost last week at your store.';
+  if (sale.weeks === 1) return 'Usual price is what it cost the last time we saw it at your store.';
   if (sale.weeks >= 2) return `Usual price is the middle of what it cost over the last ${weeksWord(sale.weeks)} at your store.`;
   return `This is the first week we’ve watched this, ${REGULAR}`;
 }
