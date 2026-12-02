@@ -25,3 +25,19 @@ test("document.title differs between the four tabs", async ({ page }) => {
   }
   expect(new Set(titles).size).toBe(4);
 });
+
+// Safeway (INSTACART_FAKE=1): the fourth store tab and Instacart's button are reachable and named.
+test("the Safeway tab is reachable by keyboard", async ({ page }) => {
+  await createHousehold(page, "a11y-safeway");
+  await page.goto("/list?store=safeway");
+  const tablist = page.getByRole("tablist", { name: "Stores" });
+  await expect(tablist.getByRole("tab")).toHaveCount(4);
+  const safeway = tablist.getByRole("tab", { name: /^Safeway/ });
+  await expect(safeway).toHaveAttribute("aria-selected", "true");
+  await safeway.focus();
+  await page.keyboard.press("Home");
+  await expect(tablist.getByRole("tab").first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("End");
+  await expect(safeway).toHaveAttribute("aria-selected", "true");
+  await expect(safeway).toBeFocused();
+});

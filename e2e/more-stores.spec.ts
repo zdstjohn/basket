@@ -1,16 +1,18 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { clientFor, seedFavorites } from "./helpers/db";
+import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
 import { chooseStore as chooseFredMeyer, openReview, planTacos } from "./helpers/fred-meyer";
 import { runBasketCheck, SALE_STORE, useStore } from "./helpers/sales";
+import { setLook } from "./helpers/look";
 import { jambalaya, pilaf } from "../lib/fixtures/plan";
 
-// QFC end to end. Runs on the fakes only (KROGER_FAKE=1): nothing real is ever reached,
-// no cart is ever sent.
+// QFC and Safeway end to end. Runs on the fakes only (KROGER_FAKE=1, INSTACART_FAKE=1): nothing real is ever reached,
+// no cart is ever sent. The server for the "no Instacart key" cases is a different one (e2e/nokey/).
 test.use({ serviceWorkers: "block" });
 
 const INSTACART_STAND_IN = "https://customers.dev.instacart.tools/**";
+const FAKE_LINK = /^https:\/\/customers\.dev\.instacart\.tools\/store\/shopping_lists\/fake\?items=(\d+)$/;
 
 test.beforeEach(async ({ page, context }) => {
   await routeFoodImages(page);
@@ -23,6 +25,8 @@ const stores = (page: Page) => page.getByRole("region", { name: "Stores and sett
 const tabs = (page: Page) => page.getByRole("tablist", { name: "Stores" });
 const tab = (page: Page, name: RegExp) => tabs(page).getByRole("tab", { name });
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });
+const bar = (page: Page) => page.getByTestId("list-bar");
+const SAFEWAY_NOTE = /Includes \d+ Safeway items? at Basket’s estimate\. Instacart’s prices and fees are its own\./;
 const CANT_SEND = "Basket can’t send to a QFC cart yet. Shop this list in the QFC app or at the store.";
 
 /** Picks the Tacoma Proctor QFC (fixture store 01400376) by ZIP, in Household. Works from a fresh household or after another store. */
@@ -36,6 +40,16 @@ async function chooseQfc(page: Page): Promise<void> {
   await s.getByRole("button", { name: /QFC - Tacoma Proctor/ }).click();
   await expect(s.getByText("Your QFC", { exact: true })).toBeVisible();
   await expect(s.getByText("Tacoma Proctor", { exact: true })).toBeVisible();
+}
+
+/** Household → Where things come from → one kind of food → a store. */
+async function moveKind(page: Page, kind: RegExp, dialog: string, store: string): Promise<void> {
+  await page.goto("/household");
+  const where = page.getByRole("region", { name: "Where things come from" });
+  await where.getByRole("button", { name: kind }).click();
+  await page.getByRole("dialog", { name: dialog }).getByRole("radio", { name: store }).click();
+  await expect(page.getByRole("dialog", { name: dialog })).toBeHidden();
+  await expect(where.getByRole("button", { name: kind })).toContainText(store);
 }
 
 /** Picks the Tacoma-Stevens Fred Meyer, from a fresh household or after another store. */
@@ -234,3 +248,184 @@ test("switching the store from a second phone while the list is open: a reload s
   await expect(page.getByRole("link", { name: /Review and send/ })).toHaveCount(0);
   await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Safeway (INSTACART_FAKE=1)
+
+test("Safeway: a food moved there is estimated, marked as a guess, and one tap opens Instacart", async ({ page, context }, testInfo) => {
+  // A household, a plan, a move, the list, a tap and the new tab, with screenshots: about 30 s on both phones.
+  test.slow();
+  const shots = `e2e/screenshots/${testInfo.project.name}`;
+  await createHousehold(page, "safeway");
+  await planTacos(page);
+
+  // Household: the Safeway row, and the choice of Safeway for a kind of food.
+  await page.goto("/household");
+  await expect(stores(page).getByText("Safeway", { exact: true })).toBeVisible();
+  await expect(stores(page).getByText("Through Instacart. Prices and checkout are in Instacart.")).toBeVisible();
+  await moveKind(page, /^Produce/, "Produce", "Safeway");
+
+  // The list: a fourth tab holding the onion, estimated and marked as a guess.
+  await page.goto("/list");
+  await expect(tabs(page).getByRole("tab")).toHaveCount(4);
+  await expect(tab(page, /^Safeway.*\$\d+\.\d{2} · 1$/)).toBeVisible();
+  await expect(tab(page, /^Fred Meyer.*· 3$/)).toBeVisible();
+  await expect(bar(page).getByText("In the basket so far:")).toBeVisible();
+  await expect(bar(page).getByText("Includes 0 Safeway")).toHaveCount(0);
+  await tab(page, /^Safeway/).click();
+  await expect(row(page, "Yellow onion").getByText("estimate", { exact: true })).toBeVisible();
+  await expect(row(page, "Yellow onion").getByRole("link", { name: /Search/ })).toHaveCount(0);
+  await expect(bar(page).getByText("Includes 1 Safeway item at Basket’s estimate. Instacart’s prices and fees are its own.")).toBeVisible();
+  await expect(page.getByText("Estimated total, for the amounts you’ll use")).toBeVisible();
+
+  // The line above the button, then one tap: a new tab at the Instacart link.
+  const above = "You’ll pick Safeway and pay in Instacart. Basket doesn’t see your order. Instacart’s prices and fees are its own.";
+  await expect(page.getByText(above, { exact: true })).toBeVisible();
+  const shop = page.getByRole("button", { name: "Shop on Instacart" });
+  await expect(shop).toBeEnabled();
+  expect(Math.round((await shop.boundingBox())?.height ?? 0)).toBe(46);
+  await page.screenshot({ path: `${shots}/more-stores-safeway-list.png` });
+  // The REAL button: no stubbed request, no hand-set Origin. The browser's own POST must reach the route.
+  const posts: { status: number; origin: string | undefined; location: string | undefined }[] = [];
+  context.on("response", (r) => {
+    if (r.url().endsWith("/api/instacart/list") && r.request().method() === "POST")
+      posts.push({ status: r.status(), origin: r.request().headers()["origin"], location: r.headers()["location"] });
+  });
+  const [popup] = await Promise.all([context.waitForEvent("page"), shop.click()]);
+  await popup.waitForURL(FAKE_LINK);
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].origin).toBe(new URL(page.url()).origin);
+  expect(posts[0].status).toBe(303);
+  expect(posts[0].location).toMatch(FAKE_LINK);
+  expect(FAKE_LINK.exec(popup.url())?.[1]).toBe("1");
+  await expect(page.getByText("Opened Instacart. Pick Safeway there, then check your cart before you pay.", { exact: true })).toBeVisible();
+  await expect(page.getByText(above, { exact: true })).toHaveCount(0);
+  await popup.close();
+
+  // This week and Plan my week carry the same note.
+  await page.goto("/week");
+  await expect(page.getByText(SAFEWAY_NOTE)).toBeVisible();
+});
+
+test("Safeway: the note and the guess show on Plan my week", async ({ page }) => {
+  test.slow(test.info().project.name === "iphone-17");
+  const email = await createHousehold(page, "safewayplan");
+  const ids = await seedFavorites(email, [jambalaya, pilaf].map((meal) => ({ meal })));
+  await planMeal(email, ids[jambalaya.name], "thu");
+  await moveKind(page, /^Produce/, "Produce", "Safeway");
+  // The list saves Basket's estimates; Plan my week then counts the Safeway foods at them.
+  await page.goto("/list");
+  await tab(page, /^Safeway/).click();
+  await expect(page.getByTestId("list-row").getByText("estimate", { exact: true }).first()).toBeVisible();
+  await page.goto("/week");
+  await page.getByTestId("plan-week").click();
+  await expect(page).toHaveURL(/\/week\/plan$/);
+  await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
+});
+
+test("Safeway: Review counts it, and the over-budget question says about", async ({ page }) => {
+  const email = await createHousehold(page, "safewayrev");
+  await chooseFredMeyer(page);
+  await planTacos(page);
+  await moveKind(page, /^Produce/, "Produce", "Safeway");
+  await openReview(page);
+  await page.getByRole("link", { name: "Connect Fred Meyer" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Fred Meyer is connected." })).toBeVisible();
+  await expect(page.getByTestId("review-line").first()).toBeVisible();
+  await expect(page.getByText(SAFEWAY_NOTE).first()).toBeVisible();
+
+  await page.goto("/household");
+  const budget = page.getByRole("region", { name: "Budget" });
+  await budget.getByLabel("Target").fill("1");
+  await budget.getByLabel("Wiggle room").fill("0");
+  await budget.getByLabel("Wiggle room").press("Tab");
+  const sb = await clientFor(email);
+  await expect
+    .poll(async () => {
+      const { data } = await sb.from("households").select("budget_cents, cushion_cents");
+      return `${data?.[0]?.budget_cents}/${data?.[0]?.cushion_cents}`;
+    })
+    .toBe("100/0");
+  await page.goto("/list/review");
+  await expect(page.getByTestId("review-line").first()).toBeVisible();
+  await page.getByTestId("send-cart").click();
+  const ask = page.getByRole("dialog", { name: "Over budget" });
+  await expect(ask.getByText(/^You’re about \$[\d,.]+ over your budget\. Add to cart anyway\?$/)).toBeVisible();
+  await expect(ask.getByText(SAFEWAY_NOTE)).toBeVisible();
+  await ask.getByRole("button", { name: "Go back" }).click();
+  expect(await sendRows(email)).toHaveLength(0);
+});
+
+test("link-back and errors", async ({ page }) => {
+  await createHousehold(page, "safewayic");
+  await page.goto("/list?store=safeway");
+  await expect(tab(page, /^Safeway/)).toHaveAttribute("aria-selected", "true");
+
+  await page.goto("/list?store=safeway&ic=busy");
+  await expect(page.getByTestId("instacart-answer")).toHaveText("Instacart is busy. Try again in a minute.");
+  await expect(page).toHaveURL(/\/list\?store=safeway$/);
+  await page.reload();
+  await expect(tab(page, /^Safeway/)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("instacart-answer")).toHaveCount(0);
+});
+
+test("the route: signed out goes to sign-in, a post from another site is refused, and an empty list says so", async ({ page, request }) => {
+  // Signed out (the bare request has no session).
+  const out = await request.post("/api/instacart/list", { headers: { origin: "http://localhost:3000" }, form: { items: "[]" }, maxRedirects: 0 });
+  expect(out.status()).toBe(303);
+  expect(new URL(out.headers()["location"]).pathname).toBe("/login");
+
+  await createHousehold(page, "safewayroute");
+  const foreign = await page.request.post("/api/instacart/list", { headers: { origin: "https://example.com" }, form: { items: "[]" }, maxRedirects: 0 });
+  expect(foreign.status()).toBe(403);
+  const empty = await page.request.post("/api/instacart/list", { headers: { origin: "http://localhost:3000" }, form: { items: "[]" }, maxRedirects: 0 });
+  expect(empty.status()).toBe(303);
+  expect(empty.headers()["location"]).toMatch(/\/list\?store=safeway&ic=empty$/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Four tabs at 360 px
+
+for (const look of ["light", "dark"] as const) {
+  test(`four tabs fit at 360 px in ${look === "light" ? "Butter" : "Cast Iron"}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === "iphone-17", "the 360 px check runs on one engine");
+    await page.setViewportSize({ width: 360, height: 800 });
+    await setLook(page, look);
+    await createHousehold(page, `fourtabs${look}`);
+    await planTacos(page);
+    await chooseFredMeyer(page);
+    await page.goto("/list");
+    const list = tabs(page);
+    await expect(list.getByRole("tab")).toHaveCount(4);
+    await expect(tab(page, /\$\d+\.\d{2} · \d+$/).first()).toBeVisible();
+
+    const box = await list.boundingBox();
+    expect(box).not.toBeNull();
+    const clip = await list.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(clip, "the tab bar scrolls sideways").toBe(true);
+    for (const t of await list.getByRole("tab").all()) {
+      const name = (await t.innerText()).replace(/\n/g, " ");
+      const b = await t.boundingBox();
+      expect(b, name).not.toBeNull();
+      expect(b!.x, name).toBeGreaterThanOrEqual(box!.x - 0.5);
+      expect(b!.x + b!.width, name).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
+      // Neither line spills past its tab, and neither is cut off.
+      for (const line of await t.locator("span").all()) {
+        const text = await line.innerText();
+        const fits = await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+        expect(fits, `"${text}" is clipped in ${name}`).toBe(true);
+        const lb = (await line.boundingBox())!;
+        expect(lb.x, text).toBeGreaterThanOrEqual(b!.x - 0.5);
+        expect(lb.x + lb.width, text).toBeLessThanOrEqual(b!.x + b!.width + 0.5);
+      }
+    }
+    await tab(page, /^Safeway/).click();
+    const shop = page.getByRole("button", { name: "Shop on Instacart" });
+    await expect(shop).toBeVisible();
+    const sb = (await shop.boundingBox())!;
+    expect(sb.x).toBeGreaterThanOrEqual(0);
+    expect(sb.x + sb.width).toBeLessThanOrEqual(360);
+    await page.screenshot({ path: `e2e/screenshots/${testInfo.project.name}/more-stores-four-tabs-${look}.png` });
+  });
+}
