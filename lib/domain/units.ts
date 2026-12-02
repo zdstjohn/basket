@@ -110,12 +110,13 @@ export function formatQuantity(q: Quantity): string {
 const isPlural = (unit: string): boolean => /[^su]s$/.test(unit) && !/(ss|is)$/.test(unit);
 const singularUnit = (unit: string): string => (/(?:ch|sh|x|z|ss|o)es$/.test(unit) ? unit.slice(0, -2) : /ies$/.test(unit) ? `${unit.slice(0, -3)}y` : unit.slice(0, -1));
 
-/** "clove" or "cloves" for the number as shown: "1 serving", "4 servings", "2 bunches"; never "servingses". */
-function countWord(unit: string, amount: number): string {
-  const one = num(amount) === '1';
-  if (isPlural(unit)) return one ? singularUnit(unit) : unit;
-  return one ? unit : /(ch|sh|s|x|z)$/.test(unit) ? `${unit}es` : `${unit}s`;
+/** The unit in the form the number wants: "clove" or "cloves", "serving" or "servings"; a plural unit is never made plural twice. */
+export function countUnitWord(unit: string, many: boolean): string {
+  if (isPlural(unit)) return many ? unit : singularUnit(unit);
+  return many ? (/(ch|sh|s|x|z)$/.test(unit) ? `${unit}es` : `${unit}s`) : unit;
 }
+
+const countWord = (unit: string, amount: number): string => countUnitWord(unit, num(amount) !== '1');
 
 /** Like toQuantity, but never drops a line: unknown units become a named count. */
 export function quantityOrCount(amount: number, unit: string): Quantity {

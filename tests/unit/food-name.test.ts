@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { formatQuantity, quantityOrCount } from '@/lib/domain/units';
+import { findFlags } from '@/lib/domain/flags';
+import type { Person } from '@/lib/domain/types';
+import { familyOfFive } from '@/lib/fixtures/household';
 import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
 
 describe('cleanFoodName: the food keeps its name, prep words go', () => {
   it.each([
     ['pancetta, cut into strips', 'pancetta'],
-    ['pancetta (or bacon), cut into strips', 'pancetta'],
+    ['pancetta (or bacon), cut into strips', 'pancetta (or bacon)'],
     ['chicken breast, sliced into strips', 'chicken breast'],
     ['chicken breast sliced into thin strips', 'chicken breast'],
     ['carrots, cut into matchsticks', 'carrots'],
-    ['bacon, cut into strips (or pancetta)', 'bacon'],
+    ['bacon, cut into strips (or pancetta)', 'bacon (or pancetta)'],
+    ['bacon (cut into strips)', 'bacon'],
+    ['Some Parmesan to Serve', 'Parmesan'],
     ['tomatoes into 8ths', 'tomatoes'],
     ['tomatoes, cut into wedges', 'tomatoes'],
     ['some parmesan to serve', 'parmesan'],
@@ -20,7 +25,7 @@ describe('cleanFoodName: the food keeps its name, prep words go', () => {
     ['yellow onion', 'yellow onion'],
     ['boneless chicken thighs', 'boneless chicken thighs'],
     ['sliced almonds', 'sliced almonds'],
-    ['Pasta', 'pasta'],
+    ['Pasta', 'Pasta'],
     ['balsamic reduction', 'balsamic reduction'],
     ['ground pepper', 'ground pepper'],
     ['salt & pepper', 'salt & pepper'],
@@ -35,6 +40,26 @@ describe('cleanFoodName: the food keeps its name, prep words go', () => {
       expect(cleanFoodName(raw)).toBeNull();
     },
   );
+});
+
+describe('real foods are never dropped or changed', () => {
+  it.each([
+    'half and half', 'half & half', 'half-and-half', 'Half and Half', 'string cheese', 'strip steak', 'chicken strips',
+    'sliced almonds', 'diced tomatoes', 'cut-up chicken', 'top round', 'cube steak', 'quartered artichoke hearts',
+    'pesto (with pine nuts)', 'tomatoes (canned)', 'mayonnaise (contains egg)', 'Flour Tortillas',
+  ])('%s', (food) => {
+    expect(cleanFoodName(food)).toBe(food);
+  });
+  it('half and half keeps its dairy flag, even when it is served', () => {
+    expect(cleanFoodName('half and half, for serving')).toBe('half and half');
+    expect(cleanFoodName('half & half, to serve')).toBe('half & half');
+  });
+  it('pesto (with pine nuts) keeps its nut flag through the cleaner', () => {
+    const nuts: Person = { ...familyOfFive[0], allergies: ['tree nuts'] };
+    const [line] = cleanLines([{ canonical: 'pesto (with pine nuts)', amount: 1, unit: 'jar', role: 'pantry' as const }]);
+    expect(line.canonical).toBe('pesto (with pine nuts)');
+    expect(findFlags([line.canonical], [nuts]).some((f) => f.kind === 'allergy')).toBe(true);
+  });
 });
 
 describe('cleanLines', () => {

@@ -64,7 +64,7 @@ describe('a model that returns the cut instruction as the food', () => {
       { ...option, structured: [line('bacon, cut into strips (or pancetta)'), line('into strips')] as never },
       meatEaters,
     );
-    expect(d.ingredients.map((l) => l.canonical)).toEqual(['bacon']);
+    expect(d.ingredients.map((l) => l.canonical)).toEqual(['bacon (or pancetta)']);
     expect(ask.mock.calls.every(([a]) => a.task !== 'lines')).toBe(true); // the lines were read in code, not by the model
   });
 });

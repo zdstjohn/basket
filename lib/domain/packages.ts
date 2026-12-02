@@ -141,7 +141,10 @@ export function recommend(
   const usualMissing = chosenUpc !== null && !chosen;
   if (offers.length === 0 && !chosen) return { pick: null, options: [], cheapestUpc: null, usualMissing };
 
-  let pick: Offer | null = offers[0] ?? null;
+  // Prefer no match over a wrong match: when no product has the food's words, nothing is picked for the family.
+  // The unmatched products stay as options to look through; a product the family chose is still theirs.
+  const guessed = !pool.some((c) => c.relevant);
+  let pick: Offer | null = guessed ? null : (offers[0] ?? null);
   let options = offers;
   if (chosen) {
     const existing = offers.find((o) => o.candidate.upc === chosen.upc);
@@ -152,6 +155,7 @@ export function recommend(
     }
   }
   options = options.slice(0, OPTIONS_LIMIT);
+  if (pick === null) return { pick: null, options, cheapestUpc: null, usualMissing };
   return { pick, options, cheapestUpc: [...options].sort(cheapest)[0]?.candidate.upc ?? null, usualMissing };
 }
 
@@ -163,6 +167,7 @@ export function perBase(
 ): { centsPerBase: number; candidate: Candidate } | null {
   let best: { centsPerBase: number; candidate: Candidate } | null = null;
   for (const c of poolOf(candidates)) {
+    if (!c.relevant) continue; // a price from a product that is not the food would be a wrong price
     const cents = c.promoCents ?? c.regularCents;
     if (!(cents > 0)) continue;
     const size = c.soldBy === 'WEIGHT' ? POUND : c.size;
