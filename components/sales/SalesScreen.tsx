@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { toMeal } from "@/lib/db/queries/meals";
+import { useStoreSetup } from "@/components/StoreSetup";
 import type { Household } from "@/lib/db/rows";
 import type { Sale } from "@/lib/domain/sales";
 import { headlineSales } from "@/lib/sales/dinners";
@@ -45,6 +46,7 @@ function runs(sales: Sale[], allergic: (food: string) => boolean): { title: stri
  */
 export function SalesScreen({ household }: { household: Household }): ReactElement {
   const s = useSalesScreen(household);
+  const { cartChains } = useStoreSetup();
   const { view } = s;
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
       <div className="bk-gutter flex flex-col gap-6 pt-2">
         {hasPrices && view.checkedOn && (
           <div className="flex flex-col gap-1 text-small text-ink-soft">
-            <p>{storeLine(s.locationName, view.checkedOn, s.today)}</p>
+            <p>{storeLine(s.locationName, view.checkedOn, s.today, cartChains)}</p>
             {thin && <p>{SALES_COPY.thin}</p>}
             {!view.current && <p>{staleLine(view.checkedOn)}</p>}
             {view.offline && <p>{offlineLine(view.checkedOn, s.today)}</p>}

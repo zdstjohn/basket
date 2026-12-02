@@ -1,5 +1,6 @@
 import type { Sale } from '@/lib/domain/sales';
 import type { Day } from '@/lib/domain/weeks';
+import { krogerStore, type KrogerChain } from '@/lib/kroger/banner';
 import { DAY_IDS, dayName } from '@/lib/week/format';
 
 // Every sentence of Store sales (family phase d). Pure: no database, no React. Money is whole cents, always
@@ -14,7 +15,7 @@ export const SALES_COPY = {
   noDinners: 'None of your saved dinners use these. Tap a food to search with it.',
   rule: 'Only real sales: at least 10% under what it usually costs at your store. Tags that are there every week don’t count.',
   thin: 'We haven’t seen this price at your store before, so it’s compared with the store’s regular price.',
-  noStoreTitle: 'Pick your Fred Meyer first.',
+  noStoreTitle: 'Pick your store first.',
   noStoreBody: 'Sales are for one store. Choose yours in Household.',
   openHousehold: 'Open Household',
   noneYetTitle: 'No prices for your store yet.',
@@ -29,8 +30,6 @@ export const SALES_COPY = {
   yourDinners: 'Your dinners that use it',
   byPound: 'sold by the pound',
 } as const;
-
-const STORE = 'Fred Meyer';
 
 /** 199 → "$1.99", 300 → "$3.00". */
 export function priceText(cents: number): string {
@@ -81,12 +80,12 @@ export function familyWords(p: { cents: number; amount: number; weight: boolean 
 }
 
 /** The week's line: the first two foods, then a count. */
-export function salesLine(sales: Sale[]): string | null {
+export function salesLine(sales: Sale[], storeName: string): string | null {
   if (sales.length === 0) return null;
   const foods = sales.map((s) => s.food);
   const named = foods.slice(0, 2).join(', ');
   const more = foods.length > 2 ? ` and ${foods.length - 2} more` : '';
-  return `On sale at ${STORE}: ${named}${more}`;
+  return `On sale at ${storeName}: ${named}${more}`;
 }
 
 export const foodsCount = (n: number): string => `${n} ${n === 1 ? 'food' : 'foods'}`;
@@ -102,10 +101,10 @@ function when(checkedOn: string, today: string): string {
   return days >= 0 && days <= 6 ? dayName(DAY_IDS[utc(checkedOn).getUTCDay()]) : monthDay(checkedOn);
 }
 
-/** "Fred Meyer · Tacoma-Sprague · prices checked Wednesday". */
-export function storeLine(locationName: string | null, checkedOn: string, today: string): string {
-  const place = (locationName ?? '').replace(/^\s*Fred Meyer\s*(?:-\s*)?/i, '').trim();
-  return [STORE, place, `prices checked ${when(checkedOn, today)}`].filter(Boolean).join(' · ');
+/** "QFC · Tacoma Proctor · prices checked Wednesday": the household's store, its place, when. */
+export function storeLine(locationName: string | null, checkedOn: string, today: string, cartChains: readonly KrogerChain[]): string {
+  const { name, place } = krogerStore(locationName, cartChains);
+  return [name, place, `prices checked ${when(checkedOn, today)}`].filter(Boolean).join(' · ');
 }
 
 export const staleLine = (checkedOn: string): string => `Prices were last checked ${monthDay(checkedOn)}. They may have changed.`;

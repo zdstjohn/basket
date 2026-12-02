@@ -371,8 +371,8 @@ describe('what the words are given', () => {
   const all = [thighs, beans, oil, garlicSale, kindMiss, milk];
   it('headlineSales drops under-50¢ sales, pantry basics and the kind the household does not buy', () => {
     expect(headlineSales(all).map((s) => s.food)).toEqual(['chicken thighs', 'milk']);
-    expect(salesLine(headlineSales(all))).toBe('On sale at Fred Meyer: chicken thighs, milk');
-    expect(salesLine(headlineSales([beans, oil, garlicSale, kindMiss]))).toBeNull();
+    expect(salesLine(headlineSales(all), 'Fred Meyer')).toBe('On sale at Fred Meyer: chicken thighs, milk');
+    expect(salesLine(headlineSales([beans, oil, garlicSale, kindMiss]), 'Fred Meyer')).toBeNull();
   });
   it('a search card names only headline sales of the household’s kind', () => {
     const raw = ['1 lb chicken thighs', '2 cans black beans', '2 tbsp olive oil', '3 cloves garlic', '2 bell peppers'];

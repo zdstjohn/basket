@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { AlwaysHaveSection } from "@/components/household/AlwaysHaveSection";
+import { useStoreSetup } from "@/components/StoreSetup";
 import { SignOutButton } from "@/components/household/SignOutButton";
 import { StaplesSection } from "@/components/household/StaplesSection";
 import { StoresSection } from "@/components/household/StoresSection";
@@ -29,9 +30,10 @@ import type { Household } from "@/lib/db/rows";
 import { formatDollars, formatExtra, parseMoneyToCents } from "@/lib/domain/money-input";
 import { householdServings } from "@/lib/domain/portions";
 import type { Person } from "@/lib/domain/types";
-import { FM_NOTICES } from "@/lib/list/fm-notices";
+import { krogerStore } from "@/lib/kroger/banner";
+import { fmNotices } from "@/lib/list/fm-notices";
 import { subscribeHousehold } from "@/lib/realtime";
-import { curly, servingsText } from "@/lib/text/typography";
+import { servingsText } from "@/lib/text/typography";
 import { ghostButton } from "@/lib/ui";
 import { PersonEditor, type PersonDraft } from "./PersonEditor";
 
@@ -57,9 +59,9 @@ export function HouseholdScreen({
   initialPeople: Person[];
   memberCount: number;
   isOwner: boolean;
-  /** Whether Fred Meyer shelf prices can be looked up on this server. */
+  /** Whether Kroger shelf prices can be looked up on this server. */
   krogerEnabled: boolean;
-  /** Whether people can connect their own Fred Meyer account here. */
+  /** Whether people can connect their own Kroger account here. */
   cartEnabled: boolean;
   fredMeyerConnected: boolean;
   /** How the last connect attempt ended, from the `fm` address parameter. */
@@ -80,10 +82,13 @@ export function HouseholdScreen({
   const [inviteState, setInviteState] = useState<"idle" | "working" | "error">("idle");
   const [copied, setCopied] = useState(false);
   const linkField = useRef<HTMLDivElement>(null);
-  const [fredMeyer, setFredMeyer] = useState(household.kroger_location_name);
+  const { cartChains } = useStoreSetup();
+  const [krogerName, setKrogerName] = useState(household.kroger_location_name);
+  const kroger = krogerStore(krogerName, cartChains);
+  const notices = fmNotices(kroger.name);
   const [picking, setPicking] = useState(false);
   const [connected, setConnected] = useState(fredMeyerConnected);
-  const [fmNotice, setFmNotice] = useState<keyof typeof FM_NOTICES | null>(fredMeyerNotice);
+  const [fmNotice, setFmNotice] = useState<keyof ReturnType<typeof fmNotices> | null>(fredMeyerNotice);
   useEffect(() => {
     // The notice is shown once: take ?fm= out of the address so a reload or a shared link does not repeat it.
     const url = new URL(window.location.href);
@@ -128,9 +133,9 @@ export function HouseholdScreen({
     };
   }, [sb, household.id]);
 
-  async function chooseFredMeyer(s: StoreChoice) {
+  async function chooseKrogerStore(s: StoreChoice) {
     await updateHousehold(sb, household.id, { kroger_location_id: s.id, kroger_location_name: s.name });
-    setFredMeyer(s.name);
+    setKrogerName(s.name);
     setPicking(false);
   }
 
@@ -308,7 +313,7 @@ export function HouseholdScreen({
           <div role="status">{justSaved && <Banner role={null}>Saved.</Banner>}</div>
         </section>
 
-        <StoresSection household={household} />
+        <StoresSection household={household} kroger={kroger} />
         <StaplesSection household={household} />
         <AlwaysHaveSection household={household} />
 
@@ -320,14 +325,14 @@ export function HouseholdScreen({
               return (
                 <li key={s.label}>
                   <Row
-                    title={shelf ? "Your Fred Meyer" : s.label}
-                    detail={shelf ? (fredMeyer ?? "Pick your store for real shelf prices") : s.detail}
+                    title={shelf ? (krogerName ? `Your ${kroger.name}` : "Fred Meyer or QFC") : s.label}
+                    detail={shelf ? ((krogerName ? kroger.place : null) ?? "Pick your store for real shelf prices") : s.detail}
                     base={rowBase}
                   >
                     {shelf ? (
                       !picking && (
                         <Button variant="ghost" onClick={() => setPicking(true)}>
-                          {fredMeyer ? "Change" : "Choose store"}
+                          {krogerName ? "Change" : "Choose store"}
                         </Button>
                       )
                     ) : (
@@ -336,14 +341,14 @@ export function HouseholdScreen({
                       </Button>
                     )}
                   </Row>
-                  {shelf && picking && <StorePicker onChoose={chooseFredMeyer} onCancel={() => setPicking(false)} />}
+                  {shelf && picking && <StorePicker onChoose={chooseKrogerStore} onCancel={() => setPicking(false)} />}
                 </li>
               );
             })}
             {(cartEnabled || connected) && (
               <li>
                 <Row
-                  title="Fred Meyer account"
+                  title={`${kroger.name} account`}
                   base={rowBase}
                   detail={
                     connected ? (
@@ -352,7 +357,7 @@ export function HouseholdScreen({
                         Connected
                       </span>
                     ) : (
-                      "You’ll sign in on Fred Meyer’s own page. Basket never sees your password."
+                      `You’ll sign in on ${kroger.name}’s own page. Basket never sees your password.`
                     )
                   }
                 >
@@ -368,7 +373,7 @@ export function HouseholdScreen({
                 </Row>
                 {fmNotice && (
                   <div className="pb-3">
-                    {failure ? <ErrorBanner message={FM_NOTICES[fmNotice]} /> : <Banner>{curly(FM_NOTICES[fmNotice])}</Banner>}
+                    {failure ? <ErrorBanner message={notices[fmNotice]} /> : <Banner>{notices[fmNotice]}</Banner>}
                   </div>
                 )}
               </li>

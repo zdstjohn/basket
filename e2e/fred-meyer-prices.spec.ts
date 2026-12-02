@@ -18,7 +18,7 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
 
   // The choice is saved for the household.
   await page.reload();
-  await expect(page.getByText("Fred Meyer - Tacoma-Stevens")).toBeVisible();
+  await expect(page.getByText("Tacoma-Stevens", { exact: true })).toBeVisible();
 
   await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
   await openList(page);
@@ -46,7 +46,7 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
   await expect(row(page, "Corn tortillas")).toContainText("No Fred Meyer match yet");
   await expect(row(page, "Corn tortillas").getByTestId("row-total")).toHaveText("—");
   await expect(page.getByTestId("list-row").getByText("estimate")).toHaveCount(0);
-  await expect(page.getByText("Choose your Fred Meyer")).toHaveCount(0);
+  await expect(page.getByText("Choose your store")).toHaveCount(0);
   await expect(page.getByTestId("list-bar").getByText("This week’s total")).toBeVisible();
   // Real products make the total exact: the estimate caveat is gone.
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toHaveCount(0);

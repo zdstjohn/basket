@@ -55,7 +55,7 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   // Every price waits for its estimate, then reads "estimate".
   await expect(page.getByTestId("list-row").getByText("estimate", { exact: true })).toHaveCount(4);
   // No Fred Meyer chosen yet: the list says how to get real products, and keeps the estimates.
-  await expect(page.getByText("Choose your Fred Meyer in Household to see real products and prices.")).toBeVisible();
+  await expect(page.getByText("Choose your store in Household to see real products and prices.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Household" })).toHaveAttribute("href", "/household");
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toBeVisible();
   // The rows are the tab panel of the store tabs.

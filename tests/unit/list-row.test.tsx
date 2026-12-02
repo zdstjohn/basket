@@ -52,7 +52,7 @@ const noop = () => {};
 const row = (props: Partial<Parameters<typeof ListRow>[0]> = {}) =>
   render(
     <ul>
-      <ListRow item={item()} checked={false} source="kroger" productMode onToggle={noop} onOpen={noop} {...props} />
+      <ListRow item={item()} checked={false} source="kroger" productMode storeName="Fred Meyer" onToggle={noop} onOpen={noop} {...props} />
     </ul>,
   );
 

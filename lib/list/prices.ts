@@ -1,6 +1,7 @@
 import type { ScaledLine } from '@/lib/domain/scaling';
 import type { Store } from '@/lib/domain/list';
 import type { Quantity, Role } from '@/lib/domain/types';
+import type { KrogerStore } from '@/lib/kroger/banner';
 
 export type PriceSource = 'ai' | 'user' | 'kroger';
 
@@ -41,6 +42,11 @@ export const STORE_NAMES: Record<Store, string> = {
   amazon: 'Amazon',
   costco: 'Costco',
 };
+
+/** What a store is called on screen: the household's own Kroger store for the Kroger slot, else its fixed name. */
+export function storeLabel(store: Store, kroger: KrogerStore): string {
+  return store === 'fred_meyer' ? kroger.name : STORE_NAMES[store];
+}
 
 export const isStore = (v: unknown): v is Store => typeof v === 'string' && (STORES as string[]).includes(v);
 

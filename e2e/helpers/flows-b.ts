@@ -11,7 +11,7 @@ export async function chooseStore(page: Page, zip = "98402"): Promise<void> {
   await stores.getByRole("button", { name: "Search" }).click();
   await stores.getByRole("button", { name: /Fred Meyer - Tacoma-Stevens/ }).click();
   await expect(stores.getByText("Your Fred Meyer")).toBeVisible();
-  await expect(stores.getByText("Fred Meyer - Tacoma-Stevens")).toBeVisible();
+  await expect(stores.getByText("Tacoma-Stevens", { exact: true })).toBeVisible();
   await expect(stores.getByRole("button", { name: "Choose store" })).toHaveCount(0);
 }
 

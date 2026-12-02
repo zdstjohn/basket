@@ -3,6 +3,8 @@ import { estimatePrices } from '@/lib/ai/estimate';
 import { UnreadableError, type UsageReport } from '@/lib/ai/provider';
 import { EstimatesBodySchema } from '@/lib/ai/schemas';
 import { aiGate, holdCents, recordUsage } from '@/lib/ai/usage';
+import { krogerStore } from '@/lib/kroger/banner';
+import { cartChains } from '@/lib/kroger/cart-chains';
 import { gateResponse, isResponse, readJson, requireHousehold } from '@/lib/api/household-context';
 
 export async function POST(req: Request) {
@@ -18,6 +20,7 @@ export async function POST(req: Request) {
     // about to be asked, and a refusal skips just that part.
     const result = await estimatePrices(body.data.items, body.data.store, {
       sb, householdId: household.id, krogerLocationId: household.kroger_location_id,
+      storeName: krogerStore(household.kroger_location_name, cartChains()).name,
       gate: () => aiGate(sb, household.id, holdCents('estimate')),
       onUsage: (u) => void usage.push(u),
     });

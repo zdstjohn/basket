@@ -23,9 +23,10 @@ import { formatMoney } from "@/lib/domain/money-input";
 import { sendCart } from "@/lib/list/cart-client";
 import { FRED_MEYER_CART_URL, lastSendNote, MAX_PER_PRODUCT, otherCartNote, resendScope, reviewLines, SENT_CHECK_ADVICE, sendPlan } from "@/lib/list/review";
 import { subscribeHousehold } from "@/lib/realtime";
-import { curly } from "@/lib/text/typography";
 import { barAboveNav, ghostButton, mainAction, quietLink } from "@/lib/ui";
-import { FM_NOTICES } from "@/lib/list/fm-notices";
+import { useStoreSetup } from "@/components/StoreSetup";
+import { krogerStore } from "@/lib/kroger/banner";
+import { fmNotices } from "@/lib/list/fm-notices";
 import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 
 const CONNECT_HREF = "/api/kroger/connect?next=/list/review";
@@ -88,6 +89,8 @@ export function ReviewScreen({
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const week = useWeekId(household);
+  const { cartChains } = useStoreSetup();
+  const kroger = krogerStore(household.kroger_location_name, cartChains);
   const list = useWeekList(household, week.id);
   const { items, products, totals, state } = list;
   const view = listView({ weekFailed: week.failed && week.id === null, error: list.error, loading: list.loading, itemCount: items.length });
@@ -289,7 +292,7 @@ export function ReviewScreen({
       <ScreenHeader title="Review your Fred Meyer cart" size="title" back={{ href: "/list", label: "Back to list" }} />
 
       <div className="bk-gutter flex flex-col gap-2">
-        {fmNotice && <Banner>{curly(FM_NOTICES[fmNotice])}</Banner>}
+        {fmNotice && <Banner>{fmNotices(kroger.name)[fmNotice]}</Banner>}
         {list.offline && <Banner>Offline, showing your last list</Banner>}
         {problem && <ErrorBanner message={problem} />}
       </div>
@@ -560,6 +563,7 @@ export function ReviewScreen({
       {swapping && (
         <SwapSheet
           item={swapping}
+          storeName={kroger.name}
           rec={products[swapping.key] ?? { pick: null, options: [], cheapestUpc: null, usualMissing: false }}
           searchTerm={choiceOf(swapping.canonical)?.searchTerm ?? null}
           usualUpc={choiceOf(swapping.canonical)?.upc ?? null}

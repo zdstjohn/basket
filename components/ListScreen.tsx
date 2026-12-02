@@ -8,6 +8,7 @@ import { ListRow } from "@/components/ListRow";
 import { ListSheet } from "@/components/ListSheet";
 import { StoreTabs } from "@/components/StoreTabs";
 import { SwapSheet } from "@/components/SwapSheet";
+import { useStoreSetup } from "@/components/StoreSetup";
 import { useOfflineShell } from "@/components/useOfflineShell";
 import { Banner, OfflineStrip } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -20,7 +21,8 @@ import { checkedOffMessage, keysToCheck, keysToUntick } from "@/lib/list/check-a
 import { splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
 import { reconnectedStrip, STRIP_MS } from "@/lib/list/offline-strip";
-import { STORE_NAMES } from "@/lib/list/prices";
+import { krogerStore } from "@/lib/kroger/banner";
+import { storeLabel } from "@/lib/list/prices";
 import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
@@ -39,6 +41,8 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.s
 
 export function ListScreen({ household }: { household: Household }) {
   const week = useWeekId(household);
+  const { cartChains } = useStoreSetup();
+  const kroger = krogerStore(household.kroger_location_name, cartChains);
   const list = useWeekList(household, week.id);
   const { items, totals, checked, priceSource, priceDetail, products, productMode } = list;
   const [store, setStore] = useState<Store>("fred_meyer");
@@ -199,6 +203,7 @@ export function ListScreen({ household }: { household: Household }) {
       detail={priceDetail[i.key]}
       product={products[i.key]}
       productMode={productMode}
+      storeName={kroger.name}
       organicTag={list.preferOrganic}
       lookingUp={!list.offline && !list.stalePrices}
       onToggle={(c) => {
@@ -228,7 +233,7 @@ export function ListScreen({ household }: { household: Household }) {
         }
       />
 
-      <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} />
+      <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} />
 
       <div className="bk-gutter">
         <div className={strip ? "pt-2" : undefined}>
@@ -237,14 +242,14 @@ export function ListScreen({ household }: { household: Household }) {
         <div role="status" className={list.stalePrices ? "pt-2" : undefined}>
           {list.stalePrices && (
             <Banner role={null} icon={Clock}>
-              Fred Meyer prices may be out of date.
+              {kroger.name} prices may be out of date.
             </Banner>
           )}
         </div>
         {showChooseStore && (
           <div className="pt-2">
             <Banner icon={MapPin}>
-              Choose your Fred Meyer in{" "}
+              Choose your store in{" "}
               <Link href="/household" className="inline-flex min-h-11 items-center font-semibold text-ink underline">
                 Household
               </Link>{" "}
@@ -303,7 +308,7 @@ export function ListScreen({ household }: { household: Household }) {
                 </Button>
               </div>
             )}
-            {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {STORE_NAMES[store]} this week.</p>}
+            {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} this week.</p>}
             {toBuy.map((g) => (
               <div key={g.id}>
                 <h2 className={heading}>{g.title}</h2>
@@ -334,7 +339,7 @@ export function ListScreen({ household }: { household: Household }) {
       <div data-testid="list-bar" className={barAboveNav}>
         {store === "fred_meyer" && productMode && reviewable > 0 && (
           <ButtonLink variant="main" href="/list/review" className="mb-2">
-            Review and send to Fred Meyer
+            Review and send to {kroger.name}
           </ButtonLink>
         )}
         <BudgetSentence
@@ -377,6 +382,7 @@ export function ListScreen({ household }: { household: Household }) {
       {open && (
         <ListSheet
           item={open}
+          kroger={kroger}
           onClose={() => {
             setOpenKey(null);
             const next = swapAfterClose.current;
@@ -401,6 +407,7 @@ export function ListScreen({ household }: { household: Household }) {
       {swapping && (
         <SwapSheet
           item={swapping}
+          storeName={kroger.name}
           rec={products[swapping.key] ?? { pick: null, options: [], cheapestUpc: null, usualMissing: false }}
           searchTerm={choiceOf(swapping.canonical)?.searchTerm ?? null}
           usualUpc={choiceOf(swapping.canonical)?.upc ?? null}

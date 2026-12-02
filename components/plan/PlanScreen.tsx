@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { BudgetSentence } from "@/components/BudgetSentence";
+import { useStoreSetup } from "@/components/StoreSetup";
+import { krogerStore } from "@/lib/kroger/banner";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
@@ -104,6 +106,7 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
 /** Plan my week: a draft of the open nights, nothing saved until "Use this week". */
 export function PlanScreen({ household }: { household: Household }) {
   const plan = usePlanDraft(household);
+  const { cartChains } = useStoreSetup();
   const { state, session, cost } = plan;
   const drafted = session ? session.nights.filter((n) => n.kind === "draft").length : 0;
   const swapLine = session ? budgetSwapLine(session.budgetSwapped) : null;
@@ -176,7 +179,7 @@ export function PlanScreen({ household }: { household: Household }) {
                 exact={cost.exact}
                 totalTestId="plan-total"
               />
-              {meterNote({ drafted, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced }).map((line) => (
+              {meterNote({ drafted, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}
                 </p>

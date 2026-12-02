@@ -176,13 +176,13 @@ export function addsLine(cents: number | null): string {
 export const entryLine = (open: number): string =>
   `Fills the ${open} open ${plural(open, 'night', 'nights')}. Nothing is saved until you say so.`;
 
-export function meterNote(o: { drafted: number; exact: boolean; pricing: boolean; unpriced: number }): string[] {
+export function meterNote(o: { drafted: number; exact: boolean; pricing: boolean; unpriced: number; storeName: string }): string[] {
   const out: string[] = [];
   if (o.drafted > 0) {
     const what = o.drafted === 1 ? 'this 1 dinner' : `these ${o.drafted} dinners`;
-    out.push(`With ${what}.${o.exact ? ' Fred Meyer prices today, whole packages.' : ''}`);
+    out.push(`With ${what}.${o.exact ? ` ${o.storeName} prices today, whole packages.` : ''}`);
   }
-  if (o.pricing) out.push('Getting Fred Meyer prices…');
+  if (o.pricing) out.push(`Getting ${o.storeName} prices…`);
   else if (o.unpriced > 0) {
     out.push(`${o.unpriced} ${o.unpriced === 1 ? 'food isn’t' : 'foods aren’t'} priced yet, so this is a little low.`);
   }

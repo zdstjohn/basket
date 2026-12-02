@@ -12,13 +12,16 @@ import { Packshot } from "@/components/ui/Packshot";
 import type { ListItem, Store } from "@/lib/domain/list";
 import { parseMoneyToCents } from "@/lib/domain/money-input";
 import type { Offer } from "@/lib/domain/packages";
-import { STORES, STORE_NAMES, krogerImageUrl } from "@/lib/list/prices";
+import type { KrogerStore } from "@/lib/kroger/banner";
+import { STORES, storeLabel, krogerImageUrl } from "@/lib/list/prices";
 
 /** An action: a 48 px row split from the next by a hairline, with a chevron. */
 const action = "flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-body text-ink bk-press";
 
 type Props = {
   item: ListItem;
+  /** The household's Kroger store: it names the first store here. */
+  kroger: KrogerStore;
   /** Called once the sheet has finished closing, however it was closed. */
   onClose: () => void;
   onHave: (have: boolean) => void;
@@ -55,6 +58,7 @@ function ListSheetBody(props: Props) {
   // Once an action is chosen the sheet keeps showing what it showed, so the labels don't flip while it leaves.
   const [leaving, setLeaving] = useState<Pick<Props, "item" | "hasProduct" | "canSwap" | "canFind" | "product"> | null>(null);
   const { onHave, onNeed, onMove, onPrice, onBudget, onSwap } = props;
+  const { kroger } = props;
   const { item, hasProduct = false, canSwap = false, canFind = false, product = null } = leaving ?? props;
   const go = (act: () => void) => {
     setLeaving({ item: props.item, hasProduct: props.hasProduct, canSwap: props.canSwap, canFind: props.canFind, product: props.product });
@@ -89,7 +93,7 @@ function ListSheetBody(props: Props) {
   return (
     <div className="flex flex-col gap-2 px-4 pb-4">
       <p className="text-small text-ink-soft">
-        <Need parts={item.parts} /> · {STORE_NAMES[item.store]}
+        <Need parts={item.parts} /> · {storeLabel(item.store, kroger)}
       </p>
 
       {view === "menu" ? (
@@ -127,7 +131,7 @@ function ListSheetBody(props: Props) {
             )}
             {STORES.filter((s) => s !== item.store).map((s) => (
               <button key={s} type="button" className={action} onClick={() => go(() => onMove(s))}>
-                Move to {STORE_NAMES[s]}
+                Move to {storeLabel(s, kroger)}
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>
             ))}

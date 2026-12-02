@@ -38,6 +38,7 @@ export function ListRow({
   detail,
   product,
   productMode = false,
+  storeName,
   organicTag = false,
   lookingUp = false,
   onToggle,
@@ -53,6 +54,8 @@ export function ListRow({
   product?: Recommendation;
   /** A Fred Meyer store is chosen: Fred Meyer rows show real products, never a guess. */
   productMode?: boolean;
+  /** What the household's Kroger store is called: it names the shelf price and the product search. */
+  storeName: string;
   /** "Prefer organic" is on: an organic pick wears an "Organic" tag. */
   organicTag?: boolean;
   /** Fred Meyer is still being searched. */
@@ -93,7 +96,7 @@ export function ListRow({
     : source === "user"
       ? { text: "your price", tone: "text-ink-soft" }
       : source === "kroger"
-        ? { text: "Fred Meyer price", tone: "text-price" }
+        ? { text: `${storeName} price`, tone: "text-price" }
         : source === "ai"
           ? { text: "estimate", tone: "text-estimate" }
           : { text: "no price yet", tone: "text-ink-soft" };
@@ -130,9 +133,9 @@ export function ListRow({
               <span className="line-clamp-1 min-w-0">{productLine}</span>
             </span>
           ) : noMatch ? (
-            <span className="block text-label text-ink-soft">No Fred Meyer match yet</span>
+            <span className="block text-label text-ink-soft">No {storeName} match yet</span>
           ) : real && !skipped && !product && lookingUp ? (
-            <span className="block text-label text-ink-soft">Looking up Fred Meyer…</span>
+            <span className="block text-label text-ink-soft">Looking up {storeName}…</span>
           ) : (
             shelf?.productName && <span className="line-clamp-1 block text-label text-ink-soft">{shelf.productName}</span>
           )}

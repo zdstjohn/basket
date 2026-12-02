@@ -73,7 +73,7 @@ export function StorePicker({
       <p aria-live="polite" role={status === "idle" || status === "searching" || status === "done" ? undefined : "alert"} className="text-small text-ink-soft empty:hidden">
         {status === "searching" && "Looking for stores…"}
         {status === "bad_zip" && "Enter a 5-digit ZIP code."}
-        {status === "not_configured" && "Fred Meyer prices aren’t set up yet."}
+        {status === "not_configured" && "Store prices aren’t set up yet."}
         {status === "error" && "We couldn’t look up stores just now. Try again."}
         {status === "done" && stores.length === 0 && "No stores found near that ZIP code."}
         {saveFailed && "That didn’t save. Try again."}

@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import type { ReactElement } from "react";
+import { useStoreSetup } from "@/components/StoreSetup";
 import type { Household } from "@/lib/db/rows";
 import type { Person } from "@/lib/domain/types";
+import { krogerStore } from "@/lib/kroger/banner";
 import { headlineSales } from "@/lib/sales/dinners";
 import { salesLine, SALES_COPY } from "@/lib/sales/words";
 import { useStoreSales } from "./useStoreSales";
@@ -15,8 +17,9 @@ import { useStoreSales } from "./useStoreSales";
  */
 export function SalesLine({ household, people }: { household: Household; people: Person[] | null }): ReactElement | null {
   const view = useStoreSales(household, people);
+  const { cartChains } = useStoreSetup();
   if (view.state !== "ready" || !view.current) return null;
-  const text = salesLine(headlineSales(view.sales));
+  const text = salesLine(headlineSales(view.sales), krogerStore(household.kroger_location_name, cartChains).name);
   if (!text) return null;
   return (
     <div data-testid="sales-line" className="mt-2 flex min-h-11 items-center gap-2">

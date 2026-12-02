@@ -170,7 +170,7 @@ describe('short lines', () => {
 });
 
 describe('meterNote', () => {
-  const base = { drafted: 4, exact: true, pricing: false, unpriced: 0 };
+  const base = { drafted: 4, exact: true, pricing: false, unpriced: 0, storeName: 'Fred Meyer' };
   it.each<[string, Parameters<typeof meterNote>[0], string[]]>([
     ['product mode', base, ['With these 4 dinners. Fred Meyer prices today, whole packages.']],
     ['product mode, one', { ...base, drafted: 1 }, ['With this 1 dinner. Fred Meyer prices today, whole packages.']],
@@ -180,6 +180,7 @@ describe('meterNote', () => {
     ['pricing', { ...base, pricing: true, unpriced: 3 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', 'Getting Fred Meyer prices…']],
     ['unpriced', { ...base, unpriced: 3 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', '3 foods aren’t priced yet, so this is a little low.']],
     ['one unpriced', { ...base, unpriced: 1 }, ['With these 4 dinners. Fred Meyer prices today, whole packages.', '1 food isn’t priced yet, so this is a little low.']],
+    ['QFC household', { ...base, storeName: 'QFC', pricing: true }, ['With these 4 dinners. QFC prices today, whole packages.', 'Getting QFC prices…']],
   ])('%s', (_n, input, want) => {
     const got = meterNote(input);
     expect(got).toEqual(want);

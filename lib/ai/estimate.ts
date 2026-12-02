@@ -17,6 +17,8 @@ export interface EstimateContext {
   householdId: string;
   /** The household's chosen Fred Meyer store; with it, Fred Meyer items are priced from Kroger first. */
   krogerLocationId?: string | null;
+  /** What the household's Kroger store is called (Fred Meyer or QFC); the model prompt names it that way. */
+  storeName?: string;
   /**
    * The spend guard, taken once and only when the model is about to be asked (never for cached or Kroger
    * prices). Anything but 'ok' means the model is not asked; Kroger and cached prices still come.
@@ -152,7 +154,7 @@ export async function estimatePrices(
       task: 'estimate',
       schema: EstimateResultSchema,
       system:
-        `You estimate typical grocery shelf prices in Tacoma, Washington, USA at ${STORE_NAMES[store]}, in US cents. ` +
+        `You estimate typical grocery shelf prices in Tacoma, Washington, USA at ${store === 'fred_meyer' ? (ctx.storeName ?? STORE_NAMES.fred_meyer) : STORE_NAMES[store]}, in US cents. ` +
         'For each item return centsPerBase: the price of ONE base unit (one gram, one milliliter, or one item as given). ' +
         'Use ordinary non-sale prices; be realistic, not cheap.',
       onUsage: ctx.onUsage,

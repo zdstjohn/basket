@@ -192,7 +192,7 @@ describe("SalesScreen states", () => {
 describe("SalesScreen ready", () => {
   it("the store line, the thin line, the foods heading with its count, and the rule", async () => {
     await render();
-    expect(host.textContent).toContain(storeLine(hook.locationName, "2026-11-25", "2026-11-26"));
+    expect(host.textContent).toContain(storeLine(hook.locationName, "2026-11-25", "2026-11-26", ["FRED"]));
     expect(host.textContent).toContain("Fred Meyer · Tacoma-Sprague · prices checked Wednesday");
     expect(host.textContent).toContain(SALES_COPY.thin);
     expect(host.textContent).toContain("What’s on sale");

@@ -28,6 +28,8 @@ export function offerLine(o: Offer): string {
 
 type Props = {
   item: ListItem;
+  /** What the household's Kroger store is called. */
+  storeName: string;
   rec: Recommendation;
   /** The household's own search words for this food, if any. */
   searchTerm: string | null;
@@ -53,6 +55,7 @@ export function SwapSheet(props: Props) {
 }
 
 function SwapBody({
+  storeName,
   rec,
   searchTerm,
   usualUpc,
@@ -96,7 +99,7 @@ function SwapBody({
     <div className="flex flex-col gap-3 px-4 pb-4">
       <Loading label={busy ? "Loading" : ""} />
       {shown.options.length === 0 ? (
-        <p className="text-body text-ink">Nothing matched at your Fred Meyer. Try other words.</p>
+        <p className="text-body text-ink">Nothing matched at your {storeName}. Try other words.</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {shown.options.map((o) => {

@@ -13,12 +13,13 @@ import { setCategoryStore } from "@/lib/db/queries/list";
 import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { GROUPS } from "@/lib/list/groups";
-import { isStore, STORES, STORE_NAMES } from "@/lib/list/prices";
+import type { KrogerStore } from "@/lib/kroger/banner";
+import { isStore, STORES, storeLabel } from "@/lib/list/prices";
 
 type Group = (typeof GROUPS)[number];
 
 /** The store choices for one kind of food. Choosing saves and closes the sheet. */
-function StoreRows({ kind, current, onChoose }: { kind: string; current: Store; onChoose: (store: Store) => void }) {
+function StoreRows({ kind, current, kroger, onChoose }: { kind: string; current: Store; kroger: KrogerStore; onChoose: (store: Store) => void }) {
   const name = useId();
   const close = useSheetClose();
   return (
@@ -26,7 +27,7 @@ function StoreRows({ kind, current, onChoose }: { kind: string; current: Store; 
       <RadioRows
         label={kind}
         name={name}
-        options={STORES.map((s) => ({ value: s, label: STORE_NAMES[s] }))}
+        options={STORES.map((s) => ({ value: s, label: storeLabel(s, kroger) }))}
         value={current}
         onChange={(store) => {
           onChoose(store);
@@ -38,7 +39,8 @@ function StoreRows({ kind, current, onChoose }: { kind: string; current: Store; 
 }
 
 /** Which store each kind of food usually comes from. Single items can still be moved on the list. */
-export function StoresSection({ household }: { household: Household }) {
+/** `kroger` is the household's chosen Kroger store as the screen holds it now, so a new choice shows at once. */
+export function StoresSection({ household, kroger }: { household: Household; kroger: KrogerStore }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [chosen, setChosen] = useState<Record<string, unknown>>((household.category_store ?? {}) as Record<string, unknown>);
   const [error, setError] = useState(false);
@@ -82,7 +84,7 @@ export function StoresSection({ household }: { household: Household }) {
       <p className="text-small text-ink-soft">The shopping list sorts each kind of food to this store.</p>
       <ul className="divide-y divide-line">
         {GROUPS.map((g) => {
-          const store = STORE_NAMES[storeOf(g)];
+          const store = storeLabel(storeOf(g), kroger);
           return (
             <li key={g.id}>
               <button
@@ -114,7 +116,7 @@ export function StoresSection({ household }: { household: Household }) {
       {organicError && <ErrorBanner message="That didn’t save. Try again." />}
       {open && (
         <Sheet label={open.title} title={open.title} onClose={() => setOpen(null)}>
-          <StoreRows kind={open.title} current={storeOf(open)} onChoose={(s) => void choose(open.roles, s)} />
+          <StoreRows kind={open.title} current={storeOf(open)} kroger={kroger} onChoose={(s) => void choose(open.roles, s)} />
         </Sheet>
       )}
     </section>

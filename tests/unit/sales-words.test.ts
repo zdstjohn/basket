@@ -99,27 +99,30 @@ describe('savesWords', () => {
 
 describe('salesLine', () => {
   const of = (...foods: string[]): Sale[] => foods.map((food) => sale({ food }, { food }));
-  it('none', () => expect(salesLine([])).toBeNull());
-  it('one', () => expect(salesLine(of('eggs'))).toBe('On sale at Fred Meyer: eggs'));
-  it('two', () => expect(salesLine(of('eggs', 'milk'))).toBe('On sale at Fred Meyer: eggs, milk'));
-  it('three', () => expect(salesLine(of('eggs', 'milk', 'onions'))).toBe('On sale at Fred Meyer: eggs, milk and 1 more'));
+  it('none', () => expect(salesLine([], 'Fred Meyer')).toBeNull());
+  it('one', () => expect(salesLine(of('eggs'), 'Fred Meyer')).toBe('On sale at Fred Meyer: eggs'));
+  it('names a QFC household’s store', () => expect(salesLine(of('eggs'), 'QFC')).toBe('On sale at QFC: eggs'));
+  it('two', () => expect(salesLine(of('eggs', 'milk'), 'Fred Meyer')).toBe('On sale at Fred Meyer: eggs, milk'));
+  it('three', () => expect(salesLine(of('eggs', 'milk', 'onions'), 'Fred Meyer')).toBe('On sale at Fred Meyer: eggs, milk and 1 more'));
   it('eleven', () =>
-    expect(salesLine(of('eggs', 'milk', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'))).toBe('On sale at Fred Meyer: eggs, milk and 9 more'));
+    expect(salesLine(of('eggs', 'milk', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'), 'Fred Meyer')).toBe('On sale at Fred Meyer: eggs, milk and 9 more'));
 });
 
 describe('store, stale and offline lines', () => {
   it('names the place and the weekday', () =>
-    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-12-02', '2026-12-04')).toBe('Fred Meyer · Tacoma-Sprague · prices checked Wednesday'));
-  it('a name without the dash', () =>
-    expect(storeLine('Fred Meyer Tacoma-Sprague', '2026-12-02', '2026-12-04')).toBe('Fred Meyer · Tacoma-Sprague · prices checked Wednesday'));
+    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-12-02', '2026-12-04', ['FRED'])).toBe('Fred Meyer · Tacoma-Sprague · prices checked Wednesday'));
+  it('a QFC store', () =>
+    expect(storeLine('QFC - Tacoma Proctor', '2026-12-02', '2026-12-04', ['FRED'])).toBe('QFC · Tacoma Proctor · prices checked Wednesday'));
+  it('a name without the dash is taken whole', () =>
+    expect(storeLine('Fred Meyer Tacoma-Sprague', '2026-12-02', '2026-12-04', ['FRED'])).toBe('Fred Meyer Tacoma-Sprague · prices checked Wednesday'));
   it('checked today: still the weekday', () =>
-    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-12-02', '2026-12-02')).toBe('Fred Meyer · Tacoma-Sprague · prices checked Wednesday'));
+    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-12-02', '2026-12-02', ['FRED'])).toBe('Fred Meyer · Tacoma-Sprague · prices checked Wednesday'));
   it('six days old: the weekday', () =>
-    expect(storeLine(null, '2026-11-26', '2026-12-02')).toBe('Fred Meyer · prices checked Thursday'));
+    expect(storeLine(null, '2026-11-26', '2026-12-02', ['FRED'])).toBe('Fred Meyer · prices checked Thursday'));
   it('seven days old: the date', () =>
-    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-11-25', '2026-12-02')).toBe('Fred Meyer · Tacoma-Sprague · prices checked Nov 25'));
-  it('no name', () => expect(storeLine(null, '2026-12-02', '2026-12-04')).toBe('Fred Meyer · prices checked Wednesday'));
-  it('a name that is only "Fred Meyer"', () => expect(storeLine('Fred Meyer', '2026-12-02', '2026-12-04')).toBe('Fred Meyer · prices checked Wednesday'));
+    expect(storeLine('Fred Meyer - Tacoma-Sprague', '2026-11-25', '2026-12-02', ['FRED'])).toBe('Fred Meyer · Tacoma-Sprague · prices checked Nov 25'));
+  it('no name', () => expect(storeLine(null, '2026-12-02', '2026-12-04', ['FRED'])).toBe('Fred Meyer · prices checked Wednesday'));
+  it('a name that is only "Fred Meyer"', () => expect(storeLine('Fred Meyer', '2026-12-02', '2026-12-04', ['FRED'])).toBe('Fred Meyer · prices checked Wednesday'));
   it('stale', () => expect(staleLine('2026-11-18')).toBe('Prices were last checked Nov 18. They may have changed.'));
   it('offline', () => expect(offlineLine('2026-12-02', '2026-12-04')).toBe('You’re offline. These are the prices from Wednesday.'));
   it('offline, older', () => expect(offlineLine('2026-11-18', '2026-12-04')).toBe('You’re offline. These are the prices from Nov 18.'));

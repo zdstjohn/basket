@@ -94,7 +94,7 @@ async function expectBig(controls: Locator[]) {
 test("no store: the screen says to pick one, and This week has no sales line", async ({ page }) => {
   await createHousehold(page, "sales-nostore");
   await openSales(page);
-  await expect(page.getByText("Pick your Fred Meyer first.")).toBeVisible();
+  await expect(page.getByText("Pick your store first.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Household" })).toHaveAttribute("href", "/household");
   await page.goto("/week");
   await expect(dayRow(page, "sun")).toBeVisible();
