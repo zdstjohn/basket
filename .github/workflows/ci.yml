@@ -71,7 +71,7 @@ jobs:
         run: npx playwright test -c playwright.locked.config.ts
         env:
           CI: "true"
-      - name: e2e (no Instacart key: Safeway shows nowhere)
+      - name: "e2e (no Instacart key: Safeway shows nowhere)"
         if: matrix.shard == 1
         run: npx playwright test -c playwright.nokey.config.ts
         env:
