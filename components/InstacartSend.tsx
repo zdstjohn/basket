@@ -35,7 +35,7 @@ export function InstacartSend({ items, checked }: { items: ListItem[]; checked: 
       method="post"
       action="/api/instacart/list"
       target="_blank"
-      rel="noopener noreferrer"
+      rel="noopener"
       onSubmit={() => setOpened(true)}
       className="mb-2 flex flex-col items-start gap-2"
     >

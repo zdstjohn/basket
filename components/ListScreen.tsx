@@ -45,7 +45,7 @@ const IC_COPY: Record<string, string> = {
   unavailable: "Instacart didn’t answer. Nothing was sent. Try again in a minute.",
   refused: "Instacart couldn’t read this list. Nothing was sent.",
   busy: "Instacart is busy. Try again in a minute.",
-  slow: "Instacart is busy. Try again in a minute.",
+  slow: "Instacart didn’t answer in time. Try again in a moment.",
   empty: "Nothing to send to Instacart.",
 };
 

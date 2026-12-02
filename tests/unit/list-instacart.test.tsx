@@ -109,6 +109,12 @@ describe("ListScreen and Instacart", () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it("says a too-soon second tap was not answered in time, not that Instacart is busy", () => {
+    show(true, { initialStore: "safeway", ic: "slow" });
+    expect(count("Instacart didn’t answer in time. Try again in a moment.")).toBe(1);
+    expect(count(BUSY)).toBe(0);
+  });
+
   it("opens on the Safeway tab and shows the Instacart button there", () => {
     show(true, { initialStore: "safeway" });
     expect(host.querySelector('[aria-selected="true"]')?.textContent).toContain("Safeway");

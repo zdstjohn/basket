@@ -50,7 +50,7 @@ describe("InstacartSend", () => {
     expect(form().getAttribute("method")).toBe("post");
     expect(form().getAttribute("action")).toBe("/api/instacart/list");
     expect(form().getAttribute("target")).toBe("_blank");
-    expect(form().getAttribute("rel")).toBe("noopener noreferrer");
+    expect(form().getAttribute("rel")).toBe("noopener");
     expect(button().textContent).toBe("Shop on Instacart");
     expect(button().getAttribute("type")).toBe("submit");
   });
