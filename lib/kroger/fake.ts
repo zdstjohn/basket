@@ -11,6 +11,7 @@ import milk from '@/tests/fixtures/kroger/products-milk.json';
 import oliveOil from '@/tests/fixtures/kroger/products-olive-oil.json';
 import rolledOats from '@/tests/fixtures/kroger/products-rolled-oats.json';
 import saleBellPeppers from '@/tests/fixtures/kroger/products-sale-bell-peppers.json';
+import strips from '@/tests/fixtures/kroger/products-strips.json';
 import saleChickenThighs from '@/tests/fixtures/kroger/products-sale-chicken-thighs.json';
 import salePenne from '@/tests/fixtures/kroger/products-sale-penne.json';
 
@@ -25,6 +26,8 @@ const BY_KEYWORD: [string, unknown][] = [
   ['kosher salt', koshersalt],
   ['olive oil', oliveOil],
   ['honey', honey],
+  // A term whose words fit health and pharmacy products as well as food: the match must keep to the food.
+  ['strips', strips],
   // Prefer organic: a produce food and a pantry food, each with a dearer organic product.
   ['baby spinach', babySpinach],
   ['rolled oats', rolledOats],

@@ -1,5 +1,5 @@
 import type { Quantity } from "@/lib/domain/types";
-import { formatQuantity } from "@/lib/domain/units";
+import { countUnitWord, formatQuantity } from "@/lib/domain/units";
 
 /**
  * Straight quotes and apostrophes become curly; `3-4` gets an en dash; `...` becomes one character.
@@ -76,8 +76,7 @@ function pick(q: Quantity): { value: number; unit: string; plural: boolean } | n
 const plain = (n: number): string => n.toFixed(1).replace(/\.0$/, "");
 
 function pluralize(unit: string, value: number): string {
-  if (value <= 1) return unit;
-  return unit + (/(ch|sh|s|x|z)$/.test(unit) ? "es" : "s");
+  return countUnitWord(unit, value > 1);
 }
 
 /**

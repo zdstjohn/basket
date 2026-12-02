@@ -1125,6 +1125,16 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 - the sheet's two boxes and its dinner rows;
 - "On sale:" on cards;
 - the plan reason.
+**Phase (f) rollout list** (added by family phase (f) Task 8). Each of these is shot and checked in Butter and in Cast Iron:
+- the "Start cooking" button on the dinner's sheet;
+- Get ready;
+- a step with notes and lines;
+- the timer button, pills and done banner;
+- the no-steps screen in both forms;
+- the Ingredients, Set a timer, Add the steps and leave sheets;
+- the opening, offline and error states.
+
+Cook mode stays high-contrast and still in both looks: no photo, no motion beyond `bk-fade-in`.
 
 - [ ] **Step 1: Inventory.** From the seven `design.md` lists and the three legacy list files, write the table of what is left (file, phase, kind, owner stream) into the task report **before changing anything**. If it is more than about fifteen files, tell the controller: the work splits cleanly in two by folder (planning side and shopping-and-household side) and can run as two helpers with the same ownership rule as Streams A and B.
 - [ ] **Step 2: Add the screens** to `e2e/screens/later.ts` (with `setup` for states that need data: a cook-mode step with a timer running, a reminder permission denied, a plan draft, a sale list, a lunchbox with picks) and to `proof/shoot.spec.ts`'s state list.

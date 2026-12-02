@@ -128,5 +128,15 @@ async function precachePlan(match, page, assets, now) {
   const stale = !hit || !Number.isFinite(at) || now - at > PAGE_MAX_AGE_MS;
   return { page: stale || missing.length > 0, assets: missing };
 }
-if (typeof self !== "undefined") Object.assign(self, { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
-if (typeof module !== "undefined") module.exports = { offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };
+// The pages the worker keeps for no-signal use: the path itself only, never a look-alike.
+function savedPage(pathname) {
+  return pathname === "/list" || pathname === "/cook" ? pathname : null;
+}
+
+// The /cook navigation: the same weak-signal race as the list, and when it rejects (no network, nothing kept) the
+// fallback's answer. It never caches: the one kept /cook page is the one the precache message saved.
+function cookNavigation(network, saved, ms, sleep, early, fallback) {
+  return raceSaved(network, saved, ms, sleep, early).catch(() => fallback());
+}
+if (typeof self !== "undefined") Object.assign(self, { savedPage, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
+if (typeof module !== "undefined") module.exports = { savedPage, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };

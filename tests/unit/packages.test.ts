@@ -248,3 +248,33 @@ describe('packagesExact', () => {
     expect(packagesExact('chicken thighs', [{ amount: 2.4 * 453.59237, kind: 'mass', base: 'g' }], POUND)).toBeCloseTo(2.4, 9);
   });
 });
+
+describe('servings add nothing to what you buy', () => {
+  it('a line in servings is one pack of whatever matched, as for cloves', () => {
+    expect(packagesNeeded('pasta', [q(4, 'servings')], size('16 oz'))).toBe(packagesNeeded('pasta', [q(4, 'cloves')], size('16 oz')));
+    expect(packagesNeeded('parmesan', [q(4, 'servings')], size('8 oz'))).toBe(1);
+  });
+});
+
+describe('no automatic pick when nothing is relevant (prefer no match over a wrong match)', () => {
+  const [a, b, c] = upcs(1, 2, 3);
+  const none = [a, b, c].map((u, i) => withSize(u, '16 oz', 300 + i * 100, { relevant: false }));
+  const need = [q(8, 'oz')];
+  it('recommend picks nothing, so the row reads "No Fred Meyer match yet", but keeps the products to look through', () => {
+    const r = recommend('balsamic reduction', need, none);
+    expect(r.pick).toBeNull();
+    expect(r.cheapestUpc).toBeNull();
+    expect(r.options.map((o) => o.candidate.upc)).toEqual([a, b, c]);
+  });
+  it('a product the family chose themselves still wins', () => {
+    const r = recommend('balsamic reduction', need, none, { chosenUpc: b });
+    expect(r.pick?.candidate.upc).toBe(b);
+  });
+  it('one relevant product is picked as before', () => {
+    const r = recommend('balsamic reduction', need, [...none, withSize(upcs(4)[0], '16 oz', 900)]);
+    expect(r.pick?.candidate.upc).toBe(upcs(4)[0]);
+  });
+  it('a price is not worked out from a product that is not the food', () => {
+    expect(perBase('balsamic reduction', 'mass', none)).toBeNull();
+  });
+});

@@ -32,6 +32,9 @@ const WATER_MODIFIERS = new Set(['hot', 'boiling', 'lukewarm', 'ice']);
  * Flour tortillas, peanut butter, sesame oil and bell pepper are different foods, so they are not basics.
  */
 export function isBasic(food: string): boolean {
+  // "salt & pepper", "salt and pepper": an "and" or "&" join of basics is a basic. A comma qualifier is not a join.
+  const each = food.split(/\s*(?:&|\band\b)\s*/i).filter((p) => p.trim() !== '');
+  if (each.length > 1 && each.every(isBasic)) return true;
   const w = words(food);
   return BASIC_WORDS.some(
     (b) =>

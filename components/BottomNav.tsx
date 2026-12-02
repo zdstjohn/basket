@@ -14,9 +14,9 @@ const ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
-  // Add a meal, Plan my week, Use it up and the sales are full screens of their own: a close or back button and their own end.
+  // Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
   const own = ["/week/add", "/week/plan", "/week/use-up", "/week/sales"];
-  if (own.some((p) => pathname.startsWith(p))) return null;
+  if (own.some((p) => pathname.startsWith(p)) || pathname === "/cook") return null;
   return (
     <nav
       aria-label="Main"

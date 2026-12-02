@@ -39,6 +39,9 @@ const strict = [
   'lib/domain/sales.ts',
   ...sourceFiles('lib/sales'),
   ...sourceFiles('components/sales'),
+  // Cook mode adds no allergy copy of its own: it shows the meal's flags word for word.
+  ...sourceFiles('lib/cook'),
+  ...sourceFiles('components/cook'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 

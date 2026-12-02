@@ -7,6 +7,7 @@ import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
 import { leftoverFailure } from "@/components/leftovers/errors";
 import { NightPicker } from "@/components/leftovers/NightPicker";
 import { DislikeBox } from "@/components/flags/DislikeBox";
+import { StartCooking } from "@/components/cook/StartCooking";
 import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
 import { Sheet, useSheetClose } from "@/components/Sheet";
@@ -281,6 +282,7 @@ export function MealSheet({
             </Button>
           </div>
         )}
+        <StartCooking mealId={meal.id} nightId={weekMeal.id} />
         {meal.source_url && (
           <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className={`${quietLink} self-start`}>
             Open the full recipe

@@ -1,3 +1,4 @@
+import { COOK_KEY_PATTERN } from '@/lib/cook/store';
 import { LIST_KEY_PATTERN } from '@/lib/list/offline';
 
 /** The service worker's cache of the list page (see public/sw.js). */
@@ -5,7 +6,8 @@ export const SW_CACHE = 'basket-offline-v1';
 
 // Plan my week: the day's draft (plan:<household>:<week>) and the new-recipes count (basket:plan-new-count).
 // Store sales: the offline copy of the store's prices (basket:sales:<household>).
-const OWN_KEYS = [LIST_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/, /^basket:sales:/];
+// Cook mode: the opened recipe, the cook's place, the timers and typed steps (cook:, cook-place:, cook-timers, cook-steps:).
+const OWN_KEYS = [LIST_KEY_PATTERN, COOK_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/, /^basket:sales:/];
 
 interface Deps {
   storage?: Pick<Storage, 'key' | 'length' | 'removeItem'> | null;

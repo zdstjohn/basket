@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/db/types";
-import { getOrCreateWeek } from "../../lib/db/queries/weeks";
+import { getOrCreateWeek, setWeekMeal } from "../../lib/db/queries/weeks";
 import { tacos } from "../../lib/fixtures/tacos";
 import { PLAN_FACTS } from "../../lib/fixtures/plan";
 import type { CookMethod, Meal } from "../../lib/domain/types";
@@ -83,12 +83,12 @@ export async function seedPastDinner(
 
 /**
  * Saves these meals as favorites for the test user's household (the user's own session), with facts. Returns ids by name.
- * Time and method come from `PLAN_FACTS` unless given. The facts are marked checked, so the week never tries to read
+ * Time and method come from `PLAN_FACTS` unless given; `steps` and `sourceUrl` are left unset unless given. The facts are marked checked, so the week never tries to read
  * a page for them.
  */
 export async function seedFavorites(
   email: string,
-  meals: { meal: Meal; minutes?: number | null; method?: CookMethod | null; regular?: boolean }[],
+  meals: { meal: Meal; minutes?: number | null; method?: CookMethod | null; regular?: boolean; steps?: string[] | null; sourceUrl?: string | null }[],
 ): Promise<Record<string, string>> {
   const sb = await clientFor(email);
   const { data: household, error: hError } = await sb.from("households").select("id").single();
@@ -96,7 +96,7 @@ export async function seedFavorites(
   const { data, error } = await sb
     .from("meals")
     .insert(
-      meals.map(({ meal, minutes, method, regular }) => ({
+      meals.map(({ meal, minutes, method, regular, steps, sourceUrl }) => ({
         household_id: household.id,
         name: meal.name,
         base_servings: meal.baseServings,
@@ -108,9 +108,24 @@ export async function seedFavorites(
         total_minutes: minutes === undefined ? (PLAN_FACTS[meal.id]?.minutes ?? null) : minutes,
         method: method === undefined ? (PLAN_FACTS[meal.id]?.method ?? null) : method,
         facts_checked_at: new Date().toISOString(),
+        // Written only when given, so a meal seeded without them is the same row as before.
+        ...(steps !== undefined ? { steps } : {}),
+        ...(sourceUrl !== undefined ? { source_url: sourceUrl } : {}),
       })),
     )
     .select("id, name");
   if (error) throw new Error(error.message);
   return Object.fromEntries((data ?? []).map((r) => [r.name, r.id]));
+}
+
+/**
+ * Plans this meal as dinner on that day of this week, straight in the database with the test user's own session.
+ * `servingsOverride` is the night's own servings (a doubled night), or null for the usual amount.
+ */
+export async function planMeal(email: string, mealId: string, day: Day, servingsOverride: number | null = null): Promise<void> {
+  const sb = await clientFor(email);
+  const { data: household, error } = await sb.from("households").select("id, week_start, time_zone").single();
+  if (error) throw new Error(error.message);
+  const week = await getOrCreateWeek(sb, household.id, weekStartFor(new Date(), household.week_start as Day, household.time_zone));
+  await setWeekMeal(sb, week.id, day, "dinner", mealId, servingsOverride);
 }

@@ -1,4 +1,5 @@
 import { eachGrams, eachGramsKnown, gramsPerMl } from './density';
+import { isNonFoodCategory } from './non-food';
 import { isOrganic } from './organic';
 import type { Quantity } from './types';
 import { isVague } from './units';
@@ -15,6 +16,8 @@ export interface Candidate {
   imageUrl: string | null;
   relevant: boolean;
   inStock: boolean;
+  /** Kroger's categories for the product; missing on a search saved before they were kept. */
+  categories?: string[];
 }
 export interface Offer {
   candidate: Candidate;
@@ -39,7 +42,7 @@ const UNMATCHED_LIMIT = 3;
 const OPTIONS_LIMIT = 5;
 
 /** Count units that add nothing to what you buy. */
-const NOTHING = new Set(['clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks']);
+const NOTHING = new Set(['clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks', 'serving', 'servings']);
 /** Count units that are whole packages (singular or plural). */
 const CONTAINERS = new Set(
   ['can', 'jar', 'pack', 'package', 'bunch', 'head', 'bottle', 'bag', 'box', 'carton', 'loaf', 'container']
@@ -93,10 +96,14 @@ export function packagesNeeded(canonical: string, parts: Quantity[], size: Quant
   return clampCount(packagesExact(canonical, parts, size));
 }
 
-/** The candidates worth choosing among: the first five relevant ones, else the first three of all. */
+/**
+ * The candidates worth choosing among: the first five relevant ones, else the first three of all. A product filed
+ * under health, beauty, household or pharmacy is never among them: no match is better than that match.
+ */
 export function poolOf(candidates: Candidate[]): Candidate[] {
-  const relevant = candidates.filter((c) => c.relevant);
-  return relevant.length > 0 ? relevant.slice(0, MATCHED_LIMIT) : candidates.slice(0, UNMATCHED_LIMIT);
+  const food = candidates.filter((c) => !isNonFoodCategory(c.categories));
+  const relevant = food.filter((c) => c.relevant);
+  return relevant.length > 0 ? relevant.slice(0, MATCHED_LIMIT) : food.slice(0, UNMATCHED_LIMIT);
 }
 
 export function offerFor(canonical: string, parts: Quantity[], c: Candidate, count?: number | null): Offer {
@@ -140,7 +147,10 @@ export function recommend(
   const usualMissing = chosenUpc !== null && !chosen;
   if (offers.length === 0 && !chosen) return { pick: null, options: [], cheapestUpc: null, usualMissing };
 
-  let pick: Offer | null = offers[0] ?? null;
+  // Prefer no match over a wrong match: when no product has the food's words, nothing is picked for the family.
+  // The unmatched products stay as options to look through; a product the family chose is still theirs.
+  const guessed = !pool.some((c) => c.relevant);
+  let pick: Offer | null = guessed ? null : (offers[0] ?? null);
   let options = offers;
   if (chosen) {
     const existing = offers.find((o) => o.candidate.upc === chosen.upc);
@@ -151,6 +161,7 @@ export function recommend(
     }
   }
   options = options.slice(0, OPTIONS_LIMIT);
+  if (pick === null) return { pick: null, options, cheapestUpc: null, usualMissing };
   return { pick, options, cheapestUpc: [...options].sort(cheapest)[0]?.candidate.upc ?? null, usualMissing };
 }
 
@@ -162,6 +173,7 @@ export function perBase(
 ): { centsPerBase: number; candidate: Candidate } | null {
   let best: { centsPerBase: number; candidate: Candidate } | null = null;
   for (const c of poolOf(candidates)) {
+    if (!c.relevant) continue; // a price from a product that is not the food would be a wrong price
     const cents = c.promoCents ?? c.regularCents;
     if (!(cents > 0)) continue;
     const size = c.soldBy === 'WEIGHT' ? POUND : c.size;

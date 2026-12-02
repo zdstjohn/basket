@@ -2,17 +2,23 @@
 
 import { useEffect, useState } from "react";
 
+/** True when a worker message says this page was kept (the worker sends ok: false when it could not keep it). */
+export function isKeptMessage(data: unknown, page: string): boolean {
+  const d = data as { type?: unknown; page?: unknown; ok?: unknown } | null;
+  return !!d && d.type === "precached" && d.page === page && d.ok === true;
+}
+
 /**
- * Lets the shopping list open with no signal: a small service worker (public/sw.js) keeps the list page
+ * Lets the shopping list (or the cook page) open with no signal: a small service worker (public/sw.js) keeps that page
  * and its scripts. Returns true once they are saved. Only in production builds.
  */
-export function useOfflineShell(enabled: boolean): boolean {
+export function useOfflineShell(enabled: boolean, page: "/list" | "/cook" = "/list"): boolean {
   const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (!enabled || process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let alive = true;
     const onMessage = (e: MessageEvent) => {
-      if (alive && e.data?.type === "precached") setSaved(true);
+      if (alive && isKeptMessage(e.data, page)) setSaved(true);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
     navigator.serviceWorker
@@ -23,13 +29,13 @@ export function useOfflineShell(enabled: boolean): boolean {
           .getEntriesByType("resource")
           .map((r) => new URL(r.name).pathname)
           .filter((p) => p.startsWith("/_next/static/"));
-        reg.active?.postMessage({ type: "precache", page: "/list", assets: [...new Set(assets)] });
+        reg.active?.postMessage({ type: "precache", page, assets: [...new Set(assets)] });
       })
       .catch(() => {});
     return () => {
       alive = false;
       navigator.serviceWorker.removeEventListener("message", onMessage);
     };
-  }, [enabled]);
+  }, [enabled, page]);
   return saved;
 }

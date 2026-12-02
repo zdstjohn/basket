@@ -44,13 +44,15 @@ self.addEventListener("message", (event) => {
       const cache = await caches.open(CACHE);
       const ok = (p) => typeof p === "string" && p.startsWith("/");
       const assets = (data.assets || []).filter(ok);
-      const plan = ok(data.page) ? await self.precachePlan((p) => cache.match(p), data.page, assets, Date.now()) : { page: false, assets };
+      const plan = self.savedPage(data.page) ? await self.precachePlan((p) => cache.match(p), data.page, assets, Date.now()) : { page: false, assets };
       await Promise.all([
         ...plan.assets.map((p) => save(cache, p).catch(() => {})),
         ...(plan.page ? [savePage(cache, data.page).catch(() => {})] : []),
       ]);
       await trimStatic(cache, MAX_STATIC).catch(() => {});
-      if (event.source) event.source.postMessage({ type: "precached" });
+      // Say whether the page itself is kept now; the page only claims "saved" on ok.
+      const kept = self.savedPage(data.page) ? Boolean(await cache.match(data.page).catch(() => undefined)) : false;
+      if (event.source) event.source.postMessage({ type: "precached", page: data.page, ok: kept });
     })(),
   );
 });
@@ -81,6 +83,20 @@ self.addEventListener("fetch", (event) => {
           }),
       ),
     );
+    return;
+  }
+
+  // The cook page: the same weak-signal race as the list, but the network's answer is never put in the cache.
+  // The only /cook copy is the one the precache message saves (the plain /cook render).
+  if (req.mode === "navigate" && url.pathname === "/cook") {
+    const network = fetch(req);
+    const early = async () => self.savedForUser(await caches.match("/cook"), await self.signedInUsers(self.cookieStore));
+    const fallback = async () =>
+      (await self.offlineStart((p) => caches.match(p), PAGE, (to, status) => Response.redirect(to, status))) || Response.error();
+    event.respondWith(
+      self.cookNavigation(network, () => caches.match("/cook"), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)), early, fallback),
+    );
+    event.waitUntil(network.catch(() => {}));
     return;
   }
 

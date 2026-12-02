@@ -89,3 +89,24 @@ describe("servingsText and portionText", () => {
     expect(portionText(0.75)).toBe("0.75 of a portion");
   });
 });
+
+describe("quantityParts and <Qty> never make a plural unit plural twice", () => {
+  const count = (amount: number, countUnit: string): Quantity => ({ amount, kind: "count", base: "each", countUnit });
+  const parts = (x: Quantity) => {
+    const p = quantityParts(x);
+    return `${p.lead}${p.built ?? ""}${p.rest}`;
+  };
+  it.each([
+    [4, "servings", "4 servings"], [1, "servings", "1 serving"], [1, "serving", "1 serving"], [4, "serving", "4 servings"],
+    [3, "cups", "3 cups"], [1, "cups", "1 cup"], [3, "slices", "3 slices"], [1, "slices", "1 slice"],
+    [3, "cloves", "3 cloves"], [1, "cloves", "1 clove"], [2, "bunch", "2 bunches"], [1, "bunch", "1 bunch"],
+  ])("%s %s reads %s", (amount, unit, shown) => {
+    expect(parts(count(amount, unit))).toBe(shown);
+    expect(renderToStaticMarkup(createElement(Qty, { q: count(amount, unit) }))).toBe(shown);
+  });
+  it("holds for the units the app knows (cups, cloves, slices) as they arrive from a recipe line", () => {
+    for (const [unit, shown] of [["servings", "4 servings"], ["cups", "4 cups"], ["slices", "4 slices"], ["cloves", "4 cloves"]] as const) {
+      expect(renderToStaticMarkup(createElement(Qty, { q: toQuantity(4, unit) ?? count(4, unit) }))).toBe(shown);
+    }
+  });
+});

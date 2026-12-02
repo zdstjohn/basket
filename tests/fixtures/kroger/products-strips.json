@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "productId": "0003000000001",
+      "upc": "0003000000001",
+      "description": "Breathe Right Extra Strength Tan Nasal Strips",
+      "brand": "Breathe Right",
+      "categories": ["Health & Beauty"],
+      "images": [],
+      "items": [{ "itemId": "0003000000001", "size": "26 ct", "soldBy": "UNIT", "price": { "regular": 14.79, "promo": 0 } }]
+    },
+    {
+      "productId": "0003000000002",
+      "upc": "0003000000002",
+      "description": "Band-Aid Flexible Fabric Adhesive Strips",
+      "brand": "Band-Aid",
+      "categories": ["Pharmacy"],
+      "images": [],
+      "items": [{ "itemId": "0003000000002", "size": "30 ct", "soldBy": "UNIT", "price": { "regular": 6.49, "promo": 0 } }]
+    },
+    {
+      "productId": "0003000000003",
+      "upc": "0003000000003",
+      "description": "Kroger Hickory Smoked Bacon Strips",
+      "brand": "Kroger",
+      "categories": ["Meat & Seafood"],
+      "images": [],
+      "items": [{ "itemId": "0003000000003", "size": "16 oz", "soldBy": "UNIT", "price": { "regular": 6.99, "promo": 0 } }]
+    }
+  ]
+}
