@@ -117,6 +117,12 @@ describe("BottomNav", () => {
     render(<BottomNav />);
     expect(host.querySelector("nav")).toBeNull();
   });
+
+  it("is hidden on the sales", () => {
+    pathname = "/week/sales";
+    render(<BottomNav />);
+    expect(host.querySelector("nav")).toBeNull();
+  });
 });
 
 describe("globals.css safe areas", () => {

@@ -8,6 +8,7 @@ import { DAY_IDS, dayName } from '@/lib/week/format';
 export const SALES_COPY = {
   title: 'On sale this week',
   see: 'See',
+  seeLabel: 'See what’s on sale',
   dinners: 'Dinners from the sales',
   foods: 'What’s on sale',
   noDinners: 'None of your saved dinners use these. Tap a food to search with it.',

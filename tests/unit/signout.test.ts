@@ -30,6 +30,12 @@ describe("clearDeviceData", () => {
     expect([...s.data.keys()]).toEqual(["basket:look", "planner"]);
   });
 
+  it("removes the offline copy of the store's sales", async () => {
+    const s = storage(["basket:sales:h1", "basket:look", "sales"]);
+    await clearDeviceData({ storage: s, cacheStorage: null, worker: null });
+    expect([...s.data.keys()]).toEqual(["basket:look", "sales"]);
+  });
+
   it("deletes the saved page and tells the service worker to clear", async () => {
     const del = vi.fn(async () => true);
     const post = vi.fn();

@@ -38,6 +38,7 @@ const strict = [
   // Store sales: a sale line never sounds like a guarantee about a food.
   'lib/domain/sales.ts',
   ...sourceFiles('lib/sales'),
+  ...sourceFiles('components/sales'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
@@ -48,6 +49,7 @@ describe('allergy wording', () => {
     expect(strict).toEqual(
       expect.arrayContaining([
         'components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts', 'lib/sales/dinners.ts',
+        'lib/sales/view.ts', 'lib/sales/cache.ts', 'components/sales/SalesLine.tsx', 'components/sales/useStoreSales.ts',
       ]),
     );
   });

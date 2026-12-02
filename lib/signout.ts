@@ -4,7 +4,8 @@ import { LIST_KEY_PATTERN } from '@/lib/list/offline';
 export const SW_CACHE = 'basket-offline-v1';
 
 // Plan my week: the day's draft (plan:<household>:<week>) and the new-recipes count (basket:plan-new-count).
-const OWN_KEYS = [LIST_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/];
+// Store sales: the offline copy of the store's prices (basket:sales:<household>).
+const OWN_KEYS = [LIST_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/, /^basket:sales:/];
 
 interface Deps {
   storage?: Pick<Storage, 'key' | 'length' | 'removeItem'> | null;
