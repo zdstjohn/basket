@@ -35,6 +35,43 @@ describe('cook store', () => {
     expect(loadCook('z')).toBeNull();
   });
 
+  type Bag = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  it.each<[string, (o: Bag) => Bag]>([
+    ['a different meal id inside', (o) => ({ ...o, meal: { ...o.meal, id: 'other' } })],
+    ['steps that are not strings', (o) => ({ ...o, steps: [1, 2] })],
+    ['steps that are not a list', (o) => ({ ...o, steps: 'Brown it.' })],
+    ['totalMinutes as text', (o) => ({ ...o, totalMinutes: '30' })],
+    ['servingsOverride as text', (o) => ({ ...o, servingsOverride: 'four' })],
+    ['sourceUrl as a number', (o) => ({ ...o, sourceUrl: 3 })],
+    ['needsFacts missing', (o) => ({ ...o, needsFacts: undefined })],
+    ['baseServings as text', (o) => ({ ...o, meal: { ...o.meal, baseServings: '4' } })],
+    ['everyoneVegetarian missing', (o) => ({ ...o, meal: { ...o.meal, everyoneVegetarian: undefined } })],
+    ['an ingredient with no amount', (o) => ({ ...o, meal: { ...o.meal, ingredients: [{ canonical: 'beef', unit: 'lb', role: 'meat' }] } })],
+    ['an ingredient with an unknown role', (o) => ({ ...o, meal: { ...o.meal, ingredients: [{ canonical: 'beef', amount: 1, unit: 'lb', role: 'x' }] } })],
+    ['a bad vegSwap', (o) => ({ ...o, meal: { ...o.meal, vegSwap: { canonical: 'tofu' } } })],
+    ['a bad personChange', (o) => ({ ...o, meal: { ...o.meal, personChanges: [{ personId: 'p1' }] } })],
+    ['a person with no dislikes list', (o) => ({ ...o, people: [{ ...o.people[0], dislikes: undefined }] })],
+    ['a person with an odd diet', (o) => ({ ...o, people: [{ ...o.people[0], diet: 'keto' }] })],
+    ['a person with age as text', (o) => ({ ...o, people: [{ ...o.people[0], age: '38' }] })],
+    ['a person with bad allergies', (o) => ({ ...o, people: [{ ...o.people[0], allergies: [1] }] })],
+  ])('drops a snapshot with %s', (_name, bad) => {
+    localStorage.setItem('cook:m1', JSON.stringify({ savedAt: Date.now(), value: bad(JSON.parse(JSON.stringify(snap))) }));
+    expect(loadCook('m1')).toBeNull();
+  });
+
+  it('keeps a snapshot whose optional fields are present and well formed', () => {
+    const full: CookSnapshot = {
+      ...snap,
+      steps: null,
+      meal: { ...meal, vegSwap: { canonical: 'tofu', amountPerServing: 50, unit: 'g', role: 'veg_protein' }, personChanges: [{ personId: 'p1', food: 'beef', action: 'leave_out' }] },
+      people: [{ ...people[0], allergies: ['peanuts'] }],
+      servingsOverride: 6,
+      needsFacts: true,
+    };
+    expect(saveCook(full)).toBe(true);
+    expect(loadCook('m1')).toEqual(full);
+  });
+
   it('says when the recipe could not be kept', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('full');

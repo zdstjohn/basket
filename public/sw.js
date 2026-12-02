@@ -50,7 +50,9 @@ self.addEventListener("message", (event) => {
         ...(plan.page ? [savePage(cache, data.page).catch(() => {})] : []),
       ]);
       await trimStatic(cache, MAX_STATIC).catch(() => {});
-      if (event.source) event.source.postMessage({ type: "precached" });
+      // Say whether the page itself is kept now; the page only claims "saved" on ok.
+      const kept = self.savedPage(data.page) ? Boolean(await cache.match(data.page).catch(() => undefined)) : false;
+      if (event.source) event.source.postMessage({ type: "precached", page: data.page, ok: kept });
     })(),
   );
 });

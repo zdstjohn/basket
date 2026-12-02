@@ -25,18 +25,68 @@ const TIMERS_KEY = 'cook-timers';
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-function mealShaped(m: unknown): boolean {
-  return isObj(m) && typeof m.id === 'string' && typeof m.name === 'string' && typeof m.baseServings === 'number' && Array.isArray(m.ingredients);
+const isStr = (x: unknown): x is string => typeof x === 'string';
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const strArray = (x: unknown): boolean => Array.isArray(x) && x.every(isStr);
+const ROLES = ['meat', 'fish', 'veg_protein', 'produce', 'dairy', 'bakery', 'frozen', 'pantry', 'other'];
+const DIETS = ['none', 'vegetarian', 'vegan', 'pescatarian'];
+
+function vegSwapShaped(v: unknown): boolean {
+  return isObj(v) && isStr(v.canonical) && isNum(v.amountPerServing) && isStr(v.unit) && isStr(v.role) && ROLES.includes(v.role);
+}
+
+function ingredientShaped(l: unknown): boolean {
+  return isObj(l) && isStr(l.canonical) && isNum(l.amount) && isStr(l.unit) && isStr(l.role) && ROLES.includes(l.role) && (l.note === undefined || isStr(l.note));
+}
+
+function changeShaped(c: unknown): boolean {
+  return (
+    isObj(c) && isStr(c.personId) && isStr(c.food) && (c.action === 'leave_out' || c.action === 'swap') && (c.swap === undefined || vegSwapShaped(c.swap))
+  );
+}
+
+function mealShaped(m: unknown, mealId: string): boolean {
+  return (
+    isObj(m) &&
+    m.id === mealId &&
+    isStr(m.name) &&
+    isNum(m.baseServings) &&
+    Array.isArray(m.ingredients) &&
+    m.ingredients.every(ingredientShaped) &&
+    (m.vegSwap === null || vegSwapShaped(m.vegSwap)) &&
+    typeof m.everyoneVegetarian === 'boolean' &&
+    typeof m.isFavorite === 'boolean' &&
+    (m.personChanges === undefined || (Array.isArray(m.personChanges) && m.personChanges.every(changeShaped)))
+  );
+}
+
+function personShaped(x: unknown): boolean {
+  return (
+    isObj(x) &&
+    isStr(x.id) &&
+    isStr(x.name) &&
+    isNum(x.age) &&
+    isStr(x.diet) &&
+    DIETS.includes(x.diet) &&
+    isNum(x.appetite) &&
+    strArray(x.dislikes) &&
+    (x.allergies === undefined || strArray(x.allergies)) &&
+    (x.updatedAt === undefined || isStr(x.updatedAt))
+  );
 }
 
 function peopleShaped(p: unknown): boolean {
-  return Array.isArray(p) && p.every((x) => isObj(x) && typeof x.id === 'string' && typeof x.name === 'string');
+  return Array.isArray(p) && p.every(personShaped);
 }
+
+const orNull = (x: unknown, ok: (v: unknown) => boolean): boolean => x === null || ok(x);
 
 export function loadCook(mealId: string): CookSnapshot | null {
   try {
     const s = loadDraft<Record<string, unknown>>(`cook:${mealId}`);
-    if (!isObj(s) || s.v !== 1 || s.mealId !== mealId || !mealShaped(s.meal) || !peopleShaped(s.people)) return null;
+    if (!isObj(s) || s.v !== 1 || s.mealId !== mealId || !mealShaped(s.meal, mealId) || !peopleShaped(s.people)) return null;
+    if (!orNull(s.steps, strArray) || !orNull(s.totalMinutes, isNum) || !orNull(s.sourceUrl, isStr) || !orNull(s.sourceName, isStr)) return null;
+    if (!orNull(s.servingsOverride, isNum) || typeof s.needsFacts !== 'boolean') return null;
     return s as unknown as CookSnapshot;
   } catch {
     return null;
