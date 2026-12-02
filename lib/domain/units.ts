@@ -11,7 +11,7 @@ const ML_PER_QUART = 946.352946;
 const ML_PER_GALLON = 3785.411784;
 
 const MASS: Record<string, number> = {
-  g: 1, gram: 1, grams: 1,
+  g: 1, gr: 1, gram: 1, grams: 1,
   kg: 1000, kilogram: 1000, kilograms: 1000,
   oz: G_PER_OZ, ounce: G_PER_OZ, ounces: G_PER_OZ,
   lb: G_PER_LB, lbs: G_PER_LB, pound: G_PER_LB, pounds: G_PER_LB,
@@ -103,9 +103,18 @@ export function formatQuantity(q: Quantity): string {
     return `${num(q.amount / ML_PER_TSP)} tsp`;
   }
   if (!q.countUnit) return num(q.amount);
-  const unit = q.countUnit;
-  const suffix = q.amount === 1 ? '' : /(ch|sh|s|x|z)$/.test(unit) ? 'es' : 's';
-  return `${num(q.amount)} ${unit}${suffix}`;
+  return `${num(q.amount)} ${countWord(q.countUnit, q.amount)}`;
+}
+
+/** A unit already written in the plural ("servings", "cups", "slices") is not made plural twice. */
+const isPlural = (unit: string): boolean => /[^su]s$/.test(unit) && !/(ss|is)$/.test(unit);
+const singularUnit = (unit: string): string => (/(?:ch|sh|x|z|ss|o)es$/.test(unit) ? unit.slice(0, -2) : /ies$/.test(unit) ? `${unit.slice(0, -3)}y` : unit.slice(0, -1));
+
+/** "clove" or "cloves" for the number as shown: "1 serving", "4 servings", "2 bunches"; never "servingses". */
+function countWord(unit: string, amount: number): string {
+  const one = num(amount) === '1';
+  if (isPlural(unit)) return one ? singularUnit(unit) : unit;
+  return one ? unit : /(ch|sh|s|x|z)$/.test(unit) ? `${unit}es` : `${unit}s`;
 }
 
 /** Like toQuantity, but never drops a line: unknown units become a named count. */

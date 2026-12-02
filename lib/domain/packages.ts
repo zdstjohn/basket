@@ -1,4 +1,5 @@
 import { eachGrams, eachGramsKnown, gramsPerMl } from './density';
+import { isNonFoodCategory } from './non-food';
 import { isOrganic } from './organic';
 import type { Quantity } from './types';
 import { isVague } from './units';
@@ -15,6 +16,8 @@ export interface Candidate {
   imageUrl: string | null;
   relevant: boolean;
   inStock: boolean;
+  /** Kroger's categories for the product; missing on a search saved before they were kept. */
+  categories?: string[];
 }
 export interface Offer {
   candidate: Candidate;
@@ -38,7 +41,7 @@ const UNMATCHED_LIMIT = 3;
 const OPTIONS_LIMIT = 5;
 
 /** Count units that add nothing to what you buy. */
-const NOTHING = new Set(['clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks']);
+const NOTHING = new Set(['clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks', 'serving', 'servings']);
 /** Count units that are whole packages (singular or plural). */
 const CONTAINERS = new Set(
   ['can', 'jar', 'pack', 'package', 'bunch', 'head', 'bottle', 'bag', 'box', 'carton', 'loaf', 'container']
@@ -87,10 +90,14 @@ export function packagesNeeded(canonical: string, parts: Quantity[], size: Quant
   return clampCount(sum);
 }
 
-/** The candidates worth choosing among: the first five relevant ones, else the first three of all. */
+/**
+ * The candidates worth choosing among: the first five relevant ones, else the first three of all. A product filed
+ * under health, beauty, household or pharmacy is never among them: no match is better than that match.
+ */
 export function poolOf(candidates: Candidate[]): Candidate[] {
-  const relevant = candidates.filter((c) => c.relevant);
-  return relevant.length > 0 ? relevant.slice(0, MATCHED_LIMIT) : candidates.slice(0, UNMATCHED_LIMIT);
+  const food = candidates.filter((c) => !isNonFoodCategory(c.categories));
+  const relevant = food.filter((c) => c.relevant);
+  return relevant.length > 0 ? relevant.slice(0, MATCHED_LIMIT) : food.slice(0, UNMATCHED_LIMIT);
 }
 
 export function offerFor(canonical: string, parts: Quantity[], c: Candidate, count?: number | null): Offer {

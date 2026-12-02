@@ -1,5 +1,6 @@
 import 'server-only';
 import type { Candidate } from '@/lib/domain/packages';
+import { isNonFoodCategory } from '@/lib/domain/non-food';
 import { krogerImageUrl } from '@/lib/list/prices';
 import { fakeProductsResponse } from './fake';
 import { krogerGet } from './http';
@@ -10,6 +11,7 @@ export interface KrogerProduct {
   productId?: string;
   upc?: string;
   brand?: string;
+  categories?: string[];
   description?: string;
   images?: { perspective?: string; featured?: boolean; sizes?: { size?: string; url?: string }[] }[];
   items?: {
@@ -53,6 +55,8 @@ export function toCandidates(products: KrogerProduct[], term: string): Candidate
     if (out.length >= MAX_CANDIDATES) break;
     const upc = p.upc ?? p.productId ?? '';
     if (!p.description || !UPC.test(upc)) continue;
+    // Health, beauty, household and pharmacy products are not groceries: never a candidate for a list item.
+    if (isNonFoodCategory(p.categories)) continue;
     const item = (p.items ?? []).find((i) => (i.price?.regular ?? 0) > 0 || (i.price?.promo ?? 0) > 0);
     if (!item) continue;
     const promo = toCents(item.price?.promo);
@@ -69,6 +73,7 @@ export function toCandidates(products: KrogerProduct[], term: string): Candidate
       imageUrl: imageOf(p),
       relevant: hasEveryWord(p.description, term),
       inStock: item.inventory?.stockLevel !== 'TEMPORARILY_OUT_OF_STOCK',
+      ...(Array.isArray(p.categories) ? { categories: p.categories.filter((c): c is string => typeof c === 'string').slice(0, 5) } : {}),
     });
   }
   return out;

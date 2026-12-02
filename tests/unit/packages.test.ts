@@ -231,3 +231,10 @@ describe('recommend with preferOrganic', () => {
     expect(r.pick?.candidate.upc).toBe(plainUpc);
   });
 });
+
+describe('servings add nothing to what you buy', () => {
+  it('a line in servings is one pack of whatever matched, as for cloves', () => {
+    expect(packagesNeeded('pasta', [q(4, 'servings')], size('16 oz'))).toBe(packagesNeeded('pasta', [q(4, 'cloves')], size('16 oz')));
+    expect(packagesNeeded('parmesan', [q(4, 'servings')], size('8 oz'))).toBe(1);
+  });
+});

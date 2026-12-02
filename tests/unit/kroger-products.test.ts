@@ -11,6 +11,8 @@ vi.mock('@/lib/kroger/token', async (orig) => ({
 import { FAKE_SALE_STORE, fakeProductsResponse } from '@/lib/kroger/fake';
 import { findLocations } from '@/lib/kroger/locations';
 import { searchProducts, toCandidates } from '@/lib/kroger/products';
+import { isNonFoodCategory } from '@/lib/domain/non-food';
+import { perBase, poolOf, recommend } from '@/lib/domain/packages';
 
 const fetchMock = vi.fn();
 const reply = (body: unknown) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
@@ -130,5 +132,50 @@ describe('the fake sale store (Tacoma-Sprague)', () => {
     const plain = toCandidates(await searchProducts('boneless chicken thighs', '70100390'), 'chicken thighs');
     expect(plain[0]).toMatchObject({ upc: '0020000000001', promoCents: null });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a list item never matches a health, beauty, household or pharmacy product', () => {
+  const found = (term: string, relevance = term) =>
+    toCandidates(((fakeProductsResponse(term) as { data: Parameters<typeof toCandidates>[0] }).data), relevance);
+
+  it('the nasal strips the owner saw are not candidates for "into strips", or for "strips"', () => {
+    for (const food of ['into strips', 'strips']) {
+      const names = found('into strips', food).map((c) => c.name);
+      expect(names).not.toContain('Breathe Right Extra Strength Tan Nasal Strips');
+      expect(names).not.toContain('Band-Aid Flexible Fabric Adhesive Strips');
+    }
+  });
+
+  it('keeps the food the same search found', () => {
+    const c = found('bacon strips');
+    expect(c.map((x) => x.name)).toEqual(['Kroger Hickory Smoked Bacon Strips']);
+    expect(c[0].categories).toEqual(['Meat & Seafood']);
+  });
+
+  it('no match at all when the search found only non-food', () => {
+    const only = (fakeProductsResponse('strips') as { data: Parameters<typeof toCandidates>[0] }).data.slice(0, 2);
+    const c = toCandidates(only, 'strips');
+    expect(c).toEqual([]);
+    expect(recommend('strips', [], c).pick).toBeNull();
+  });
+
+  it('a search saved before categories were kept is still filtered once they are there, and never offered by the pool', () => {
+    const nasal = { ...found('strips', 'strips')[0], categories: ['Health & Beauty'] };
+    const bacon = found('bacon strips')[0];
+    expect(poolOf([nasal, bacon]).map((c) => c.name)).toEqual([bacon.name]);
+    expect(poolOf([nasal])).toEqual([]);
+    expect(perBase('strips', 'count', [nasal])).toBeNull();
+    expect(recommend('strips', [], [nasal]).pick).toBeNull();
+  });
+
+  it.each(['Health & Beauty', 'Personal Care', 'Pharmacy', 'Household', 'Cleaning Products', 'Vitamins', 'Pet Care', 'Baby Care & Beauty'])(
+    '%s is not food',
+    (category) => {
+      expect(isNonFoodCategory([category])).toBe(true);
+    },
+  );
+  it.each(['Meat & Seafood', 'Produce', 'Dairy', 'Natural & Organic', 'Frozen', 'Baking Goods', 'Deli'])('%s is food', (category) => {
+    expect(isNonFoodCategory([category])).toBe(false);
   });
 });

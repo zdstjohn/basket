@@ -6,6 +6,7 @@ import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/fla
 import { cleanFacts, cleanMinutes, cleanSteps, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 import { matchFood } from '@/lib/domain/families';
+import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
 import { mealTag } from '@/lib/week/note';
 
 type Sb = SupabaseClient<Database>;
@@ -159,6 +160,11 @@ function factColumns(draft: { [K in keyof MealFacts]?: unknown }) {
 export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft): Promise<MealRow> {
   // A meal typed by hand can be stored as a draft with no lines yet, but never saved as a meal without one.
   if (!Array.isArray(draft.ingredients) || draft.ingredients.length === 0) throw new Error('A meal needs at least one ingredient');
+  // A name that is only prep words ("into strips") is never saved as a food: the line is dropped, and the rest is kept.
+  const ingredients = cleanLines(draft.ingredients);
+  if (ingredients.length === 0) throw new Error('A meal needs at least one ingredient');
+  const swapName = draft.vegSwap ? cleanFoodName(draft.vegSwap.canonical) : null;
+  const vegSwap = draft.vegSwap && swapName ? { ...draft.vegSwap, canonical: swapName } : null;
   // A change that names someone's allergy is dropped here, as setPersonChanges refuses it: an allergy is only warned about.
   const wanted = draft.personChanges ?? [];
   const rows = await allergiesOf(sb, wanted, householdId);
@@ -174,8 +180,8 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
       household_id: householdId,
       name: draft.name,
       base_servings: draft.baseServings,
-      ingredients: draft.ingredients as unknown as Database['public']['Tables']['meals']['Insert']['ingredients'],
-      veg_swap: draft.vegSwap as unknown as Database['public']['Tables']['meals']['Insert']['veg_swap'],
+      ingredients: ingredients as unknown as Database['public']['Tables']['meals']['Insert']['ingredients'],
+      veg_swap: vegSwap as unknown as Database['public']['Tables']['meals']['Insert']['veg_swap'],
       everyone_vegetarian: draft.everyoneVegetarian ?? false,
       is_favorite: draft.isFavorite,
       source_url: draft.sourceUrl,

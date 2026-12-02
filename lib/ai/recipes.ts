@@ -2,6 +2,7 @@ import 'server-only';
 import type { z } from 'zod';
 import type { IngredientLine, MealFacts, Person } from '@/lib/domain/types';
 import { cleanFacts, cookMethod } from '@/lib/domain/method';
+import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
 import { eatsRole } from '@/lib/domain/portions';
 import { fetchRecipePage } from '@/lib/recipes/import-url';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
@@ -52,6 +53,8 @@ const MAX_LINES = 60;
 const LINES_RULES =
   'You turn recipe ingredient text into structured grocery lines for a family meal planner. ' +
   'canonical: the plain grocery name, lowercase, singular-free of brands and prep words ("boneless chicken thighs", "yellow onion"). ' +
+  'The canonical is always the food itself, never how it is cut or served: "125 g pancetta, cut into strips" is "pancetta" ' +
+  '(note "cut into strips"), "some parmesan to serve" is "parmesan". Never use "into strips", "thinly sliced" or "to serve" as a canonical. ' +
   'amount and unit: the quantity as written for the whole recipe; use unit "each" for countable things. ' +
   'role: meat, fish, veg_protein (beans, tofu, lentils), produce, dairy, bakery, frozen, pantry or other. ' +
   'Put prep notes ("diced") in note. Skip water and optional garnishes.';
@@ -94,6 +97,13 @@ function swapRule(wanted: boolean): string {
 
 type Report = (e: UsageEvent) => void;
 
+/** The model's own words are checked in code: a swap named only by prep words is no swap. */
+function cleanSwap(swap: RecipeDraft['vegSwap']): RecipeDraft['vegSwap'] {
+  if (!swap) return swap;
+  const canonical = cleanFoodName(swap.canonical);
+  return canonical === null ? null : { ...swap, canonical };
+}
+
 const parseReporter = (report: Report | undefined) => (u: UsageReport) => report?.({ kind: 'parse', ...u });
 
 async function linesFromStrings(
@@ -107,7 +117,7 @@ async function linesFromStrings(
     prompt: strings.slice(0, MAX_LINES).join('\n'),
     onUsage: parseReporter(report),
   });
-  return r.object;
+  return { ingredients: cleanLines(r.object.ingredients), vegSwap: cleanSwap(r.object.vegSwap) };
 }
 
 async function swapForLines(
@@ -120,7 +130,7 @@ async function swapForLines(
     prompt: lines.map((l) => `${l.amount} ${l.unit} ${l.canonical} (${l.role})`).join('\n'),
     onUsage: parseReporter(report),
   });
-  return r.object.vegSwap;
+  return cleanSwap(r.object.vegSwap);
 }
 
 async function build(
@@ -133,7 +143,8 @@ async function build(
   let ingredients: IngredientLine[];
   let vegSwap: RecipeDraft['vegSwap'] = null;
   if (input.structured && input.structured.length > 0) {
-    ingredients = input.structured.slice(0, MAX_LINES);
+    ingredients = cleanLines(input.structured.slice(0, MAX_LINES));
+    if (ingredients.length === 0) throw new UnreadableError();
     if (wantSwap && hasMeatOrFish(ingredients)) {
       // A failed swap call (usage is already reported) must not lose the draft: the UI has a "no swap yet" state.
       vegSwap = await swapForLines(ingredients, report).catch(() => null);
@@ -141,6 +152,7 @@ async function build(
   } else {
     const r = await linesFromStrings(input.strings, wantSwap, report);
     ingredients = r.ingredients;
+    if (ingredients.length === 0) throw new UnreadableError();
     vegSwap = wantSwap && hasMeatOrFish(ingredients) ? r.vegSwap : null;
   }
   const parsed = RecipeDraftSchema.safeParse({
@@ -176,6 +188,13 @@ export async function draftFromOption(
 }
 
 type TextRecipe = z.infer<typeof TextRecipeSchema>;
+
+/** A pasted recipe with its names checked in code; one that is left with no food is unreadable. */
+function tidyRecipe(r: TextRecipe): TextRecipe {
+  const ingredients = cleanLines(r.ingredients);
+  if (ingredients.length === 0) throw new UnreadableError();
+  return { ...r, ingredients, vegSwap: cleanSwap(r.vegSwap) };
+}
 
 /**
  * A pasted whole recipe, read with its steps. A long recipe can run past the output limit; then it is read once
@@ -252,7 +271,7 @@ export async function draftFromText(
     );
   } else {
     const wantSwap = doesNotEatMeat(people);
-    const r = await readPastedRecipe(value, wantSwap, opts);
+    const r = tidyRecipe(await readPastedRecipe(value, wantSwap, opts));
     // The model is never asked for a rating, a count, likes, a method or anyone's changes: code sets them.
     const facts = cleanFacts({ steps: r.steps, totalMinutes: r.totalMinutes });
     draft = {

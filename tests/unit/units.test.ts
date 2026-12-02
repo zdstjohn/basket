@@ -195,3 +195,34 @@ describe('more unit spellings', () => {
     expect(quantityOrCount(1, 'sprigs.').countUnit).toBe('sprigs');
   });
 });
+
+describe('grams written "gr"', () => {
+  it('reads as grams and shows the way every mass shows, not as a unit of its own', () => {
+    expect(toQuantity(44, 'gr')).toMatchObject({ amount: 44, kind: 'mass', base: 'g' });
+    expect(toQuantity(44, 'grs')).toMatchObject({ amount: 44, kind: 'mass' });
+    expect(formatQuantity(quantityOrCount(44, 'gr'))).toBe('1.6 oz');
+    expect(formatQuantity(quantityOrCount(125, 'gr'))).toBe('4.4 oz');
+  });
+});
+
+describe('a unit already in the plural is not made plural twice', () => {
+  it.each([
+    [4, 'servings', '4 servings'],
+    [1, 'servings', '1 serving'],
+    [1, 'serving', '1 serving'],
+    [4, 'serving', '4 servings'],
+    [3, 'cups', '3 cups'],
+    [3, 'slices', '3 slices'],
+    [3, 'cloves', '3 cloves'],
+    [1, 'cloves', '1 clove'],
+    [2, 'bunch', '2 bunches'],
+    [2, 'large', '2 larges'],
+  ])('%s %s reads %s', (amount, unit, shown) => {
+    expect(formatQuantity({ amount, kind: 'count', base: 'each', countUnit: unit })).toBe(shown);
+  });
+  it('holds through quantityOrCount for units the app knows and ones it does not', () => {
+    for (const [unit, shown] of [['servings', '4 servings'], ['cups', '4 cups'], ['slices', '4 slices'], ['cloves', '4 cloves']] as const) {
+      expect(formatQuantity(quantityOrCount(4, unit))).toBe(shown);
+    }
+  });
+});
