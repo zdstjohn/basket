@@ -24,7 +24,7 @@ export function SalesLine({ household, people }: { household: Household; people:
       <Link
         href="/week/sales"
         aria-label={SALES_COPY.seeLabel}
-        className="inline-flex min-h-11 shrink-0 items-center px-2 text-small font-semibold text-ink no-underline bk-press"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-small font-semibold text-ink no-underline bk-press"
       >
         {SALES_COPY.see}
       </Link>
