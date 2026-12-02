@@ -4,6 +4,14 @@
 export const mainAction =
   "flex min-h-13 w-full items-center justify-center rounded-md bg-accent px-4 text-center text-body font-bold text-on-accent no-underline active:bg-accent-press bk-press";
 
+/** Cook mode's main action: as mainAction, but 64 px tall and heading-size words, for floury hands. */
+export const cookAction =
+  "flex min-h-16 w-full items-center justify-center rounded-md bg-accent px-4 text-center text-heading font-bold text-on-accent no-underline active:bg-accent-press bk-press";
+
+/** Cook mode's Back: as ghostButton, but 64 px tall and heading-size words. */
+export const cookBack =
+  "inline-flex min-h-16 items-center justify-center gap-2 rounded-md border border-line-strong bg-transparent px-3 py-2 text-center text-heading font-semibold text-ink no-underline bk-press";
+
 /** A quieter action beside or under the main one. Wraps rather than clips. */
 export const ghostButton =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-transparent px-3 py-2 text-center text-small font-semibold text-ink no-underline bk-press";
@@ -18,6 +26,9 @@ export const quietLink =
 
 export const textInput =
   "min-h-11 w-full rounded-sm border border-line-strong bg-surface px-3 text-body text-ink";
+
+/** The top of a full screen that has its own sticky bar: clears the status bar and notch. */
+export const screenTop = "pt-[var(--bk-safe-top)]";
 
 /** The class both pinned bars carry, so a toast can find the bar and rise above it. */
 export const BAR_CLASS = "bk-bar";
