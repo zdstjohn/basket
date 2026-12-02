@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(484);
+select plan(493);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1279,6 +1279,7 @@ select is((select prep_done from public.week_meals where id = pg_temp.id('WM_TOD
 update public.week_meals set meal_id = pg_temp.id('MP'), servings_override = null where id = pg_temp.id('WM_TODAY');
 select throws_ok($q$update public.week_meals set prep_done = '{Bad!}' where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 a direct write of a bad prep id is refused');
 select throws_ok($q$update public.week_meals set prep_done = '{soak,""}' where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 a direct write of an empty prep id is refused');
+select throws_ok($q$update public.week_meals set prep_done = '{soak,NULL}' where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 a direct write of a null prep id is refused');
 select throws_ok($q$update public.week_meals set prep_done = (select array_agg('x' || g) from generate_series(1, 41) g) where id = pg_temp.id('WM_TODAY')$q$, '23514', null, '0024 more than 40 done marks are refused');
 select is(public.prep_mark(pg_temp.id('WM_TODAY'), 'soak', true), array['soak'], '0024 A marks soak done on the restored dinner');
 reset role;
@@ -1387,8 +1388,13 @@ select is(public.reminders_claim(pg_temp.kv('TR1'), pg_temp.id('UA'), array['ab'
 select ok(public.reminders_claim(repeat('d', 64), pg_temp.id('UA'), array['evening:2026-12-04:x']) = '{}'::text[]
           and public.reminders_claim(pg_temp.kv('TB1'), pg_temp.id('UA'), array['evening:2026-12-04:x']) = '{}'::text[],
           '0024 a wrong or basket token claims nothing');
+select is(public.reminders_claim(pg_temp.kv('TR1'), '99999999-0000-4000-8000-000000000099', array['evening:2026-12-04:x']), '{}'::text[], '0024 a key for an unknown person claims nothing');
 
 -- reminders_report
+select is(public.reminders_report(pg_temp.kv('TB1'), '{}', array[pg_temp.kv('EP_C')]), 0, '0024 a basket token cannot report');
+select is(public.reminders_report(pg_temp.kv('TR2'), '{}', array[pg_temp.kv('EP_C')]), 0, '0024 an unclaimed token cannot report');
+select is(public.reminders_report(pg_temp.kv('TR1'), (select array_agg('https://fcm.googleapis.com/fcm/send/n-' || g) from generate_series(1, 501) g), array[pg_temp.kv('EP_C')]), 0, '0024 more than 500 working phones report nothing');
+select is(public.reminders_report(pg_temp.kv('TR1'), '{}', array[pg_temp.kv('EP_C')] || (select array_agg('https://fcm.googleapis.com/fcm/send/n-' || g) from generate_series(1, 500) g)), 0, '0024 more than 500 gone phones report nothing');
 select is(public.reminders_report(pg_temp.kv('TR1'), array[pg_temp.kv('EP_A')], array[pg_temp.kv('EP_C')]), 1, '0024 reminders_report removes one gone phone');
 select is(public.reminders_report(repeat('d', 64), array[pg_temp.kv('EP_A')], array[pg_temp.kv('EP_A')]), 0, '0024 reminders_report does nothing for a wrong token');
 reset role;
@@ -1444,6 +1450,17 @@ select ok((select bool_and(has_function_privilege('anon', f, 'execute') and not 
            from unnest(array['public.reminders_material(text)', 'public.reminders_claim(text,uuid,text[])',
                              'public.reminders_report(text,text[],text[])']) f),
           '0024 the three cron functions are callable by anon only');
+select ok(not exists (select 1
+                      from unnest(array['public.reminders_material(text)', 'public.reminders_claim(text,uuid,text[])',
+                                        'public.reminders_report(text,text[],text[])', 'public.reminders_tick()',
+                                        'public.prep_mark(uuid,text,boolean)', 'public.push_test_allowed()',
+                                        'public.week_meals_prep_reset()', 'public.push_subscriptions_cap()']) f
+                      where has_function_privilege('service_role', f, 'execute')),
+          '0024 the service role can call none of the new functions');
+select ok(not public.prep_ids_ok(array['soak', null]) and public.prep_ids_ok('{}') and public.prep_ids_ok(array['soak', 'x1']),
+          '0024 prep_ids_ok refuses a null element and accepts an empty or well-formed list');
+select ok((select prosrc like '%pg_advisory_xact_lock%' from pg_catalog.pg_proc where oid = 'public.push_subscriptions_cap()'::regprocedure),
+          '0024 the device cap takes a per-person lock, so two inserts at once cannot both pass it');
 select ok((select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')
                            and not has_function_privilege('public', f, 'execute'))
            from unnest(array['public.prep_mark(uuid,text,boolean)', 'public.push_test_allowed()']) f),

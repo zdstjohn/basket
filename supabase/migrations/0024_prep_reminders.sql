@@ -42,12 +42,12 @@ set local lock_timeout = '5s';
 -- Columns
 -- ---------------------------------------------------------------------------
 
--- True when every element is a short lower-case id (a prep step's id). Runs as the writer in week_meals' check, so its
+-- True when every element is a short lower-case id (a prep step's id); a null element is not. Runs as the writer in week_meals' check, so its
 -- default execute grant stays.
 create or replace function public.prep_ids_ok(a text[]) returns boolean
 language sql immutable set search_path = ''
 as $$
-  select coalesce(bool_and(x ~ '^[a-z0-9]{1,12}$'), true) from unnest(a) x;
+  select coalesce(bool_and(x is not null and x ~ '^[a-z0-9]{1,12}$'), true) from unnest(a) x;
 $$;
 
 alter table public.meals add column if not exists prep jsonb;
@@ -130,11 +130,13 @@ drop policy if exists push_subscriptions_delete on public.push_subscriptions;
 create policy push_subscriptions_delete on public.push_subscriptions
   for delete to authenticated using (user_id = (select auth.uid()));
 
--- At most 8 phones a person.
+-- At most 8 phones a person. The per-person advisory lock (held to the end of the transaction) makes two inserts at
+-- the same moment take turns, so the second one counts the first.
 create or replace function public.push_subscriptions_cap() returns trigger
 language plpgsql security invoker set search_path = ''
 as $$
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('push_subscriptions_cap:' || new.user_id::text, 0));
   if (select count(*) from public.push_subscriptions s where s.user_id = new.user_id) >= 8 then
     raise exception 'too_many_devices';
   end if;
@@ -405,6 +407,13 @@ grant execute on function public.prep_mark(uuid, text, boolean), public.push_tes
 -- Internal: nobody calls these through the API.
 revoke execute on function public.reminders_tick(), public.week_meals_prep_reset(), public.push_subscriptions_cap()
   from public, anon, authenticated;
+
+-- Nothing uses the service role (no service-role key anywhere in the app). prep_ids_ok keeps its default grants: the
+-- week_meals check runs it as whoever writes.
+revoke execute on function public.reminders_material(text), public.reminders_claim(text, uuid, text[]),
+  public.reminders_report(text, text[], text[]), public.reminders_tick(), public.prep_mark(uuid, text, boolean),
+  public.push_test_allowed(), public.week_meals_prep_reset(), public.push_subscriptions_cap()
+  from service_role;
 
 -- ---------------------------------------------------------------------------
 -- Job (pg_cron runs in UTC; cron.schedule replaces a job of the same name)
