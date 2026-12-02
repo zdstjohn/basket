@@ -2,11 +2,9 @@ import { sameAccount, type CartDiff, type CartLine, type CartSend, type Me } fro
 import type { ListItem } from '@/lib/domain/list';
 import type { Recommendation } from '@/lib/domain/packages';
 
-export const FRED_MEYER_CART_URL = 'https://www.fredmeyer.com/cart';
-
 /** Said when a send may or may not have reached the cart. The record of sends is the only memory of it. */
-export const SENT_CHECK_ADVICE =
-  "Basket couldn't confirm every item reached your Fred Meyer cart. Wait about 5 minutes and check the cart in the Fred Meyer app before sending again.";
+export const sentCheckAdvice = (name: string) =>
+  `Basket couldn't confirm every item reached your ${name} cart. Wait about 5 minutes and check the cart in the ${name} app before sending again.`;
 
 /**
  * The week's Fred Meyer items as cart lines. To-buy Fred Meyer items with a product pick become lines; those without one
@@ -120,7 +118,7 @@ export function sendPlan(lines: CartLine[], diff: CartDiff, again: boolean): { b
  * The newest send of this household that went to another Fred Meyer account (not failed), worded as their cart:
  * their items are not in mine, so filling mine as well would fill two carts. Null when there is none.
  */
-export function otherCartNote(sends: CartSend[], me: Me, timeZone: string): string | null {
+export function otherCartNote(sends: CartSend[], me: Me, timeZone: string, name: string): string | null {
   let last: CartSend | null = null;
   for (const s of sends) {
     if (s.status !== 'failed' && !sameAccount(s, me) && (!last || s.sentAt > last.sentAt)) last = s;
@@ -128,6 +126,6 @@ export function otherCartNote(sends: CartSend[], me: Me, timeZone: string): stri
   if (!last) return null;
   const at = sentAtText(last.sentAt, timeZone);
   return last.userId === me.userId
-    ? `This list was sent to a different Fred Meyer account at ${at}.`
-    : `Someone else in your family sent this list to their Fred Meyer cart at ${at}.`;
+    ? `This list was sent to a different ${name} account at ${at}.`
+    : `Someone else in your family sent this list to their ${name} cart at ${at}.`;
 }

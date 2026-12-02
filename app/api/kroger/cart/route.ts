@@ -6,6 +6,8 @@ import type { Database } from '@/lib/db/types';
 import { countCartSendsSince, insertPendingSend, listCartSends, listMatches, listLiveSendsSince, settleSend } from '@/lib/db/queries/kroger';
 import { cartDiff, type CartLine } from '@/lib/domain/cart';
 import { addToCart, KrogerAuth, KrogerLimited, KrogerNotAdded, KrogerUnsure } from '@/lib/kroger/cart';
+import { krogerStore } from '@/lib/kroger/banner';
+import { cartChains } from '@/lib/kroger/cart-chains';
 import { getUserAccess } from '@/lib/kroger/link';
 import { isCartConfigured } from '@/lib/kroger/oauth';
 
@@ -70,6 +72,11 @@ export async function POST(req: Request) {
   if (isResponse(ctx)) return ctx;
   const { sb, household } = ctx;
   if (!household.kroger_location_id) return fail('no_store', 409);
+  // A store the server cannot confirm a cart lands in gets no send. `no_store` is a code every older page already
+  // reads as "nothing was sent"; `reason` says why. Checked before anything reads a token or writes a record.
+  if (!krogerStore(household.kroger_location_name, cartChains()).canSendCart) {
+    return NextResponse.json({ error: 'no_store', reason: 'store_cannot_send' }, { status: 409 });
+  }
   if (!parsed.success) return fail('bad_request', 400);
   const body = parsed.data;
   if (!isCartConfigured()) return fail('not_configured', 503);

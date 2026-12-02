@@ -345,7 +345,7 @@ export function HouseholdScreen({
                 </li>
               );
             })}
-            {(cartEnabled || connected) && (
+            {((cartEnabled && kroger.canSendCart) || connected) && (
               <li>
                 <Row
                   title={`${kroger.name} account`}

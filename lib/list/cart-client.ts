@@ -7,7 +7,7 @@ export type SendResult =
   | { ok: false; reason: 'not_connected' | 'already_sent' | 'already_sending' | 'rejected' | 'too_many' | 'busy' | 'allowance_spent' | 'failed' | 'no_answer' };
 
 /** The codes the route returns only before it sends anything to Fred Meyer, so nothing can have been added. */
-const NOTHING_SENT = new Set(['bad_request', 'unknown_product', 'no_store', 'not_configured', 'unavailable', 'save_failed', 'forbidden']);
+const NOTHING_SENT = new Set(['bad_request', 'unknown_product', 'no_store', 'store_cannot_send', 'not_configured', 'unavailable', 'save_failed', 'forbidden']);
 
 const isNamed = (r: unknown): r is { key: string; name: string } =>
   typeof r === 'object' && r !== null && typeof (r as { key?: unknown }).key === 'string' && typeof (r as { name?: unknown }).name === 'string';

@@ -4,7 +4,14 @@ const getUser = vi.fn();
 vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser } }) }));
 const saveLink = vi.fn();
 const deleteLink = vi.fn();
-vi.mock('@/lib/kroger/link', () => ({ saveLink: (...a: unknown[]) => saveLink(...a), deleteLink: (...a: unknown[]) => deleteLink(...a) }));
+const linkStatus = vi.fn();
+vi.mock('@/lib/kroger/link', () => ({
+  saveLink: (...a: unknown[]) => saveLink(...a),
+  deleteLink: (...a: unknown[]) => deleteLink(...a),
+  linkStatus: (...a: unknown[]) => linkStatus(...a),
+}));
+const getMyHousehold = vi.fn();
+vi.mock('@/lib/db/queries/household', () => ({ getMyHousehold: (...a: unknown[]) => getMyHousehold(...a) }));
 const exchangeCode = vi.fn();
 const fetchProfileId = vi.fn();
 vi.mock('@/lib/kroger/oauth', async (orig) => ({
@@ -35,6 +42,8 @@ const good = { state: 'STATE', verifier: 'VERIFIER', next: '/household', uid: 'u
 let errors: unknown[][];
 beforeEach(() => {
   getUser.mockResolvedValue({ data: { user: ME } });
+  linkStatus.mockReset().mockResolvedValue({ connected: false, profileId: null });
+  getMyHousehold.mockReset().mockResolvedValue({ id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'Fred Meyer - Tacoma-Sprague' });
   saveLink.mockReset().mockResolvedValue(undefined);
   deleteLink.mockReset().mockResolvedValue(undefined);
   exchangeCode.mockReset().mockResolvedValue({ access: 'tok-a', refresh: 'tok-r', accessExp: 1 });
@@ -86,6 +95,27 @@ describe('GET /api/kroger/connect', () => {
     expect(payload.next).toBe('/household');
     expect(to.searchParams.get('code_challenge')).toBeTruthy();
     expect(to.searchParams.get('code_challenge')).not.toBe(payload.verifier);
+  });
+  it('sends a QFC household that is not connected to /household, with no Kroger sign-in', async () => {
+    getMyHousehold.mockResolvedValue({ id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'QFC - Tacoma Proctor' });
+    const res = await connect(new Request(`${ORIGIN}/api/kroger/connect?next=/list/review`));
+    expect(res.status).toBe(303);
+    expect(loc(res).pathname).toBe('/household');
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(res.headers.get('location')).not.toContain('kroger.com');
+  });
+  it('lets a QFC household that is already connected sign in again', async () => {
+    getMyHousehold.mockResolvedValue({ id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'QFC - Tacoma Proctor' });
+    linkStatus.mockResolvedValue({ connected: true, profileId: 'p' });
+    const res = await connect(new Request(`${ORIGIN}/api/kroger/connect?next=/household`));
+    expect(res.status).toBe(302);
+    expect(loc(res).hostname).toBe('api.kroger.com');
+  });
+  it('lets a QFC household connect once QFC is a cart chain', async () => {
+    vi.stubEnv('KROGER_CART_CHAINS', 'FRED,QFC');
+    getMyHousehold.mockResolvedValue({ id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'QFC - Tacoma Proctor' });
+    const res = await connect(new Request(`${ORIGIN}/api/kroger/connect?next=/household`));
+    expect(res.status).toBe(302);
   });
   it('is not Secure over plain http (local dev)', async () => {
     const res = await connect(new Request('http://localhost:3000/api/kroger/connect?next=/household'));

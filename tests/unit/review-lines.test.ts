@@ -3,13 +3,12 @@ import type { ListItem } from '@/lib/domain/list';
 import { cartDiff, type CartSend } from '@/lib/domain/cart';
 import type { Offer, Recommendation } from '@/lib/domain/packages';
 import {
-  FRED_MEYER_CART_URL,
   lastSendNote,
   otherCartNote,
   resendScope,
   sendPlan,
   reviewLines,
-  SENT_CHECK_ADVICE,
+  sentCheckAdvice,
   sentAtText,
 } from '@/lib/list/review';
 
@@ -127,10 +126,11 @@ describe('resendScope', () => {
 
 describe('constants', () => {
   it('points at the Fred Meyer cart and tells the family to wait before sending again', () => {
-    expect(FRED_MEYER_CART_URL).toBe('https://www.fredmeyer.com/cart');
-    expect(SENT_CHECK_ADVICE).toBe(
+    expect(sentCheckAdvice('Fred Meyer')).toBe(
       "Basket couldn't confirm every item reached your Fred Meyer cart. Wait about 5 minutes and check the cart in the Fred Meyer app before sending again.",
     );
+    expect(sentCheckAdvice('QFC')).toContain('your QFC cart');
+    expect(sentCheckAdvice('QFC')).not.toContain('Fred Meyer');
   });
 });
 
@@ -174,19 +174,22 @@ describe('sendPlan', () => {
 describe('otherCartNote', () => {
   const me = { userId: 'me', profileId: 'p-me' };
   it('is null when every send went to my account, or none did', () => {
-    expect(otherCartNote([], me, 'UTC')).toBeNull();
-    expect(otherCartNote([send({ profileId: 'p-me' })], me, 'UTC')).toBeNull();
+    expect(otherCartNote([], me, 'UTC', 'Fred Meyer')).toBeNull();
+    expect(otherCartNote([send({ profileId: 'p-me' })], me, 'UTC', 'Fred Meyer')).toBeNull();
   });
   it('says someone else sent it to their own cart', () => {
-    expect(otherCartNote([send({ userId: 'other', profileId: 'p-x' })], me, 'America/Los_Angeles')).toBe(
+    expect(otherCartNote([send({ userId: 'other', profileId: 'p-x' })], me, 'America/Los_Angeles', 'Fred Meyer')).toBe(
       'Someone else in your family sent this list to their Fred Meyer cart at 3:05 pm on Thursday.',
     );
+  });
+  it('names the chosen store', () => {
+    expect(otherCartNote([send({ userId: 'other', profileId: 'p-x' })], me, 'UTC', 'QFC')).toContain('their QFC cart');
   });
   it('ignores failed sends and takes the newest', () => {
     const sends = [
       send({ id: 'a', userId: 'o1', profileId: 'p1', sentAt: '2026-11-25T23:05:00.000Z' }),
       send({ id: 'b', userId: 'o2', profileId: 'p2', sentAt: '2026-11-27T23:05:00.000Z', status: 'failed' }),
     ];
-    expect(otherCartNote(sends, me, 'UTC')).toBe('Someone else in your family sent this list to their Fred Meyer cart at 11:05 pm on Wednesday.');
+    expect(otherCartNote(sends, me, 'UTC', 'Fred Meyer')).toBe('Someone else in your family sent this list to their Fred Meyer cart at 11:05 pm on Wednesday.');
   });
 });

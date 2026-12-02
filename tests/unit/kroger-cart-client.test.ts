@@ -23,6 +23,10 @@ describe('sendCart', () => {
     expect(await sendCart(body)).toEqual({ ok: false, reason: 'already_sending' });
     answer(409, { error: 'no_store' });
     expect(await sendCart(body)).toEqual({ ok: false, reason: 'failed' });
+    answer(409, { error: 'store_cannot_send' });
+    expect(await sendCart(body)).toEqual({ ok: false, reason: 'failed' });
+    answer(409, { error: 'no_store', reason: 'store_cannot_send' });
+    expect(await sendCart(body)).toEqual({ ok: false, reason: 'failed' });
   });
   it('maps the other statuses', async () => {
     for (const [status, reason] of [[500, 'no_answer'], [503, 'no_answer'], [400, 'no_answer']] as const) {
@@ -39,7 +43,7 @@ describe('sendCart', () => {
     expect(await sendCart(body)).toEqual({ ok: false, reason: 'no_answer' });
   });
   it('says nothing was added only for the route\'s known pre-send codes', async () => {
-    for (const [status, error] of [[400, 'bad_request'], [400, 'unknown_product'], [409, 'no_store'], [503, 'not_configured'], [503, 'unavailable'], [500, 'save_failed'], [403, 'forbidden']] as const) {
+    for (const [status, error] of [[400, 'bad_request'], [400, 'unknown_product'], [409, 'no_store'], [409, 'store_cannot_send'], [503, 'not_configured'], [503, 'unavailable'], [500, 'save_failed'], [403, 'forbidden']] as const) {
       answer(status, { error });
       expect(await sendCart(body)).toEqual({ ok: false, reason: 'failed' });
     }

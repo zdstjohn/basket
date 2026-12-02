@@ -21,7 +21,7 @@ import { cartDiff, type CartLine, type CartSend, type Modality } from "@/lib/dom
 import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { sendCart } from "@/lib/list/cart-client";
-import { FRED_MEYER_CART_URL, lastSendNote, MAX_PER_PRODUCT, otherCartNote, resendScope, reviewLines, SENT_CHECK_ADVICE, sendPlan } from "@/lib/list/review";
+import { lastSendNote, MAX_PER_PRODUCT, otherCartNote, resendScope, reviewLines, sentCheckAdvice, sendPlan } from "@/lib/list/review";
 import { subscribeHousehold } from "@/lib/realtime";
 import { barAboveNav, ghostButton, mainAction, quietLink } from "@/lib/ui";
 import { useStoreSetup } from "@/components/StoreSetup";
@@ -45,7 +45,7 @@ type Outcome =
   | { kind: "failed" }
   | { kind: "no_answer" };
 
-/** A send to try again after an unsure one: only the lines Fred Meyer did not report as added. */
+/** A send to try again after an unsure one: only the lines the store did not report as added. */
 interface Retry {
   /** The lines on screen when it was made; a change to them (a count, a swap) drops the retry. */
   sig: string;
@@ -91,6 +91,8 @@ export function ReviewScreen({
   const week = useWeekId(household);
   const { cartChains } = useStoreSetup();
   const kroger = krogerStore(household.kroger_location_name, cartChains);
+  const name = kroger.name;
+  const checkAdvice = sentCheckAdvice(name);
   const list = useWeekList(household, week.id);
   const { items, products, totals, state } = list;
   const view = listView({ weekFailed: week.failed && week.id === null, error: list.error, loading: list.loading, itemCount: items.length });
@@ -265,11 +267,11 @@ export function ReviewScreen({
   };
 
   const note = sends ? lastSendNote(sends, me, household.time_zone) : null;
-  const otherNote = sends ? otherCartNote(sends, me, household.time_zone) : null;
+  const otherNote = sends ? otherCartNote(sends, me, household.time_zone, name) : null;
   const unsureNow = outcome?.kind === "unsure" || (diff?.unsure ?? false);
 
   const label = !connected
-    ? "Connect Fred Meyer first"
+    ? `Connect ${name} first`
     : sending
       ? "Adding…"
       : offline
@@ -280,7 +282,7 @@ export function ReviewScreen({
             : "Checking your cart…"
           : sendCount === 0
             ? "Nothing new to send"
-            : `Add ${plural(sendCount, "item", "items")} to my Fred Meyer cart`;
+            : `Add ${plural(sendCount, "item", "items")} to my ${name} cart`;
   const canSend = connected && cartEnabled && !sending && !offline && !!diff && sendCount > 0;
 
   const sectionTitle = "mb-1 mt-6 text-heading text-ink";
@@ -289,7 +291,7 @@ export function ReviewScreen({
 
   return (
     <section className="flex flex-1 flex-col">
-      <ScreenHeader title="Review your Fred Meyer cart" size="title" back={{ href: "/list", label: "Back to list" }} />
+      <ScreenHeader title={`Review your ${name} cart`} size="title" back={{ href: "/list", label: "Back to list" }} />
 
       <div className="bk-gutter flex flex-col gap-2">
         {fmNotice && <Banner>{fmNotices(kroger.name)[fmNotice]}</Banner>}
@@ -302,9 +304,9 @@ export function ReviewScreen({
       ) : !connected ? (
         <div className="bk-gutter mt-2 flex flex-col gap-2">
           <a href={CONNECT_HREF} className={mainAction}>
-            Connect Fred Meyer
+            Connect {name}
           </a>
-          <p className="text-small text-ink-soft">You’ll sign in on Fred Meyer’s own page. Basket never sees your password.</p>
+          <p className="text-small text-ink-soft">You’ll sign in on {name}’s own page. Basket never sees your password.</p>
         </div>
       ) : null}
 
@@ -359,17 +361,17 @@ export function ReviewScreen({
               )}
               {unsureNow && !unsureInResult && (
                 <div data-testid="unsure-note">
-                  <ErrorBanner message={SENT_CHECK_ADVICE} />
+                  <ErrorBanner message={checkAdvice} />
                 </div>
               )}
             </div>
 
-            {lines.length === 0 && unmatched.length === 0 && <p className="mt-4 text-body text-ink-soft">Nothing to buy at Fred Meyer this week.</p>}
+            {lines.length === 0 && unmatched.length === 0 && <p className="mt-4 text-body text-ink-soft">Nothing to buy at {name} this week.</p>}
 
             {diff && diff.toSend.length > 0 && (
               <div data-testid="to-send">
                 <h2 className={sectionTitle}>
-                  {diff.alreadySent.length > 0 || diff.toRemove.length > 0 || note ? "New since then" : "Your Fred Meyer cart"}
+                  {diff.alreadySent.length > 0 || diff.toRemove.length > 0 || note ? "New since then" : `Your ${name} cart`}
                 </h2>
                 <ul className="divide-y divide-line">{diff.toSend.map((l) => lineRow(lineByKey.get(l.key) ?? l))}</ul>
               </div>
@@ -392,7 +394,7 @@ export function ReviewScreen({
 
             {diff && diff.toRemove.length > 0 && (
               <div data-testid="to-remove">
-                <h2 className={sectionTitle}>Take these out in the Fred Meyer app</h2>
+                <h2 className={sectionTitle}>Take these out in the {name} app</h2>
                 <ul className="divide-y divide-line">
                   {diff.toRemove.map((r) => (
                     <li key={r.upc} className="flex min-h-13 items-center py-2 text-small text-ink">
@@ -427,7 +429,7 @@ export function ReviewScreen({
             )}
 
             <div className="mt-6 flex items-baseline justify-between gap-3 border-t border-line pt-3">
-              <p className="text-body text-ink">Fred Meyer total</p>
+              <p className="text-body text-ink">{name} total</p>
               <p data-testid="fm-total" className="bk-price whitespace-nowrap text-heading text-ink">
                 {formatMoney(fmTotal)}
               </p>
@@ -470,14 +472,14 @@ export function ReviewScreen({
                 <>
                   <Banner role={null} icon={Check}>
                     <span className="flex flex-col items-start">
-                      <span>Added. Check out in the Fred Meyer app.</span>
-                      <a href={FRED_MEYER_CART_URL} target="_blank" rel="noopener noreferrer" className={quietLink}>
-                        Open my Fred Meyer cart
+                      <span>Added. Check out in the {name} app.</span>
+                      <a href={kroger.cartUrl ?? undefined} target="_blank" rel="noopener noreferrer" className={quietLink}>
+                        Open my {name} cart
                         <Icon icon={ExternalLink} size={18} />
                       </a>
                     </span>
                   </Banner>
-                  {outcome.rejected.length > 0 && <ErrorBanner role={null} message={`Fred Meyer wouldn’t take: ${outcome.rejected.join(", ")}.`} />}
+                  {outcome.rejected.length > 0 && <ErrorBanner role={null} message={`${name} wouldn’t take: ${outcome.rejected.join(", ")}.`} />}
                 </>
               )}
               {outcome.kind === "unsure" && (
@@ -485,21 +487,21 @@ export function ReviewScreen({
                   role={null}
                   message={
                     outcome.rejected.length > 0
-                      ? `${SENT_CHECK_ADVICE} Not added: ${outcome.rejected.map((r) => r.name).join(", ")}.`
-                      : SENT_CHECK_ADVICE
+                      ? `${checkAdvice} Not added: ${outcome.rejected.map((r) => r.name).join(", ")}.`
+                      : checkAdvice
                   }
                 />
               )}
               {outcome.kind === "already_sending" && (
-                <Banner role={null}>A send for this list is already in progress. Wait a moment, then check the Fred Meyer app.</Banner>
+                <Banner role={null}>A send for this list is already in progress. Wait a moment, then check the {name} app.</Banner>
               )}
               {outcome.kind === "already_sent" && <Banner role={null}>Everything here is already in your cart.</Banner>}
-              {outcome.kind === "not_connected" && <ErrorBanner role={null} message="Connect Fred Meyer again." actionLabel="Connect Fred Meyer" onAction={connectAgain} />}
-              {outcome.kind === "rejected" && <ErrorBanner role={null} message="Fred Meyer wouldn’t take these items. Try swapping them." />}
+              {outcome.kind === "not_connected" && <ErrorBanner role={null} message={`Connect ${name} again.`} actionLabel={`Connect ${name}`} onAction={connectAgain} />}
+              {outcome.kind === "rejected" && <ErrorBanner role={null} message={`${name} wouldn’t take these items. Try swapping them.`} />}
               {outcome.kind === "too_many" && <ErrorBanner role={null} message="You’ve sent this list a lot today. Try again tomorrow." />}
-              {outcome.kind === "busy" && <ErrorBanner role={null} message="Fred Meyer is busy. Try again in a minute." />}
-              {outcome.kind === "allowance_spent" && <ErrorBanner role={null} message="Basket has looked up a lot of Fred Meyer prices today. Try again tomorrow." />}
-              {outcome.kind === "no_answer" && <ErrorBanner role={null} message={SENT_CHECK_ADVICE} />}
+              {outcome.kind === "busy" && <ErrorBanner role={null} message={`${name} is busy. Try again in a minute.`} />}
+              {outcome.kind === "allowance_spent" && <ErrorBanner role={null} message={`Basket has looked up a lot of ${name} prices today. Try again tomorrow.`} />}
+              {outcome.kind === "no_answer" && <ErrorBanner role={null} message={checkAdvice} />}
               {outcome.kind === "failed" && <ErrorBanner role={null} message="That didn’t go through. Nothing was added." />}
             </>
           )}
@@ -514,7 +516,7 @@ export function ReviewScreen({
         >
           {label}
         </button>
-        <p className="mt-2 text-label text-ink-soft">Basket never places an order. You check out at Fred Meyer.</p>
+        <p className="mt-2 text-label text-ink-soft">Basket never places an order. You check out at {name}.</p>
       </div>
 
       {asking === "over" && (
@@ -541,7 +543,7 @@ export function ReviewScreen({
       {asking === "again" && (
         <Sheet label="Send these again" title="Send these again" onClose={() => setAsking(null)}>
           <div className="flex flex-col gap-4 px-4 pb-4 pt-2">
-            <p className="text-body text-ink">This adds them a second time. Fred Meyer can’t tell Basket what’s already in your cart.</p>
+            <p className="text-body text-ink">This adds them a second time. {name} can’t tell Basket what’s already in your cart.</p>
             <div className="flex flex-col gap-2">
               <SheetCloseButton variant="main">Cancel</SheetCloseButton>
               <Button

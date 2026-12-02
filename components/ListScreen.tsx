@@ -337,10 +337,15 @@ export function ListScreen({ household }: { household: Household }) {
 
       <div className="mt-auto" />
       <div data-testid="list-bar" className={barAboveNav}>
-        {store === "fred_meyer" && productMode && reviewable > 0 && (
+        {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
           <ButtonLink variant="main" href="/list/review" className="mb-2">
             Review and send to {kroger.name}
           </ButtonLink>
+        )}
+        {store === "fred_meyer" && productMode && reviewable > 0 && !kroger.canSendCart && (
+          <p className="mb-2 text-small text-ink-soft">
+            Basket can’t send to a {kroger.name} cart yet. Shop this list in the {kroger.name} app or at the store.
+          </p>
         )}
         <BudgetSentence
           totalCents={totals.totalCents}

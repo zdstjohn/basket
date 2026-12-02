@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { ReviewScreen } from "@/components/ReviewScreen";
 import { createServerClient } from "@/lib/db/server";
 import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
+import { krogerStore } from "@/lib/kroger/banner";
+import { cartChains } from "@/lib/kroger/cart-chains";
 import { linkStatus } from "@/lib/kroger/link";
 import { isCartConfigured } from "@/lib/kroger/oauth";
 
@@ -18,6 +20,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   const household = await getMyHouseholdOnce();
   if (!household) redirect("/onboarding");
   if (!household.kroger_location_id) redirect("/list");
+  // A store Basket cannot send a cart to has no review screen: the list says so instead.
+  if (!krogerStore(household.kroger_location_name, cartChains()).canSendCart) redirect("/list");
 
   const cartEnabled = isCartConfigured();
   let link: { connected: boolean; profileId: string | null } = { connected: false, profileId: null };

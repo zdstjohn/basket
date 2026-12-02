@@ -174,6 +174,34 @@ describe('POST /api/kroger/cart', () => {
     expect((await res.json()).error).toBe('no_store');
   });
 
+  it('answers no_store, not a send, for a QFC household while QFC is not a cart chain', async () => {
+    setup({}, { id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'QFC - Tacoma Proctor' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await post(body());
+    vi.unstubAllGlobals();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'no_store', reason: 'store_cannot_send' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(getUserAccess).not.toHaveBeenCalled();
+    expect(addToCart).not.toHaveBeenCalled();
+    expect(w.sends).toHaveLength(0);
+    expect(w.log).toEqual([]);
+  });
+
+  it('sends for a QFC household once KROGER_CART_CHAINS includes QFC', async () => {
+    vi.stubEnv('KROGER_CART_CHAINS', 'FRED,QFC');
+    setup({}, { id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'QFC - Tacoma Proctor' });
+    const res = await post(body());
+    expect(res.status).toBe(200);
+    expect(addToCart).toHaveBeenCalledTimes(1);
+  });
+
+  it('still sends for a Fred Meyer household with the env unset', async () => {
+    setup({}, { id: 'h1', kroger_location_id: 'L1', kroger_location_name: 'Fred Meyer - Tacoma-Sprague' });
+    expect((await post(body())).status).toBe(200);
+  });
+
   it('400 for a bad body, and no row', async () => {
     const bad = [
       {},
