@@ -84,6 +84,51 @@ export type Database = {
           },
         ]
       }
+      basics: {
+        Row: {
+          created_at: string
+          days: string[]
+          household_id: string
+          id: string
+          person_id: string | null
+          picks: Json
+          slot: string
+        }
+        Insert: {
+          created_at?: string
+          days?: string[]
+          household_id: string
+          id?: string
+          person_id?: string | null
+          picks?: Json
+          slot: string
+        }
+        Update: {
+          created_at?: string
+          days?: string[]
+          household_id?: string
+          id?: string
+          person_id?: string | null
+          picks?: Json
+          slot?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "basics_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "basics_person_id_household_id_fkey"
+            columns: ["person_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id", "household_id"]
+          },
+        ]
+      }
       basket_misses: {
         Row: {
           food: string
@@ -1054,6 +1099,7 @@ export type Database = {
         Row: {
           busy_days: string[]
           created_at: string
+          days_off: string[]
           household_id: string
           id: string
           week_start: string
@@ -1061,6 +1107,7 @@ export type Database = {
         Insert: {
           busy_days?: string[]
           created_at?: string
+          days_off?: string[]
           household_id: string
           id?: string
           week_start: string
@@ -1068,6 +1115,7 @@ export type Database = {
         Update: {
           busy_days?: string[]
           created_at?: string
+          days_off?: string[]
           household_id?: string
           id?: string
           week_start?: string
