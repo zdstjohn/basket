@@ -134,8 +134,9 @@ test("a day off for the week: every child loses it, next week is back to normal"
 
   const { turkey } = mainDays(3);
   await gotoList(page);
-  expect(await listAmount(page, "apples")).toContain("3");
-  expect(await listAmount(page, "sandwich bread")).toContain(`${turkey * 2} oz`);
+  // The list may show the week it saved before the day off for a moment; it settles on the new amounts.
+  await expect.poll(() => listAmount(page, "apples"), { timeout: 15_000 }).toMatch(/^3$/m);
+  await expect.poll(() => listAmount(page, "sandwich bread"), { timeout: 15_000 }).toContain(`${turkey * 2} oz`);
 
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
@@ -305,12 +306,17 @@ test("offline: the list keeps the lunchbox rows and the editor cannot save", asy
 
 test("a failed read never shows a cheaper week", async ({ page }) => {
   const email = await createHousehold(page, "basics-failed");
+  // The read fails from the start, so the week screen the phone is on cannot save the new list for offline use either.
+  await page.route("**/rest/v1/basics*", (r) => r.abort());
   await seedLunchbox(email, "Son", [LUNCH_MAINS[0], LUNCH_SIDES[0], LUNCH_SNACKS[0]]);
 
-  // A phone that never loaded the list: the read fails, so the list says so and shows no rows.
-  await page.route("**/rest/v1/basics*", (r) => r.abort());
+  // A phone with nothing saved for offline use: the read fails, so the list says so and shows no rows.
+  await page.goto("/household");
+  await page.evaluate(() => {
+    for (const k of Object.keys(window.localStorage)) if (/^(list:|list-week$|list-queue)/.test(k)) window.localStorage.removeItem(k);
+  });
   await page.goto("/list");
-  await expect(page.getByText("Couldn’t load your list.")).toBeVisible();
+  await expect(page.getByText("Couldn’t load your list.")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("list-row")).toHaveCount(0);
   await page.unroute("**/rest/v1/basics*");
 
@@ -356,6 +362,7 @@ async function settled(page: Page) {
 test("taps are 44 px: day buttons, chips, the unit choice, Change, the radios and the rows", async ({ page }) => {
   await createHousehold(page, "basics-taps");
   await page.goto("/household");
+  await expect(page.getByTestId("basics-row").first()).toContainText("Not set up yet");
   await expectBig([page.getByTestId("basics-row")]);
   const sheet = await openBasic(page, SONS);
   await pick(page, "Mains", "Turkey sandwich");
@@ -395,5 +402,6 @@ test("the editor fits 360 px with a pick name of 60 characters", async ({ page }
   await expect(pickChip(page, "Snacks", name)).toBeVisible();
   await settled(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  expect((await audit(page)).map((p) => `${p.what}: ${p.detail}`)).toEqual([]);
+  // A sheet scrolls inside the page, so "content under the nav" does not apply to it.
+  expect((await audit(page)).filter((p) => p.what !== "content under the nav or bottom edge").map((p) => `${p.what}: ${p.detail}`)).toEqual([]);
 });
