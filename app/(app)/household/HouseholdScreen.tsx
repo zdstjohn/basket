@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { AlwaysHaveSection } from "@/components/household/AlwaysHaveSection";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { SignOutButton } from "@/components/household/SignOutButton";
+import { RemindersSection } from "@/components/household/RemindersSection";
 import { StaplesSection } from "@/components/household/StaplesSection";
 import { StoresSection } from "@/components/household/StoresSection";
 import { personLabel } from "@/lib/domain/flags";
@@ -312,6 +313,8 @@ export function HouseholdScreen({
           {saveFailed && <ErrorBanner message="That didn’t save." actionLabel="Retry" onAction={() => void saveBudget(saveFailed)} />}
           <div role="status">{justSaved && <Banner role={null}>Saved.</Banner>}</div>
         </section>
+
+        <RemindersSection household={household} />
 
         <StoresSection household={household} kroger={kroger} />
         <StaplesSection household={household} />
