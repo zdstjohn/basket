@@ -1134,6 +1134,12 @@ Runs when Streams A and B are empty and merged. What a phase added *inside* a fi
 - the Ingredients, Set a timer, Add the steps and leave sheets;
 - the opening, offline and error states.
 
+**Phase (h) rollout list** (added by family phase (h) Task 7). Each of these is checked in Butter and in Cast Iron:
+- the Household section "Breakfasts and lunches" and its rows, set up and not set up;
+- the editor sheet for breakfasts and for a lunchbox: days, chips, "Your own", the allergy lines and the standing labels line;
+- the This week card under the dinners, with and without a day off;
+- the "School days this week" sheet.
+
 Cook mode stays high-contrast and still in both looks: no photo, no motion beyond `bk-fade-in`.
 
 - [ ] **Step 1: Inventory.** From the seven `design.md` lists and the three legacy list files, write the table of what is left (file, phase, kind, owner stream) into the task report **before changing anything**. If it is more than about fifteen files, tell the controller: the work splits cleanly in two by folder (planning side and shopping-and-household side) and can run as two helpers with the same ownership rule as Streams A and B.
