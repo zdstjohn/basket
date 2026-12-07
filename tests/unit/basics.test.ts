@@ -60,7 +60,7 @@ it('puts the week together and drops a lunchbox whose child is gone', () => {
   const breakfast: Basic = { id: 'x', slot: 'breakfast', personId: null, days: school, picks: [p('cereal', 'main', [food('cereal', 1, 'cup', 'pantry')])] };
   const son = box([p('sandwich', 'main', [food('bread', 2, 'slice', 'bakery')])]);
   const gone: Basic = { ...son, id: 'g', personId: 'nobody' };
-  const got = weekBasics([breakfast, son, gone], familyOfFive, sunWeek, { daysOff: ['fri'], breakfastPlanned: ['mon'] }, (b) => b.slot);
+  const got = weekBasics([breakfast, son, gone], familyOfFive, sunWeek, { daysOff: ['fri'], breakfastPlanned: ['mon'], weekStart: '2026-12-07' }, (b) => b.slot);
   expect(got.planned.map((x) => [x.basic.id, x.days.length])).toEqual([['x', 4], ['b', 4]]);
   expect(total(got.lines, 'bread')).toBe(8);
   expect(total(got.lines, 'cereal')).toBeCloseTo(4 * 236.588 * 3.8, 0);   // cups are ml in a Quantity

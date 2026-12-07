@@ -160,7 +160,7 @@ export function weekBasics(
   basics: Basic[],
   people: Person[],
   weekDays: Day[],
-  o: { daysOff: Day[]; breakfastPlanned: Day[]; weekStart?: string },
+  o: { daysOff: Day[]; breakfastPlanned: Day[]; weekStart: string },
   sourceFor: (b: Basic, p: Person | null) => string,
 ): { lines: ScaledLine[]; planned: PlannedBasic[] } {
   const lines: ScaledLine[] = [];
@@ -172,7 +172,7 @@ export function weekBasics(
       if (!person || !isChild(person)) continue;
     }
     const days = activeDays(basic, weekDays, { daysOff: o.daysOff, replaced: basic.slot === 'breakfast' ? o.breakfastPlanned : [] });
-    const plan = planBasic(basic, days, (o.weekStart ? weekIndex(o.weekStart) : 0) * basic.days.length);
+    const plan = planBasic(basic, days, weekIndex(o.weekStart) * basic.days.length);
     planned.push({ basic, person, days, plan });
     lines.push(...basicLines(basic, plan, people, sourceFor(basic, person)));
   }
