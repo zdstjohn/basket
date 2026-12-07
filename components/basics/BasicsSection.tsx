@@ -2,23 +2,33 @@
 
 import { Backpack, ChevronRight, Soup } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BasicEditor } from "@/components/basics/BasicEditor";
 import { PickFlagLines } from "@/components/basics/PickFlagLines";
+import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
-import { listBasics } from "@/lib/db/queries/basics";
+import { listBasics, saveBasic } from "@/lib/db/queries/basics";
 import { listStaples } from "@/lib/db/queries/list";
 import { findWeek } from "@/lib/db/queries/weeks";
 import type { Household } from "@/lib/db/rows";
-import { isChild, type Basic, type BasicSlot } from "@/lib/domain/basics";
+import { cleanDays } from "@/lib/domain/busy";
+import { isChild, type Basic, type BasicSlot, type Pick } from "@/lib/domain/basics";
 import { personLabel } from "@/lib/domain/flags";
 import type { Person } from "@/lib/domain/types";
 import { daysOfWeek, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { subscribeHousehold } from "@/lib/realtime";
 import {
   BREAKFAST_ROW, LOAD_FAILED, NO_CHILDREN, SECTION_SUB, SECTION_TITLE, SET_UP, TRY_AGAIN,
-  basicAllergyLines, boxRow, rowSummary, whoFor,
+  basicAllergyLines, boxRow, editorIntro, rowSummary, whoFor,
 } from "@/lib/week/basics-copy";
+
+/** The editor inside its sheet, closing with the sheet's own exit. */
+function EditorInSheet(props: Omit<React.ComponentProps<typeof BasicEditor>, "onClose">) {
+  const close = useSheetClose();
+  return <BasicEditor {...props} onClose={close} />;
+}
 
 /** The usual breakfasts and each child's lunchbox, set up once. A row opens its editor through `onOpen`. */
 export function BasicsSection({
@@ -32,7 +42,11 @@ export function BasicsSection({
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [basics, setBasics] = useState<Basic[] | null>(null);
+  const [staples, setStaples] = useState<{ canonical: string; active: boolean }[]>([]);
+  const [daysOff, setDaysOff] = useState<Day[]>([]);
+  const [open, setOpen] = useState<{ slot: BasicSlot; person: Person | null } | null>(null);
   const [failed, setFailed] = useState(false);
+  const offline = useOffline();
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -40,9 +54,11 @@ export function BasicsSection({
     try {
       const weekStart = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
       // Read together, so no row opens before all three have arrived (staples and days off are the editor's).
-      const [b] = await Promise.all([listBasics(sb, household.id), listStaples(sb, household.id), findWeek(sb, household.id, weekStart)]);
+      const [b, st, week] = await Promise.all([listBasics(sb, household.id), listStaples(sb, household.id), findWeek(sb, household.id, weekStart)]);
       if (mine !== latest.current) return;
       setBasics(b);
+      setStaples(st);
+      setDaysOff(cleanDays(week?.days_off));
       setFailed(false);
     } catch {
       if (mine === latest.current) setFailed(true);
@@ -86,7 +102,10 @@ export function BasicsSection({
                 type="button"
                 data-testid="basics-row"
                 disabled={!ready}
-                onClick={() => onOpen?.(r.slot, r.person)}
+                onClick={() => {
+                  setOpen({ slot: r.slot, person: r.person });
+                  onOpen?.(r.slot, r.person);
+                }}
                 className="flex min-h-13 w-full items-center gap-3 px-3 py-2 text-left"
               >
                 <Icon icon={r.slot === "breakfast" ? Soup : Backpack} size={22} className="text-ink-soft" />
@@ -109,6 +128,24 @@ export function BasicsSection({
           );
         })}
       </ul>
+      {open && basics && (
+        <Sheet label={editorIntro(open.slot, open.person, people).title} title={editorIntro(open.slot, open.person, people).title} onClose={() => setOpen(null)}>
+          <EditorInSheet
+            slot={open.slot}
+            person={open.person}
+            people={people}
+            initial={basics.find((b) => b.slot === open.slot && (open.slot === "breakfast" || b.personId === open.person?.id)) ?? null}
+            weekDays={weekDays}
+            daysOff={daysOff}
+            staples={staples}
+            offline={offline}
+            onSave={async (b: { days: Day[]; picks: Pick[] }) => {
+              await saveBasic(sb, household.id, { slot: open.slot, personId: open.person?.id ?? null, ...b });
+              await load();
+            }}
+          />
+        </Sheet>
+      )}
       {children.length === 0 && <p className="text-small text-ink-soft">{NO_CHILDREN}</p>}
     </section>
   );

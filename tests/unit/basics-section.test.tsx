@@ -30,6 +30,13 @@ beforeEach(() => {
   listBasics.mockResolvedValue([]);
   listStaples.mockResolvedValue([]);
   findWeek.mockResolvedValue(null);
+  const proto = HTMLDialogElement.prototype as unknown as { showModal: () => void; close: () => void };
+  proto.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  proto.close = function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -120,3 +127,14 @@ describe("PickFlagLines", () => {
     expect(host.innerHTML).toBe("");
   });
 });
+
+describe("BasicsSection editor", () => {
+  it("opens the editor for a tapped lunchbox", async () => {
+    await render(<BasicsSection household={household} people={familyOfFive} />);
+    await act(async () => rows()[1].click());
+    expect(document.body.textContent).toContain("Son’s lunchbox");
+    expect(document.body.querySelector("[role='group'][aria-label='Days']")).not.toBeNull();
+    expect(document.body.querySelector("[aria-label='Mains']")).not.toBeNull();
+  });
+});
+
