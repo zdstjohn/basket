@@ -95,11 +95,11 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   // The list has every food of the week, in whole-week amounts.
   const { turkey, quesadilla } = mainDays(5);
   await gotoList(page);
-  expect(await listAmount(page, "sandwich bread")).toContain(`${turkey * 2} oz`);
-  expect(await listAmount(page, "sliced turkey")).toContain(`${turkey * 2} oz`);
-  expect(await listAmount(page, "flour tortillas")).toContain(String(quesadilla));
-  expect(await listAmount(page, "apples")).toContain("5");
-  expect(await listAmount(page, "granola bars")).toContain("5");
+  expect(await listAmount(page, "sandwich bread")).toMatch(new RegExp(`^${turkey * 2} oz$`, "m"));
+  expect(await listAmount(page, "sliced turkey")).toMatch(new RegExp(`^${turkey * 2} oz$`, "m"));
+  expect(await listAmount(page, "flour tortillas")).toMatch(new RegExp(`^${quesadilla}$`, "m"));
+  expect(await listAmount(page, "apples")).toMatch(/^5$/m);
+  expect(await listAmount(page, "granola bars")).toMatch(/^5$/m);
 
   // The week: one card, no heading of its own, and the budget says what it added.
   await page.goto("/week");
@@ -136,7 +136,7 @@ test("a day off for the week: every child loses it, next week is back to normal"
   await gotoList(page);
   // The list may show the week it saved before the day off for a moment; it settles on the new amounts.
   await expect.poll(() => listAmount(page, "apples"), { timeout: 15_000 }).toMatch(/^3$/m);
-  await expect.poll(() => listAmount(page, "sandwich bread"), { timeout: 15_000 }).toContain(`${turkey * 2} oz`);
+  await expect.poll(() => listAmount(page, "sandwich bread"), { timeout: 15_000 }).toMatch(new RegExp(`^${turkey * 2} oz$`, "m"));
 
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
@@ -344,7 +344,7 @@ test("a breakfast slot dinner adds nothing to the list yet", async ({ page }) =>
 
   // The breakfast copy of the tacos adds nothing: the chicken is still the one dinner's 11.2 oz.
   await gotoList(page);
-  expect(await listAmount(page, "Boneless chicken thighs")).toContain("11.2 oz");
+  expect(await listAmount(page, "Boneless chicken thighs")).toMatch(/^11\.2 oz$/m);
 });
 
 /** Waits for a sheet's growing animation to end before measuring where controls rest. */
