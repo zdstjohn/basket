@@ -90,7 +90,7 @@ describe('the cron path guard', () => {
   it('no client component imports the anon client, the basket check, or Kroger’s token or HTTP helpers', () => {
     const client = APP.filter((f) => /^\s*['"]use client['"]/.test(text(f)));
     expect(client.length).toBeGreaterThan(0);
-    const secretish = /['"](?:@\/lib\/db\/anon|@\/lib\/sales\/refresh|@\/lib\/kroger\/(?:token|http|vault|oauth))['"]/;
+    const secretish = /['"](?:@\/lib\/db\/anon|@\/lib\/sales\/refresh|@\/lib\/push\/send|@\/lib\/reminders\/run|@\/lib\/kroger\/(?:token|http|vault|oauth))['"]/;
     expect(holding(client, secretish)).toEqual([]);
   });
 

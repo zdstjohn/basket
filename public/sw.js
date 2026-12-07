@@ -3,7 +3,7 @@
 const CACHE = "basket-offline-v1";
 const PAGE = "/list";
 const MAX_STATIC = 150;
-importScripts("/sw-trim.js", "/sw-nav.js");
+importScripts("/sw-trim.js", "/sw-nav.js", "/sw-push.js");
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
@@ -137,4 +137,35 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// A push always shows something, even when its data can't be read (see notificationFrom in sw-push.js).
+self.addEventListener("push", (event) => {
+  let data = null;
+  try {
+    data = event.data ? event.data.json() : null;
+  } catch {}
+  const n = self.notificationFrom(data);
+  event.waitUntil(self.registration.showNotification(n.title, n.options));
+});
+
+// A tap opens our own page: an open window is moved there, otherwise a new one opens.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data;
+  const url = self.openTarget(data && data.url, self.location.origin);
+  event.waitUntil(
+    (async () => {
+      const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const win = list[0];
+      if (win && typeof win.navigate === "function") {
+        try {
+          const moved = await win.navigate(url);
+          await (moved || win).focus();
+          return;
+        } catch {}
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });

@@ -1,0 +1,43 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+
+const { notificationFrom, openTarget } = createRequire(import.meta.url)('../../public/sw-push.js') as {
+  notificationFrom: (d: unknown) => { title: string; options: { body: string; tag?: string; data: { url: string } } };
+  openTarget: (url: unknown, origin: string) => string;
+};
+
+describe('sw-push', () => {
+  it('reads a declarative message', () => {
+    expect(
+      notificationFrom({ web_push: 8030, notification: { title: 'Tomorrow: Chili', body: 'Tonight: soak the dried beans.', navigate: 'https://basket.test/week', tag: 'k' } }),
+    ).toEqual({
+      title: 'Tomorrow: Chili',
+      options: { body: 'Tonight: soak the dried beans.', tag: 'k', data: { url: 'https://basket.test/week' }, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png' },
+    });
+  });
+  it('carries the payload’s tag, so a declarative copy and the worker’s collapse to one', () => {
+    expect(
+      notificationFrom({ web_push: 8030, notification: { title: 'T', body: 'B', navigate: 'https://basket.test/week', tag: 'evening:2026-11-26:wm' } }).options.tag,
+    ).toBe('evening:2026-11-26:wm');
+  });
+  it.each([[null], ['text'], [{}], [{ notification: {} }], [{ notification: { title: 7 } }]])('always has something to show: %j', (d) => {
+    const n = notificationFrom(d);
+    expect(n.title).toBe('Basket');
+    expect(n.options.body).toBe('Open Basket to see what’s next.');
+    expect(n.options.data.url).toBe('/week');
+  });
+  it('only opens our own pages', () => {
+    expect(openTarget('https://basket.test/week', 'https://basket.test')).toBe('https://basket.test/week');
+    expect(openTarget('https://evil.example/', 'https://basket.test')).toBe('https://basket.test/week');
+    expect(openTarget(undefined, 'https://basket.test')).toBe('https://basket.test/week');
+    expect(openTarget('/week', 'https://basket.test')).toBe('https://basket.test/week');
+    expect(openTarget('https://basket.test.evil.example/', 'https://basket.test')).toBe('https://basket.test/week');
+  });
+  it('sw.js imports sw-push.js and has both handlers', () => {
+    const sw = readFileSync('public/sw.js', 'utf8');
+    expect(sw).toMatch(/importScripts\([^)]*"\/sw-push\.js"/);
+    expect(sw).toContain('addEventListener("push"');
+    expect(sw).toContain('addEventListener("notificationclick"');
+  });
+});
