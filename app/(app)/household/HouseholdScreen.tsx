@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
+import { BasicsSection } from "@/components/basics/BasicsSection";
 import { AlwaysHaveSection } from "@/components/household/AlwaysHaveSection";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { SignOutButton } from "@/components/household/SignOutButton";
@@ -314,6 +315,7 @@ export function HouseholdScreen({
         </section>
 
         <StoresSection household={household} kroger={kroger} />
+        <BasicsSection household={household} people={people} />
         <StaplesSection household={household} />
         <AlwaysHaveSection household={household} />
 
