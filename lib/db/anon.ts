@@ -5,7 +5,7 @@ import { requireSupabaseEnv } from './env';
 
 /**
  * The publishable key with no cookies and no session (role anon). Only for the cron functions: the cron route is
- * its one caller (tests/unit/sales-guard.test.ts), and what it may do is locked by a single-use token, not the role.
+ * its callers are the two cron routes, basket and reminders (tests/unit/sales-guard.test.ts), and what it may do is locked by a single-use token, not the role.
  */
 export function createAnonClient(): SupabaseClient<Database> {
   const { url, key } = requireSupabaseEnv(

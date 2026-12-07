@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest';
  */
 
 const ROOT = process.cwd();
-const ROUTE = 'app/api/cron/basket/route.ts';
+const BASKET_ROUTE = 'app/api/cron/basket/route.ts';
+const REMINDERS_ROUTE = 'app/api/cron/reminders/route.ts';
+const RUN = 'lib/reminders/run.ts';
 const REFRESH = 'lib/sales/refresh.ts';
 const ANON = 'lib/db/anon.ts';
 const SELF = 'tests/unit/sales-guard.test.ts';
@@ -59,14 +61,16 @@ const SERVER_ONLY_FIRST = /^(?:\s*\/\/[^\n]*\n|\s*\/\*[\s\S]*?\*\/)*\s*import ['
 
 describe('the cron path guard', () => {
   it('sees the files it guards (not an empty grep)', () => {
-    expect(APP).toContain(ROUTE);
+    expect(APP).toContain(BASKET_ROUTE);
+    expect(APP).toContain(REMINDERS_ROUTE);
+    expect(APP).toContain(RUN);
     expect(APP).toContain(REFRESH);
     expect(APP).toContain(ANON);
     expect(APP.length).toBeGreaterThan(50);
   });
 
   it('only the cron route claims a token (cron_ok)', () => {
-    expect(holding(APP, /\bcron_ok\b/)).toEqual([ROUTE]);
+    expect(holding(APP, /\bcron_ok\b/)).toEqual([BASKET_ROUTE, REMINDERS_ROUTE]);
   });
 
   it('only lib/sales/refresh.ts calls basket_due, basket_spend or basket_write', () => {
@@ -75,11 +79,16 @@ describe('the cron path guard', () => {
   });
 
   it('only the cron route imports the anon client', () => {
-    expect(holding(APP, IMPORTS_ANON)).toEqual([ROUTE]);
+    expect(holding(APP, IMPORTS_ANON)).toEqual([BASKET_ROUTE, REMINDERS_ROUTE]);
+  });
+
+  it('only lib/reminders/run.ts calls reminders_material, reminders_claim or reminders_report', () => {
+    expect(holding(APP, /['"`]reminders_(?:material|claim|report)['"`]/)).toEqual([RUN]);
+    for (const fn of ['reminders_material', 'reminders_claim', 'reminders_report']) expect(text(RUN)).toContain(`'${fn}'`);
   });
 
   it('only the cron route imports the basket check', () => {
-    expect(holding(APP, IMPORTS_REFRESH)).toEqual([ROUTE]);
+    expect(holding(APP, IMPORTS_REFRESH)).toEqual([BASKET_ROUTE]);
   });
 
   it('the anon client and the basket check are server-only, so the phone bundle can never hold them', () => {
