@@ -40,7 +40,7 @@ export const FAMILIES: readonly Family[] = [
   {
     id: 'peanut', label: 'peanut', plural: 'peanuts',
     members: ['peanut', 'groundnut'],
-    often: ['nut', 'satay', 'trail mix', 'mixed nut', 'nut butter', 'pad thai', 'kung pao', 'mole'],
+    often: ['nut', 'satay', 'trail mix', 'mixed nut', 'nut butter', 'pad thai', 'kung pao', 'mole', 'granola bar'],
     not: [],
     examples: ['peanuts', 'peanut butter', 'groundnuts'],
   },
@@ -56,7 +56,7 @@ export const FAMILIES: readonly Family[] = [
       'crème fraîche',
     ],
     often: [
-      'tzatziki', 'alfredo', 'ranch', 'caramel', 'custard', 'pudding', 'bechamel', 'béchamel', 'creamer',
+      'tzatziki', 'alfredo', 'ranch', 'caramel', 'custard', 'pudding', 'bechamel', 'béchamel', 'creamer', 'waffle',
     ],
     not: [
       'bean curd', 'swiss chard', 'romano bean', 'cashew cream', 'cacao butter', 'coconut milk',
@@ -72,7 +72,7 @@ export const FAMILIES: readonly Family[] = [
     members: ['egg', 'eggnog', 'yolk', 'albumin', 'albumen'],
     often: [
       'tartar sauce', 'béarnaise', 'bearnaise', 'mayonnaise', 'mayo', 'aioli', 'meringue', 'hollandaise',
-      'brioche', 'challah', 'custard',
+      'brioche', 'challah', 'custard', 'waffle',
     ],
     not: [],
     examples: ['egg whites', 'yolks', 'egg noodles'],
@@ -90,7 +90,7 @@ export const FAMILIES: readonly Family[] = [
       'tortellini', 'orzo', 'noodle', 'ramen', 'udon', 'couscous', 'bulgur', 'semolina', 'farro', 'spelt',
       'durum', 'einkorn', 'kamut', 'seitan',
     ],
-    often: ['soy sauce', 'teriyaki', 'hoisin', 'ponzu', 'gravy', 'cornbread', 'gnocchi'],
+    often: ['soy sauce', 'teriyaki', 'hoisin', 'ponzu', 'gravy', 'cornbread', 'gnocchi', 'waffle', 'cereal'],
     not: [
       'almond flour', 'coconut flour', 'rice flour', 'corn flour', 'oat flour', 'chickpea flour',
       'tapioca flour', 'corn tortilla', 'rice noodle', 'rice paper', 'potato flour', 'cassava flour',
