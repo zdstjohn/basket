@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ChevronRight, History, X } from "lucide-react";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
+import { BasicsCard } from "@/components/basics/BasicsCard";
+import { SchoolDaysSheet } from "@/components/basics/SchoolDaysSheet";
 import { BusyLine } from "@/components/busy/BusyLine";
 import { BusyNightsSheet } from "@/components/busy/BusyNightsSheet";
 import { FlagLines } from "@/components/flags/FlagLines";
@@ -30,6 +32,7 @@ import { useWeekList } from "@/lib/useWeekList";
 import { copyWeek } from "@/lib/db/queries/weeks";
 import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
+import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
 import { findFlags, ingredientNames } from "@/lib/domain/flags";
 import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
@@ -42,6 +45,8 @@ import { newlyFilled, takeSettle } from "@/lib/motion/settle";
 import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { barAboveNav, quietLink } from "@/lib/ui";
+import { extraCost } from "@/lib/plan/cost";
+import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
 import { dayShort, formatWeekRange } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
@@ -93,6 +98,7 @@ export function WeekScreen({ household }: { household: Household }) {
   // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
   const [notice, setNotice] = useState<string | null>(null);
   const [busyOpen, setBusyOpen] = useState(false);
+  const [schoolOpen, setSchoolOpen] = useState(false);
   // What "Use this week" just did, for a minute: read on arrival (it is on the phone, not on the server).
   const [added, setAdded] = useState<AddedNote | null>(null);
   useEffect(() => {
@@ -163,6 +169,17 @@ export function WeekScreen({ household }: { household: Household }) {
     setGrown(false);
   }
   const mealNames = Object.fromEntries([...(data?.meals ?? [])].map(([id, m]) => [id, m.name]));
+  // The usual breakfasts and lunchboxes for this week, and what a different set of days off would make of them.
+  const basicsFor = useCallback(
+    (daysOff: Day[]) =>
+      data
+        ? weekBasics(data.basics, data.people, days, { daysOff, breakfastPlanned: [], weekStart: data.week.week_start }, (b, p) => sourceName(b, p, data.people)).planned
+        : [],
+    [data, days],
+  );
+  const basicsPlanned = useMemo(() => basicsFor(data?.daysOff ?? []), [basicsFor, data?.daysOff]);
+  const usualBoxes = useMemo(() => lunchboxCount(basicsFor([])), [basicsFor]);
+  const addsCents = useMemo(() => (list.raw ? extraCost(list.raw) : null), [list.raw]);
   const busyDays = data ? allBusyDays(data.busy.every, data.busy.thisWeek) : [];
 
   const today = todayIn(household.time_zone);
@@ -501,6 +518,18 @@ export function WeekScreen({ household }: { household: Household }) {
           <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
           <SalesLine household={household} people={data?.people ?? null} />
         </section>
+        {data && (
+          <div className="bk-gutter mt-3">
+            <BasicsCard
+              planned={basicsPlanned}
+              people={data.people}
+              weekDays={days}
+              daysOff={data.daysOff}
+              addsCents={addsCents}
+              onSchoolDays={() => setSchoolOpen(true)}
+            />
+          </div>
+        )}
       </div>
 
       <div className="mt-auto" />
@@ -571,6 +600,22 @@ export function WeekScreen({ household }: { household: Household }) {
           weekDays={days}
           busy={data.busy}
           onClose={() => setBusyOpen(false)}
+          onChanged={reload}
+        />
+      )}
+
+      {data && schoolOpen && (
+        <SchoolDaysSheet
+          sb={sb}
+          weekId={data.week.id}
+          weekStart={data.week.week_start}
+          weekDays={days}
+          schoolDays={schoolDaysOf(basicsPlanned)}
+          daysOff={data.daysOff}
+          countFor={(off) => lunchboxCount(basicsFor(off))}
+          usual={usualBoxes}
+          offline={offline}
+          onClose={() => setSchoolOpen(false)}
           onChanged={reload}
         />
       )}

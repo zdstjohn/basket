@@ -59,7 +59,7 @@ describe('allergy wording', () => {
         'components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts', 'lib/sales/dinners.ts',
         'lib/sales/view.ts', 'lib/sales/cache.ts', 'components/sales/SalesLine.tsx', 'components/sales/useStoreSales.ts',
         'lib/week/basics-copy.ts', 'components/basics/PickFlagLines.tsx', 'components/basics/BasicEditor.tsx',
-        'components/basics/PickChips.tsx', 'components/basics/OwnFoodForm.tsx',
+        'components/basics/PickChips.tsx', 'components/basics/BasicsCard.tsx', 'components/basics/SchoolDaysSheet.tsx', 'components/basics/OwnFoodForm.tsx',
       ]),
     );
   });

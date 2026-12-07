@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { weekBasics } from '@/lib/domain/basics';
 import { familyOfFive } from '@/lib/fixtures/household';
 import { BREAKFASTS, LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from '@/lib/domain/basic-picks';
 import { COMMON_ALLERGENS } from '@/lib/domain/families';
@@ -6,8 +7,9 @@ import type { Basic, DayPlan, Pick, PlannedBasic } from '@/lib/domain/basics';
 import type { Person } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
 import {
-  LABELS_LINE, NO_MAIN, basicAllergyLines, boxWeekLines, breakfastNotes, breakfastWeekLine, dayRange, editorIntro,
-  lowerFirst, lunchboxCount, pickAllergyLines, pickNames, rowSummary, showsLabelsLine, stapleNote, whoFor,
+  LABELS_LINE, NO_MAIN, SCHOOL_TITLE, addsLine, basicAllergyLines, boxWeekLines, breakfastNotes, breakfastWeekLine, dayRange, editorIntro,
+  cardCopy, lowerFirst, lunchboxCount, pickAllergyLines, pickNames, rowSummary, schoolDaysOf, schoolLine, schoolSub, schoolSummary,
+  showsLabelsLine, stapleNote, whoFor,
 } from '@/lib/week/basics-copy';
 
 const school: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
@@ -197,5 +199,60 @@ describe('wording sweep', () => {
     strings.push(editorIntro('lunch', everything, [everything]).sub, editorIntro('breakfast', null, [everything]).sub);
     for (const s of strings) expect(s).not.toMatch(/\b(safe|nut-free|allergen-free|no allergens|free of|recipe)\b/i);
     expect(strings.some((s) => s.length > 20)).toBe(true);
+  });
+});
+
+describe('the week card', () => {
+  const week: Day[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const sourceFor = (): string => 's';
+  const eggs = by(BREAKFASTS, 'Eggs, toast and bacon');
+  const breakfast: Basic = {
+    id: 'bf', slot: 'breakfast', personId: null, days: school,
+    picks: [by(BREAKFASTS, 'Oatmeal with berries'), eggs, by(BREAKFASTS, 'Cereal and milk')],
+  };
+  const lunch = (id: string, days: Day[]): Basic => ({ id: `l-${id}`, slot: 'lunch', personId: id, days, picks: [pbj] });
+  const planned = (basics: Basic[], daysOff: Day[]): PlannedBasic[] =>
+    weekBasics(basics, kids, week, { daysOff, breakfastPlanned: [], weekStart: '2026-11-23' }, sourceFor).planned;
+  const all = [breakfast, lunch('son', school), lunch('daughter-6', school), lunch('daughter-4', ['tue', 'thu'])];
+
+  it('reads the artboard week', () => {
+    expect(cardCopy(planned(all, ['thu', 'fri']), kids, week)).toEqual({
+      breakfast: 'Mon to Fri · oatmeal with berries, eggs, toast and bacon, cereal and milk',
+      boxHead: '7 lunchboxes',
+      boxSub: 'Son 3 · Daughter (6) 3 · Daughter (4) 1',
+    });
+  });
+  it('is empty with nothing set up, and for a breakfast or box with no main', () => {
+    expect(cardCopy([], kids, week)).toEqual({ breakfast: null, boxHead: null, boxSub: null });
+    expect(cardCopy(planned([{ ...breakfast, picks: [] }, { ...lunch('son', school), picks: [] }], []), kids, week))
+      .toEqual({ breakfast: null, boxHead: null, boxSub: null });
+  });
+  it('says so when every school day is off', () => {
+    expect(cardCopy(planned(all, school), kids, week)).toMatchObject({ boxHead: 'No lunchboxes this week', boxSub: 'No school all week' });
+  });
+  it('says one lunchbox in the singular', () => {
+    expect(cardCopy(planned([lunch('son', ['mon'])], []), kids, week)).toMatchObject({ boxHead: '1 lunchbox', boxSub: 'Son 1' });
+  });
+  it('lists the school days in sun to sat order', () => {
+    expect(schoolDaysOf(planned(all, []))).toEqual(['mon', 'tue', 'wed', 'thu', 'fri']);
+    expect(schoolDaysOf(planned([breakfast], []))).toEqual([]);
+    expect(schoolDaysOf(planned([lunch('son', ['sat', 'mon', 'sun'])], []))).toEqual(['sun', 'mon', 'sat']);
+  });
+  it('reads the school line three ways', () => {
+    expect(schoolLine(school, [], week)).toBe('School Mon to Fri');
+    expect(schoolLine(school, ['thu', 'fri'], week)).toBe('No school Thu and Fri');
+    expect(schoolLine(school, school, week)).toBe('No school Mon to Fri');
+    expect(schoolLine(school, ['sat'], week)).toBe('School Mon to Fri');
+  });
+  it('reads the sheet summary', () => {
+    expect(schoolSummary(5, 5)).toBe('5 lunchboxes this week.');
+    expect(schoolSummary(1, 1)).toBe('1 lunchbox this week.');
+    expect(schoolSummary(7, 12)).toBe('7 lunchboxes this week, down from 12. Next week is back to normal.');
+    expect(SCHOOL_TITLE).toBe('School days this week');
+    expect(schoolSub('2026-11-22')).toBe('Nov 22 – 28. Mark the days with no school. Lunchboxes skip them.');
+  });
+  it('words what it adds, always "about"', () => {
+    expect(addsLine(6412)).toBe('Breakfasts and lunchboxes add about $64.12 to this week’s list.');
+    expect(addsLine(0)).toBeNull();
   });
 });

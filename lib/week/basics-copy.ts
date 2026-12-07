@@ -6,7 +6,8 @@ import { normFood } from '@/lib/domain/list';
 import { eatsRole } from '@/lib/domain/portions';
 import type { Person } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
-import { dayName, dayShort } from '@/lib/week/format';
+import { formatMoney } from '@/lib/domain/money-input';
+import { dayName, dayShort, formatWeekRange } from '@/lib/week/format';
 
 export const SECTION_TITLE = 'Breakfasts and lunches';
 export const SECTION_SUB = 'Set these up once. They go on every week’s list in the right amounts.';
@@ -187,4 +188,58 @@ export function editorIntro(slot: BasicSlot, person: Person | null, people: Pers
 /** Every lunchbox this week, across children. */
 export function lunchboxCount(planned: PlannedBasic[]): number {
   return planned.filter((p) => p.basic.slot === 'lunch').reduce((n, p) => n + p.plan.length, 0);
+}
+
+const ORDER: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const hasMain = (b: Basic): boolean => b.picks.some((p) => p.kind === 'main');
+/** A lunchbox is set up once it has a main: without one nothing is packed. */
+const lunches = (planned: PlannedBasic[]): PlannedBasic[] => planned.filter((p) => p.basic.slot === 'lunch' && hasMain(p.basic));
+
+export const SCHOOL_TITLE = 'School days this week';
+export const schoolSub = (weekStart: string): string =>
+  `${formatWeekRange(weekStart)}. Mark the days with no school. Lunchboxes skip them.`;
+
+const boxes = (n: number): string => `${n} lunchbox${n === 1 ? '' : 'es'}`;
+
+/** The three lines of the week card: breakfasts, how many lunchboxes, and who gets them. */
+export function cardCopy(
+  planned: PlannedBasic[],
+  people: Person[],
+  weekDays: Day[],
+): { breakfast: string | null; boxHead: string | null; boxSub: string | null } {
+  const bf = planned.find((p) => p.basic.slot === 'breakfast' && hasMain(p.basic));
+  const breakfast = bf ? `${dayRange(bf.days, weekDays)} · ${bf.basic.picks.map((p) => lowerFirst(p.name)).join(', ')}` : null;
+  const lunch = lunches(planned);
+  if (lunch.length === 0) return { breakfast, boxHead: null, boxSub: null };
+  const n = lunchboxCount(lunch);
+  if (n === 0) {
+    return { breakfast, boxHead: 'No lunchboxes this week', boxSub: lunch.some((p) => p.basic.days.length > 0) ? 'No school all week' : null };
+  }
+  const sub = lunch
+    .filter((p) => p.person && p.plan.length > 0)
+    .map((p) => `${personLabel(p.person as Person, people)} ${p.plan.length}`)
+    .join(' · ');
+  return { breakfast, boxHead: boxes(n), boxSub: sub === '' ? null : sub };
+}
+
+/** Every day any lunchbox has, in sun to sat order. */
+export function schoolDaysOf(planned: PlannedBasic[]): Day[] {
+  const set = new Set(lunches(planned).flatMap((p) => p.basic.days));
+  return ORDER.filter((d) => set.has(d));
+}
+
+/** "School Mon to Fri", or with days off, "No school Thu and Fri". */
+export function schoolLine(schoolDays: Day[], daysOff: Day[], weekDays: Day[]): string {
+  const off = schoolDays.filter((d) => daysOff.includes(d));
+  return off.length === 0 ? `School ${dayRange(schoolDays, weekDays)}` : `No school ${dayRange(off, weekDays)}`;
+}
+
+export function schoolSummary(now: number, usual: number): string {
+  if (now === usual) return `${boxes(now)} this week.`;
+  return `${boxes(now)} this week, down from ${usual}. Next week is back to normal.`;
+}
+
+/** Why the budget moved. Always "about": many of these rows are estimates. */
+export function addsLine(cents: number): string | null {
+  return cents > 0 ? `Breakfasts and lunchboxes add about ${formatMoney(cents)} to this week’s list.` : null;
 }
