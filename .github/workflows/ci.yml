@@ -52,6 +52,8 @@ jobs:
           echo "NEXT_PUBLIC_SUPABASE_URL=$(npx supabase status -o env | grep '^API_URL=' | cut -d'"' -f2)" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(npx supabase status -o env | grep -E '^(PUBLISHABLE_KEY|ANON_KEY)=' | head -n1 | cut -d'"' -f2)" >> "$GITHUB_ENV"
       - run: npm run build
+        env:
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: BC2ok5CXs77WSCqpwDipDt5zGLuWwto_hr-p_3sNdWjERr0zg2bVwwxCtjxTbE5p439HpdyOLbkKvBixepBNGSQ
       - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
         env:
           CI: "true"
@@ -62,6 +64,9 @@ jobs:
           KROGER_FAKE: "1"
           # Instacart link maker stand-in (no key, no call): the Safeway tab shows and the button opens a fake link.
           INSTACART_FAKE: "1"
+          # Web push stand-in (no key, no send): the sender records what it would send. The public key is a throwaway made for tests; its private half was discarded.
+          PUSH_FAKE: "1"
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: BC2ok5CXs77WSCqpwDipDt5zGLuWwto_hr-p_3sNdWjERr0zg2bVwwxCtjxTbE5p439HpdyOLbkKvBixepBNGSQ
           # Test-only key (base64 of 32 bytes) so the fake sign-in can seal its tokens.
           KROGER_TOKEN_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
           # Any value: the fake search only needs the key to exist so Big sites can fall back to Spoonacular.
@@ -81,6 +86,8 @@ jobs:
           AI_FAKE: "1"
           RECIPE_SEARCH_FAKE: "1"
           KROGER_FAKE: "1"
+          PUSH_FAKE: "1"
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: BC2ok5CXs77WSCqpwDipDt5zGLuWwto_hr-p_3sNdWjERr0zg2bVwwxCtjxTbE5p439HpdyOLbkKvBixepBNGSQ
           KROGER_TOKEN_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
           SPOONACULAR_API_KEY: ci-fake-key
       - name: Upload e2e screenshots
