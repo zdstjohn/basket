@@ -183,3 +183,5 @@ Vercel, Supabase and GitHub already exist.
 - Model choice within the cost cap; prompt design for parsing and swaps.
 - Caching strategy for Kroger product lookups within the daily limit.
 - Offline/service-worker details.
+
+*2026-12-07: the phase (g) reminders cron route reuses 0023's single-use token (`cron_call`, `cron_ok`, `cron_run_ok`), not a new secret. See `2026-12-02-family-phase-g-design.md`.*

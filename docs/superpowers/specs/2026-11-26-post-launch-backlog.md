@@ -50,6 +50,7 @@
 - T2 vegans not modelled for dairy and eggs: before sharing with a vegan household.
 - T4 realtime DELETE events reach other households (ids only) and T7 unfiltered DELETE listener: before friends' households join.
 - Cook mode (phase f): ring a finished timer on a locked phone (needs phase g's push); a Cook button on tonight's row; intercept the browser's back with the leave sheet; the offline file cache (150 files) is shared by the list and Cook mode, so raise it if deploys become frequent.
+- Cook timers by push: not built (phase f question 1).
 - T4 default privileges still auto-grant new tables: put the `alter default privileges … revoke` in the next migration (the redesign adds one).
 - T4 CI nits (guard empty key export, `supabase start -x …`) and T1 action versions on Node 20: CI chores.
 - T5 household screen: swallowed members error, person sort collision, delete with no confirm and last-person delete, finish-mode ignores edited name, invited member lands in finish mode, non-atomic count-then-insert, extra count per navigation, budget-update failure after people insert. The redesign rewrites this screen.

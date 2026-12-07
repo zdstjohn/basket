@@ -26,6 +26,18 @@ Disconnecting deletes the stored link, but Kroger documents no way to revoke a s
 
 `KROGER_BANNER` is optional. With either variable missing, connecting and cart filling stay off. The `*_FAKE` switches are ignored on Vercel.
 
+## Reminders (Web Push) settings
+
+Prep reminders need three variables, set in Vercel for Production:
+
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`: the public VAPID key, shipped to the browser.
+- `VAPID_PRIVATE_KEY`: the secret VAPID key. Server only.
+- `VAPID_SUBJECT`: a `mailto:` address for the push services. Server only.
+
+Generate the key pair once. Changing the keys turns everyone's reminders off until they turn them on again.
+
+`PUSH_FAKE` makes sends local and in tests only (CI and `npm run test:e2e`). It must not be set in Production; the reminders route answers 503 until the three variables are present.
+
 ## Design tokens
 
 Colours and fonts live in `app/globals.css` as CSS variables (`--ground`, `--ink`, `--muted`, `--line`, `--green`, `--green-tint`, `--sale`, `--sale-tint`; `--font-head`, `--font-body`) and are mapped into Tailwind (`bg-ground text-ink`).
