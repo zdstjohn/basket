@@ -115,3 +115,41 @@ describe("clearAuthStorage", () => {
     expect(() => clearAuthStorage({ doc: bad, storage: null })).not.toThrow();
   });
 });
+
+describe("sign-out unlinks the phone first", () => {
+  it("removes the push marker with the rest of this device's data", async () => {
+    const s = storage(["basket:push-on", "basket:look"]);
+    await clearDeviceData({ storage: s, cacheStorage: null, worker: null });
+    expect([...s.data.keys()]).toEqual(["basket:look"]);
+  });
+
+  it("runs beforeSignOut before auth.signOut", async () => {
+    const order: string[] = [];
+    await signOutAndLeave(
+      { auth: { signOut: async () => { order.push("signOut"); return { error: null }; } } },
+      { navigate: () => {}, doc: jar([]), storage: storage([]), beforeSignOut: async () => { order.push("before"); } },
+    );
+    expect(order).toEqual(["before", "signOut"]);
+  });
+
+  it("still signs out when beforeSignOut rejects", async () => {
+    const signOut = vi.fn(async () => ({ error: null }));
+    const navigate = vi.fn();
+    await signOutAndLeave({ auth: { signOut } }, { navigate, doc: jar([]), storage: storage([]), beforeSignOut: async () => { throw new Error("x"); } });
+    expect(signOut).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith("/login");
+  });
+
+  it("still signs out within 3 s when beforeSignOut never settles", async () => {
+    vi.useFakeTimers();
+    try {
+      const signOut = vi.fn(async () => ({ error: null }));
+      const p = signOutAndLeave({ auth: { signOut } }, { navigate: () => {}, doc: jar([]), storage: storage([]), beforeSignOut: () => new Promise<void>(() => {}) });
+      await vi.advanceTimersByTimeAsync(3001);
+      await p;
+      expect(signOut).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

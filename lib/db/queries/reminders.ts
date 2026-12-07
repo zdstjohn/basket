@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
-import type { MealRow } from '@/lib/db/rows';
+import type { MealRow, PushSubscriptionRow, ReminderPrefsRow } from '@/lib/db/rows';
 import { getMeals, prepFor } from '@/lib/db/queries/meals';
 import { cleanDone, cleanPrep } from '@/lib/domain/prep';
 import { dinnerDate } from '@/lib/domain/weeks';
-import type { PrepDinner } from '@/lib/reminders/due';
+import type { PrepDinner, Prefs, PushSub } from '@/lib/reminders/due';
 import { addDays, isDay } from '@/lib/week/format';
 
 type Sb = SupabaseClient<Database>;
@@ -75,4 +75,61 @@ export async function markPrep(sb: Sb, weekMealId: string, itemId: string, done:
   const { data, error } = await sb.rpc('prep_mark', { p_week_meal: weekMealId, p_item: itemId, p_done: done });
   if (error) throw new Error(error.message);
   return cleanDone(data);
+}
+
+/* ---------------------------------------------------------------- settings and phones */
+
+export const DEFAULT_PREFS: Prefs = { eveningOn: true, eveningTime: '19:30', timedOn: true, quietStart: '21:00', quietEnd: '07:00' };
+
+const hhmm = (t: string): string => t.slice(0, 5);
+
+function toPrefs(r: Pick<ReminderPrefsRow, 'evening_on' | 'evening_time' | 'timed_on' | 'quiet_start' | 'quiet_end'>): Prefs {
+  return {
+    eveningOn: r.evening_on,
+    eveningTime: hhmm(r.evening_time),
+    timedOn: r.timed_on,
+    quietStart: hhmm(r.quiet_start),
+    quietEnd: hhmm(r.quiet_end),
+  };
+}
+
+/** The signed-in person's reminder settings; the defaults when they have none yet. */
+export async function getPrefs(sb: Sb): Promise<Prefs> {
+  const { data, error } = await sb.from('reminder_prefs').select('*').maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toPrefs(data) : DEFAULT_PREFS;
+}
+
+/** Saves what changed (making the row if there is none) and returns what is saved. */
+export async function savePrefs(sb: Sb, patch: Partial<Prefs>): Promise<Prefs> {
+  const row: Database['public']['Tables']['reminder_prefs']['Insert'] = {};
+  if (patch.eveningOn !== undefined) row.evening_on = patch.eveningOn;
+  if (patch.eveningTime !== undefined) row.evening_time = patch.eveningTime;
+  if (patch.timedOn !== undefined) row.timed_on = patch.timedOn;
+  if (patch.quietStart !== undefined) row.quiet_start = patch.quietStart;
+  if (patch.quietEnd !== undefined) row.quiet_end = patch.quietEnd;
+  if (Object.keys(row).length === 0) row.updated_at = new Date().toISOString();
+  const { data, error } = await sb.from('reminder_prefs').upsert(row, { onConflict: 'user_id' }).select('*').single();
+  if (error) throw new Error(error.message);
+  return toPrefs(data);
+}
+
+/** The signed-in person's linked phones (row-level security shows only their own). */
+export async function mySubscriptions(sb: Sb): Promise<PushSubscriptionRow[]> {
+  const { data, error } = await sb.from('push_subscriptions').select('*').order('created_at');
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/** A plain insert. 'taken' means the endpoint is already linked (to whoever used this phone before). */
+export async function saveSubscription(sb: Sb, s: PushSub & { device: 'iphone' | 'android' | 'other' }): Promise<'ok' | 'taken'> {
+  const { error } = await sb.from('push_subscriptions').insert(s);
+  if (!error) return 'ok';
+  if (error.code === '23505') return 'taken';
+  throw new Error(error.message);
+}
+
+export async function deleteSubscription(sb: Sb, endpoint: string): Promise<void> {
+  const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint);
+  if (error) throw new Error(error.message);
 }

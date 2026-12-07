@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { createBrowserClient } from "@/lib/db/client";
+import { syncSubscription } from "@/lib/push/client";
 
 /**
  * Registers the service worker (public/sw.js) for every signed-in screen, so the app can be installed
@@ -9,7 +11,12 @@ import { useEffect } from "react";
 export function RegisterServiceWorker() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then(() => {
+        void syncSubscription(createBrowserClient());
+      })
+      .catch(() => {});
   }, []);
   return null;
 }

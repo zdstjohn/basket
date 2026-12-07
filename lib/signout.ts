@@ -6,8 +6,9 @@ export const SW_CACHE = 'basket-offline-v1';
 
 // Plan my week: the day's draft (plan:<household>:<week>) and the new-recipes count (basket:plan-new-count).
 // Store sales: the offline copy of the store's prices (basket:sales:<household>).
+// Reminders: who turned them on for this phone (basket:push-on).
 // Cook mode: the opened recipe, the cook's place, the timers and typed steps (cook:, cook-place:, cook-timers, cook-steps:).
-const OWN_KEYS = [LIST_KEY_PATTERN, COOK_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/, /^basket:sales:/];
+const OWN_KEYS = [LIST_KEY_PATTERN, COOK_KEY_PATTERN, /^add-meal:/, /^plan:/, /^basket:plan-/, /^basket:sales:/, /^basket:push-on$/];
 
 interface Deps {
   storage?: Pick<Storage, 'key' | 'length' | 'removeItem'> | null;
@@ -54,7 +55,11 @@ interface LeaveDeps {
   navigate?: (url: string) => void;
   doc?: { cookie: string };
   storage?: Pick<Storage, 'key' | 'length' | 'removeItem'> | null;
+  /** Runs first, while the session still works (it unlinks this phone). Capped at 3 s; its errors are ignored. */
+  beforeSignOut?: () => Promise<void>;
 }
+
+const BEFORE_SIGN_OUT_MS = 3000;
 
 const AUTH_KEY = /^sb-/;
 
@@ -97,6 +102,21 @@ export async function signOutAndLeave(
   sb: { auth: { signOut(opts: { scope: 'local' }): Promise<{ error?: unknown } | unknown> } },
   deps: LeaveDeps = {},
 ): Promise<void> {
+  if (deps.beforeSignOut) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        deps.beforeSignOut(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, BEFORE_SIGN_OUT_MS);
+        }),
+      ]);
+    } catch {
+      // Signing out matters more than unlinking.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   await clearDeviceData();
   try {
     await sb.auth.signOut({ scope: 'local' }); // a returned { error } is fine: the backstop below runs regardless
