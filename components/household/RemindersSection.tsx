@@ -31,6 +31,8 @@ const EVENING = (also: string) => quarters("16:00", "22:00", also);
 const DINNER = (also: string) => quarters("16:00", "21:00", also);
 const ALL_DAY = (also: string) => quarters("00:00", "23:45", also);
 
+const SAVE_FAILED = "That didn’t save. Try again.";
+
 type Phase = "loading" | PushState;
 type Test = "sent" | "tooMany" | "failed" | null;
 
@@ -69,7 +71,8 @@ export function RemindersSection({ household }: { household: Household }) {
   const [dinner, setDinner] = useState(dinnerClock(household.dinner_time));
   const [turnOnFailed, setTurnOnFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [alert, setAlert] = useState<string | null>(null);
+  const [prefsFailed, setPrefsFailed] = useState(false);
   const [test, setTest] = useState<Test>(null);
   const [testing, setTesting] = useState(false);
   const alive = useRef(true);
@@ -81,9 +84,13 @@ export function RemindersSection({ household }: { household: Household }) {
       if (next === "on") {
         try {
           const p = await getPrefs(sb);
-          if (alive.current) setPrefs(p);
+          if (alive.current) {
+            setPrefs(p);
+            setPrefsFailed(false);
+          }
         } catch {
-          // The defaults stand in until the next visit.
+          // Never show defaults as if they were saved: the rows stay locked until a retry loads them.
+          if (alive.current) setPrefsFailed(true);
         }
       }
       if (alive.current) setPhase(next);
@@ -120,41 +127,45 @@ export function RemindersSection({ household }: { household: Household }) {
 
   async function disable() {
     setBusy(true);
+    setAlert(null);
     try {
       await turnOff(sb);
     } catch {
-      // The link may linger; the next visit shows where things stand.
+      if (alive.current) {
+        setBusy(false);
+        setAlert("That didn’t turn off. Try again.");
+      }
+      return;
     }
     setBusy(false);
     setTest(null);
-    setSaveFailed(false);
     await load();
   }
 
   async function change(patch: Partial<Prefs>) {
     const before = prefs;
-    setSaveFailed(false);
+    setAlert(null);
     setPrefs({ ...before, ...patch });
     try {
       await savePrefs(sb, patch);
     } catch {
       if (alive.current) {
         setPrefs(before);
-        setSaveFailed(true);
+        setAlert(SAVE_FAILED);
       }
     }
   }
 
   async function changeDinner(value: string) {
     const before = dinner;
-    setSaveFailed(false);
+    setAlert(null);
     setDinner(value);
     try {
       await updateHousehold(sb, household.id, { dinner_time: value });
     } catch {
       if (alive.current) {
         setDinner(before);
-        setSaveFailed(true);
+        setAlert(SAVE_FAILED);
       }
     }
   }
@@ -174,6 +185,7 @@ export function RemindersSection({ household }: { household: Household }) {
 
   const quietNow = inQuiet(clockMinutes(prefs.eveningTime), prefs.quietStart, prefs.quietEnd);
   const note = "text-small text-ink-soft";
+  const locked = offline || prefsFailed;
 
   return (
     <section aria-labelledby="household-reminders" className="flex flex-col gap-2">
@@ -238,7 +250,7 @@ export function RemindersSection({ household }: { household: Household }) {
                   className="min-w-0 flex-1"
                   label="At"
                   value={prefs.eveningTime}
-                  disabled={offline || !prefs.eveningOn}
+                  disabled={locked || !prefs.eveningOn}
                   onChange={(e) => void change({ eveningTime: e.target.value })}
                 >
                   <Options list={EVENING(prefs.eveningTime)} />
@@ -246,7 +258,7 @@ export function RemindersSection({ household }: { household: Household }) {
                 <Switch
                   label="Evening summary"
                   checked={prefs.eveningOn}
-                  disabled={offline}
+                  disabled={locked}
                   describedBy={quietNow ? quietNote : undefined}
                   onChange={(on) => void change({ eveningOn: on })}
                 />
@@ -265,7 +277,7 @@ export function RemindersSection({ household }: { household: Household }) {
               <Switch
                 label="Timed reminders"
                 checked={prefs.timedOn}
-                disabled={offline}
+                disabled={locked}
                 onChange={(on) => void change({ timedOn: on })}
               />
             </li>
@@ -275,7 +287,7 @@ export function RemindersSection({ household }: { household: Household }) {
                   className="min-w-0 flex-1"
                   label="Quiet from"
                   value={prefs.quietStart}
-                  disabled={offline}
+                  disabled={locked}
                   onChange={(e) => void change({ quietStart: e.target.value })}
                 >
                   <Options list={ALL_DAY(prefs.quietStart)} />
@@ -285,7 +297,7 @@ export function RemindersSection({ household }: { household: Household }) {
                   className="min-w-0 flex-1"
                   label="Quiet until"
                   value={prefs.quietEnd}
-                  disabled={offline}
+                  disabled={locked}
                   onChange={(e) => void change({ quietEnd: e.target.value })}
                 >
                   <Options list={ALL_DAY(prefs.quietEnd)} />
@@ -297,14 +309,15 @@ export function RemindersSection({ household }: { household: Household }) {
                 label="Dinner is usually at"
                 hideLabel
                 value={dinner}
-                disabled={offline}
+                disabled={locked}
                 onChange={(e) => void changeDinner(e.target.value)}
               >
                 <Options list={DINNER(dinner)} />
               </SelectField>
             </Row>
           </ul>
-          {saveFailed && <ErrorBanner message="That didn’t save. Try again." />}
+          {prefsFailed && <ErrorBanner message="That didn’t load. Try again." actionLabel="Retry" onAction={() => void load()} />}
+          {alert && <ErrorBanner message={alert} />}
           {test === "sent" && (
             <Banner>Sent. It should arrive within a minute. If it doesn’t, check that your phone isn’t on Do Not Disturb.</Banner>
           )}

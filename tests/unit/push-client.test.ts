@@ -202,6 +202,13 @@ describe('syncSubscription', () => {
     await syncSubscription(sbFor('u1'));
     expect(saveSubscription).toHaveBeenCalledTimes(1);
   });
+  it('does nothing when signed out, even with no key stored', async () => {
+    store.delete(PUSH_ON_KEY);
+    existing = makeSub(1);
+    await syncSubscription(sbFor(null));
+    expect(saveSubscription).not.toHaveBeenCalled();
+    expect(mySubscriptions).not.toHaveBeenCalled();
+  });
   it('does nothing when the server already has it', async () => {
     existing = makeSub(1);
     mySubscriptions.mockResolvedValue([{ endpoint: existing.endpoint }]);

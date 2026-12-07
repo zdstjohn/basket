@@ -69,7 +69,7 @@ async function currentSubscription(): Promise<PushSubscription | null> {
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
-export async function readPushEnv(sb?: Sb): Promise<Env> {
+export async function readPushEnv(sb: Sb): Promise<Env> {
   const hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const ua = navigator.userAgent;
   const nav = navigator as Navigator & { standalone?: boolean };
@@ -77,7 +77,7 @@ export async function readPushEnv(sb?: Sb): Promise<Env> {
   const standalone = window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
   const permission = 'Notification' in window ? Notification.permission : null;
   let linked = false;
-  if (hasPush && permission === 'granted' && sb) {
+  if (hasPush && permission === 'granted') {
     try {
       const sub = await currentSubscription();
       if (sub) linked = (await mySubscriptions(sb)).some((r) => r.endpoint === sub.endpoint);
@@ -151,7 +151,8 @@ export async function turnOffQuietly(sb: Sb): Promise<void> {
 /** Keeps this phone's link in step with the server. Never prompts and never throws. */
 export async function syncSubscription(sb: Sb): Promise<void> {
   try {
-    if (localStorage.getItem(PUSH_ON_KEY) !== (await userId(sb))) return;
+    const id = await userId(sb);
+    if (!id || localStorage.getItem(PUSH_ON_KEY) !== id) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const reg = await readyWithin(READY_MS);
     if (!reg) return;

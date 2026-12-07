@@ -166,6 +166,31 @@ describe("saving", () => {
   });
 });
 
+describe("failures", () => {
+  it("prefs that don’t load show an error, locked rows, and Retry loads them", async () => {
+    readPushEnv.mockResolvedValue({ ...ENV, ...ON });
+    getPrefs.mockRejectedValueOnce(new Error("x"));
+    await act(async () => root.render(<RemindersSection household={household} />));
+    await act(async () => {});
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("That didn’t load. Try again.");
+    const locked = [...host.querySelectorAll("select, input")] as HTMLSelectElement[];
+    expect(locked.length).toBeGreaterThan(5);
+    expect(locked.every((c) => c.disabled)).toBe(true);
+    getPrefs.mockResolvedValue({ ...PREFS, quietStart: "22:00" });
+    await act(async () => button("Retry")!.click());
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(select("Quiet from").disabled).toBe(false);
+    expect(select("Quiet from").value).toBe("22:00");
+  });
+  it("a failed turn off says so and stays on", async () => {
+    turnOff.mockRejectedValue(new Error("x"));
+    await show(ON);
+    await act(async () => button("Turn off on this phone")!.click());
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("That didn’t turn off. Try again.");
+    expect(text()).toContain("On for this phone");
+  });
+});
+
 describe("send a test", () => {
   const reply = (status: number) => vi.stubGlobal("fetch", vi.fn(async () => ({ ok: status < 300, status })));
   it("200", async () => {
