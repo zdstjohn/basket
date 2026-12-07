@@ -102,5 +102,18 @@ describe('prep', () => {
     ['soak 6–8 hours takes the longer', { ...base, steps: ['Soak the chickpeas 6–8 hours.'] }, [['soak', 'Soak the chickpeas', 'night_before', null]]],
     ['slow cooker on high when there is no low', { ...base, name: 'Crock-Pot stew', steps: ['Cook on high for 1 hour.'] }, [['slow', 'Start the slow cooker', 'hours_before', 2]]],
     ['a long other step is cut at a word', { ...base, steps: ['Mix the brine with salt sugar peppercorns bay leaves garlic and lemon peel and chill the night before you plan to roast.'] }, [['other', 'Mix the brine with salt sugar peppercorns bay leaves garlic and lemon peel and…', 'night_before', null]]],
+    // no-thaw guard: thaw and defrost wordings (Task 2 fix round 1)
+    ['no need to defrost', { ...base, steps: ['Bake from the freezer, no need to defrost.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['do not defrost', { ...base, steps: ['Do not defrost. Bake 20 minutes.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['don’t defrost', { ...base, steps: ['Don’t defrost the nuggets. Bake 20 minutes.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['no thawing needed', { ...base, steps: ['Bake 20 minutes, no thawing needed.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['needn’t thaw', { ...base, steps: ['Bake 20 minutes; you needn’t thaw them.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['without defrosting', { ...base, steps: ['Bake without defrosting.'], ingredients: [ing('frozen chicken nuggets', 'meat')] }, []],
+    ['thaw in the fridge overnight still makes a thaw step', { ...base, steps: ['Thaw the chicken overnight in the fridge.'], ingredients: [ing('chicken', 'meat')] }, [['thaw', 'Move the chicken from the freezer to the fridge', 'night_before', null]]],
+    // marinate and soak: hours tied to the verb, not the cook time
+    ['marinate 30 minutes then bake 1 hour', { ...base, steps: ['Marinate the chicken 30 minutes, then bake 1 hour.'], ingredients: [ing('chicken', 'meat')] }, []],
+    ['marinate 3 hours then bake 1 hour', { ...base, steps: ['Marinate the chicken 3 hours, then bake 1 hour.'], ingredients: [ing('chicken', 'meat')] }, [['marinate', 'Marinate the chicken', 'hours_before', 3]]],
+    ['a soaked bean in a cook step is not a soak', { ...base, steps: ['Drain the soaked beans and simmer 2 hours.'] }, []],
+    ['marinated, with its own hours', { ...base, steps: ['Chicken is marinated for 4 hours before cooking.'], ingredients: [ing('chicken', 'meat')] }, [['marinate', 'Marinate the chicken', 'hours_before', 4]]],
   ])('findPrep, more: %s', (_n, input, want) => expect(findPrep(input).map(row)).toEqual(want));
 });

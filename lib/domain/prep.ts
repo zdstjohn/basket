@@ -63,10 +63,23 @@ function hoursIn(text: string): number[] {
 const OVERNIGHT_RE = /\bovernight\b/i;
 const halfUp = (h: number): number => Math.ceil(h * 2) / 2;
 
+const CLAUSE_SPLIT_RE =
+  /[.!?](?=\s|$)|;|,?\s*\b(?:then|before|after|while)\b|\band\s+(?:then\s+)?(?:bake|cook|simmer|roast|grill|boil|fry|sear|broil|braise|steam)\b/i;
+
+/** The part of a step that holds the verb, from the verb to the end of its clause, so a cook time later on is left out. */
+function clauseOf(step: string, verb: RegExp): string {
+  for (const clause of step.split(CLAUSE_SPLIT_RE)) {
+    const m = verb.exec(clause);
+    if (m) return clause.slice(m.index);
+  }
+  return '';
+}
+
 /** How far ahead a step's length of time puts it, or null when it is under an hour or has none. */
-function whenOf(step: string): Pick<PrepItem, 'when' | 'hours'> | null {
-  if (OVERNIGHT_RE.test(step)) return { when: 'night_before', hours: null };
-  const hs = hoursIn(step);
+function whenOf(step: string, verb: RegExp): Pick<PrepItem, 'when' | 'hours'> | null {
+  const text = clauseOf(step, verb);
+  if (OVERNIGHT_RE.test(text)) return { when: 'night_before', hours: null };
+  const hs = hoursIn(text);
   if (hs.length === 0) return null;
   const h = Math.max(...hs);
   if (h >= 8) return { when: 'night_before', hours: null };
@@ -106,9 +119,14 @@ const isProtein = (i: IngredientLine): boolean => PROTEIN.has(i.role);
 
 const THAW_WORD_RE = /\b(?:thaw|thawed|thawing|defrost|defrosted|defrosting)\b/i;
 const MOVE_RE = /\bmove\b.*?\b(?:to the fridge|from the freezer)\b/i;
-const NO_THAW_RE = /\bfrom frozen\b|\bno need to thaw\b|\bdo not thaw\b|\bdon['’]t thaw\b|\bwithout thawing\b/i;
-const MARINATE_RE = /\bmarinat/i;
-const SOAK_RE = /\bsoak/i;
+const THAW_WORDS = String.raw`(?:thaw|thawing|thawed|defrost|defrosting|defrosted)`;
+const NO_THAW_RE = new RegExp(
+  String.raw`\bfrom frozen\b|\b(?:no need to|no need for|do not|don['’]t|needn['’]t|without)\s+${THAW_WORDS}\b|\bno\s+${THAW_WORDS}\s+(?:is\s+)?(?:needed|necessary|required)\b`,
+  'i',
+);
+// verb forms and the past participle ("marinated", "soaked"); the hours must sit in the verb's own clause.
+const MARINATE_RE = /\bmarinat(?:e|es|ed|ing)\b/i;
+const SOAK_RE = /\bsoak(?:s|ed|ing)?\b/i;
 const SLOW_RE = /slow[\s-]cooker|crock[\s-]?pot/i;
 const AHEAD_RE = /\bovernight\b|\bthe night before\b|\ba day ahead\b|\bthe day before\b/i;
 const NOT_AHEAD_RE = /leftover|keeps|store/i;
@@ -176,7 +194,7 @@ export function findPrep(r: {
   // marinate: a step with a length of time of an hour or more.
   for (let i = 0; i < steps.length; i++) {
     if (used.has(i) || !MARINATE_RE.test(steps[i])) continue;
-    const w = whenOf(steps[i]);
+    const w = whenOf(steps[i], MARINATE_RE);
     if (!w) continue;
     const phrase = foodPhrase(steps[i], /\bmarinate\b/i) ?? r.ingredients.find(isProtein)?.canonical ?? null;
     used.add(i);
@@ -187,7 +205,7 @@ export function findPrep(r: {
   // soak: the same, with its own wording.
   for (let i = 0; i < steps.length; i++) {
     if (used.has(i) || !SOAK_RE.test(steps[i])) continue;
-    const w = whenOf(steps[i]);
+    const w = whenOf(steps[i], SOAK_RE);
     if (!w) continue;
     const phrase = foodPhrase(steps[i], /\bsoak\b/i);
     used.add(i);
