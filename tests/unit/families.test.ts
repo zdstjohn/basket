@@ -196,6 +196,11 @@ describe('food families', () => {
     ['eggs', '1/4 cup tartar sauce'],
     ['soy', '2 tbsp kecap manis'],
     ['soy', '1 tbsp gochujang'],
+    ['wheat', '2 frozen waffles'],
+    ['eggs', '2 frozen waffles'],
+    ['milk', '2 frozen waffles'],
+    ['wheat', '1.5 oz cereal'],
+    ['peanuts', '1 granola bars'],
   ])('%s is often in "%s"', (food, line) => expect(matchFood(food, line, { wide: true })?.often).toBe(true));
   it.each([
     ['shellfish', 'oyster crackers'],

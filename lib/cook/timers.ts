@@ -47,7 +47,8 @@ function unitSeconds(unit: string): number {
 }
 
 function labelFor(seconds: number): string {
-  return seconds < 60 ? `${seconds} sec` : formatMinutes(Math.round(seconds / 60));
+  // 90 seconds is "90 sec", never "2 min".
+  return seconds < 60 || (seconds < 120 && seconds % 60 !== 0) ? `${seconds} sec` : formatMinutes(Math.round(seconds / 60));
 }
 
 const MIN_SECONDS = 5;

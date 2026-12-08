@@ -17,7 +17,8 @@ import { familiesFor, matchFood } from "@/lib/domain/families";
 import { flagAmount, mealFlags, type Flag } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
-import type { IngredientLine, Meal, Person, PersonChange, Quantity } from "@/lib/domain/types";
+import type { IngredientLine, Meal, Person, PersonChange } from "@/lib/domain/types";
+import { roundUpCount } from "@/lib/domain/units";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { servingsText } from "@/lib/text/typography";
 import { ghostButton, quietLink } from "@/lib/ui";
@@ -51,11 +52,6 @@ export function allergyLabel(canonical: string, allergies: Flag[]): string | nul
     return families.length === 1 && !viaAlias ? families[0].label : f.food;
   }
   return null;
-}
-
-/** Counts round up to whole numbers (you buy whole onions); other units read as usual. */
-function roundedUp(q: Quantity): Quantity {
-  return q.kind === "count" ? { ...q, amount: Math.max(1, Math.ceil(q.amount - 1e-9)) } : q;
 }
 
 /**
@@ -263,7 +259,7 @@ export function RecipePage({
                           </span>
                         </span>
                         <span className="bk-price shrink-0 whitespace-nowrap text-right">
-                          <Qty q={roundedUp(l.qty)} />
+                          <Qty q={roundUpCount(l.qty)} />
                         </span>
                       </li>
                     );

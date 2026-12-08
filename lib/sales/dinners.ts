@@ -42,8 +42,10 @@ const avoidOf = (food: string): ReadonlySet<string> => new Set(words((basketEntr
  * milk, potatoes or tomatoes), and a line with one of the food's own `avoid` words ("almond milk", "grape tomatoes",
  * "bread crumbs") never counts for it. usesFoods alone is generous; a sale claim is not.
  */
-export function saleFoodsUsed(lines: string[], foods: string[]): string[] {
+export function saleFoodsUsed(rawLines: string[], foods: string[]): string[] {
   if (foods.length === 0) return [];
+  // "jalapeño" is the basket's "jalapeno", and "half & half" is its "half and half".
+  const lines = rawLines.map((l) => l.normalize('NFD').replace(/\p{M}/gu, '').replace(/&/g, ' and '));
   const all = [...new Set([...BASKET_FOODS, ...foods])];
   const wanted = new Set(foods);
   const found = new Set<string>();

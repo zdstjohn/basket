@@ -70,3 +70,11 @@ export function foodsToPrice(raw: ListInputs, meals: Meal[], now: number = Date.
     .map((i) => i.canonical);
   return { foods, organic };
 }
+
+/** What the usual breakfasts and lunchboxes add to the list total, in cents: the list with them minus the list without. */
+export function extraCost(raw: ListInputs): number {
+  if (!raw.extra || raw.extra.length === 0) return 0;
+  const withExtra = listTotals(buildList(raw).items).totalCents;
+  const without = listTotals(buildList({ ...raw, extra: [] }).items).totalCents;
+  return Math.max(0, withExtra - without);
+}

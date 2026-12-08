@@ -40,6 +40,13 @@ export async function getOrCreateWeek(sb: Sb, householdId: string, weekStart: st
   return data;
 }
 
+/** The week's start date (YYYY-MM-DD), read by id; the usual lunchboxes rotate by it. */
+export async function readWeekStart(sb: Sb, weekId: string): Promise<string> {
+  const { data, error } = await sb.from('weeks').select('week_start').eq('id', weekId).single();
+  if (error) throw new Error(error.message);
+  return data.week_start;
+}
+
 export async function listWeekMeals(sb: Sb, weekId: string): Promise<WeekMeal[]> {
   const { data, error } = await sb.from('week_meals').select('*').eq('week_id', weekId);
   if (error) throw new Error(error.message);

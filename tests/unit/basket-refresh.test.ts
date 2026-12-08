@@ -448,3 +448,41 @@ describe('keeps', () => {
     expect(keeps(basketEntry('eggs')!, candidate('Egg Roll'))).toBe(false);
   });
 });
+
+describe('keeps: sale-word cleanups', () => {
+  const jalapenos = basketEntry('jalapenos')!;
+  const halfAndHalf = basketEntry('half and half')!;
+
+  it.each([
+    ['Fresh Jalapeno Peppers', true],
+    ['Fresh Jalapeño Peppers', true],
+    ['JALAPEÑOS', true],
+    ['Sliced Pickled Jalapeños', true],
+    ['Serrano Peppers', false],
+  ])('jalapeño, with or without the accent: %s -> %s', (name, kept) => {
+    expect(keeps(jalapenos, candidate(name))).toBe(kept);
+  });
+
+  it.each([
+    ['Kroger Half & Half', true],
+    ['Land O Lakes Half and Half', true],
+    ['Horizon Organic Half & Half', true],
+    ['Kroger Fat Free Half & Half Quart', true],
+    ['Kroger 2% Milk Half Gallon', false],
+    ['Whole Milk Half Gallon', false],
+    ['Half & Half Iced Tea Lemonade', false],
+    ['Kroger Heavy Whipping Cream', false],
+    ['Claussen Half Sour Pickles', false],
+    ['Half Moon Cookies', false],
+    ['Califia Farms Oat Half & Half', false],
+    ['Silk Almond Half & Half', false],
+    ['Coffee Mate Half & Half Creamer', false],
+  ])('half and half, however the label writes it: %s -> %s', (name, kept) => {
+    expect(keeps(halfAndHalf, candidate(name))).toBe(kept);
+  });
+
+  it('still leaves the other foods alone', () => {
+    expect(keeps(basketEntry('milk')!, candidate('Kroger Whole Milk'))).toBe(true);
+    expect(keeps(basketEntry('black beans')!, candidate('Kroger Black Beans'))).toBe(true);
+  });
+});

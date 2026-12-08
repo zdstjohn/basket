@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(493);
+select plan(525);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1510,6 +1510,57 @@ select ok((select count(*) = 3 from public.members m
           and (select count(*) = 3 from auth.users where id in (pg_temp.id('UA'), pg_temp.id('UB'), pg_temp.id('UC')))
           and (select slots = '{dinner}' from public.households where id = pg_temp.id('HA')),
           '0024 A, B and C and their memberships are still there, and HA''s slots are back');
+-- 0025: usual breakfasts and lunchboxes (basics) and days off (weeks.days_off). Members of the household only.
+-- Fixtures as the superuser: one extra person per household (so shared tests don't depend on them), and HB's breakfast.
+with a as (insert into public.people (household_id, name, age) values ((select v::uuid from t_kv where k = 'HA'), '0025 P_A', 8) returning id),
+     b as (insert into public.people (household_id, name, age) values ((select v::uuid from t_kv where k = 'HB'), '0025 P_B', 8) returning id)
+insert into t_kv select 'P_A', id::text from a union all select 'P_B', id::text from b;
+insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HB'), 'breakfast');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HA'), 'breakfast')$q$, '0025 A saves a breakfast for HA');
+select is((select count(*)::int from public.basics), 1, '0025 A sees only HA''s basics');
+select is((select count(*)::int from public.basics where household_id = (select v::uuid from t_kv where k = 'HB')), 0, '0025 A sees no HB basics');
+select throws_ok($q$insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HB'), 'breakfast')$q$, '42501', null, '0025 A cannot save a breakfast for HB');
+select is(pg_temp.rows_changed($q$update public.basics set days = array['sat'] where household_id = (select v::uuid from t_kv where k = 'HB')$q$), 0, '0025 A changes no HB basic');
+select is(pg_temp.rows_changed($q$delete from public.basics where household_id = (select v::uuid from t_kv where k = 'HB')$q$), 0, '0025 A deletes no HB basic');
+reset role;
+select is((select count(*)::int from public.basics where household_id = (select v::uuid from t_kv where k = 'HB') and slot = 'breakfast' and days = '{mon,tue,wed,thu,fri}'), 1, '0025 HB''s breakfast is still there, unchanged');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.basics (household_id, slot, person_id) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_A'))$q$, '0025 A saves a lunchbox for an HA person');
+reset role;
+select pg_temp.act_as('cccccccc-0000-4000-8000-00000000000c');
+select is((select count(*)::int from public.basics where slot = 'lunch'), 1, '0025 C, the other HA member, reads the lunchbox');
+select is(pg_temp.rows_changed($q$update public.basics set days = array['mon'] where slot = 'lunch'$q$), 1, '0025 C updates the HA lunchbox');
+select is(pg_temp.rows_changed($q$delete from public.basics where slot = 'lunch'$q$), 1, '0025 C deletes the HA lunchbox');
+reset role;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.basics (household_id, slot, person_id) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_A'))$q$, '0025 A saves the lunchbox again');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_A'))$q$, '23505', null, '0025 a person has one lunchbox');
+select throws_ok($q$insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HA'), 'breakfast')$q$, '23505', null, '0025 a household has one breakfast');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_B'))$q$, '23503', null, '0025 a lunchbox cannot name another household''s person');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id) values ((select v::uuid from t_kv where k = 'HA'), 'breakfast', (select v::uuid from t_kv where k = 'P_A'))$q$, '23514', null, '0025 a breakfast names no person');
+select throws_ok($q$insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HA'), 'lunch')$q$, '23514', null, '0025 a lunchbox names a person');
+select throws_ok($q$insert into public.basics (household_id, slot) values ((select v::uuid from t_kv where k = 'HA'), 'dinner')$q$, '23514', null, '0025 the slot is breakfast or lunch');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id, days) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_B'), array['someday'])$q$, '23514', null, '0025 days are weekday names');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id, picks) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_B'), '{}')$q$, '23514', null, '0025 picks are a list');
+select throws_ok($q$insert into public.basics (household_id, slot, person_id, picks) values ((select v::uuid from t_kv where k = 'HA'), 'lunch', (select v::uuid from t_kv where k = 'P_B'), jsonb_build_array(repeat('x', 40000)))$q$, '23514', null, '0025 picks over 32,768 bytes are refused');
+select throws_ok($q$update public.basics set household_id = (select v::uuid from t_kv where k = 'HB') where slot = 'breakfast'$q$, '42501', null, '0025 A cannot move a breakfast into HB');
+reset role;
+select is((select count(*)::int from public.basics where household_id = (select v::uuid from t_kv where k = 'HA') and slot = 'breakfast'), 1, '0025 the moved breakfast is unchanged');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+delete from public.people where id = (select v::uuid from t_kv where k = 'P_A');
+select is((select count(*)::int from public.basics where slot = 'lunch'), 0, '0025 deleting a person deletes their lunchbox');
+select is((select count(*)::int from public.basics where slot = 'breakfast'), 1, '0025 and leaves the breakfast');
+select is(pg_temp.rows_changed($q$update public.weeks set days_off = array['thu','fri'] where id = (select v::uuid from t_kv where k = 'W_A')$q$), 1, '0025 A sets days off on an HA week');
+select is(pg_temp.rows_changed($q$update public.weeks set days_off = array['thu','fri'] where id = (select v::uuid from t_kv where k = 'W_B')$q$), 0, '0025 A sets no days off on an HB week');
+select throws_ok($q$update public.weeks set days_off = array['someday'] where id = (select v::uuid from t_kv where k = 'W_A')$q$, '23514', null, '0025 days off are weekday names');
+reset role;
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.basics$q$, '42501', null, '0025 anon cannot read basics');
+select throws_ok($q$update public.weeks set days_off = '{mon}'$q$, '42501', null, '0025 anon cannot set days off');
+reset role;
+select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'basics'), '0025 basics is in the realtime publication');
+select ok((select relrowsecurity from pg_class where oid = 'public.basics'::regclass), '0025 basics has row-level security on');
 
 select * from finish();
 rollback;

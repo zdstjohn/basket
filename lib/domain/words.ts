@@ -2,7 +2,7 @@
 // Plurals the general rules get wrong.
 const IRREGULAR: Readonly<Record<string, string>> = {
   chilies: 'chili', chillies: 'chili', loaves: 'loaf', cookies: 'cookie', brownies: 'brownie',
-  quiches: 'quiche', brioches: 'brioche', bries: 'brie', octopi: 'octopus',
+  quiches: 'quiche', brioches: 'brioche', bries: 'brie', octopi: 'octopus', molasses: 'molasses',
 };
 
 export function singular(w: string): string {

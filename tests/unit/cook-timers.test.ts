@@ -29,6 +29,8 @@ describe('cook timers', () => {
     ['Toast until golden, 2 to 3 minutes.', [[120, '2 min']]],
     ['Broil 2–3 min per side.', [[120, '2 min']]],
     ['Blanch for 30 seconds.', [[30, '30 sec']]],
+    ['Simmer for 90 seconds.', [[90, '90 sec']]],
+    ['Simmer for 1 1/2 minutes.', [[90, '90 sec']]],
     ['Roast at 425°F for 12 minutes.', [[720, '12 min']]],
     ['Heat the oven to 350 degrees.', []],
     ['Use a 5-quart pot. Serves 4 to 6.', []],

@@ -31,7 +31,7 @@ export default defineConfig({
     {
       name: "android-small",
       // The small phone runs the layout audit and the 360 px checks of Plan my week and Use it up (those specs skip their other tests there).
-      testMatch: /(layout|plan-week|use-it-up|sales|cook|reminders)\.spec\.ts/,
+      testMatch: /(layout|plan-week|use-it-up|sales|cook|reminders|basics)\.spec\.ts/,
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 360, height: 800 },

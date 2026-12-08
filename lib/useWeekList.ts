@@ -13,7 +13,11 @@ import { getMeals } from "@/lib/db/queries/meals";
 import { listUseUp } from "@/lib/db/queries/use-up";
 import { cookedNights } from "@/lib/domain/leftovers";
 import { weekEntries } from "@/lib/list/entries";
-import { getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks";
+import { getOrCreateWeek, listWeekMeals, readWeekStart } from "@/lib/db/queries/weeks";
+import { listBasics, readDaysOff, readSlots } from "@/lib/db/queries/basics";
+import { weekBasics } from "@/lib/domain/basics";
+import { sourceName } from "@/lib/week/basics-copy";
+import type { ScaledLine } from "@/lib/domain/scaling";
 import type { Household } from "@/lib/db/rows";
 import { budgetState, type BudgetState } from "@/lib/domain/budget";
 import { buildShoppingList, listTotals, type ListItem, type Store } from "@/lib/domain/list";
@@ -22,7 +26,7 @@ import { recommend, type Recommendation } from "@/lib/domain/packages";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, Quantity } from "@/lib/domain/types";
 import { isVague } from "@/lib/domain/units";
-import { weekStartFor, type Day } from "@/lib/domain/weeks";
+import { daysOfWeek, weekStartFor, type Day } from "@/lib/domain/weeks";
 import { loadDraft, saveDraft } from "@/lib/drafts";
 import { clampPackCount, foldItemState, mergeFlags, overlayQueue, writeFlags } from "@/lib/list/state";
 import { groupMissing, requestEstimates } from "@/lib/list/estimates-client";
@@ -67,6 +71,8 @@ export interface ListInputs {
   useUp?: string[];
   /** Instacart is set up, so Safeway is a store; an older cache has none (off). The hook sets it before building. */
   safeway?: boolean;
+  /** The usual breakfasts and lunchboxes as lines; an older cache has none. */
+  extra?: ScaledLine[];
 }
 
 /** The list for this week, or null when what is held belongs to another week (or none is chosen). */
@@ -164,7 +170,7 @@ export function buildList(raw: ListInputs) {
   const productMode = !!locationId;
   const matches = new Map((raw.matches ?? []).filter((m) => m.locationId === locationId).map((m) => [m.canonical, m]));
   const choices = new Map((raw.choices ?? []).map((c) => [c.canonical, c]));
-  const scaled = raw.entries.flatMap((e) => scaleMeal(e.meal, raw.people, e.servings ?? undefined));
+  const scaled = [...raw.entries.flatMap((e) => scaleMeal(e.meal, raw.people, e.servings ?? undefined)), ...(raw.extra ?? [])];
   // Flags are saved per food; rows saved the old way (per kind of amount) are folded in.
   const state = foldItemState(raw.itemState);
   const flagged = (f: "have_it" | "checked" | "outside_budget") =>
@@ -321,7 +327,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
       await flushPending();
       const locationId = household.kroger_location_id ?? null;
-      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp] = await Promise.all([
+      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp, basics, daysOff, slots, weekStart] = await Promise.all([
         listWeekMeals(sb, weekId),
         listPeople(sb, household.id),
         listStaples(sb, household.id),
@@ -335,10 +341,23 @@ export function useWeekList(household: Household, weekId: string | null) {
         // switch off is seen here without a page reload.
         locationId ? getPreferOrganic(sb, household.id) : Promise.resolve(null),
         listUseUp(sb, weekId),
+        // A failed read of the usual breakfasts and lunchboxes fails the whole load: the list never shows a
+        // week without them.
+        listBasics(sb, household.id),
+        readDaysOff(sb, weekId),
+        readSlots(sb, household.id),
+        readWeekStart(sb, weekId),
       ]);
-      const meals = new Map((await getMeals(sb, [...new Set(cookedNights(weekMeals).map((m) => m.meal_id))])).map((m) => [m.id, m]));
+      const meals = new Map((await getMeals(sb, [...new Set(cookedNights(weekMeals.filter((r) => slots.includes(r.slot))).map((m) => m.meal_id))])).map((m) => [m.id, m]));
       if (run !== latest.current) return;
-      const entries = weekEntries(weekMeals, meals);
+      // A slot that is off buys nothing, whatever rows it has.
+      const entries = weekEntries(weekMeals, meals, slots);
+      // h1 plans no breakfast at dinner time (Task 8 fills breakfastPlanned).
+      const extra = weekBasics(
+        basics, people, daysOfWeek(household.week_start as Day),
+        { daysOff, breakfastPlanned: [], weekStart },
+        (b, p) => sourceName(b, p, people),
+      ).lines;
       setRaw({
         weekId,
         entries,
@@ -355,6 +374,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         locationId,
         preferOrganic: preferOrganic ?? household.prefer_organic,
         useUp,
+        extra,
       });
       setOffline(false);
       setError(false);
@@ -362,7 +382,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (run !== latest.current) return;
       if (!fromCache()) setError(true);
     }
-  }, [sb, weekId, household.id, household.category_store, household.kroger_location_id, household.prefer_organic, flushPending, fromCache]);
+  }, [sb, weekId, household.id, household.category_store, household.kroger_location_id, household.prefer_organic, household.week_start, flushPending, fromCache]);
   // One load at a time: a call while one is out joins it, and it repeats once at the end.
   const [flight] = useState(() => singleFlight());
   const load = useCallback(() => flight.run(loadOnce), [flight, loadOnce]);
@@ -377,7 +397,7 @@ export function useWeekList(household: Household, weekId: string | null) {
     void load();
     const stop = subscribeHousehold(
       household.id,
-      ["week_meals", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up"],
+      ["week_meals", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up", "basics", "weeks"],
       () => void load(),
       setLive,
     );

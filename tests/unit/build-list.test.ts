@@ -14,6 +14,10 @@ import { buildList, type ListInputs } from '@/lib/useWeekList';
 import { tacos } from '@/lib/fixtures/tacos';
 import { scaleMeal } from '@/lib/domain/scaling';
 import { weekEntries } from '@/lib/list/entries';
+import type { ScaledLine } from '@/lib/domain/scaling';
+import type { Basic } from '@/lib/domain/basics';
+import { safewayCounted } from '@/lib/list/prices';
+import { sourceName } from '@/lib/week/basics-copy';
 import { tacosRow, wm } from './leftover-fixtures';
 
 const LOC = '70100023';
@@ -394,5 +398,64 @@ describe('buildList with this week’s use-it-up foods', () => {
     expect(byKey(buildList(raw), 'zucchini').haveIt).toBe(true);
     const merged = mergeFlags(raw.itemState, ['zucchini'], { outside_budget: true })['zucchini'];
     expect(writeFlags(merged, { outside_budget: true })).toEqual({ have_it: false, checked: false, outside_budget: true });
+  });
+});
+
+describe('usual breakfasts and lunchboxes (extra)', () => {
+  const people = familyOfFive;
+  const inputs = (entries: ListInputs['entries'], over: Partial<ListInputs> = {}): ListInputs =>
+    base({ entries, people, staples: [], locationId: null, ...over });
+  const lunchLine = (canonical: string, amount: number, role: ScaledLine['role'], source = 'Son’s lunchbox'): ScaledLine => ({
+    canonical, qty: { amount, kind: 'count', base: 'each' }, role, sources: [source],
+  });
+
+  it('adds breakfast and lunchbox foods to the same row as a dinner’s, rounded once', () => {
+    const extra = [lunchLine('yellow onion', 3, 'produce')];
+    const withExtra = buildList({ ...inputs([{ meal: tacos, servings: null }]), extra });
+    const without = buildList(inputs([{ meal: tacos, servings: null }]));
+    expect(withExtra.items).toHaveLength(without.items.length);
+    expect(byKey(withExtra, 'yellow onion').qty.amount).toBe(Math.ceil(0.95 + 3));
+    expect(byKey(withExtra, 'yellow onion').sources).toEqual(['Chicken tacos', 'Son’s lunchbox']);
+  });
+  it('lists a food only a lunchbox needs, in its category’s store', () => {
+    const extra = [lunchLine('granola bars', 5, 'pantry')];
+    const got = buildList({ ...inputs([]), extra, categoryStore: { pantry: 'costco' } });
+    expect(got.items.map((i) => [i.key, i.store])).toEqual([['granola bars', 'costco']]);
+  });
+  it('opens a list cached before this release', () => {
+    const old = inputs([{ meal: tacos, servings: null }]);
+    expect('extra' in old).toBe(false);
+    expect(() => buildList(old)).not.toThrow();
+    expect(buildList(old)).toEqual(buildList({ ...old, extra: [] }));
+  });
+  const applePrice: PriceRow = { canonical: 'apples', store: 'safeway', kind: 'count', centsPerBase: 80, source: 'ai' };
+  const apples = (over: Partial<ListInputs> = {}): ListInputs => ({
+    ...inputs([]), extra: [lunchLine('apples', 5, 'produce')], safeway: true,
+    itemStores: [['apples', 'safeway']], prices: [applePrice], ...over,
+  });
+  it('a lunchbox food moved to Safeway is marked as an estimate like a dinner’s', () => {
+    const b = buildList(apples());
+    expect(byKey(b, 'apples').store).toBe('safeway');
+    expect(byKey(b, 'apples').estimateCents).toBe(400);
+    expect(safewayCounted(b.items)).toBe(1);
+  });
+  it('a use-it-up food covers the lunchbox row: have it, using it, not in the total', () => {
+    const b = buildList(apples({ useUp: ['apples'] }));
+    expect(byKey(b, 'apples').haveIt).toBe(true);
+    expect(byKey(b, 'apples').usingUp).toEqual(['apples']);
+    expect(listTotals(b.items).totalCents).toBe(0);
+    expect(safewayCounted(b.items)).toBe(0);
+  });
+  it('"I have it" on a lunchbox row takes it out of the total', () => {
+    const b = buildList(apples({ itemState: { apples: flags({ have_it: true }) } }));
+    expect(listTotals(b.items).totalCents).toBe(0);
+  });
+  it('names where a line came from', () => {
+    const breakfast: Basic = { id: 'b', slot: 'breakfast', personId: null, days: [], picks: [] };
+    const sonBox: Basic = { id: 's', slot: 'lunch', personId: 'son', days: [], picks: [] };
+    const d4Box: Basic = { id: 'd', slot: 'lunch', personId: 'daughter-4', days: [], picks: [] };
+    expect(sourceName(breakfast, null, familyOfFive)).toBe('Breakfasts');
+    expect(sourceName(sonBox, familyOfFive[2], familyOfFive)).toBe('Son’s lunchbox');
+    expect(sourceName(d4Box, familyOfFive[4], familyOfFive)).toBe('Daughter (4)’s lunchbox');
   });
 });

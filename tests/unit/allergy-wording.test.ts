@@ -42,6 +42,11 @@ const strict = [
   // Cook mode adds no allergy copy of its own: it shows the meal's flags word for word.
   ...sourceFiles('lib/cook'),
   ...sourceFiles('components/cook'),
+  // Usual breakfasts and lunchboxes: allergy lines name the pick and never sound like a guarantee.
+  'lib/domain/basics.ts',
+  'lib/domain/basic-picks.ts',
+  'lib/week/basics-copy.ts',
+  ...sourceFiles('components/basics'),
 ];
 const read = (file: string): string => readFileSync(join(root, file), 'utf8');
 
@@ -53,6 +58,8 @@ describe('allergy wording', () => {
       expect.arrayContaining([
         'components/leftovers/LeftoverSheet.tsx', 'components/leftovers/NightPicker.tsx', 'lib/week/leftover-copy.ts', 'lib/sales/dinners.ts',
         'lib/sales/view.ts', 'lib/sales/cache.ts', 'components/sales/SalesLine.tsx', 'components/sales/useStoreSales.ts',
+        'lib/week/basics-copy.ts', 'components/basics/PickFlagLines.tsx', 'components/basics/BasicEditor.tsx',
+        'components/basics/PickChips.tsx', 'components/basics/BasicsCard.tsx', 'components/basics/SchoolDaysSheet.tsx', 'components/basics/OwnFoodForm.tsx',
       ]),
     );
   });

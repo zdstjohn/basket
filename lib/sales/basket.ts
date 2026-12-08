@@ -116,7 +116,8 @@ export const BASKET: readonly BasketFood[] = [
   f('plain yogurt', 'dairy', { match: 'yogurt' }),
   f('greek yogurt', 'dairy'),
   f('heavy cream', 'dairy'),
-  f('half and half', 'dairy'),
+  // Labels write "Half & Half", which has no "and" word; "half" alone would also find half-gallon milk and Arnold Palmer.
+  f('half and half', 'dairy', { match: 'half', avoid: ['gallon', 'milk', 'tea', 'lemonade', 'pickle', 'pickles', 'sour', 'moon', 'cookie', 'cookies', 'oat', 'almond', 'soy', 'coconut', 'creamer', 'pound', 'baked'] }),
   f('cottage cheese', 'dairy'),
 
   // bakery

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { createHousehold } from "./helpers/household";
+import { audit } from "./helpers/audit";
+import { openBasic, seedLunchbox } from "./helpers/basics";
+import { setLook } from "./helpers/look";
+import { routeFoodImages } from "./helpers/fixtures";
+import { LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from "../lib/domain/basic-picks";
 
 test("the tab bar draws only Lucide icons", async ({ page }) => {
   await createHousehold(page, "a11y-nav");
@@ -41,3 +46,44 @@ test("the Safeway tab is reachable by keyboard", async ({ page }) => {
   await expect(safeway).toHaveAttribute("aria-selected", "true");
   await expect(safeway).toBeFocused();
 });
+
+// Breakfasts and lunchboxes (phase h): the section, the editor, the week card and the school-days sheet, in both looks, through the layout audit.
+for (const look of ["light", "dark"] as const) {
+  test(`breakfasts and lunchboxes pass the layout audit (${look})`, async ({ page }) => {
+    await routeFoodImages(page);
+    await setLook(page, look);
+    const email = await createHousehold(page, `a11y-basics-${look}`);
+    await seedLunchbox(email, "Son", [LUNCH_MAINS[0], LUNCH_MAINS[1], LUNCH_SIDES[0], LUNCH_SNACKS[0]]);
+    const found: string[] = [];
+    // A sheet scrolls inside the page, so "content under the nav" is judged only on the screens themselves.
+    const check = async (where: string, sheet = false) => {
+      // A sheet grows in; measure where its controls rest.
+      if (sheet) await page.waitForTimeout(600);
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((a) => (a instanceof CSSAnimation || a instanceof CSSTransition) && a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished.catch(() => undefined)),
+        ),
+      );
+      for (const p of await audit(page)) if (!(sheet && p.what === "content under the nav or bottom edge")) found.push(`${where}: ${p.what}: ${p.detail}`);
+    };
+
+    await page.goto("/household");
+    await expect(page.getByTestId("basics-row").filter({ hasText: "Son’s lunchbox" })).toContainText("Mon to Fri");
+    await check("section");
+    await openBasic(page, "Son’s lunchbox");
+    await check("editor", true);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.goto("/week");
+    await expect(page.getByTestId("basics-card")).toContainText("5 lunchboxes");
+    await check("card");
+    await page.getByTestId("basics-card").getByRole("button", { name: "Change" }).click();
+    await expect(page.getByRole("dialog", { name: "School days this week" })).toBeVisible();
+    await check("school-days sheet", true);
+    expect(found).toEqual([]);
+  });
+}

@@ -44,6 +44,8 @@ const EACH: Record<string, number> = {
   egg: 50, onion: 225, 'green onion': 15, scallion: 15, shallot: 40, lemon: 100, lime: 65, orange: 180,
   apple: 180, banana: 120, potato: 213, 'sweet potato': 200, tomato: 150, 'bell pepper': 160, jalapeno: 15,
   carrot: 60, cucumber: 300, zucchini: 200, avocado: 170, garlic: 50, 'chicken breast': 225,
+  // packaged foods sold as loose items (h1)
+  bagel: 100, waffle: 35, tortilla: 45, pita: 60, 'string cheese': 28, 'granola bar': 24, 'fruit leather': 14,
 };
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
