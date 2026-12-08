@@ -8,8 +8,8 @@ import { pushPayload } from '@/lib/reminders/message';
 /*
  * What the scheduler's door does with the database's material: for each person, work out what is due, claim each
  * message's key first (the claim is what makes a send happen at most once), send only what came back claimed, and
- * report which phones took it and which are gone. Every outside thing is injected so tests need no network. Nothing
- * here logs: a dinner name, an endpoint or the token never reaches a log line.
+ * report which phones took it and which are gone. Every outside thing is injected so tests need no network. The only
+ * log line is a failed claim's rpc name and error code: a dinner name, an endpoint or the token never reaches a log.
  */
 
 export interface RunDeps {
@@ -27,13 +27,14 @@ export const MAX_SENDS = 300;
 export const AT_ONCE = 10;
 export const STOP_CLAIMING_MS = 40_000;
 
-export async function runReminders(d: RunDeps): Promise<{ sent: number; gone: number; failed: number }> {
+export async function runReminders(d: RunDeps): Promise<{ sent: number; gone: number; failed: number; claimFailed: number }> {
   const people = parseMaterial(await d.material());
   const ok = new Set<string>();
   const goneSet = new Set<string>();
   let sent = 0;
   let gone = 0;
   let failed = 0;
+  let claimFailed = 0;
   let planned = 0;
 
   try {
@@ -46,7 +47,10 @@ export async function runReminders(d: RunDeps): Promise<{ sent: number; gone: nu
       let got: string[];
       try {
         got = await d.claim(person.userId, due.map((m) => m.key));
-      } catch {
+      } catch (e) {
+        // Nothing was claimed, so nothing is sent for this person; counted apart from failed sends.
+        claimFailed++;
+        console.warn('reminders claim failed', e instanceof Error && /^reminders_\w+ \w+$/.test(e.message) ? e.message : 'unknown');
         continue;
       }
       const claimed = due.filter((m) => got.includes(m.key));
@@ -84,7 +88,7 @@ export async function runReminders(d: RunDeps): Promise<{ sent: number; gone: nu
   } finally {
     if (ok.size > 0 || goneSet.size > 0) await d.report([...ok], [...goneSet]);
   }
-  return { sent, gone, failed };
+  return { sent, gone, failed, claimFailed };
 }
 
 /** The three rpc calls, all carrying the cron token; an rpc error throws (without its message). */

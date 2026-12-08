@@ -72,7 +72,7 @@ export async function POST(req: Request): Promise<Response> {
       origin: new URL(req.url).origin,
       elapsedMs: () => Date.now() - started,
     });
-    console.log(`reminders ${r.sent} sent, ${r.gone} gone, ${r.failed} failed`);
+    console.log(`reminders ${r.sent} sent, ${r.gone} gone, ${r.failed} failed, ${r.claimFailed} claims failed`);
     return NextResponse.json(r);
   } catch (e) {
     if (e instanceof Error && e.message === 'push_not_configured') return notConfigured();

@@ -259,11 +259,11 @@ export function RemindersSection({ household }: { household: Household }) {
                   label="Evening summary"
                   checked={prefs.eveningOn}
                   disabled={locked}
-                  describedBy={quietNow ? quietNote : undefined}
+                  describedBy={quietNow && prefs.eveningOn ? quietNote : undefined}
                   onChange={(on) => void change({ eveningOn: on })}
                 />
               </div>
-              {quietNow && (
+              {quietNow && prefs.eveningOn && (
                 <p id={quietNote} className={note}>
                   That’s inside your quiet hours, so it won’t be sent.
                 </p>

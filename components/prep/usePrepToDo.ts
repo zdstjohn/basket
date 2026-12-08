@@ -158,9 +158,15 @@ export function usePrepToDo(household: Household, sb: Sb, changes: number): Prep
       return next;
     });
 
+  const marksNow = useRef(marks);
+  useEffect(() => {
+    marksNow.current = marks;
+  }, [marks]);
+
   const mark = useCallback(
     async (row: CardRow, done: boolean) => {
       setError(false);
+      const before = marksNow.current.get(row.key) ?? null;
       setMark(row.key, { done, after: Infinity });
       if (done) holdDone(row);
       else letGo(row);
@@ -168,8 +174,9 @@ export function usePrepToDo(household: Household, sb: Sb, changes: number): Prep
         await markPrep(sb, row.weekMealId, row.itemId, done);
         setMark(row.key, { done, after: latest.current });
       } catch {
-        // Put it back as it was: an unsaved Done shows the step again, an unsaved Undo shows it done.
-        setMark(row.key, null);
+        // Put it back as it was: an unsaved Done shows the step again, an unsaved Undo shows it done (its earlier
+        // Done mark comes back; a load that has since shown it done needs no mark).
+        setMark(row.key, before ?? (done ? null : { done: true, after: latest.current }));
         if (done) letGo(row);
         else holdDone(row);
         setError(true);

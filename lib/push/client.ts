@@ -143,9 +143,14 @@ export async function turnOff(sb: Sb): Promise<void> {
   localStorage.removeItem(PUSH_ON_KEY);
 }
 
-/** For sign-out: never throws, gives up after 3 s. */
+/** For sign-out: never throws, gives up after 3 s. The browser's own subscription goes even when the row can't be deleted. */
 export async function turnOffQuietly(sb: Sb): Promise<void> {
-  await capped(() => turnOff(sb), QUIET_MS);
+  await capped(async () => {
+    const sub = await currentSubscription();
+    // Side by side, so a delete that fails or hangs can't keep this phone subscribed to the account being left.
+    if (sub) await Promise.allSettled([deleteSubscription(sb, sub.endpoint), sub.unsubscribe()]);
+    localStorage.removeItem(PUSH_ON_KEY);
+  }, QUIET_MS);
 }
 
 /** Keeps this phone's link in step with the server. Never prompts and never throws. */

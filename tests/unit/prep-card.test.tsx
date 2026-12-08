@@ -114,6 +114,17 @@ describe("PrepCard", () => {
     expect(rowsText()).toHaveLength(3);
   });
 
+  it("a failed Undo keeps the step done instead of bringing it back", async () => {
+    markPrep.mockResolvedValueOnce(["soak"]).mockRejectedValueOnce(new Error("down"));
+    await show(three);
+    await act(async () => button("Done: Soak the dried beans").click());
+    await act(async () => button("Undo: Soak the dried beans").click());
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("That didn’t save. Try again.");
+    expect(rowsText()[1][0]).toBe("Done");
+    await act(async () => vi.advanceTimersByTime(7000));
+    expect(rowsText().map((r) => r[1])).toEqual(["Marinate the tofu", "Start the slow cooker"]);
+  });
+
   it("brings the row back with an alert when the save fails", async () => {
     markPrep.mockRejectedValue(new Error("down"));
     await show(three);

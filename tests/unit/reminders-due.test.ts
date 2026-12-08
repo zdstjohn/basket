@@ -58,7 +58,7 @@ describe('dueFor', () => {
       prefs: { eveningTime: '00:30', quietStart: '08:00', quietEnd: '08:00' },
     });
     const m = dueFor(u, new Date('2026-11-01T07:30:00Z')); // 00:30 PDT
-    expect(m.map((x) => x.key)).toEqual(['evening:2026-11-02:wm-chili']);
+    expect(m.map((x) => x.key)).toEqual(['evening:2026-11-02:wm-chili:meal-chili']);
     expect(m[0].ttlSeconds).toBe(150 * 60);
   });
 
@@ -66,7 +66,7 @@ describe('dueFor', () => {
     // Marinate 1 h before a 22:10 dinner: by 21:10, sent from 20:40.
     const u = mat({ dinners: [tofuOn('2026-11-25', { prep: [{ ...marinate, hours: 1 }] })], dinnerTime: '22:10' });
     const m = dueFor(u, at('20:50', '2026-11-25'));
-    expect(m.map((x) => x.key)).toEqual(['timed:2026-11-25:wm-tofu:marinate']);
+    expect(m.map((x) => x.key)).toEqual(['timed:2026-11-25:wm-tofu:meal-tofu:marinate']);
     expect(m[0].ttlSeconds).toBe(10 * 60); // to 21:00, not 21:10
     const off = mat({ dinners: u.dinners, dinnerTime: '22:10', prefs: { quietStart: '08:00', quietEnd: '08:00' } });
     expect(dueFor(off, at('20:50', '2026-11-25'))[0].ttlSeconds).toBe(20 * 60); // quiet hours off: to 21:10
@@ -93,18 +93,18 @@ describe('dueFor', () => {
       prefs: { eveningTime: '01:00', quietStart: '08:00', quietEnd: '08:00' },
     });
     const m = dueFor(u, new Date('2026-03-08T09:00:00Z')); // 01:00 PST
-    expect(m.map((x) => x.key)).toEqual(['evening:2026-03-09:wm-chili']);
+    expect(m.map((x) => x.key)).toEqual(['evening:2026-03-09:wm-chili:meal-chili']);
     expect(m[0].ttlSeconds).toBe(90 * 60);
     // Timed after the change: marinate 4 h before a 08:00 dinner, by 04:00 PDT; at 03:30 PDT, 30 min are left.
     const t = mat({ dinners: [tofuOn('2026-03-08')], dinnerTime: '08:00', prefs: { quietStart: '08:00', quietEnd: '08:00' } });
     const timed = dueFor(t, new Date('2026-03-08T10:30:00Z')); // 03:30 PDT
-    expect(timed.map((x) => x.key)).toEqual(['timed:2026-03-08:wm-tofu:marinate']);
+    expect(timed.map((x) => x.key)).toEqual(['timed:2026-03-08:wm-tofu:meal-tofu:marinate']);
     expect(timed[0].ttlSeconds).toBe(30 * 60);
   });
 
   it('caps the evening window at midnight', () => {
     const u = mat({ prefs: { eveningTime: '23:30', quietStart: '08:00', quietEnd: '08:00' } });
-    expect(keys(u, at('23:59', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili']);
+    expect(keys(u, at('23:59', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili:meal-chili']);
     expect(dueFor(u, at('23:45', '2026-11-25'))[0].ttlSeconds).toBe(15 * 60);
     expect(keys(u, at('00:10', '2026-11-26')).filter((k) => k.startsWith('evening:'))).toEqual([]);
   });
@@ -113,12 +113,22 @@ describe('dueFor', () => {
     const two = mat({
       dinners: [chiliOn('2026-11-26'), chiliOn('2026-11-26', { weekMealId: 'wm-b' }), chiliOn('2026-11-25', { weekMealId: 'wm-today' })],
     });
-    expect(keys(two, at('19:30', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili', 'evening:2026-11-26:wm-b']);
+    expect(keys(two, at('19:30', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili:meal-chili', 'evening:2026-11-26:wm-b:meal-chili']);
     const m = dueFor(two, at('19:30', '2026-11-25'))[0];
     expect(m.tag).toBe(m.key);
     expect(m.title).toBe('Tomorrow: Slow-cooker three-bean chili');
     const t = dueFor(mat(), at('13:30', '2026-11-25')).find((x) => x.key.startsWith('timed:'))!;
-    expect(t).toMatchObject({ key: 'timed:2026-11-25:wm-tofu:marinate', tag: 'timed:2026-11-25:wm-tofu:marinate', title: 'Marinate the tofu by 2:00 pm' });
+    expect(t).toMatchObject({ key: 'timed:2026-11-25:wm-tofu:meal-tofu:marinate', tag: 'timed:2026-11-25:wm-tofu:meal-tofu:marinate', title: 'Marinate the tofu by 2:00 pm' });
+  });
+
+  it('keys differ for a different meal in the same week row, evening and timed', () => {
+    const a = keys(mat({ dinners: [chiliOn('2026-11-26')] }), at('19:30', '2026-11-25'));
+    const b = keys(mat({ dinners: [chiliOn('2026-11-26', { mealId: 'meal-other' })] }), at('19:30', '2026-11-25'));
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect(a[0]).not.toBe(b[0]);
+    const t = (mealId: string) => keys(mat({ dinners: [tofuOn('2026-11-25', { mealId })] }), at('13:30', '2026-11-25')).filter((k) => k.startsWith('timed:'));
+    expect(t('meal-tofu')[0]).not.toBe(t('meal-other')[0]);
   });
 
   it('takes dinner_time in either form (M7)', () => {
@@ -127,7 +137,7 @@ describe('dueFor', () => {
 
   it('keys are stable, so a second run claims nothing new', () => {
     expect(keys(mat(), at('19:30', '2026-11-25'))).toEqual(keys(mat(), at('19:44', '2026-11-25')));
-    expect(keys(mat(), at('19:30', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili']);
+    expect(keys(mat(), at('19:30', '2026-11-25'))).toEqual(['evening:2026-11-26:wm-chili:meal-chili']);
   });
 });
 

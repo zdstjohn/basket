@@ -55,7 +55,7 @@ describe('runReminders', () => {
     const d = deps([person('P1', 2), idle('P2')]);
     const r = await runReminders(d);
     expect(d.claim).toHaveBeenCalledTimes(1);
-    expect(d.claim).toHaveBeenCalledWith('P1', ['evening:2026-11-27:wm-P1']);
+    expect(d.claim).toHaveBeenCalledWith('P1', ['evening:2026-11-27:wm-P1:m-P1']);
     expect(d.send).toHaveBeenCalledTimes(2);
     const [sub, payload, opts] = d.send.mock.calls[0];
     expect(sub.endpoint).toBe('https://fcm.googleapis.com/P1-0');
@@ -65,7 +65,7 @@ describe('runReminders', () => {
     expect(j.notification.navigate).toBe(`${ORIGIN}/week`);
     expect(opts).toEqual({ ttlSeconds: 5400, urgency: 'normal' });
     expect(d.report).toHaveBeenCalledWith(['https://fcm.googleapis.com/P1-0', 'https://fcm.googleapis.com/P1-1'], []);
-    expect(r).toEqual({ sent: 2, gone: 0, failed: 0 });
+    expect(r).toEqual({ sent: 2, gone: 0, failed: 0, claimFailed: 0 });
   });
 
   it('stops claiming once the route has run long (S5)', async () => {
@@ -78,7 +78,7 @@ describe('runReminders', () => {
 
   it('sends nothing when another run claimed it first', async () => {
     const d = deps([person('P1', 1)], { claim: vi.fn(async () => []) });
-    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 0 });
+    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 0, claimFailed: 0 });
     expect(d.send).not.toHaveBeenCalled();
     expect(d.report).not.toHaveBeenCalled();
   });
@@ -87,7 +87,7 @@ describe('runReminders', () => {
     const d = deps([person('P1', 2)], {
       send: vi.fn(async (s: { endpoint: string }) => (s.endpoint.endsWith('-0') ? ('gone' as const) : ('failed' as const))),
     });
-    expect(await runReminders(d)).toEqual({ sent: 0, gone: 1, failed: 1 });
+    expect(await runReminders(d)).toEqual({ sent: 0, gone: 1, failed: 1, claimFailed: 0 });
     expect(d.report).toHaveBeenCalledWith([], ['https://fcm.googleapis.com/P1-0']);
   });
 
@@ -95,7 +95,7 @@ describe('runReminders', () => {
     const d = deps([person('P1', 2)], {
       send: vi.fn(async (s: { endpoint: string }) => (s.endpoint.endsWith('-0') ? ('ok' as const) : ('failed' as const))),
     });
-    expect(await runReminders(d)).toEqual({ sent: 1, gone: 0, failed: 1 });
+    expect(await runReminders(d)).toEqual({ sent: 1, gone: 0, failed: 1, claimFailed: 0 });
     expect(d.report).toHaveBeenCalledWith(['https://fcm.googleapis.com/P1-0'], []);
   });
 
@@ -106,13 +106,30 @@ describe('runReminders', () => {
         return keys;
       }),
     });
-    expect(await runReminders(d)).toEqual({ sent: 1, gone: 0, failed: 0 });
+    expect(await runReminders(d)).toEqual({ sent: 1, gone: 0, failed: 0, claimFailed: 1 });
     expect(d.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed claim sends nothing, is counted apart from failed sends, and logs only the rpc name and code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = deps([person('P1', 1)], {
+      claim: vi.fn(async () => {
+        throw new Error('reminders_claim 42501');
+      }),
+    });
+    const r = await runReminders(d);
+    expect(r).toMatchObject({ sent: 0, gone: 0, failed: 0, claimFailed: 1 });
+    expect(d.send).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = warn.mock.calls[0].join(' ');
+    expect(line).toContain('reminders_claim 42501');
+    expect(line).not.toMatch(/https?:|P1/);
+    warn.mockRestore();
   });
 
   it('a send that throws counts as failed; push_not_configured still reports then rethrows', async () => {
     const d = deps([person('P1', 2)], { send: vi.fn(async () => { throw new Error('x'); }) });
-    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 2 });
+    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 2, claimFailed: 0 });
     const e = deps([person('P1', 2)], {
       send: vi.fn(async (s: { endpoint: string }) => {
         if (s.endpoint.endsWith('-1')) throw new Error('push_not_configured');
@@ -125,7 +142,7 @@ describe('runReminders', () => {
 
   it('zeros for material that is not a list', async () => {
     const d = deps('nope');
-    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 0 });
+    expect(await runReminders(d)).toEqual({ sent: 0, gone: 0, failed: 0, claimFailed: 0 });
     expect(d.claim).not.toHaveBeenCalled();
   });
 

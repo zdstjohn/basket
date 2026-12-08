@@ -182,6 +182,15 @@ describe('turnOffQuietly', () => {
     deleteSubscription.mockRejectedValue(new Error('offline'));
     await expect(turnOffQuietly(sbFor())).resolves.toBeUndefined();
   });
+  it('still unsubscribes the browser when the delete fails', async () => {
+    const s = makeSub(1);
+    existing = s;
+    store.set(PUSH_ON_KEY, 'u1');
+    deleteSubscription.mockRejectedValue(new Error('offline'));
+    await turnOffQuietly(sbFor());
+    expect(s.unsubscribe).toHaveBeenCalled();
+    expect(store.has(PUSH_ON_KEY)).toBe(false);
+  });
   it('gives up after 3 s when the delete never settles', async () => {
     vi.useFakeTimers();
     existing = makeSub(1);

@@ -162,4 +162,13 @@ describe("AheadLine", () => {
     await act(async () => buttonNamed("Add")!.click());
     expect(text()).toContain("To do ahead");
   });
+
+  it("says reminders are off, with Edit, when every item is switched off", async () => {
+    await render(meal([{ ...slow, on: false }]));
+    const row = document.querySelector('[data-testid="meal-ahead"]')!;
+    expect(row.textContent).toContain("Ahead: reminders are off");
+    expect(row.textContent).not.toContain("nothing found");
+    expect(buttonNamed("Edit")).toBeTruthy();
+    expect(buttonNamed("Add")).toBeFalsy();
+  });
 });

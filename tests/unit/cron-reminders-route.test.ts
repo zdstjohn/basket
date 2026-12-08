@@ -43,7 +43,7 @@ beforeEach(() => {
   rpc.mockReset().mockImplementation(async (fn: string) => {
     if (fn === 'cron_ok') return { data: true, error: null };
     if (fn === 'reminders_material') return { data: [PERSON], error: null };
-    if (fn === 'reminders_claim') return { data: ['evening:2026-11-27:wm'], error: null };
+    if (fn === 'reminders_claim') return { data: ['evening:2026-11-27:wm:m'], error: null };
     return { data: 1, error: null };
   });
   createAnonClient.mockClear();
@@ -101,12 +101,12 @@ describe('POST /api/cron/reminders', () => {
     vi.stubEnv('PUSH_FAKE', '1');
     const res = await POST(req(bearer(), JSON.stringify({ at: '2026-11-27T03:30:00Z' })));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ sent: 1, gone: 0, failed: 0 });
+    expect(await res.json()).toEqual({ sent: 1, gone: 0, failed: 0, claimFailed: 0 });
     for (const fn of ['reminders_material', 'reminders_claim', 'reminders_report']) {
       expect(calls(fn).length).toBe(1);
       expect(calls(fn)[0][1].token).toBe(TOKEN);
     }
-    expect(spies[0]).toHaveBeenCalledWith('reminders 1 sent, 0 gone, 0 failed');
+    expect(spies[0]).toHaveBeenCalledWith('reminders 1 sent, 0 gone, 0 failed, 0 claims failed');
   });
 
   it('honours at only with PUSH_FAKE', async () => {

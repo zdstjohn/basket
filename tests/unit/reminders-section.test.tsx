@@ -219,6 +219,10 @@ describe("quiet hours line", () => {
     await show(ON, { ...PREFS, eveningTime: "21:15", quietStart: "21:00" });
     expect(text()).toContain(LINE);
   });
+  it("not shown when the evening summary is off", async () => {
+    await show(ON, { ...PREFS, eveningOn: false, eveningTime: "21:15", quietStart: "21:00" });
+    expect(text()).not.toContain(LINE);
+  });
   it("not shown at 7:30 pm", async () => {
     await show(ON);
     expect(text()).not.toContain(LINE);

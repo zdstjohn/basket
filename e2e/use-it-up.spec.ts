@@ -666,26 +666,47 @@ test("opened offline: the foods come from the list's copy, read-only, with no di
   await context.setOffline(false);
 });
 
+/** On a failed run only: the cache names and the cached URLs (the static files and pages) attach to the report. */
+async function attachCaches(page: Page) {
+  try {
+    const found = await page.evaluate(async () => {
+      const names = await caches.keys();
+      const urls: Record<string, string[]> = {};
+      for (const n of names) urls[n] = (await (await caches.open(n)).keys()).map((r) => new URL(r.url).pathname);
+      return { names, urls };
+    });
+    await test.info().attach("worker-caches.json", { body: JSON.stringify(found, null, 2), contentType: "application/json" });
+  } catch (err) {
+    await test.info().attach("worker-caches.json", { body: `unavailable: ${String(err)}`, contentType: "text/plain" });
+  }
+}
+
 test.describe("with the service worker", () => {
   test.use({ serviceWorkers: "allow" });
 
   test("opened offline from the Home Screen: Use it up can't open, and the saved list shows the foods being used up", async ({ page, context }) => {
-    const email = await createHousehold(page, "useup-sw");
-    await seedFavorites(email, [{ meal: ratatouille }]);
-    await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
-    await seedFoods(email, ["zucchini"]);
-    await openList(page);
-    await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
-    await openSkipped(page);
-    await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
+    try {
+      const email = await createHousehold(page, "useup-sw");
+      await seedFavorites(email, [{ meal: ratatouille }]);
+      await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
+      await seedFoods(email, ["zucchini"]);
+      await openList(page);
+      await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
+      await openSkipped(page);
+      await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
 
-    await context.setOffline(true);
-    await page.goto("/week/use-up");
-    // As list.spec's cold start: the saved list, by its rows (the offline strip can lag the redirect on WebKit).
-    await expect(page).toHaveURL(/\/list$/);
-    await expect(page.getByRole("heading", { name: "Shopping list" })).toBeVisible();
-    await openSkipped(page);
-    await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
+      await context.setOffline(true);
+      await page.goto("/week/use-up");
+      // As list.spec's cold start: the saved list, by its rows (the offline strip can lag the redirect on WebKit).
+      await expect(page).toHaveURL(/\/list$/);
+      await expect(page.getByRole("heading", { name: "Shopping list" })).toBeVisible();
+      await openSkipped(page);
+      await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
+    } catch (e) {
+      // Diagnostic only, on failure: what the worker's cache held when the list could not open.
+      await attachCaches(page);
+      throw e;
+    }
     await context.setOffline(false);
   });
 });

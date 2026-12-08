@@ -28,16 +28,18 @@ export function AheadLine({
   if (meal.prep === null || meal.prep === undefined) return null;
   const items = cleanPrep(meal.prep);
   const line = aheadLine(items, dinnerTime);
+  // Items that exist but are all switched off are not "nothing found": the person can still turn one on.
+  const allOff = line === null && items.length > 0;
   return (
     <>
       <div data-testid="meal-ahead" className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="break-words text-small text-ink">
-            <span className="font-semibold">Ahead:</span> {line ?? "nothing found"}
+            <span className="font-semibold">Ahead:</span> {line ?? (allOff ? "reminders are off" : "nothing found")}
           </p>
         </div>
         <button type="button" onClick={() => setEditing(true)} className={`${quietLink} min-w-11 shrink-0 justify-center px-2`}>
-          {line === null ? "Add" : "Edit"}
+          {line === null && !allOff ? "Add" : "Edit"}
         </button>
       </div>
       {editing && (

@@ -223,7 +223,7 @@ export function dueFor(u: UserMaterial, now: Date): DueMessage[] {
         if (ttlSeconds === null || d.date !== at.tomorrow) continue;
         const items = openItems(d);
         if (items.length === 0) continue;
-        const key = `evening:${at.tomorrow}:${d.weekMealId}`;
+        const key = `evening:${at.tomorrow}:${d.weekMealId}:${d.mealId}`;
         out.push({ key, tag: key, ...eveningMessage(d.name, items, dinnerTime), ttlSeconds, urgency: 'normal' });
       }
     }
@@ -242,7 +242,7 @@ export function dueFor(u: UserMaterial, now: Date): DueMessage[] {
         // Gone by its "by" time, and never delivered once quiet hours have started.
         const ttlSeconds = ttlUntil([instantOf(d.date, by, zone), ...nextQuiet], t);
         if (ttlSeconds === null) continue;
-        const key = `timed:${d.date}:${d.weekMealId}:${item.id}`;
+        const key = `timed:${d.date}:${d.weekMealId}:${d.mealId}:${item.id}`;
         out.push({ key, tag: key, ...timedMessage(d.name, item, dinnerTime), ttlSeconds, urgency: 'high' });
       }
     }
