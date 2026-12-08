@@ -11,7 +11,7 @@ describe('singular', () => {
     ['chilis', 'chili'], ['salamis', 'salami'], ['pepperonis', 'pepperoni'], ['loaves', 'loaf'],
     ['cookies', 'cookie'], ['brownies', 'brownie'], ['quiches', 'quiche'], ['brioches', 'brioche'],
     ['bries', 'brie'], ['octopi', 'octopus'], ['berries', 'berry'], ['tomatoes', 'tomato'], ['limes', 'lime'],
-    ['leaves', 'leaf'], ['chilies', 'chili'],
+    ['leaves', 'leaf'], ['chilies', 'chili'], ['molasses', 'molasses'],
   ])('%s becomes %s', (plural, one) => expect(singular(plural)).toBe(one));
   it.each(['hummus', 'couscous', 'asparagus', 'molasses', 'watercress', 'swiss', 'brie', 'kiwi'])(
     '%s still matches itself', (w) => expect(singular(w)).toBe(singular(singular(w))),

@@ -29,6 +29,7 @@ import { flagAmount, mealFlags } from "@/lib/domain/flags";
 import { cookState, defaultChoice, doubleServings, nightChoices } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
+import { roundUpCount } from "@/lib/domain/units";
 import type { Person, PersonChange } from "@/lib/domain/types";
 import { latestAnswer, verdictWords, type Verdict, type Vote } from "@/lib/domain/verdicts";
 import type { Day } from "@/lib/domain/weeks";
@@ -327,7 +328,7 @@ export function MealSheet({
                 <li key={`${line.canonical}|${i}`} className="flex min-h-11 items-center justify-between gap-3 py-2">
                   <span className="min-w-0 break-words text-body text-ink">{line.canonical}</span>
                   <span className="bk-price shrink-0 text-body text-ink">
-                    <Qty q={line.qty} />
+                    <Qty q={roundUpCount(line.qty)} />
                   </span>
                 </li>
               ))}

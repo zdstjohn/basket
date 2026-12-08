@@ -54,6 +54,7 @@ export function SetTimerSheet({
               onClick={() => {
                 setPreset(n);
                 setTyped("");
+                setFull(false);
               }}
             >
               {n} min
@@ -68,6 +69,7 @@ export function SetTimerSheet({
           onChange={(e) => {
             setTyped(e.target.value);
             setPreset(null);
+            setFull(false);
           }}
         />
         <TextField label="What’s it for? (optional)" maxLength={20} value={label} onChange={(e) => setLabel(e.target.value)} />

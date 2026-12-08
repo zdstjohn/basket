@@ -281,6 +281,17 @@ describe('saleFoodsIn', () => {
 });
 
 // I1: a sale claim is never made for a line that is another food ("coconut milk" is not milk).
+describe('saleFoodsUsed: sale words', () => {
+  it.each<[string, string]>([
+    ['2 jalapeños, diced', 'jalapenos'],
+    ['2 jalapenos, diced', 'jalapenos'],
+    ['1 cup half and half', 'half and half'],
+    ['1/2 cup half & half', 'half and half'],
+  ])('“%s” uses %s', (line, food) => {
+    expect(saleFoodsUsed([line], [food])).toEqual([food]);
+  });
+});
+
 describe('saleFoodsUsed', () => {
   it.each<[string, string, string]>([
     ['1 can coconut milk', 'milk', 'a longer basket food claims the line'],

@@ -148,6 +148,7 @@ export function ReviewScreen({
   const [retry, setRetry] = useState<Retry | null>(null);
   const [again, setAgain] = useState(false);
   const [asking, setAsking] = useState<"over" | "again" | null>(null);
+  const overNote = safewayNote(list.safewayCounted);
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [swapBusy, setSwapBusy] = useState(false);
 
@@ -441,7 +442,7 @@ export function ReviewScreen({
                 targetCents={household.budget_cents}
                 cushionCents={household.cushion_cents}
                 exact={list.safewayCounted === 0}
-                extraNote={safewayNote(list.safewayCounted)}
+                extraNote={overNote}
                 totalTestId="week-total"
               />
             </div>
@@ -528,7 +529,7 @@ export function ReviewScreen({
           onClose={() => setAsking(null)}
         >
           <div className="flex flex-col gap-2 px-4 pb-4 pt-2">
-            {safewayNote(list.safewayCounted) && <p className="text-small text-ink-soft">{safewayNote(list.safewayCounted)}</p>}
+            {overNote && <p className="text-small text-ink-soft">{overNote}</p>}
             <Button
               variant="main"
               onClick={() => {

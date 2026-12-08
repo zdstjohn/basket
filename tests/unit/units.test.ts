@@ -88,7 +88,7 @@ describe('quantityOrCount', () => {
   });
 });
 
-import { formatQuantityRoundedUp } from "@/lib/domain/units";
+import { formatQuantityRoundedUp, roundUpCount } from "@/lib/domain/units";
 
 describe("formatQuantityRoundedUp", () => {
   it("rounds counts up to whole numbers", () => {
@@ -99,6 +99,21 @@ describe("formatQuantityRoundedUp", () => {
   });
   it("leaves weights and volumes as they were", () => {
     expect(formatQuantityRoundedUp({ amount: 453.6 * 1.2, kind: "mass", base: "g" })).toBe("1.2 lb");
+  });
+});
+
+describe("roundUpCount", () => {
+  it("rounds a count up to a whole number of at least 1, keeping its unit", () => {
+    expect(roundUpCount({ amount: 11.4, kind: "count", base: "each", countUnit: "tortillas" })).toEqual({ amount: 12, kind: "count", base: "each", countUnit: "tortillas" });
+    expect(roundUpCount({ amount: 0.9, kind: "count", base: "each" }).amount).toBe(1);
+    expect(roundUpCount({ amount: 0.2, kind: "count", base: "each" }).amount).toBe(1);
+    expect(roundUpCount({ amount: 2.0000000001, kind: "count", base: "each" }).amount).toBe(2);
+  });
+  it("leaves weights and volumes with their decimals", () => {
+    const mass = { amount: 453.6 * 1.2, kind: "mass", base: "g" } as const;
+    const vol = { amount: 354.9, kind: "volume", base: "ml" } as const;
+    expect(roundUpCount(mass)).toBe(mass);
+    expect(roundUpCount(vol)).toBe(vol);
   });
 });
 

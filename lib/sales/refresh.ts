@@ -49,12 +49,15 @@ interface PriceRow {
   promoCents: number | null;
 }
 
+/** Words with no accents, so a label's "Jalapeño" and the food's "jalapeno" are the same word. */
+const plainWords = (s: string): string[] => words(s.normalize('NFD').replace(/\p{M}/gu, ''));
+
 /** A candidate kept for a food: relevant to entry.match ?? entry.food, in stock, and no `avoid` word in its name. */
 export function keeps(entry: BasketFood, c: Candidate): boolean {
   if (!c.inStock) return false;
-  const name = words(c.name);
-  if (!words(entry.match ?? entry.food).every((w) => name.includes(w))) return false;
-  const avoid = new Set(words((entry.avoid ?? []).join(' ')));
+  const name = plainWords(c.name);
+  if (!plainWords(entry.match ?? entry.food).every((w) => name.includes(w))) return false;
+  const avoid = new Set(plainWords((entry.avoid ?? []).join(' ')));
   return !name.some((w) => avoid.has(w));
 }
 
