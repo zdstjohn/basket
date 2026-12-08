@@ -519,16 +519,14 @@ export function WeekScreen({ household }: { household: Household }) {
           <SalesLine household={household} people={data?.people ?? null} />
         </section>
         {data && (
-          <div className="bk-gutter mt-3">
-            <BasicsCard
-              planned={basicsPlanned}
-              people={data.people}
-              weekDays={days}
-              daysOff={data.daysOff}
-              addsCents={addsCents}
-              onSchoolDays={() => setSchoolOpen(true)}
-            />
-          </div>
+          <BasicsCard
+            planned={basicsPlanned}
+            people={data.people}
+            weekDays={days}
+            daysOff={data.daysOff}
+            addsCents={addsCents}
+            onSchoolDays={() => setSchoolOpen(true)}
+          />
         )}
       </div>
 

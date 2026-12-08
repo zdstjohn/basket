@@ -155,7 +155,9 @@ test("weekday breakfasts: the week line, who skips what, and the list", async ({
   const sheet = await openBasic(page, "Weekday breakfasts");
   await pick(page, "Breakfasts", "Oatmeal with berries");
   await pick(page, "Breakfasts", "Eggs, toast and bacon");
-  await expect(sheet.getByText("This week: oatmeal Mon, Wed and Fri, eggs Tue and Thu.")).toBeVisible();
+  // The rotation carries across weeks, so which breakfast takes Mon, Wed and Fri depends on the week.
+  const oatsFirst = (weekIndex(thisWeekStart()) * 5) % 2 === 0;
+  await expect(sheet.getByText(oatsFirst ? "This week: oatmeal Mon, Wed and Fri, eggs Tue and Thu." : "This week: eggs Mon, Wed and Fri, oatmeal Tue and Thu.")).toBeVisible();
   await expect(sheet.getByText("Mom skips the bacon. Kids get smaller helpings.")).toBeVisible();
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();

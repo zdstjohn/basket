@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BasicEditor } from "@/components/basics/BasicEditor";
 import { BREAKFASTS, LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from "@/lib/domain/basic-picks";
-import type { Basic, BasicSlot, Pick } from "@/lib/domain/basics";
+import { planBasic, weekIndex, type Basic, type BasicSlot, type Pick } from "@/lib/domain/basics";
+import { breakfastWeekLine } from "@/lib/week/basics-copy";
 import type { Person } from "@/lib/domain/types";
 import type { Day } from "@/lib/domain/weeks";
 import { familyOfFive } from "@/lib/fixtures/household";
@@ -23,6 +24,9 @@ afterEach(() => {
   host.remove();
 });
 
+// A fixed Monday; the week after it has the other parity, so a two-pick breakfast swaps days.
+const WEEK_START = "2026-12-07";
+const NEXT_WEEK_START = "2026-12-14";
 const week: Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const text = () => host.textContent ?? "";
 const btn = (name: string | RegExp) => {
@@ -50,7 +54,7 @@ const show = async (o: Props & { slot?: BasicSlot } = {}) => {
   const onClose = vi.fn();
   const el: ReactElement = (
     <BasicEditor
-      slot="lunch" person={son} people={familyOfFive} initial={null} weekDays={week} daysOff={[]} staples={[]}
+      slot="lunch" person={son} people={familyOfFive} initial={null} weekDays={week} weekStart={WEEK_START} daysOff={[]} staples={[]}
       offline={false} onSave={onSave} onClose={onClose} {...o}
     />
   );
@@ -164,5 +168,26 @@ describe("BasicEditor breakfast", () => {
     expect(pressed("Mon")).toBe("true");
     expect(pressed("Tue")).toBe("false");
     expect(text()).toContain("This week: cereal Mon and Wed.");
+  });
+
+  const twoPicks = (days: Day[]): Basic => ({
+    id: "b", slot: "breakfast", personId: null, days,
+    picks: ["Oatmeal with berries", "Eggs, toast and bacon"].map((n) => BREAKFASTS.find((b) => b.name === n)!),
+  });
+  it("names the same days as the list: even week", async () => {
+    await show({ slot: "breakfast", person: null, initial: twoPicks(["mon", "tue", "wed", "thu", "fri"]), weekStart: WEEK_START });
+    const planned = planBasic(twoPicks(["mon", "tue", "wed", "thu", "fri"]), ["mon", "tue", "wed", "thu", "fri"], weekIndex(WEEK_START) * 5);
+    expect(text()).toContain(breakfastWeekLine(planned));
+  });
+
+  it("on the odd week the days differ, and still match the list", async () => {
+    const days: Day[] = ["mon", "tue", "wed", "thu", "fri"];
+    await show({ slot: "breakfast", person: null, initial: twoPicks(days), weekStart: WEEK_START });
+    const a = text().match(/This week: [^.]*\./)![0];
+    await show({ slot: "breakfast", person: null, initial: twoPicks(days), weekStart: NEXT_WEEK_START });
+    const b = text().match(/This week: [^.]*\./)![0];
+    expect(a).not.toBe(b);
+    expect(b).toBe(breakfastWeekLine(planBasic(twoPicks(days), days, weekIndex(NEXT_WEEK_START) * 5)));
+    expect(a).toBe(breakfastWeekLine(planBasic(twoPicks(days), days, weekIndex(WEEK_START) * 5)));
   });
 });

@@ -1,6 +1,6 @@
 # Phase (h) — breakfasts, lunches and lunchboxes
 
-*Design for the owner's OK. No code yet. Mockups: `h-mockups.png` (one board) and 9 artboards in `canvas/project/` (numbers below match). Current look, **light only**: Basket has no dark mode until the visual redesign, which restyles these with everything else. The week screens are drawn as they will look after phase (b) (busy nights, leftovers), since this phase ships last.*
+*Design for the owner's OK. No code yet. Mockups: `h-mockups.png` (one board) and 9 artboards in `canvas/project/` (numbers below match). Current look: both looks ship. The week screens are drawn as they will look after phase (b) (busy nights, leftovers), since this phase ships last. Updated 2026-12-07 to match what shipped (migration 0025, both looks, rotation carries across weeks).*
 
 ## The test
 - Sunday night, planning: breakfasts and lunchboxes are already on the list in the right amounts. Nothing to do.
@@ -88,7 +88,7 @@ The budget at the top already includes them. With nothing set up there is no car
 - Breakfasts take turns the same way, one per day, multiplied by everyone's portions.
 - The foods are added up and join the list, where they are rounded up to whole packages like everything else, so totals match the receipt.
 
-## Data (migration 0015, adds only)
+## Data (migration 0025, adds only)
 - New table `basics`: one row for the household's weekday breakfasts and one per child's lunchbox. It holds the days and the picks (each pick: a name and its foods). Members of the household read and write it; pgTAP tests prove another household can't, and that a lunchbox can't be attached to another household's child.
 - `weeks.days_off text[]` (new, empty by default): this week's days with no school.
 - `households.slots` already exists and already accepts breakfast and lunch; nothing changes there.
@@ -114,6 +114,6 @@ Rendered in WebKit (402×874 @3x) and Chromium (412×915 @2.625x) side by side, 
 | Staples are not changed for you when they overlap. | Milk can be bought twice until you turn the staple off; the editor points it out. |
 | The week always opens on Dinners, and has no nudge to set breakfasts up. | The feature is found only through Household. Chosen so the week doesn't nag. |
 | An allergen pick can be chosen after a warning, as with dinners. | Same trade as phase (a): a warning that can't be dismissed, not a block. |
-| The rotation starts over each week. | Monday is always main 1. Rarely matters. |
+| The rotation carries across weeks. | The turns carry on from one week to the next, so every pick gets its turn. |
 | Turning a tick box off keeps its picked meals, hidden and uncounted. | Nothing is lost by a mistaken tap. Old rows sit unseen in old weeks. |
 | Leftovers can't be sent to a lunch (phase b's Cook double stays dinner-only); "Dinner leftovers" as a lunchbox main buys nothing and isn't linked to a dinner. | You remember to cook double yourself. A link can come later. |

@@ -111,7 +111,7 @@ describe("BasicsSection", () => {
     const notes = [...dau4.parentElement!.querySelectorAll("[role='note']")].map((n) => n.textContent ?? "");
     expect(notes.some((n) => n.includes("Tree nut allergy: Daughter (4)"))).toBe(true);
     expect(notes.some((n) => n.includes("Peanut allergy: Daughter (4)"))).toBe(true);
-    expect(notes.length).toBeGreaterThanOrEqual(2);
+    expect(notes).toHaveLength(4);
     expect(notes.join(" ")).not.toMatch(/recipe/i);
     expect(son.parentElement!.querySelectorAll("[role='note']")).toHaveLength(0);
   });

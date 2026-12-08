@@ -107,6 +107,8 @@ it('cleans what the database hands back, entry by entry', () => {
 });
 it('makes a pick from something typed, in a unit the package maths handles', () => {
   expect(ownPick('snack', '  Seaweed Snacks ', 1, 'each')).toEqual({ pick: { key: 'own:snack:seaweed snacks', name: 'Seaweed Snacks', kind: 'snack', foods: [{ canonical: 'seaweed snacks', amount: 1, unit: 'each', role: 'other' }] } });
+  expect(ownPick('main', 'Sausage', 1, 'each')).toMatchObject({ pick: { foods: [{ role: 'meat' }] } });
+  expect(ownPick('main', 'Sausage', 1, 'each', 'veg_protein')).toMatchObject({ pick: { foods: [{ role: 'veg_protein' }] } });
   expect(ownPick('snack', 'Seaweed snacks', 1, 'pack' as OwnUnit)).toMatchObject({ pick: { foods: [{ unit: 'each' }] } });
   expect(ownPick('main', ' ', 1, 'each')).toEqual({ error: 'Give it a name.' });
   expect(ownPick('main', 'finely chopped', 1, 'each')).toEqual({ error: 'Give it a name.' });

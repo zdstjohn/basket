@@ -5,7 +5,7 @@ import { PickChips } from "@/components/basics/PickChips";
 import { PickFlagLines } from "@/components/basics/PickFlagLines";
 import { Button } from "@/components/ui/Button";
 import { BREAKFASTS, LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from "@/lib/domain/basic-picks";
-import { activeDays, planBasic, type Basic, type BasicSlot, type Pick, type PickKind } from "@/lib/domain/basics";
+import { activeDays, planBasic, weekIndex, type Basic, type BasicSlot, type Pick, type PickKind } from "@/lib/domain/basics";
 import type { Person } from "@/lib/domain/types";
 import type { Day } from "@/lib/domain/weeks";
 import { ghostButton } from "@/lib/ui";
@@ -30,6 +30,7 @@ export function BasicEditor({
   people,
   initial,
   weekDays,
+  weekStart,
   daysOff,
   staples,
   offline,
@@ -41,6 +42,8 @@ export function BasicEditor({
   people: Person[];
   initial: Basic | null;
   weekDays: Day[];
+  /** The week being shown, so the rotation carries on from week to week the way the list does. */
+  weekStart: string;
   daysOff: Day[];
   staples: { canonical: string; active: boolean }[];
   offline: boolean;
@@ -63,10 +66,11 @@ export function BasicEditor({
     setPicks(KINDS.flatMap((k) => (k === kind ? v : picks.filter((p) => p.kind === k))));
   const toggleDay = (d: Day) => setDays((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
 
+  const turns = weekIndex(weekStart) * draft.days.length;
   const week = activeDays(draft, weekDays, { daysOff: [], replaced: [] });
   let box: { head: string; sub: string | null; notes?: string };
   if (slot === "breakfast") {
-    box = { head: breakfastWeekLine(planBasic(draft, week)), sub: null, notes: breakfastNotes(draft, people) };
+    box = { head: breakfastWeekLine(planBasic(draft, week, turns)), sub: null, notes: breakfastNotes(draft, people) };
   } else if (!picks.some((p) => p.kind === "main")) {
     box = NO_MAIN;
   } else {

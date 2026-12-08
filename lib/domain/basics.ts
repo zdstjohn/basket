@@ -2,6 +2,7 @@
 import { cleanFoodName } from './food-name';
 import { normFood } from './list';
 import { eatsRole, portionFactor } from './portions';
+import { guessRole } from './roles';
 import type { ScaledLine } from './scaling';
 import type { Person, Role } from './types';
 import { quantityOrCount } from './units';
@@ -89,7 +90,7 @@ export function ownPick(kind: PickKind, name: string, amount: number, unit: OwnU
       key: `own:${kind}:${normFood(name)}`,
       name: trimmed,
       kind,
-      foods: [{ canonical: normFood(cleaned), amount, unit: u, role: role ?? 'other' }],
+      foods: [{ canonical: normFood(cleaned), amount, unit: u, role: role ?? guessRole(cleaned) ?? 'other' }],
     },
   };
 }

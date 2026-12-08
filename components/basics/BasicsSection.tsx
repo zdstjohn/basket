@@ -136,6 +136,7 @@ export function BasicsSection({
             people={people}
             initial={basics.find((b) => b.slot === open.slot && (open.slot === "breakfast" || b.personId === open.person?.id)) ?? null}
             weekDays={weekDays}
+            weekStart={weekStartFor(new Date(), household.week_start as Day, household.time_zone)}
             daysOff={daysOff}
             staples={staples}
             offline={offline}
