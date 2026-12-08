@@ -232,6 +232,20 @@ describe('syncSubscription', () => {
     await syncSubscription(sbFor('u1'));
     expect(subscribe).not.toHaveBeenCalled();
   });
+  it('asks no one who is signed in until the phone says reminders are on and allowed', async () => {
+    const getUser = vi.fn(async () => ({ data: { user: { id: 'u1' } } }));
+    const sb = { auth: { getUser } } as never;
+    store.clear();
+    await syncSubscription(sb);
+    store.set(PUSH_ON_KEY, 'u1');
+    permission = 'default';
+    await syncSubscription(sb);
+    expect(getUser).not.toHaveBeenCalled();
+    permission = 'granted';
+    existing = makeSub(1);
+    await syncSubscription(sb);
+    expect(getUser).toHaveBeenCalledTimes(1);
+  });
   it("stops at 'taken'", async () => {
     existing = makeSub(1);
     saveSubscription.mockResolvedValue('taken');

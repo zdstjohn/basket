@@ -151,9 +151,12 @@ export async function turnOffQuietly(sb: Sb): Promise<void> {
 /** Keeps this phone's link in step with the server. Never prompts and never throws. */
 export async function syncSubscription(sb: Sb): Promise<void> {
   try {
-    const id = await userId(sb);
-    if (!id || localStorage.getItem(PUSH_ON_KEY) !== id) return;
+    // Local checks first: most opens (nobody turned reminders on here) must cost no auth round trip.
+    const on = localStorage.getItem(PUSH_ON_KEY);
+    if (!on) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const id = await userId(sb);
+    if (!id || on !== id) return;
     const reg = await readyWithin(READY_MS);
     if (!reg) return;
     const sub = await reg.pushManager.getSubscription();
