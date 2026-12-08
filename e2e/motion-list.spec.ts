@@ -4,6 +4,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { addFromSearch } from "./helpers/flows-a";
 import { listTotal, openItemSheet, openList } from "./helpers/flows-b";
+import { attachDiagOnFailure, installDiag } from "./helpers/diag";
 import { rollDigits } from "../lib/motion/roll";
 
 // Motion of the shopping list: the strike, the move to "Got it", the rolling total. The clock is driven by hand
@@ -227,7 +228,15 @@ test("focus stays on the item you ticked after its row moves", async ({ page }) 
   expect(await page.evaluate(() => !!document.activeElement?.closest("section[aria-labelledby]"))).toBe(true);
 });
 
-test("a tick made offline strikes, moves and is still ticked after coming back", async ({ page, context }) => {
+const OFFLINE_TICK = "a tick made offline strikes, moves and is still ticked after coming back";
+
+// Diagnostic for a CI-only flake (the page never says offline-ready): on failure, attach what the worker held.
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.title === OFFLINE_TICK) await attachDiagOnFailure(page, testInfo);
+});
+
+test(OFFLINE_TICK, async ({ page, context }) => {
+  await installDiag(page);
   const email = await tacosList(page);
   await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
   await context.setOffline(true);

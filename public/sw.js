@@ -25,17 +25,42 @@ async function ownerNow() {
   return users && users.length === 1 ? users[0] : undefined;
 }
 
+// Diagnostic only: what the last savePage did or threw (read by the {type:"diag"} message below; lost if the worker is stopped).
+let lastSave = null;
+
 // The page is saved again (not skipped) when the plan says so; the copy carries the time it was saved and whose it is.
 async function savePage(cache, path) {
   const res = await fetch(path, { credentials: "same-origin" });
+  lastSave = { path, status: res.status, ok: res.ok, redirected: res.redirected, stored: false };
   // A redirect means signed out: never keep a login page as the list.
-  if (res.ok && !res.redirected) await cache.put(path, await self.stampSaved(res, Date.now(), await ownerNow()));
+  if (res.ok && !res.redirected) {
+    await cache.put(path, await self.stampSaved(res, Date.now(), await ownerNow()));
+    lastSave.stored = true;
+  }
 }
 
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (data && data.type === "clear") {
     event.waitUntil(caches.delete(CACHE));
+    return;
+  }
+  if (data && data.type === "diag") {
+    // Diagnostic only: tell the sender what this worker holds. App paths only, nothing private.
+    event.waitUntil(
+      (async () => {
+        let names = null;
+        let urls = null;
+        let error = null;
+        try {
+          names = await caches.keys();
+          urls = (await (await caches.open(CACHE)).keys()).map((r) => new URL(r.url).pathname);
+        } catch (e) {
+          error = String(e && e.message ? e.message : e);
+        }
+        if (event.source) event.source.postMessage({ type: "diag", id: data.id, cacheNames: names, cachedPaths: urls, lastSave, error });
+      })(),
+    );
     return;
   }
   if (!data || data.type !== "precache") return;
@@ -47,7 +72,13 @@ self.addEventListener("message", (event) => {
       const plan = self.savedPage(data.page) ? await self.precachePlan((p) => cache.match(p), data.page, assets, Date.now()) : { page: false, assets };
       await Promise.all([
         ...plan.assets.map((p) => save(cache, p).catch(() => {})),
-        ...(plan.page ? [savePage(cache, data.page).catch(() => {})] : []),
+        ...(plan.page
+          ? [
+              savePage(cache, data.page).catch((e) => {
+                lastSave = { path: data.page, error: String(e && e.message ? e.message : e) };
+              }),
+            ]
+          : []),
       ]);
       await trimStatic(cache, MAX_STATIC).catch(() => {});
       // Say whether the page itself is kept now; the page only claims "saved" on ok.

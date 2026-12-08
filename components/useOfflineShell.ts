@@ -18,6 +18,8 @@ export function useOfflineShell(enabled: boolean, page: "/list" | "/cook" = "/li
     if (!enabled || process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let alive = true;
     const onMessage = (e: MessageEvent) => {
+      // Test diagnostics only: the e2e helper sets window.__basketDiag; nothing is recorded otherwise.
+      (window as unknown as { __basketDiag?: unknown[] }).__basketDiag?.push({ at: Date.now(), data: e.data });
       if (alive && isKeptMessage(e.data, page)) setSaved(true);
     };
     navigator.serviceWorker.addEventListener("message", onMessage);
