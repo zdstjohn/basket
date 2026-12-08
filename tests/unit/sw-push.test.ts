@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-const { notificationFrom, openTarget } = createRequire(import.meta.url)('../../public/sw-push.js') as {
+// The push helpers live inline in sw.js (no importScripts, so the worker installs with fewer fetches); load them from there.
+const swSelf: Record<string, unknown> = { addEventListener: () => {}, importScripts: () => {} };
+swSelf.self = swSelf;
+vm.runInNewContext(readFileSync('public/sw.js', 'utf8'), Object.assign(vm.createContext(swSelf), { importScripts: () => {} }));
+const { notificationFrom, openTarget } = swSelf as unknown as {
   notificationFrom: (d: unknown) => { title: string; options: { body: string; tag?: string; data: { url: string } } };
   openTarget: (url: unknown, origin: string) => string;
 };
@@ -34,9 +38,9 @@ describe('sw-push', () => {
     expect(openTarget('/week', 'https://basket.test')).toBe('https://basket.test/week');
     expect(openTarget('https://basket.test.evil.example/', 'https://basket.test')).toBe('https://basket.test/week');
   });
-  it('sw.js imports sw-push.js and has both handlers', () => {
+  it('sw.js has both handlers and does not import sw-push.js', () => {
     const sw = readFileSync('public/sw.js', 'utf8');
-    expect(sw).toMatch(/importScripts\([^)]*"\/sw-push\.js"/);
+    expect(sw).not.toContain('sw-push.js"');
     expect(sw).toContain('addEventListener("push"');
     expect(sw).toContain('addEventListener("notificationclick"');
   });
