@@ -46,6 +46,19 @@ async function fakeHomeScreenApp(context: BrowserContext): Promise<void> {
   });
 }
 
+/** Waits until no animation or view transition is running, so a shot never catches the card-to-sheet photo mid-flight. */
+async function settled(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const doc = document as Document & { activeViewTransition?: unknown };
+      return document.getAnimations().every((a) => a.playState !== "running") && !doc.activeViewTransition;
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.waitForTimeout(300);
+}
+
 for (const [look, suffix] of [["light", ""], ["dark", "-castiron"]] as const) {
   test(`prep reminders screenshots, ${look}`, async ({ page, context, browserName }, info) => {
     test.slow();
@@ -101,11 +114,16 @@ for (const [look, suffix] of [["light", ""], ["dark", "-castiron"]] as const) {
     await page.getByRole("button", { name: /Lemon herb chicken/ }).first().click();
     const sheet = page.getByRole("dialog", { name: "Lemon herb chicken" });
     await expect(sheet.getByTestId("meal-ahead")).toContainText("Ahead: marinate the chicken");
+    await settled(page);
     await shot("ahead-line");
+    await page.waitForTimeout(2000);
+    await settled(page);
+    await shot("ahead-line-later");
 
     await sheet.getByTestId("meal-ahead").getByRole("button", { name: "Edit" }).click();
     const ahead = page.getByRole("dialog", { name: "To do ahead" });
     await expect(ahead.getByTestId("ahead-item")).toHaveCount(1);
+    await settled(page);
     await shot("ahead-edit");
   });
 }
