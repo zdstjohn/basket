@@ -109,7 +109,7 @@ export function BasicEditor({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 px-4 pb-6">
       <p className="text-small text-ink-soft">{intro.sub}</p>
       {showsLabelsLine(who) && <PickFlagLines lines={[]} labelsLine />}
       <div role="group" aria-label="Days" className="flex flex-wrap gap-2">

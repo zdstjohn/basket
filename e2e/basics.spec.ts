@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createHousehold, joinAsPartner, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { pinToday } from "./helpers/clock";
 import { addFromSearch, readWeekBudget } from "./helpers/flows-a";
 import { audit } from "./helpers/audit";
+import { setLook } from "./helpers/look";
 import { expectBig, gotoList, listAmount, listRow, openBasic, pick, pickChip, seedLunchbox } from "./helpers/basics";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { getOrCreateWeek } from "../lib/db/queries/weeks";
@@ -26,6 +27,21 @@ test.beforeEach(async ({ page }, testInfo) => {
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
 const card = (page: Page) => page.getByTestId("basics-card");
 const SONS = "Son’s lunchbox";
+
+/** The editor's body keeps the same side padding as the other sheets: the intro, the days and the first chip are 16 px in from both edges. */
+async function expectPadded(page: Page, sheet: Locator) {
+  const vw = page.viewportSize()!.width;
+  const first = [
+    sheet.getByText(/^One main, two sides/),
+    sheet.getByRole("group", { name: "Days", exact: true }),
+    sheet.getByRole("group", { name: "Mains", exact: true }).getByRole("button").first(),
+  ];
+  for (const el of first) {
+    const box = (await el.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(16);
+    expect(box.x + box.width).toBeLessThanOrEqual(vw - 16);
+  }
+}
 const WORDS_NEVER = /\bsafe\b|nut-free|allergen-free|free of/i;
 
 /**
@@ -81,6 +97,7 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   await pick(page, "Sides", "Apple");
   await pick(page, "Snacks", "Granola bar");
   await expect(sheet.getByText("This week: 5 lunchboxes.")).toBeVisible();
+  await expectPadded(page, sheet);
   await page.screenshot({ path: `${shots}/basics-editor.png` });
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
@@ -91,6 +108,8 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   await page.reload();
   await expect(page.getByTestId("basics-row").filter({ hasText: SONS })).toContainText(summary);
   await page.screenshot({ path: `${shots}/basics-section.png`, fullPage: true });
+  await page.getByTestId("basics-section").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${shots}/basics-section-crop.png` });
 
   // The list has every food of the week, in whole-week amounts.
   const { turkey, quesadilla } = mainDays(5);
@@ -109,6 +128,42 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   await expect(card(page)).toContainText("Breakfasts and lunchboxes add about $", { timeout: 20_000 });
   await expect.poll(async () => (await readWeekBudget(page)).totalCents, { timeout: 20_000 }).toBeGreaterThan(before);
   await page.screenshot({ path: `${shots}/basics-card.png`, fullPage: true });
+});
+
+test("Cast Iron (dark) screenshots of the lunchbox editor, the section, the week card and the school days", async ({ page }, testInfo) => {
+  const shots = `e2e/screenshots/${testInfo.project.name}`;
+  await setLook(page, "dark");
+  await createHousehold(page, "basics-castiron");
+  await page.goto("/household");
+  const sheet = await openBasic(page, SONS);
+  await pick(page, "Mains", "Turkey sandwich");
+  await pick(page, "Mains", "Cheese quesadilla");
+  await pick(page, "Sides", "Apple");
+  await pick(page, "Snacks", "Granola bar");
+  await expect(sheet.getByText("This week: 5 lunchboxes.")).toBeVisible();
+  await expectPadded(page, sheet);
+  await settled(page);
+  await page.screenshot({ path: `${shots}/basics-editor-castiron.png` });
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByTestId("basics-row").filter({ hasText: SONS })).toContainText("Mon to Fri");
+  await page.screenshot({ path: `${shots}/basics-section-castiron.png`, fullPage: true });
+  await page.getByTestId("basics-section").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${shots}/basics-section-crop-castiron.png` });
+
+  await page.goto("/week");
+  await expect(card(page)).toContainText("5 lunchboxes");
+  await expect(card(page)).toContainText("Breakfasts and lunchboxes add about $", { timeout: 20_000 });
+  await page.screenshot({ path: `${shots}/basics-card-castiron.png`, fullPage: true });
+  await card(page).getByRole("button", { name: "Change" }).click();
+  const school = page.getByRole("dialog", { name: "School days this week" });
+  await expect(school).toBeVisible();
+  for (const day of ["Thursday", "Friday"]) {
+    await school.getByRole("radiogroup", { name: day, exact: true }).getByRole("radio", { name: "No school" }).click();
+  }
+  await expect(school.getByText("3 lunchboxes this week, down from 5. Next week is back to normal.")).toBeVisible();
+  await settled(page);
+  await page.screenshot({ path: `${shots}/basics-school-days-castiron.png` });
 });
 
 test("a day off for the week: every child loses it, next week is back to normal", async ({ page }, testInfo) => {
