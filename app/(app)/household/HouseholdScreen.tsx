@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { AlwaysHaveSection } from "@/components/household/AlwaysHaveSection";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { SignOutButton } from "@/components/household/SignOutButton";
+import { DinnerTimeRow } from "@/components/household/DinnerTimeRow";
 import { RemindersSection } from "@/components/household/RemindersSection";
 import { StaplesSection } from "@/components/household/StaplesSection";
 import { StoresSection } from "@/components/household/StoresSection";
@@ -314,7 +315,9 @@ export function HouseholdScreen({
           <div role="status">{justSaved && <Banner role={null}>Saved.</Banner>}</div>
         </section>
 
-        <RemindersSection household={household} />
+        <DinnerTimeRow household={household} />
+
+        <RemindersSection />
 
         <StoresSection household={household} kroger={kroger} />
         <StaplesSection household={household} />

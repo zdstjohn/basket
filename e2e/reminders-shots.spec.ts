@@ -9,6 +9,7 @@ import { addDays } from "../lib/week/format";
 // the dark ones end in -castiron. Nothing here asserts more than "the thing to photograph is on screen".
 
 const reminders = (page: Page): Locator => page.getByRole("region", { name: "Reminders" });
+const dinnerTime = (page: Page): Locator => page.getByRole("region", { name: "Dinner time" });
 const card = (page: Page): Locator => page.getByRole("region", { name: "To do ahead" });
 const MARINATE = "Marinate the chicken";
 const MOVE = "Move the salmon fillets from the freezer to the fridge";
@@ -78,13 +79,16 @@ for (const [look, suffix] of [["light", ""], ["dark", "-castiron"]] as const) {
     const section = reminders(page);
     const turnOn = section.getByRole("button", { name: "Turn on reminders on this phone" });
     await expect(turnOn).toBeVisible();
-    await section.scrollIntoViewIfNeeded();
-    await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    // Dinner time is its own row just above Reminders (it is set with reminders off too): start the shot there.
+    const dinner = dinnerTime(page);
+    await expect(dinner.getByLabel("Dinner is usually at")).toBeEnabled();
+    await dinner.scrollIntoViewIfNeeded();
+    await dinner.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot("reminders-off");
     await turnOn.click();
     await expect(section.getByText("On for this phone")).toBeVisible();
     await expect(section.getByLabel("Quiet from")).toBeVisible();
-    await section.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await dinner.evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot("reminders-on");
     await section.getByRole("button", { name: "Turn off on this phone" }).click();
     await expect(turnOn).toBeVisible();

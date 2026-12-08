@@ -8,7 +8,6 @@ const turnOn = vi.fn();
 const turnOff = vi.fn();
 const getPrefs = vi.fn();
 const savePrefs = vi.fn();
-const updateHousehold = vi.fn();
 const offline = { value: false };
 
 vi.mock("@/lib/db/client", () => ({ createBrowserClient: () => ({}) }));
@@ -23,15 +22,12 @@ vi.mock("@/lib/db/queries/reminders", async (orig) => ({
   getPrefs: (...a: unknown[]) => getPrefs(...a),
   savePrefs: (...a: unknown[]) => savePrefs(...a),
 }));
-vi.mock("@/lib/db/queries/household", () => ({ updateHousehold: (...a: unknown[]) => updateHousehold(...a) }));
 vi.mock("@/components/verdicts/useDinnerToAsk", () => ({ useOffline: () => offline.value }));
 
 import { RemindersSection } from "@/components/household/RemindersSection";
-import type { Household } from "@/lib/db/rows";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const household = { id: "h1", dinner_time: "18:00:00" } as unknown as Household;
 const PREFS = { eveningOn: true, eveningTime: "19:30", timedOn: true, quietStart: "21:00", quietEnd: "07:00" };
 const ENV = { hasPush: true, isIos: false, standalone: false, permission: "default", linked: false };
 
@@ -41,7 +37,7 @@ let root: Root;
 async function show(env: object, prefs = PREFS) {
   readPushEnv.mockResolvedValue({ ...ENV, ...env });
   getPrefs.mockResolvedValue(prefs);
-  await act(async () => root.render(<RemindersSection household={household} />));
+  await act(async () => root.render(<RemindersSection />));
   await act(async () => {});
 }
 const ON = { permission: "granted", linked: true };
@@ -66,7 +62,6 @@ beforeEach(() => {
   document.body.appendChild(host);
   root = createRoot(host);
   savePrefs.mockResolvedValue(PREFS);
-  updateHousehold.mockResolvedValue(undefined);
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -101,8 +96,7 @@ describe("the five states", () => {
   it("on: the settings", async () => {
     await show(ON);
     expect(text()).toContain("On for this phone");
-    expect(text()).toContain("Dinner is usually at");
-    expect(select("Dinner is usually at").value).toBe("18:00");
+    expect(text()).not.toContain("Dinner is usually at"); // lives in its own Household row (DinnerTimeRow)
     expect(select("At").value).toBe("19:30");
     expect(select("Quiet from").options.length).toBe(96);
     expect(select("At").options.length).toBe(25);
@@ -151,11 +145,6 @@ describe("saving", () => {
     await show(ON, { ...PREFS, eveningOn: false });
     expect(select("At").disabled).toBe(true);
   });
-  it("dinner time goes to the household", async () => {
-    await show(ON);
-    await pick(select("Dinner is usually at"), "17:30");
-    expect(updateHousehold).toHaveBeenCalledWith(expect.anything(), "h1", { dinner_time: "17:30" });
-  });
   it("turn off takes one tap", async () => {
     turnOff.mockResolvedValue(undefined);
     await show(ON);
@@ -170,11 +159,11 @@ describe("failures", () => {
   it("prefs that don’t load show an error, locked rows, and Retry loads them", async () => {
     readPushEnv.mockResolvedValue({ ...ENV, ...ON });
     getPrefs.mockRejectedValueOnce(new Error("x"));
-    await act(async () => root.render(<RemindersSection household={household} />));
+    await act(async () => root.render(<RemindersSection />));
     await act(async () => {});
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("That didn’t load. Try again.");
     const locked = [...host.querySelectorAll("select, input")] as HTMLSelectElement[];
-    expect(locked.length).toBeGreaterThan(5);
+    expect(locked.length).toBe(5);
     expect(locked.every((c) => c.disabled)).toBe(true);
     getPrefs.mockResolvedValue({ ...PREFS, quietStart: "22:00" });
     await act(async () => button("Retry")!.click());

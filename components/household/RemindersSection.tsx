@@ -10,15 +10,13 @@ import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { Switch } from "@/components/ui/Switch";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { createBrowserClient } from "@/lib/db/client";
-import { updateHousehold } from "@/lib/db/queries/household";
 import { DEFAULT_PREFS, getPrefs, savePrefs } from "@/lib/db/queries/reminders";
-import type { Household } from "@/lib/db/rows";
-import { clockMinutes, clockWords, dinnerClock } from "@/lib/domain/prep";
+import { clockMinutes, clockWords } from "@/lib/domain/prep";
 import { pushState, readPushEnv, turnOff, turnOn, type PushState } from "@/lib/push/client";
 import { inQuiet, type Prefs } from "@/lib/reminders/due";
 
 /** Every quarter hour from `from` to `to` (inclusive), as "HH:MM" and "7:30 pm". */
-function quarters(from: string, to: string, also?: string): { value: string; label: string }[] {
+export function quarters(from: string, to: string, also?: string): { value: string; label: string }[] {
   const out: string[] = [];
   for (let m = clockMinutes(from); m <= clockMinutes(to); m += 15) {
     out.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
@@ -28,7 +26,6 @@ function quarters(from: string, to: string, also?: string): { value: string; lab
 }
 
 const EVENING = (also: string) => quarters("16:00", "22:00", also);
-const DINNER = (also: string) => quarters("16:00", "21:00", also);
 const ALL_DAY = (also: string) => quarters("00:00", "23:45", also);
 
 const SAVE_FAILED = "That didn’t save. Try again.";
@@ -63,12 +60,11 @@ function Row({ title, detail, children }: { title: string; detail: string; child
 }
 
 /** Reminders on this phone: turned on and off here, with the settings that go with them. Everything saves at once. */
-export function RemindersSection({ household }: { household: Household }) {
+export function RemindersSection() {
   const sb = useMemo(() => createBrowserClient(), []);
   const offline = useOffline();
   const [phase, setPhase] = useState<Phase>("loading");
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
-  const [dinner, setDinner] = useState(dinnerClock(household.dinner_time));
   const [turnOnFailed, setTurnOnFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
@@ -151,20 +147,6 @@ export function RemindersSection({ household }: { household: Household }) {
     } catch {
       if (alive.current) {
         setPrefs(before);
-        setAlert(SAVE_FAILED);
-      }
-    }
-  }
-
-  async function changeDinner(value: string) {
-    const before = dinner;
-    setAlert(null);
-    setDinner(value);
-    try {
-      await updateHousehold(sb, household.id, { dinner_time: value });
-    } catch {
-      if (alive.current) {
-        setDinner(before);
         setAlert(SAVE_FAILED);
       }
     }
@@ -303,17 +285,6 @@ export function RemindersSection({ household }: { household: Household }) {
                   <Options list={ALL_DAY(prefs.quietEnd)} />
                 </SelectField>
               </div>
-            </Row>
-            <Row title="Dinner is usually at" detail="For everyone in the household">
-              <SelectField
-                label="Dinner is usually at"
-                hideLabel
-                value={dinner}
-                disabled={locked}
-                onChange={(e) => void changeDinner(e.target.value)}
-              >
-                <Options list={DINNER(dinner)} />
-              </SelectField>
             </Row>
           </ul>
           {prefsFailed && <ErrorBanner message="That didn’t load. Try again." actionLabel="Retry" onAction={() => void load()} />}
