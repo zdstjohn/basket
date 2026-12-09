@@ -4,6 +4,7 @@ import { audit } from "./helpers/audit";
 import { setLook } from "./helpers/look";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
+import { waitForWorkerReady } from "./helpers/worker";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { dinnerDate, weekStartFor } from "../lib/domain/weeks";
 import { addFromSearch } from "./helpers/flows-a";
@@ -303,6 +304,7 @@ test.describe("no signal", () => {
 
   test("cook mode: no signal mid-cook keeps cooking, then sign-out clears the phone", async ({ page, context }) => {
     const email = await createHousehold(page, "cook-offline");
+    await waitForWorkerReady(page);
     const ids = await seedFavorites(email, [{ meal: { ...soup, name: "Simmered beans" }, steps: ["Simmer the beans for 1 minute.", "Stir in the spinach."] }]);
     await planMeal(email, ids["Simmered beans"], "mon");
     await page.goto("/week");

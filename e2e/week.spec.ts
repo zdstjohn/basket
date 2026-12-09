@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 import { FOOD_JPG, routeFoodImages } from "./helpers/fixtures";
-import { clientFor } from "./helpers/db";
+import { clientFor, seedFavorites } from "./helpers/db";
+import { tacos } from "../lib/fixtures/tacos";
 import { addFavoriteToDay, addFromSearch as plan, chooseSource, readWeekBudget, seedDinnerOnDay, weekBudget } from "./helpers/flows-a";
 import { pinToday } from "./helpers/clock";
 import { openItemSheet, openList, setBudget } from "./helpers/flows-b";
@@ -329,6 +330,18 @@ test("favorites are photo tiles; an empty list offers Find a dinner", async ({ p
   await expect(row.first()).toContainText("Made");
   await expect(row.first().getByRole("button", { name: "Add Chicken tacos to this week" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Find a dinner" })).toHaveCount(0);
+});
+
+// The one test that seeds a favorite with no prep on purpose (seedFavorites stores it otherwise): the backfill stays covered.
+test("a favorite saved with no prep gets its list worked out when Favorites opens", async ({ page }) => {
+  const email = await createHousehold(page);
+  await seedFavorites(email, [{ meal: tacos, prep: null }]);
+  const sb = await clientFor(email);
+  const prep = async () => (await sb.from("meals").select("prep").eq("name", tacos.name).single()).data?.prep ?? null;
+  expect(await prep()).toBeNull();
+  await page.goto("/favorites");
+  await expect(page.getByTestId("favorite-row")).toHaveCount(1);
+  await expect.poll(prep).not.toBeNull();
 });
 
 test("the Favorites tab inside Add a meal has no Find a dinner link", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createHousehold, joinAsPartner } from "./helpers/household";
+import { waitForWorkerReady } from "./helpers/worker";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { addFromSearch, favoritesKept, readWeekBudget, weekBudget } from "./helpers/flows-a";
@@ -218,6 +219,7 @@ test("list: one food, one row, with the amounts joined; ticks and untick stick",
 test("two phones: a staple is checked off live, and the list works offline", async ({ page, browser, context }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);
+  await waitForWorkerReady(page);
 
   await page.goto("/household");
   const staples = page.getByRole("region", { name: "Staples" });
@@ -341,6 +343,7 @@ test("household: where things come from, staples on and off, always-have", async
 
 test("sign out: the saved list is wiped, and offline the next person sees none of it", async ({ page, context }) => {
   await createHousehold(page);
+  await waitForWorkerReady(page);
   await planTacos(page);
   await openList(page);
   await expect(row(page, "Yellow onion")).toBeVisible();
@@ -381,6 +384,7 @@ test("weak signal: the saved list opens early only for the person it was saved f
   test.skip(browserName !== "chromium", "routes service worker requests in Chromium only");
   test.setTimeout(90_000);
   await createHousehold(page);
+  await waitForWorkerReady(page);
   await planTacos(page);
   await openList(page);
   await expect(row(page, "Yellow onion")).toBeVisible();
@@ -469,6 +473,7 @@ test("check off all: ticks this store only, skips I-have-it, and Undo puts back 
 
 test("check off all works offline, and Undo too, then everything is sent", async ({ page, context }) => {
   const email = await createHousehold(page);
+  await waitForWorkerReady(page);
   await planTacos(page);
   await openList(page);
   await expect(page.getByTestId("list-row")).toHaveCount(4);
@@ -612,6 +617,7 @@ async function storageNow(page: Page): Promise<unknown> {
 /** Plans tacos, opens the list, waits for it to be saved for offline use, goes offline on a reloaded page, and ticks the onion. */
 async function tickOffline(page: Page, context: import("@playwright/test").BrowserContext) {
   await createHousehold(page);
+  await waitForWorkerReady(page);
   await planTacos(page);
   await openList(page);
   await expect(page.getByTestId("list-row")).toHaveCount(4);

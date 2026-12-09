@@ -1266,10 +1266,12 @@ test("sign out removes the draft and the new-recipes count from this phone", asy
 test("a list that fails to load with nothing saved shows the error with Try again, not a skeleton for ever", async ({ page }) => {
   await newCountOff(page);
   await nineWithSunday(page);
-  await page.evaluate(() => {
+  // The abort goes in first, so a late reload on the live /week page cannot save the list again. The saved list is cleared by
+  // an init script, at the start of the /week/plan document itself, so nothing can put it back between the clearing and the load.
+  await page.route("**/rest/v1/staples*", (route) => route.abort("failed"));
+  await page.addInitScript(() => {
     for (const k of Object.keys(localStorage)) if (!k.startsWith("sb-") && k !== "basket:plan-new-count") localStorage.removeItem(k);
   });
-  await page.route("**/rest/v1/staples*", (route) => route.abort("failed"));
   await page.goto("/week/plan");
   await expect(page.getByText("Couldn’t load this week.")).toBeVisible({ timeout: 15_000 });
   await page.unroute("**/rest/v1/staples*");

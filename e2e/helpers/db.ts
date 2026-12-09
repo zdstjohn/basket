@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../lib/db/types";
 import { getOrCreateWeek, setWeekMeal } from "../../lib/db/queries/weeks";
+import { prepFor } from "../../lib/db/queries/meals";
 import { tacos } from "../../lib/fixtures/tacos";
 import { PLAN_FACTS } from "../../lib/fixtures/plan";
 import type { CookMethod, Meal } from "../../lib/domain/types";
@@ -63,6 +64,8 @@ export async function seedPastDinner(
         base_servings: tacos.baseServings,
         // A one-off dinner (favorite: false) is saved with no ingredients, as a meal only eaten once can be.
         ...(favorite ? { ingredients: tacos.ingredients as never, veg_swap: tacos.vegSwap as never, times_planned: 1 } : {}),
+        // Prep is stored as the app stores it, so the week screen has no backfill to write (and no realtime reload to cause).
+        prep: prepFor({ name: o.mealName, steps: null, ingredients: favorite ? (tacos.ingredients as never) : null, method: null, total_minutes: null }) as never,
         is_favorite: favorite,
         source_url: o.sourceUrl ?? null,
         photo_url: o.photoUrl ?? null,
@@ -84,11 +87,12 @@ export async function seedPastDinner(
 /**
  * Saves these meals as favorites for the test user's household (the user's own session), with facts. Returns ids by name.
  * Time and method come from `PLAN_FACTS` unless given; `steps` and `sourceUrl` are left unset unless given. The facts are marked checked, so the week never tries to read
- * a page for them.
+ * a page for them. Prep is stored with `prepFor`, as the app stores it, so no backfill write follows; `prep: null` leaves it unset
+ * on purpose (one test does, to cover the backfill).
  */
 export async function seedFavorites(
   email: string,
-  meals: { meal: Meal; minutes?: number | null; method?: CookMethod | null; regular?: boolean; steps?: string[] | null; sourceUrl?: string | null }[],
+  meals: { meal: Meal; minutes?: number | null; method?: CookMethod | null; regular?: boolean; steps?: string[] | null; sourceUrl?: string | null; prep?: null }[],
 ): Promise<Record<string, string>> {
   const sb = await clientFor(email);
   const { data: household, error: hError } = await sb.from("households").select("id").single();
@@ -96,7 +100,10 @@ export async function seedFavorites(
   const { data, error } = await sb
     .from("meals")
     .insert(
-      meals.map(({ meal, minutes, method, regular, steps, sourceUrl }) => ({
+      meals.map(({ meal, minutes, method, regular, steps, sourceUrl, prep }) => {
+        const totalMinutes = minutes === undefined ? (PLAN_FACTS[meal.id]?.minutes ?? null) : minutes;
+        const cookMethod = method === undefined ? (PLAN_FACTS[meal.id]?.method ?? null) : method;
+        return {
         household_id: household.id,
         name: meal.name,
         base_servings: meal.baseServings,
@@ -105,13 +112,15 @@ export async function seedFavorites(
         everyone_vegetarian: meal.everyoneVegetarian,
         is_favorite: true,
         is_regular: regular ?? false,
-        total_minutes: minutes === undefined ? (PLAN_FACTS[meal.id]?.minutes ?? null) : minutes,
-        method: method === undefined ? (PLAN_FACTS[meal.id]?.method ?? null) : method,
+        total_minutes: totalMinutes,
+        method: cookMethod,
         facts_checked_at: new Date().toISOString(),
         // Written only when given, so a meal seeded without them is the same row as before.
         ...(steps !== undefined ? { steps } : {}),
         ...(sourceUrl !== undefined ? { source_url: sourceUrl } : {}),
-      })),
+        prep: prep === null ? null : (prepFor({ name: meal.name, steps: steps ?? null, ingredients: meal.ingredients as never, method: cookMethod, total_minutes: totalMinutes }) as never),
+        };
+      }),
     )
     .select("id, name");
   if (error) throw new Error(error.message);

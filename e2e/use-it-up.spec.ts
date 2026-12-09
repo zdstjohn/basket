@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Locator, type Pag
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
+import { waitForWorkerReady } from "./helpers/worker";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
 import { signInAs, uniqueEmail } from "./helpers/auth";
@@ -687,6 +688,7 @@ test.describe("with the service worker", () => {
   test("opened offline from the Home Screen: Use it up can't open, and the saved list shows the foods being used up", async ({ page, context }) => {
     try {
       const email = await createHousehold(page, "useup-sw");
+      await waitForWorkerReady(page);
       await seedFavorites(email, [{ meal: ratatouille }]);
       await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
       await seedFoods(email, ["zucchini"]);

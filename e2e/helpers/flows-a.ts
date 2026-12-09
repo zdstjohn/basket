@@ -3,6 +3,7 @@ import { dayName } from "../../lib/week/format";
 import { weekStartFor, type Day } from "../../lib/domain/weeks";
 import { getMyHousehold } from "../../lib/db/queries/household";
 import { getOrCreateWeek, setWeekMeal } from "../../lib/db/queries/weeks";
+import { prepFor } from "../../lib/db/queries/meals";
 import { clientFor } from "./db";
 
 // Stream A owns the week, add-a-meal and favorites screens. Specs of other streams drive those screens only through these helpers.
@@ -88,6 +89,7 @@ export async function seedDinnerOnDay(
       photo_url: meal.photoUrl ?? null,
       photo_width: meal.width ?? null,
       photo_credit: meal.credit ?? null,
+      prep: prepFor({ name: meal.name, steps: null, ingredients: null, method: null, total_minutes: null }) as never,
     })
     .select()
     .single();

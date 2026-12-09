@@ -4,6 +4,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedPastDinner } from "./helpers/db";
 import { getOrCreateWeek, setWeekMeal } from "../lib/db/queries/weeks";
 import { getMyHousehold } from "../lib/db/queries/household";
+import { prepFor } from "../lib/db/queries/meals";
 import { todayIn, weekStartFor, type Day } from "../lib/domain/weeks";
 import { addDays } from "../lib/week/format";
 
@@ -46,6 +47,8 @@ async function verdictRows(sb: Awaited<ReturnType<typeof clientFor>>) {
   return (data ?? []).map((r) => ({ ...r, votes: Object.values((r.votes ?? {}) as Record<string, string>).sort() }));
 }
 
+const ORZO_INGREDIENTS = [{ canonical: "yellow onion", amount: 1, unit: "each", role: "produce" }];
+
 /** An older favorite, never eaten, with an onion like the tacos. */
 async function saveOrzo(sb: Awaited<ReturnType<typeof clientFor>>, householdId: string) {
   const { error } = await sb.from("meals").insert({
@@ -53,7 +56,8 @@ async function saveOrzo(sb: Awaited<ReturnType<typeof clientFor>>, householdId: 
     name: "Lemon orzo",
     base_servings: 4,
     is_favorite: true,
-    ingredients: [{ canonical: "yellow onion", amount: 1, unit: "each", role: "produce" }],
+    ingredients: ORZO_INGREDIENTS as never,
+    prep: prepFor({ name: "Lemon orzo", steps: null, ingredients: ORZO_INGREDIENTS as never, method: null, total_minutes: null }) as never,
   });
   if (error) throw new Error(error.message);
 }

@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
+import { waitForWorkerReady } from "./helpers/worker";
 import { addFromSearch } from "./helpers/flows-a";
 import { listTotal, openItemSheet, openList } from "./helpers/flows-b";
 import { rollDigits } from "../lib/motion/roll";
@@ -13,8 +14,9 @@ test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
 });
 
-async function tacosList(page: Page): Promise<string> {
+async function tacosList(page: Page, o: { workerReady?: boolean } = {}): Promise<string> {
   const email = await createHousehold(page);
+  if (o.workerReady) await waitForWorkerReady(page);
   await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
   await openList(page);
   await expect(page.getByTestId("list-row")).toHaveCount(4);
@@ -228,7 +230,7 @@ test("focus stays on the item you ticked after its row moves", async ({ page }) 
 });
 
 test("a tick made offline strikes, moves and is still ticked after coming back", async ({ page, context }) => {
-  const email = await tacosList(page);
+  const email = await tacosList(page, { workerReady: true });
   await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
   await context.setOffline(true);
   await page.reload();
