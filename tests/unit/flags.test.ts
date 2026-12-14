@@ -178,4 +178,15 @@ describe('flags', () => {
     const flipped = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['eggs and dairy', 'milk'] } : p));
     expect(flagCopy(findFlags(['eggs', 'sharp cheddar'], flipped)[0], flipped).cardHead).toBe('Eggs and dairy allergy: Son');
   });
+
+  it('0.8.1: a child\'s "nuts" allergy flags a peanut dinner and names nuts', () => {
+    const kid = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['nuts'] } : p));
+    const flags = findFlags(['8 oz rice noodles', '1/3 cup peanut butter', '1/4 cup peanuts'], kid);
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({ kind: 'allergy', food: 'nuts', often: false, found: ['peanut', 'peanuts'] });
+    const box = allergyCopy(flags, kid);
+    expect(box?.head).toBe('Nuts allergy: Son');
+    expect(box?.body).toContain('Other ingredients can have nuts in them too');
+    expect(box?.body).not.toMatch(/\bsafe\b|free of/i);
+  });
 });

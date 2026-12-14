@@ -238,7 +238,10 @@ describe('food families', () => {
   });
   it('a typed allergy that names no family still shows what it covers', () => {
     expect(coversLine('cashew nuts', { wide: true })).toBe('Tree nuts covers almonds, walnuts, pecans, cashews and the rest.');
-    expect(coversLine('nuts', { wide: true })).toBe('Tree nuts covers almonds, walnuts, pecans, cashews and the rest.');
+    expect(coversLine('nuts', { wide: true })).toBe(
+      'Peanuts covers peanuts, peanut butter, groundnuts and the rest. '
+      + 'Tree nuts covers almonds, walnuts, pecans, cashews and the rest.',
+    );
     expect(coversLine('dairy', { wide: true })).toBe('Milk covers cheese, butter, yogurt, cream and the rest.');
     expect(coversLine('cashew nuts')).toBeNull();
     expect(coversLine('seafood', { wide: true })).toContain('Shellfish covers');
@@ -293,4 +296,64 @@ describe('food families', () => {
     expect(matchFood('sesame', '1 tbsp zaatar')).toEqual({ found: 'zaatar', often: true });
   });
   it('chillies is chili', () => expect(words('2 red chillies')).toEqual(['red', 'chili']));
+
+  // 0.8.1 hotfix (audit P2-H1, P2-M1): typed allergies that missed obvious foods. Read wide, as allergies are.
+  it.each([
+    ['nuts', '1 cup peanuts'], ['nuts', '1 peanut'], ['nuts', '2 tbsp peanut butter'], ['nuts', '1/4 cup peanut sauce'],
+    ['nuts', 'chicken satay'], ['nuts', 'pad thai'], ['nuts', 'kung pao chicken'], ['nuts', '1 cup trail mix'],
+    ['nuts', '1 cup mixed nuts'], ['nuts', '2 tbsp nut butter'], ['nuts', '1 cup mole sauce'], ['nuts', '2 granola bars'],
+    ['nuts', '1 cup groundnuts'], ['nut', '1 cup peanuts'], ['nut', '2 tbsp peanut butter'], ['nut', 'pad thai'],
+    ['tree nuts and peanuts', '2 tbsp peanut butter'], ['tree nuts and peanuts', 'chopped walnuts'],
+    ['nuts and dairy', '2 tbsp peanut butter'], ['all nuts', '1 cup peanuts'],
+    ['beans', '1 can chickpeas'], ['beans', '1 can garbanzo beans'], ['beans', '1/2 cup hummus'],
+    ['legumes', '1 can chickpeas'], ['legumes', '1 cup peanuts'], ['legumes', '1 can black beans'],
+    ['legumes', '1/2 cup hummus'], ['legumes', '1 cup red lentils'],
+    ['chickpeas', '1 can garbanzo beans'], ['chickpeas', '1/2 cup hummus'], ['chickpea', '1 can garbanzo beans'],
+    ['dairy', '1/2 cup pesto'], ['milk', '1/2 cup pesto'], ['dairy', '1 cup chocolate chips'], ['milk', '1 cup chocolate chips'],
+    ['eggs', '1 lb fresh pasta'], ['eggs', '8 oz egg pasta'], ['eggs', '8 oz egg noodles'], ['egg', '1 lb fresh pasta'],
+    ['eggs', '1 cup pancake mix'], ['eggs', '1 lb frozen meatballs'],
+    ['mustard', '1 tbsp dijon'], ['mustard', '1 tbsp Dijon mustard'], ['mustard', '2 tsp whole grain mustard'],
+  ])('0.8.1: typed "%s" is found in "%s"', (food, line) => {
+    expect(matchFood(food, line, { wide: true })).not.toBeNull();
+  });
+  it.each([
+    ['dairy', '1/2 cup pesto'], ['milk', '1 cup chocolate chips'], ['eggs', '1 lb fresh pasta'], ['nuts', 'pad thai'],
+  ])('0.8.1: typed "%s" flags "%s" as often', (food, line) => {
+    expect(matchFood(food, line, { wide: true })?.often).toBe(true);
+  });
+  it.each([
+    ['tree nuts', '2 tbsp peanut butter'], ['tree nuts', '1 cup peanuts'], ['tree nut', 'pad thai'],
+    ['peanuts', 'chopped walnuts'], ['peanut', '1 cup cashews'], ['cashew nuts', '1 cup peanuts'],
+  ])('0.8.1: typed "%s" still stays narrow: not found in "%s"', (food, line) => {
+    expect(matchFood(food, line, { wide: true })).toBeNull();
+  });
+  // Every `not` of the families the hotfix touches still holds.
+  const nots = (id: string): string[] => FAMILIES.find((f) => f.id === id)?.not ?? [];
+  it.each([
+    ...nots('tree_nut').flatMap((n) => [['nuts', n], ['nut', n]]),
+    ...['1 butternut squash', '1/4 tsp nutmeg', '1 can coconut milk', '1 doughnut'].map((l) => ['nuts', l]),
+    ...nots('milk').flatMap((n) => [['dairy', n], ['milk', n]]),
+    ...nots('bean').flatMap((n) => [['beans', n], ['chickpeas', n]]),
+    ...['vanilla bean', 'coffee bean', 'cocoa bean', 'jelly bean'].map((n) => ['legumes', n]),
+    ['eggs', '1 eggplant'],
+  ])('0.8.1: typed "%s" is not found in "%s"', (food, line) => {
+    expect(matchFood(food, line, { wide: true })).toBeNull();
+  });
+  it('0.8.1: "nuts" spells out both families; "tree nuts" and "peanuts" stay one', () => {
+    expect(coversLine('nut', { wide: true })).toContain('Peanuts covers');
+    expect(coversLine('nut', { wide: true })).toContain('Tree nuts covers');
+    expect(coversLine('tree nuts', { wide: true })).toBe('Tree nuts covers almonds, walnuts, pecans, cashews and the rest.');
+    expect(coversLine('peanuts', { wide: true })).toBe('Peanuts covers peanuts, peanut butter, groundnuts and the rest.');
+    expect(coversLine('mustard', { wide: true })).toContain('dijon');
+  });
+  it('0.8.1: a chickpea allergy keeps other beans; "beans" covers chickpeas', () => {
+    expect(matchFood('chickpeas', '1 can white beans', { wide: true })).toBeNull();
+    expect(coversLine('beans', { wide: true })).toBe(
+      'Beans covers black beans, kidney beans, pinto beans and the rest. '
+      + 'Chickpeas covers chickpeas, garbanzo beans, hummus and the rest.',
+    );
+  });
+  it('0.8.1: a won\'t-eat "nuts" stays exact', () => {
+    expect(matchFood('nuts', '1 cup peanuts')).toBeNull();
+  });
 });

@@ -57,6 +57,7 @@ export const FAMILIES: readonly Family[] = [
     ],
     often: [
       'tzatziki', 'alfredo', 'ranch', 'caramel', 'custard', 'pudding', 'bechamel', 'béchamel', 'creamer', 'waffle',
+      'pesto', 'chocolate chip', 'white chocolate',
     ],
     not: [
       'bean curd', 'swiss chard', 'romano bean', 'cashew cream', 'cacao butter', 'coconut milk',
@@ -72,7 +73,7 @@ export const FAMILIES: readonly Family[] = [
     members: ['egg', 'eggnog', 'yolk', 'albumin', 'albumen'],
     often: [
       'tartar sauce', 'béarnaise', 'bearnaise', 'mayonnaise', 'mayo', 'aioli', 'meringue', 'hollandaise',
-      'brioche', 'challah', 'custard', 'waffle',
+      'brioche', 'challah', 'custard', 'waffle', 'fresh pasta', 'pancake', 'meatball',
     ],
     not: [],
     examples: ['egg whites', 'yolks', 'egg noodles'],
@@ -199,6 +200,21 @@ export const FAMILIES: readonly Family[] = [
     ],
     examples: ['black beans', 'kidney beans', 'pinto beans'],
   },
+  {
+    // Its own family so a chickpea allergy keeps other beans; a typed "beans" covers both (see WIDER).
+    id: 'chickpea', label: 'chickpea', plural: 'chickpeas',
+    members: ['chickpea', 'garbanzo', 'chana', 'besan', 'gram flour', 'hummus', 'houmous', 'falafel'],
+    often: [],
+    not: [],
+    examples: ['chickpeas', 'garbanzo beans', 'hummus'],
+  },
+  {
+    id: 'mustard', label: 'mustard', plural: 'mustard',
+    members: ['mustard', 'dijon'],
+    often: ['piccalilli', 'remoulade', 'rémoulade'],
+    not: [],
+    examples: ['mustard', 'dijon', 'mustard seeds'],
+  },
 ];
 
 export const COMMON_ALLERGENS: readonly string[] = [
@@ -241,7 +257,7 @@ function stand(food: string, wide: boolean): Compiled | null {
 }
 
 const ALLERGEN_IDS: readonly string[] = [
-  'peanut', 'tree_nut', 'milk', 'egg', 'wheat', 'soy', 'fish', 'shellfish', 'sesame',
+  'peanut', 'tree_nut', 'milk', 'egg', 'wheat', 'soy', 'fish', 'shellfish', 'sesame', 'mustard',
 ];
 
 // Typed allergies that are not a family name. Keyed by the singular words.
@@ -251,11 +267,36 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   seafood: ['fish', 'shellfish'],
   treenut: ['tree_nut'],
   gluten: ['wheat'],
+  legume: ['bean', 'chickpea', 'peanut', 'soy'],
+  pulse: ['bean', 'chickpea', 'peanut', 'soy'],
 };
 
 // Foods that count as an extra for one typed allergy only, matched as exact words.
 const EXTRAS: Readonly<Record<string, readonly string[]>> = {
   gluten: ['barley', 'rye', 'malt', 'spelt', 'triticale', 'beer'],
+  legume: ['lentil', 'dal', 'dhal', 'pea', 'green bean', 'string bean', 'bean sprout', 'lupin', 'lupine', 'fava'],
+  pulse: ['lentil', 'dal', 'dhal', 'pea', 'green bean', 'string bean', 'bean sprout', 'lupin', 'lupine', 'fava'],
+};
+
+// Many families say "nuts" when they mean peanuts too, so a bare "nut" typed as an allergy ("nuts", "nuts and
+// dairy", "mixed nuts") stands for tree nuts and peanuts. A word that names one kind ("tree nuts", "cashew nuts",
+// "pine nuts") keeps it to that kind.
+const NUT_NAMERS: ReadonlySet<string> = new Set([
+  'tree',
+  ...FAMILIES.filter((f) => f.id === 'tree_nut' || f.id === 'peanut')
+    .flatMap((f) => f.members.map(words))
+    .filter((w) => w.length === 1 || w[w.length - 1] === 'nut')
+    .map((w) => w[0])
+    .filter((w) => w !== 'nut' && w !== 'mixed'),
+]);
+
+const bareNut = (typed: string[]): boolean =>
+  typed.some((w, i) => w === 'nut' && (i === 0 || !NUT_NAMERS.has(typed[i - 1])));
+
+// A typed allergy that is exactly one of these words covers more than the family it names. Keyed by the singular
+// words.
+const WIDER: Readonly<Record<string, readonly string[]>> = {
+  bean: ['bean', 'chickpea'],
 };
 
 const compiledById = (id: string): Compiled => COMPILED.find((c) => c.family.id === id) as Compiled;
@@ -289,6 +330,8 @@ function typedFamilies(food: string): Typed {
     ALIASES[k].forEach((id) => add(compiledById(id)));
     for (const e of EXTRAS[k] ?? []) { extras.push(words(e)); viaAlias = true; }
   }
+  if (bareNut(typed)) for (const id of ['tree_nut', 'peanut']) add(compiledById(id));
+  for (const id of WIDER[typed.join(' ')] ?? []) add(compiledById(id));
   for (const id of ALLERGEN_IDS) {
     const c = compiledById(id);
     const blank = [...taken];
@@ -304,6 +347,10 @@ function typedFamilies(food: string): Typed {
   return { families, extras, viaAlias };
 }
 
+/** `stand`, except that an allergy (wide) with a bare "nut" or a WIDER word goes to `typedFamilies`. */
+const standTyped = (food: string, wide: boolean): Compiled | null =>
+  (wide && (bareNut(words(food)) || Object.hasOwn(WIDER, key(food))) ? null : stand(food, wide));
+
 /** The family a food belongs to by any of its names: plural, label or member, singular or plural. */
 export function familyFor(food: string): Family | null {
   return (stand(food, true) ?? typedFamilies(food).families[0] ?? null)?.family ?? null;
@@ -316,7 +363,7 @@ export function familyFor(food: string): Family | null {
  */
 export function familiesFor(food: string, opts?: { wide?: boolean }): { families: Family[]; viaAlias: boolean } {
   const wide = opts?.wide === true;
-  const c = stand(food, wide);
+  const c = standTyped(food, wide);
   if (c) return { families: [c.family], viaAlias: false };
   if (!wide) return { families: [], viaAlias: false };
   const t = typedFamilies(food);
@@ -330,7 +377,7 @@ const covers = (f: Family): string => `${capital(f.plural)} covers ${f.examples.
 /** "Mushrooms covers cremini, portobello, shiitake and the rest.", or null if the food names no family. */
 export function coversLine(food: string, opts?: { wide?: boolean }): string | null {
   const wide = opts?.wide === true;
-  const c = stand(food, wide);
+  const c = standTyped(food, wide);
   if (c) return covers(c.family);
   const typed = wide ? typedFamilies(food).families : [];
   return typed.length > 0 ? typed.map((t) => covers(t.family)).join(' ') : null;
@@ -415,7 +462,7 @@ export function matchFood(food: string, ingredient: string, opts?: { wide?: bool
   const wide = opts?.wide === true;
   const raw = rawWords(ingredient.replace(NUMBER_BEFORE_OR, 'regular or '));
   const tokens = raw.map(singular);
-  const c = stand(food, wide);
+  const c = standTyped(food, wide);
   if (c) return matchFamily(c, raw, tokens);
 
   const typed = words(food);
@@ -425,7 +472,9 @@ export function matchFood(food: string, ingredient: string, opts?: { wide?: bool
     for (const t of inside.families) hits.push(matchFamily(t, raw, tokens));
     for (const extra of inside.extras) hits.push(matchExact(raw, tokens, extra));
   }
-  hits.push(matchExact(raw, tokens, typed));
+  // A word that names a family on its own ("beans", "nuts") is read only through its families, so their `not`
+  // phrases hold ("green beans", "water chestnuts").
+  if (!wide || stand(food, wide) === null) hits.push(matchExact(raw, tokens, typed));
   // A real food beats "often has"; then the longest words as written; then the first.
   const real = hits.filter((h): h is FoodHit => h !== null);
   const rank = (h: FoodHit): number => (h.often ? 0 : 1000) + h.found.split(' ').length;
