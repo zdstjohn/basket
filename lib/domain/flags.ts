@@ -1,4 +1,4 @@
-import { familiesFor, matchFood } from './families';
+import { allergyParts, familiesFor, matchFood, type Family } from './families';
 import type { Meal, Person, PersonChange } from './types';
 import { singular } from './words';
 
@@ -8,6 +8,7 @@ export interface Flag {
   found: string[]; // distinct matched ingredient words, in recipe order: ['almonds']
   often: boolean; // true only when every hit was an "often has"
   people: Person[]; // everyone who listed this food, in household order
+  foods?: string[]; // after a merge: every typed food in it, the kept one first, so the head names each one
 }
 
 export interface FlagCopy {
@@ -72,6 +73,8 @@ function mergeSame(list: Built[], wide: boolean): Built[] {
     twin.flag = {
       ...twin.flag,
       food,
+      // The kept food first, then the rest in typed order.
+      foods: [...new Set([food, ...(twin.flag.foods ?? [twin.flag.food]), ...(b.flag.foods ?? [b.flag.food])])],
       found: [...new Set(hits.map((h) => h.found))],
       often: hits.every((h) => h.often),
     };
@@ -190,12 +193,34 @@ interface AllergyWords {
   x: string; // what other ingredients "can have in them": 'nuts', 'milk'
 }
 
-// A food that spans several families ("eggs and dairy"), or reached them through an alias with extras of its
-// own ("gluten"), keeps the words the person typed.
-function allergyWords(food: string): AllergyWords {
-  const { families, viaAlias } = familiesFor(food, { wide: true });
-  if (families.length !== 1 || viaAlias) return { key: food, label: food, plural: food, x: food };
-  const fam = families[0];
+// Typed foods that all reach one family read as that family ("almonds": tree nut). Foods that span several families
+// ("eggs and dairy", "nuts" and "peanuts"), or reached one through an alias with extras of its own ("gluten"),
+// name every part the person typed, in family wording ("Nuts!" reads "nuts"), so a merge never drops one.
+function allergyWords(foods: string[]): AllergyWords {
+  const fams = new Map<string, Family>();
+  let viaAlias = false;
+  for (const food of foods) {
+    const r = familiesFor(food, { wide: true });
+    for (const f of r.families) fams.set(f.id, f);
+    viaAlias ||= r.viaAlias;
+  }
+  if (fams.size !== 1 || viaAlias) {
+    // Two parts that name the same one family ("milk", "dairy") read once, as the first; a wider part ("nuts")
+    // never stands in for a narrower one ("peanuts").
+    const parts: string[] = [];
+    const single = new Set<string>();
+    for (const food of foods) {
+      const found = allergyParts(food);
+      for (const p of found.length > 0 ? found : [{ word: food, ids: [] }]) {
+        if (p.ids.length === 1 && single.has(p.ids[0])) continue;
+        if (p.ids.length === 1) single.add(p.ids[0]);
+        if (!parts.includes(p.word)) parts.push(p.word);
+      }
+    }
+    const label = joinAnd(parts);
+    return { key: label, label, plural: label, x: label };
+  }
+  const [fam] = fams.values();
   const x = fam.id === 'tree_nut' ? 'nuts' : fam.id === 'peanut' ? 'peanuts' : fam.label;
   return { key: fam.id, label: fam.label, plural: fam.plural, x };
 }
@@ -216,7 +241,7 @@ function groupAllergies(flags: Flag[]): Group[] {
   const groups = new Map<string, Group>();
   for (const f of flags) {
     if (f.kind !== 'allergy') continue;
-    const w = allergyWords(f.food);
+    const w = allergyWords(f.foods ?? [f.food]);
     const g = groups.get(w.key) ?? { w, who: [], entries: [] };
     for (const p of f.people) if (!g.who.some((o) => o.id === p.id)) g.who.push(p);
     for (const text of f.found) {
@@ -277,7 +302,7 @@ export function swapAllergyCopy(
 export function flagCopy(f: Flag, people: Person[], amount?: string): FlagCopy {
   const pronoun = pronounFor(f);
   if (f.kind === 'allergy') {
-    const w = allergyWords(f.food);
+    const w = allergyWords(f.foods ?? [f.food]);
     const box = allergyCopy([f], people) as { head: string; body: string };
     const cardBody = f.often
       ? `${capital(joinAnd(f.found))} often ${verb(f.found)} ${w.plural}. Check labels.`

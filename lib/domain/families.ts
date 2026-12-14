@@ -203,7 +203,7 @@ export const FAMILIES: readonly Family[] = [
   {
     // Its own family so a chickpea allergy keeps other beans; a typed "beans" covers both (see WIDER).
     id: 'chickpea', label: 'chickpea', plural: 'chickpeas',
-    members: ['chickpea', 'garbanzo', 'chana', 'besan', 'gram flour', 'hummus', 'houmous', 'falafel'],
+    members: ['chickpea', 'chick pea', 'garbanzo', 'chana', 'besan', 'gram flour', 'hummus', 'houmous', 'falafel'],
     often: [],
     not: [],
     examples: ['chickpeas', 'garbanzo beans', 'hummus'],
@@ -257,8 +257,19 @@ function stand(food: string, wide: boolean): Compiled | null {
 }
 
 const ALLERGEN_IDS: readonly string[] = [
-  'peanut', 'tree_nut', 'milk', 'egg', 'wheat', 'soy', 'fish', 'shellfish', 'sesame', 'mustard',
+  'peanut', 'tree_nut', 'milk', 'egg', 'wheat', 'soy', 'fish', 'shellfish', 'sesame', 'mustard', 'bean', 'chickpea',
 ];
+
+// Phrases that are not a family's food when typed as an allergy, on top of its `not` ("soy beans" is soy only).
+const TYPED_NOT: Readonly<Record<string, readonly string[]>> = {
+  bean: ['soy bean', 'soya bean'],
+};
+
+// How each alias reads in an allergy head ("Legumes allergy"). Keyed like ALIASES.
+const ALIAS_WORDS: Readonly<Record<string, string>> = {
+  dairy: 'dairy', 'shell fish': 'shellfish', seafood: 'seafood', treenut: 'tree nuts', gluten: 'gluten',
+  legume: 'legumes', pulse: 'pulses',
+};
 
 // Typed allergies that are not a family name. Keyed by the singular words.
 const ALIASES: Readonly<Record<string, readonly string[]>> = {
@@ -290,14 +301,21 @@ const NUT_NAMERS: ReadonlySet<string> = new Set([
     .filter((w) => w !== 'nut' && w !== 'mixed'),
 ]);
 
-const bareNut = (typed: string[]): boolean =>
-  typed.some((w, i) => w === 'nut' && (i === 0 || !NUT_NAMERS.has(typed[i - 1])));
+/** Where the first bare "nut" sits in the typed words, or -1. */
+const bareNutAt = (typed: string[]): number =>
+  typed.findIndex((w, i) => w === 'nut' && (i === 0 || !NUT_NAMERS.has(typed[i - 1])));
 
-// A typed allergy that is exactly one of these words covers more than the family it names. Keyed by the singular
-// words.
-const WIDER: Readonly<Record<string, readonly string[]>> = {
-  bean: ['bean', 'chickpea'],
+// A typed allergy word that covers more than the family it names, when it stands on its own: first, or after a
+// joining word ("beans", "eggs and beans"), not after a word that names one kind ("black beans"). Keyed by the
+// singular word.
+const WIDER: Readonly<Record<string, { ids: readonly string[]; word: string }>> = {
+  bean: { ids: ['bean', 'chickpea'], word: 'beans' },
 };
+const JOINERS: ReadonlySet<string> = new Set(['and', 'or', 'all', 'no', 'any']);
+
+/** Positions of WIDER words standing on their own. */
+const widerAt = (typed: string[]): number[] =>
+  typed.flatMap((w, i) => (Object.hasOwn(WIDER, w) && (i === 0 || JOINERS.has(typed[i - 1])) ? [i] : []));
 
 const compiledById = (id: string): Compiled => COMPILED.find((c) => c.family.id === id) as Compiled;
 
@@ -305,21 +323,34 @@ interface Typed {
   families: Compiled[];
   extras: string[][];
   viaAlias: boolean; // an alias with extras of its own was used ("gluten")
+  parts: AllergyPart[]; // what it names, in typed order and family wording: eggs, dairy
+}
+
+/** One thing a typed allergy names, in family wording ('nuts', 'dairy', 'tree nuts'), and the families it covers. */
+export interface AllergyPart {
+  word: string;
+  ids: string[];
 }
 
 /**
  * For an allergy typed in the wide reading that names no family ("cashew nuts", "all dairy", "gluten and dairy"):
- * every alias in it (longest first, so "shell fish" is never "fish"), then every allergen family whose name or
- * member sits inside it as whole words, after that family's `not` phrases are blanked ("almond milk" is a tree
- * nut, not milk).
+ * every alias in it (longest first, so "shell fish" is never "fish"), a bare "nut" or a WIDER word, then every
+ * allergen family whose name or member sits inside it as whole words, after that family's `not` phrases are
+ * blanked ("almond milk" is a tree nut, not milk).
  */
 function typedFamilies(food: string): Typed {
   const typed = words(food);
   const taken = typed.map(() => false);
   const families: Compiled[] = [];
   const extras: string[][] = [];
+  const named = new Set<Compiled>(); // families a part already names
+  const parts: (AllergyPart & { at: number })[] = [];
   let viaAlias = false;
   const add = (c: Compiled): void => { if (!families.includes(c)) families.push(c); };
+  const name = (at: number, word: string, ids: readonly string[]): void => {
+    parts.push({ at, word, ids: [...ids] });
+    for (const id of ids) { const c = compiledById(id); add(c); named.add(c); }
+  };
   const aliases = Object.keys(ALIASES)
     .map((k) => ({ k, phrase: k.split(' ') }))
     .sort((a, b) => byLength(a.phrase, b.phrase));
@@ -327,29 +358,43 @@ function typedFamilies(food: string): Typed {
     const at = findPhrase(typed, phrase, taken);
     if (at.length === 0) continue;
     for (const start of at) for (let i = 0; i < phrase.length; i++) taken[start + i] = true;
-    ALIASES[k].forEach((id) => add(compiledById(id)));
+    name(at[0], ALIAS_WORDS[k] ?? k, ALIASES[k]);
     for (const e of EXTRAS[k] ?? []) { extras.push(words(e)); viaAlias = true; }
   }
-  if (bareNut(typed)) for (const id of ['tree_nut', 'peanut']) add(compiledById(id));
-  for (const id of WIDER[typed.join(' ')] ?? []) add(compiledById(id));
+  const nutAt = bareNutAt(typed);
+  if (nutAt >= 0) name(nutAt, 'nuts', ['tree_nut', 'peanut']);
+  for (const i of widerAt(typed)) name(i, WIDER[typed[i]].word, WIDER[typed[i]].ids);
   for (const id of ALLERGEN_IDS) {
     const c = compiledById(id);
     const blank = [...taken];
-    for (const phrase of c.not) {
+    for (const phrase of [...c.not, ...(TYPED_NOT[id] ?? []).map(words)]) {
       for (const start of findPhrase(typed, phrase, blank)) {
         for (let k = 0; k < phrase.length; k++) blank[start + k] = true;
       }
     }
     const names = [c.family.plural, c.family.label].map(words);
-    if ([...names, ...c.members].some((phrase) => findPhrase(typed, phrase, blank).length > 0)) add(c);
+    const at = [...names, ...c.members].flatMap((phrase) => findPhrase(typed, phrase, blank));
+    if (at.length === 0) continue;
+    add(c);
+    if (!named.has(c)) { named.add(c); parts.push({ at: Math.min(...at), word: c.family.plural, ids: [id] }); }
   }
   families.sort((x, y) => ALLERGEN_IDS.indexOf(x.family.id) - ALLERGEN_IDS.indexOf(y.family.id));
-  return { families, extras, viaAlias };
+  const ordered = parts.sort((a, b) => a.at - b.at).map(({ word, ids }) => ({ word, ids }));
+  return { families, extras, viaAlias, parts: ordered };
 }
 
 /** `stand`, except that an allergy (wide) with a bare "nut" or a WIDER word goes to `typedFamilies`. */
 const standTyped = (food: string, wide: boolean): Compiled | null =>
-  (wide && (bareNut(words(food)) || Object.hasOwn(WIDER, key(food))) ? null : stand(food, wide));
+  (wide && (bareNutAt(words(food)) >= 0 || widerAt(words(food)).length > 0) ? null : stand(food, wide));
+
+/**
+ * What a typed allergy names, in family wording and typed order, for its heading: "Nuts!" is [nuts],
+ * "eggs and dairy" is ['eggs', 'dairy'], "almonds" is ['tree nuts']. Empty when it names no family.
+ */
+export function allergyParts(food: string): AllergyPart[] {
+  const c = standTyped(food, true);
+  return c ? [{ word: c.family.plural, ids: [c.family.id] }] : typedFamilies(food).parts;
+}
 
 /** The family a food belongs to by any of its names: plural, label or member, singular or plural. */
 export function familyFor(food: string): Family | null {

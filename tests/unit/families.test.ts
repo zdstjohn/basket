@@ -356,4 +356,19 @@ describe('food families', () => {
   it('0.8.1: a won\'t-eat "nuts" stays exact', () => {
     expect(matchFood('nuts', '1 cup peanuts')).toBeNull();
   });
+
+  // 0.8.1 fix round 1: beans and chickpeas inside a longer typed allergy; the "chick pea" spelling.
+  it.each([
+    ['beans and eggs', '1 can black beans'], ['beans and eggs', '2 large eggs'], ['beans and eggs', '1/2 cup hummus'],
+    ['chickpeas and sesame', '4 falafel'], ['chickpeas and sesame', '8 oz chickpea pasta'], ['chickpeas and sesame', '2 tbsp tahini'],
+    ['chick peas', '1 can garbanzo beans'], ['chick pea', '1/2 cup hummus'], ['chickpeas', '1 can chick peas'],
+    ['beans', '1 can chick peas'],
+  ])('0.8.1 round 1: typed "%s" is found in "%s"', (food, line) => {
+    expect(matchFood(food, line, { wide: true })).not.toBeNull();
+  });
+  it.each([
+    ['soy beans', '1 can black beans'], ['green beans and eggs', '1 can black beans'], ['chickpeas and sesame', '1 can black beans'],
+  ])('0.8.1 round 1: typed "%s" is not found in "%s"', (food, line) => {
+    expect(matchFood(food, line, { wide: true })).toBeNull();
+  });
 });

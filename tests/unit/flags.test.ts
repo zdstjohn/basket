@@ -189,4 +189,40 @@ describe('flags', () => {
     expect(box?.body).toContain('Other ingredients can have nuts in them too');
     expect(box?.body).not.toMatch(/\bsafe\b|free of/i);
   });
+
+  // 0.8.1 fix round 1: a head names every allergen the person typed, in family wording.
+  const headFor = (allergies: string[], lines: string[]): string | undefined => {
+    const who = people.map((p) => ({ ...p, allergies: p.id === 'son' ? allergies : [] }));
+    return allergyCopy(findFlags(lines, who), who)?.head;
+  };
+  it.each([
+    [['nuts', 'peanuts'], ['2 tbsp peanut butter'], 'Nuts and peanuts allergy: Son'],
+    [['peanuts', 'nuts'], ['2 tbsp peanut butter'], 'Nuts and peanuts allergy: Son'],
+    [['chickpeas', 'beans'], ['1/2 cup hummus'], 'Beans and chickpeas allergy: Son'],
+    [['legumes', 'peanuts'], ['1 cup peanuts'], 'Legumes and peanuts allergy: Son'],
+    [['beans', 'chickpeas'], ['1/2 cup hummus'], 'Beans and chickpeas allergy: Son'],
+  ])('0.8.1 round 1: %j on one person names both in the head', (allergies, lines, head) => {
+    expect(headFor(allergies, lines)).toBe(head);
+  });
+  it.each([
+    [['nuts'], ['2 tbsp peanut butter'], 'Nuts allergy: Son'],
+    [['Nut-free'], ['2 tbsp peanut butter'], 'Nuts allergy: Son'],
+    [['Nuts!'], ['chopped walnuts'], 'Nuts allergy: Son'],
+    [['beans'], ['1 can black beans'], 'Beans allergy: Son'],
+    [['legumes'], ['1 can chickpeas'], 'Legumes allergy: Son'],
+    [['gluten free dairy free'], ['1 cup milk'], 'Gluten and dairy allergy: Son'],
+    [['eggs and dairy'], ['2 eggs'], 'Eggs and dairy allergy: Son'],
+    [['peanuts'], ['2 tbsp peanut butter'], 'Peanut allergy: Son'],
+    [['tree nuts', 'almonds'], ['chopped walnuts'], 'Tree nut allergy: Son'],
+    [['chick peas'], ['4 falafel'], 'Chickpea allergy: Son'],
+  ])('0.8.1 round 1: %j reads in family wording', (allergies, lines, head) => {
+    expect(headFor(allergies, lines)).toBe(head);
+  });
+  it('0.8.1 round 1: the merged words carry into the body and the card', () => {
+    const who = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['nuts', 'peanuts'] } : p));
+    const flags = findFlags(['pad thai'], who);
+    expect(flags).toHaveLength(1);
+    expect(allergyCopy(flags, who)?.body).toContain('which often has nuts and peanuts');
+    expect(flagCopy(flags[0], who).cardBody).toBe('Pad thai often has nuts and peanuts. Check labels.');
+  });
 });
