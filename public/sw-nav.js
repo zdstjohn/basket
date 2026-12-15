@@ -128,9 +128,29 @@ async function precachePlan(match, page, assets, now) {
   const stale = !hit || !Number.isFinite(at) || now - at > PAGE_MAX_AGE_MS;
   return { page: stale || missing.length > 0, assets: missing };
 }
+// Every screen the worker keeps for no-signal use. Callers pass url.pathname, so a query never reaches here.
+const ALL_PAGES = ["/week", "/list", "/cook", "/favorites", "/week/add"];
+// The kept screens a no-signal visit opens. The others read their data live; they join once the phone keeps their data.
+const SERVE_OFFLINE = ["/list", "/cook"];
+
 // The pages the worker keeps for no-signal use: the path itself only, never a look-alike.
 function savedPage(pathname) {
-  return pathname === "/list" || pathname === "/cook" ? pathname : null;
+  return ALL_PAGES.includes(pathname) ? pathname : null;
+}
+
+// Where the list of files a kept page needs is stored in the cache.
+function recordKey(page) {
+  return "/__offline" + page + ".json";
+}
+
+const STATIC_PATH = /\/_next\/static\/[^"'\\\s)<>?#]+/g;
+
+// Every /_next/static file a page needs: its scripts and styles, the chunks named in the inline flight data
+// (where quotes are escaped), and the fonts and images its CSS points to. Sorted, each once, without query or hash.
+function assetsIn(html, css) {
+  const found = new Set();
+  for (const text of [html, ...(css || [])]) for (const m of String(text).matchAll(STATIC_PATH)) found.add(m[0]);
+  return [...found].sort();
 }
 
 // The /cook navigation: the same weak-signal race as the list, and when it rejects (no network, nothing kept) the
@@ -138,5 +158,5 @@ function savedPage(pathname) {
 function cookNavigation(network, saved, ms, sleep, early, fallback) {
   return raceSaved(network, saved, ms, sleep, early).catch(() => fallback());
 }
-if (typeof self !== "undefined") Object.assign(self, { savedPage, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
-if (typeof module !== "undefined") module.exports = { savedPage, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };
+if (typeof self !== "undefined") Object.assign(self, { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
+if (typeof module !== "undefined") module.exports = { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };

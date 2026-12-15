@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createChunks, stringToBase64URL } from "@supabase/ssr";
 import { describe, expect, it } from "vitest";
@@ -213,7 +214,7 @@ describe("stampSaved owner", () => {
 });
 
 describe("savedPage", () => {
-  it.each([["/list", "/list"], ["/cook", "/cook"], ["/cook/", null], ["/cooking", null], ["/week", null], ["", null]])("savedPage(%s)", (p, want) =>
+  it.each([["/list", "/list"], ["/cook", "/cook"], ["/week", "/week"], ["/favorites", "/favorites"], ["/week/add", "/week/add"], ["/cook/", null], ["/cooking", null], ["/weekly", null], ["/household", null], ["/week/add?day=mon", null], ["", null]])("savedPage(%s)", (p, want) =>
     expect(savedPage(p)).toBe(want));
 });
 
@@ -251,4 +252,45 @@ describe("cookNavigation", () => {
     const out = await cookNavigation(Promise.reject(new Error("off")), async () => undefined, 10, never, async () => undefined, fallback);
     expect(out).toBe("fallback");
   });
+});
+
+const more = createRequire(import.meta.url)("../../public/sw-nav.js") as {
+  ALL_PAGES: string[];
+  SERVE_OFFLINE: string[];
+  assetsIn: (html: string, css: string[]) => string[];
+  recordKey: (page: string) => string;
+};
+
+describe("pages kept for no signal", () => {
+  it("keeps all five screens, serves only the list and cook in stage 0", () => {
+    expect(more.ALL_PAGES).toEqual(["/week", "/list", "/cook", "/favorites", "/week/add"]);
+    expect(more.SERVE_OFFLINE).toEqual(["/list", "/cook"]);
+  });
+  it("recordKey nests sub-pages", () => {
+    expect(more.recordKey("/week/add")).toBe("/__offline/week/add.json");
+    expect(more.recordKey("/list")).toBe("/__offline/list.json");
+  });
+});
+
+describe("assetsIn", () => {
+  const html = readFileSync(new URL("./fixtures/next-page.html", import.meta.url), "utf8");
+  it("finds every script and style the built page loads, plus fonts in its CSS", () => {
+    const found = more.assetsIn(html, ['@font-face{src:url(/_next/static/media/a1.woff2) format("woff2")}']);
+    expect(found).toContain("/_next/static/media/a1.woff2");
+    for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) expect(found).toContain(m[1]);
+    for (const m of html.matchAll(/<link[^>]+href="(\/_next\/static\/[^"]+)"/g)) expect(found).toContain(m[1]);
+    expect(found.every((p) => p.startsWith("/_next/static/") && !/[?#"\\]/.test(p))).toBe(true);
+    expect(new Set(found).size).toBe(found.length);
+    expect([...found].sort()).toEqual(found);
+  });
+  it("reads escaped paths inside inline flight data", () => {
+    expect(more.assetsIn('self.__next_f.push([1,"2:\\"/_next/static/chunks/x9.js\\"\\n"])', [])).toEqual(["/_next/static/chunks/x9.js"]);
+  });
+  it("drops a query or hash and finds url() with quotes", () => {
+    expect(more.assetsIn('<script src="/_next/static/chunks/a.js?v=1"></script>', ["src:url('/_next/static/media/b.woff2#x')"])).toEqual([
+      "/_next/static/chunks/a.js",
+      "/_next/static/media/b.woff2",
+    ]);
+  });
+  it("finds nothing in a page with no Next files", () => expect(more.assetsIn("<html></html>", [])).toEqual([]));
 });
