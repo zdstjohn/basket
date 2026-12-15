@@ -1,4 +1,4 @@
-import { allergyParts, familiesFor, matchFood, type Family } from './families';
+import { allergyParts, familiesFor, matchFood, unknownParts, type Family } from './families';
 import type { Meal, Person, PersonChange } from './types';
 import { singular } from './words';
 
@@ -153,6 +153,16 @@ export function ingredientNames(src: Named | Meal): string[] {
   return o.structured && o.structured.length > 0 ? o.structured.map((s) => s.canonical) : o.ingredients;
 }
 
+const withName = (names: string[], name: string | undefined): string[] => (name?.trim() ? [...names, name] : names);
+
+/**
+ * What to check allergies against: `ingredientNames` and the dish's own name, last ("Peanut satay noodles" with
+ * only "bottled sauce" in its lines). A meal brings its name; a recipe option passes its title.
+ */
+export function allergyNames(src: Named | Meal, name?: string): string[] {
+  return withName(ingredientNames(src), name ?? ('vegSwap' in src ? (src as Meal).name : undefined));
+}
+
 /** The meal's own lines and its vegetarian swap. */
 function recipeNames(meal: Meal): string[] {
   return [...meal.ingredients.map((i) => i.canonical), ...(meal.vegSwap ? [meal.vegSwap.canonical] : [])];
@@ -164,14 +174,15 @@ function swappedInNames(meal: Meal): string[] {
 }
 
 /**
- * A meal's flags. Allergies are checked against everything that goes on the list, swapped-in foods too.
+ * A meal's flags. Allergies are checked against everything that goes on the list, swapped-in foods too, and the
+ * dinner's name.
  * Won't-eat only against the recipe's own lines: a swapped-in food is only in the portions of the people it was
  * swapped in for, so a "leave them out" for anyone else could change nothing on the list. `extra` are more names
  * to check for both (a picked option's own lines).
  */
 export function mealFlags(meal: Meal, people: Person[], extra: string[] = []): Flag[] {
   return [
-    ...findFlags([...ingredientNames(meal), ...extra], people).filter((f) => f.kind === 'allergy'),
+    ...findFlags([...ingredientNames(meal), ...extra, ...withName([], meal.name)], people).filter((f) => f.kind === 'allergy'),
     ...findFlags([...recipeNames(meal), ...extra], people).filter((f) => f.kind === 'dislike'),
   ];
 }
@@ -204,7 +215,7 @@ function allergyWords(foods: string[]): AllergyWords {
     for (const f of r.families) fams.set(f.id, f);
     viaAlias ||= r.viaAlias;
   }
-  if (fams.size !== 1 || viaAlias) {
+  if (fams.size !== 1 || viaAlias || foods.some((f) => unknownParts(f).length > 0)) {
     // Two parts that name the same one family ("milk", "dairy") read once, as the first; a wider part ("nuts")
     // never stands in for a narrower one ("peanuts").
     const parts: string[] = [];

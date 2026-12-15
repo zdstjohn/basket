@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMMON_ALLERGENS, FAMILIES, cleanFood, coversLine, familyFor, matchFood, swapIdeas,
+  COMMON_ALLERGENS, FAMILIES, allergyParts, cleanFood, coversLine, familyFor, matchFood, swapIdeas,
 } from '@/lib/domain/families';
 import { rawWords, words } from '@/lib/domain/words';
 
@@ -370,5 +370,107 @@ describe('food families', () => {
     ['soy beans', '1 can black beans'], ['green beans and eggs', '1 can black beans'], ['chickpeas and sesame', '1 can black beans'],
   ])('0.8.1 round 1: typed "%s" is not found in "%s"', (food, line) => {
     expect(matchFood(food, line, { wide: true })).toBeNull();
+  });
+
+  // 0.8.2 (Fable's allergy review after 0.8.1): every typed allergy checked; everyday dishes, sesame, fish, aliases.
+  const wide = (food: string, line: string) => matchFood(food, line, { wide: true });
+  it.each([
+    // several allergies in one box: each one is checked, known or not
+    ['peanuts, kiwi', '2 kiwis'], ['peanuts, kiwi', '1 cup peanuts'], ['kiwi, peanuts', '1 kiwi'],
+    ['garlic and onions', '1 yellow onion'], ['garlic and onions', '2 cloves garlic'], ['garlic and onions', '4 scallions'],
+    ['eggs & corn', '6 corn tortillas'], ['eggs & corn', '2 large eggs'], ['milk / strawberries', '2 tbsp strawberry jam'],
+    ['milk / strawberries', '1 cup whole milk'], ['tomatoes and peppers', '1 red bell pepper'],
+    ['tomatoes and peppers', '1 cup cherry tomatoes'], ['peanuts; kiwi', '1 kiwi'], ['no peanuts, no kiwi', '1 kiwi'],
+    // aliases
+    ['celiac', '2 cups all-purpose flour'], ['celiac', '1 loaf bread'], ['celiac', '1 lb pasta'], ['celiac', '1 cup pearl barley'],
+    ['coeliac', '1 cup rye flour'], ['crustaceans', '1 lb shrimp'], ['crustacean', '1 lb crab'], ['shellfish (crustaceans)', '1 lobster'],
+    ['molluscs', '2 lb clams'], ['corn', '2 tbsp cornstarch'], ['corn', '1 cup cornmeal'], ['corn', '1 bag popcorn'],
+    ['corn', '1 cup polenta'], ['corn', '2 cups masa harina'], ['corn', '1 bag tortilla chips'], ['corn', '1 cup grits'],
+    ['corn', '1 can sweet corn'], ['corn and eggs', '2 tbsp cornstarch'], ['pork', '6 slices bacon'], ['pork', '1 lb ham'],
+    ['pork', '4 oz prosciutto'], ['pork', '4 oz pancetta'], ['pork', '8 oz chorizo'], ['pork', '1 lb pork chops'],
+    // sesame
+    ['sesame', '4 hamburger buns'], ['sesame', '6 burger buns'], ['sesame', '4 bagels'], ['sesame', '6 falafel'],
+    ['sesame', '1/4 cup hoisin sauce'], ['sesame', '1/4 cup teriyaki sauce'], ['sesame', '1 tbsp chili crisp'],
+    ['sesame', 'sushi rice and fillings'], ['sesame', '1 cup baba ganoush'], ['sesame', '1 cup baba ghanoush'],
+    ['sesame', '2 tbsp tahina'], ['sesame', '1 tbsp gomashio'], ['sesame', '1 tbsp everything seasoning'],
+    // fish and shellfish in sauces and by name
+    ['fish', '2 tbsp fish sauce'], ['fish', '2 tbsp nam pla'], ['fish', '1 tbsp nuoc mam'], ['fish', '1 cup kimchi'],
+    ['fish', '1 tbsp worcestershire sauce'], ['fish', '1/4 cup caesar dressing'], ['fish', '2 tbsp green curry paste'],
+    ['fish', '2 sockeye fillets'], ['fish', '1 lb coho'], ['fish', '1 lb chinook'], ['fish', '1 lb lingcod'],
+    ['fish', '1 can albacore'], ['fish', '1 lb pollock'], ['fish', '1 lb tilapia'], ['fish', '1 lb sablefish'],
+    ['fish', '1 lb walleye'], ['fish', '2 kippers'], ['fish', '1 can tunafish'], ['fish', '1 can skipjack'],
+    ['fish', '2 yellowfin steaks'], ['shellfish', '1 cup kimchi'], ['shellfish', '2 tbsp curry paste'],
+    ['shellfish', '2 tbsp green curry paste'], ['shellfish', '2 tbsp tom yum paste'], ['shellfish', 'pad thai'],
+    ['shellfish', '1 dungeness'], ['shellfish', '1 geoduck'], ['shellfish', '12 escargot'], ['seafood', '1 cup kimchi'],
+  ])('0.8.2: typed "%s" is found in "%s"', (food, line) => expect(wide(food, line)).not.toBeNull());
+
+  // everyday dishes raise milk, egg and wheat as "often" at least
+  it.each([
+    ...['pizza', 'mac and cheese', 'lasagna', 'quesadilla', 'cheesecake', 'milkshake', 'french toast', 'pancakes', 'cookies',
+      'waffles', 'chocolate', 'frosting', 'gelato', 'clam chowder', 'tikka masala sauce', 'naan', 'croissant', 'creamed spinach',
+    ].map((l) => ['milk', l]),
+    ...['pizza', 'lasagna'].map((l) => ['dairy', l]),
+    ...['french toast', 'cookies', 'pancakes', 'waffles', 'chicken nuggets', 'quiche', 'frittata', 'omelet', 'cake', 'muffins',
+      'cupcakes', 'donuts', 'crepes', 'cornbread', 'caesar dressing', 'ranch dressing', 'potato salad', 'coleslaw', 'carbonara',
+      'ravioli', 'gnocchi', 'meatloaf', 'breaded chicken', 'fried rice', 'pad thai', 'lasagna',
+    ].map((l) => ['eggs', l]),
+    ...['pizza', 'mac and cheese', 'mac & cheese', 'macaroni and cheese', 'chicken nuggets', 'pancakes', 'waffles', 'cookies',
+      'quesadilla', 'french toast', 'lasagna', 'cake', 'muffins', 'brownies', 'donuts', 'chicken tenders', 'fish sticks',
+      'corn dogs', 'dumplings', 'potstickers', 'egg rolls', 'lo mein', 'dinner rolls', 'toast', 'sandwich', 'burrito',
+      'meatballs', 'oyster sauce', 'cream of mushroom soup', 'soba', 'shortbread', 'challah', 'matzo',
+    ].flatMap((l) => [['wheat', l], ['gluten', l], ['celiac', l]]),
+    ['peanuts', 'PB&J sandwich'], ['peanuts', '2 tbsp crunchy pb'], ['peanuts', 'massaman curry paste'],
+    ['tree nuts', 'chicken korma'], ['tree nuts', 'romesco'], ['tree nuts', 'muesli'], ['tree nuts', 'biscotti'],
+    ['soy', '1/4 cup stir-fry sauce'], ['soy', '4 veggie burgers'], ['soy', 'bulgogi marinade'],
+    ['milk', 'contains dairy'], ['wheat', 'contains gluten'], ['tree nuts', 'may contain treenuts'],
+  ])('0.8.2: typed "%s" flags "%s"', (food, line) => expect(wide(food, line)).not.toBeNull());
+  it.each([
+    ['milk', 'pizza'], ['wheat', 'pizza'], ['eggs', 'french toast'], ['wheat', 'chicken nuggets'], ['eggs', 'cookies'],
+    ['milk', 'quesadilla'], ['sesame', 'hamburger buns'], ['shellfish', 'kimchi'], ['fish', 'kimchi'], ['shellfish', 'pad thai'],
+    ['fish', 'worcestershire sauce'], ['fish', 'caesar dressing'],
+  ])('0.8.2: typed "%s" flags "%s" as often', (food, line) => expect(wide(food, line)?.often).toBe(true));
+  it('0.8.2: pork sausage is "often"; corn and pork foods are real', () => {
+    expect(wide('pork', '1 lb Italian sausage')?.often).toBe(true);
+    expect(wide('pork', '6 slices bacon')?.often).toBe(false);
+    expect(wide('corn', '2 tbsp cornstarch')?.often).toBe(false);
+  });
+  it('0.8.2: an onion or pepper allergy catches onion powder and pepper jack; a won\'t-eat does not', () => {
+    expect(wide('onions', '1 tsp onion powder')).not.toBeNull();
+    expect(wide('garlic and onions', '1 tsp onion salt')).not.toBeNull();
+    expect(wide('peppers', '4 oz pepper jack')).not.toBeNull();
+    expect(matchFood('onions', '1 tsp onion powder')).toBeNull();
+    expect(matchFood('peppers', '4 oz pepper jack')).toBeNull();
+  });
+  it.each([
+    ['tree nuts', 'water chestnuts'], ['tree nuts', '1/4 tsp nutmeg'], ['tree nuts', '1 butternut squash'],
+    ['tree nuts', '1 cup shredded coconut'], ['nuts', '1 cup shredded coconut'], ['milk', '2 oz cocoa butter'],
+    ['milk', '2 tbsp peanut butter'], ['milk', '1 can coconut milk'], ['milk', '1 cup almond milk'], ['milk', '4 oz creamed coconut'],
+    ['beans', '1 lb green beans'], ['beans', '1 cup bean sprouts'], ['eggs', '1 eggplant'], ['eggs', '4 rice cakes'],
+    ['wheat', '4 rice cakes'], ['wheat', 'corn tortillas'], ['wheat', 'rice noodles'], ['celiac', 'corn tortillas'],
+    ['shellfish', 'oyster mushrooms'], ['shellfish', 'oyster crackers'], ['peanuts, kiwi', 'chopped walnuts'],
+    ['corn', 'black peppercorns'], ['pork', '4 hamburger buns'], ['garlic and onions', '1 cup cherry tomatoes'],
+    ['peppers', '1/2 tsp black pepper'], ['peppers', 'salt and pepper'], ['green beans and eggs', '1 can black beans'],
+    ['crustaceans', '2 salmon fillets'], ['fish', 'goldfish crackers'],
+  ])('0.8.2: typed "%s" is still not found in "%s"', (food, line) => expect(wide(food, line)).toBeNull());
+  it('0.8.2: the covers line names every typed allergy, and says which ones Basket can’t check', () => {
+    expect(coversLine('peanuts, kiwi', { wide: true })).toBe(
+      'Peanuts covers peanuts, peanut butter, groundnuts and the rest. Basket can’t check kiwi for you. Check every label.',
+    );
+    expect(coversLine('garlic and onions', { wide: true })).toBe(
+      'Onions covers onions, shallots, scallions and the rest. Basket can’t check garlic for you. Check every label.',
+    );
+    expect(coversLine('kiwi and lychee', { wide: true })).toBe('Basket can’t check kiwi or lychee for you. Check every label.');
+    expect(coversLine('kiwi', { wide: true })).toBeNull();
+    expect(coversLine('half and half', { wide: true })).toBe('Milk covers cheese, butter, yogurt, cream and the rest.');
+    expect(coversLine('celiac', { wide: true })).toBe('Wheat covers flour, bread, pasta, couscous and the rest.');
+    expect(coversLine('crustaceans', { wide: true })).toBe('Shellfish covers shrimp, crab, lobster, scallops and the rest.');
+    expect(coversLine('corn', { wide: true })).toContain('cornstarch');
+    expect(coversLine('pork', { wide: true })).toContain('bacon');
+  });
+  it('0.8.2: allergyParts names every typed part, in typed order', () => {
+    expect(allergyParts('peanuts, kiwi').map((p) => p.word)).toEqual(['peanuts', 'kiwi']);
+    expect(allergyParts('garlic and onions').map((p) => p.word)).toEqual(['garlic', 'onions']);
+    expect(allergyParts('eggs and dairy').map((p) => p.word)).toEqual(['eggs', 'dairy']);
+    expect(allergyParts('celiac').map((p) => p.word)).toEqual(['gluten']);
   });
 });

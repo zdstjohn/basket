@@ -34,7 +34,7 @@ import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
-import { findFlags, ingredientNames } from "@/lib/domain/flags";
+import { allergyNames, findFlags } from "@/lib/domain/flags";
 import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
@@ -191,7 +191,7 @@ export function WeekScreen({ household }: { household: Household }) {
     const meal = wm && data ? data.meals.get(wm.meal_id) : null;
     if (!wm || !meal || !data) return null;
     const domain = toMeal(meal);
-    const flags = data.people.length > 0 ? findFlags(ingredientNames(domain), data.people).filter((f) => f.kind === "allergy") : [];
+    const flags = data.people.length > 0 ? findFlags(allergyNames(domain), data.people).filter((f) => f.kind === "allergy") : [];
     const lines = flags.length > 0 ? <FlagLines flags={flags} people={data.people} onPhoto={false} /> : null;
     const photo = data.photos[meal.id] ?? null;
     if (isLeftover(wm)) {

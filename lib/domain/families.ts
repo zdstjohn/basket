@@ -8,6 +8,7 @@ export interface Family {
   members: string[]; // foods that are it: 'almond', 'pine nut'
   often: string[]; // prepared foods that usually contain it: 'pesto'
   not: string[]; // phrases that look like it but are not: 'water chestnut', 'coconut milk'
+  dislikeOnlyNot?: string[]; // like `not`, for a won't-eat only: an allergy still counts them ('onion powder')
   examples: string[]; // three or four members for the "covers" line, in order
 }
 
@@ -28,11 +29,13 @@ export const FAMILIES: readonly Family[] = [
     id: 'tree_nut', label: 'tree nut', plural: 'tree nuts',
     members: [
       'nut', 'pinenut', 'almondmilk', 'almond', 'walnut', 'pecan', 'cashew', 'pistachio', 'hazelnut',
-      'filbert', 'macadamia', 'brazil nut', 'pine nut', 'pignoli', 'chestnut', 'mixed nut',
+      'filbert', 'macadamia', 'brazil nut', 'pine nut', 'pignoli', 'chestnut', 'mixed nut', 'treenut', 'pinoli',
+      'pinon', 'piñon',
     ],
     often: [
       'amaretti', 'pesto', 'marzipan', 'frangipane', 'amaretto', 'nutella', 'praline', 'nougat', 'baklava',
       'granola', 'trail mix', 'macaron', 'gianduja', 'nut butter', 'nut milk', 'nut flour', 'nut meal',
+      'korma', 'romesco', 'dukkah', 'muesli', 'biscotti', 'mole', 'kung pao',
     ],
     not: ['water chestnut'],
     examples: ['almonds', 'walnuts', 'pecans', 'cashews'],
@@ -40,7 +43,10 @@ export const FAMILIES: readonly Family[] = [
   {
     id: 'peanut', label: 'peanut', plural: 'peanuts',
     members: ['peanut', 'groundnut'],
-    often: ['nut', 'satay', 'trail mix', 'mixed nut', 'nut butter', 'pad thai', 'kung pao', 'mole', 'granola bar'],
+    often: [
+      'nut', 'satay', 'trail mix', 'mixed nut', 'nut butter', 'pad thai', 'kung pao', 'mole', 'granola bar', 'pb',
+      'massaman', 'dan dan', 'gado gado', 'chili crisp', 'granola', 'energy bar', 'protein bar',
+    ],
     not: [],
     examples: ['peanuts', 'peanut butter', 'groundnuts'],
   },
@@ -53,18 +59,21 @@ export const FAMILIES: readonly Family[] = [
       'camembert', 'cheddar', 'parmesan', 'parmigiano', 'pecorino', 'romano', 'asiago', 'mozzarella',
       'provolone', 'gouda', 'gruyere', 'gruyère', 'swiss', 'havarti', 'colby', 'monterey jack', 'pepper jack',
       'manchego', 'halloumi', 'burrata', 'gorgonzola', 'queso', 'quark', 'labneh', 'skyr', 'creme fraiche',
-      'crème fraîche',
+      'crème fraîche', 'dairy',
     ],
     often: [
       'tzatziki', 'alfredo', 'ranch', 'caramel', 'custard', 'pudding', 'bechamel', 'béchamel', 'creamer', 'waffle',
-      'pesto', 'chocolate chip', 'white chocolate',
+      'pesto', 'chocolate chip', 'white chocolate', 'pizza', 'lasagna', 'lasagne', 'quesadilla', 'mac and cheese',
+      'mac cheese', 'mac n cheese', 'macaroni and cheese', 'mashed potato', 'cheesecake', 'cheeseburger', 'milkshake',
+      'chocolate', 'hot cocoa', 'hot chocolate', 'frosting', 'gelato', 'chowder', 'tikka masala', 'caesar', 'nutella',
+      'eggnog', 'whipped topping', 'cheesy', 'creamed', 'naan', 'croissant', 'pancake', 'french toast', 'cookie',
     ],
     not: [
-      'bean curd', 'swiss chard', 'romano bean', 'cashew cream', 'cacao butter', 'coconut milk',
+      'pizza sauce', 'pizza dough', 'lasagna noodle', 'lasagne noodle', 'lasagna sheet', 'bean curd', 'swiss chard', 'romano bean', 'cashew cream', 'cacao butter', 'coconut milk',
       'almond milk', 'oat milk', 'soy milk', 'rice milk', 'cashew milk', 'coconut cream', 'peanut butter',
       'almond butter', 'cashew butter', 'sunflower butter', 'nut butter', 'apple butter', 'cocoa butter',
       'butter lettuce', 'butter bean', 'cream of tartar', 'coconut butter', 'shea butter', 'cream of coconut',
-      'coconut yogurt',
+      'coconut yogurt', 'creamed coconut',
     ],
     examples: ['cheese', 'butter', 'yogurt', 'cream'],
   },
@@ -73,9 +82,12 @@ export const FAMILIES: readonly Family[] = [
     members: ['egg', 'eggnog', 'yolk', 'albumin', 'albumen'],
     often: [
       'tartar sauce', 'béarnaise', 'bearnaise', 'mayonnaise', 'mayo', 'aioli', 'meringue', 'hollandaise',
-      'brioche', 'challah', 'custard', 'waffle', 'fresh pasta', 'pancake', 'meatball',
+      'brioche', 'challah', 'custard', 'waffle', 'fresh pasta', 'pancake', 'meatball', 'french toast', 'quiche',
+      'frittata', 'omelet', 'omelette', 'cookie', 'cake', 'muffin', 'cupcake', 'donut', 'doughnut', 'crepe', 'cornbread',
+      'caesar', 'ranch', 'miracle whip', 'potato salad', 'coleslaw', 'tuna salad', 'egg salad', 'carbonara', 'ravioli',
+      'gnocchi', 'meatloaf', 'nugget', 'breaded', 'fried rice', 'pad thai', 'lasagna', 'lasagne',
     ],
-    not: [],
+    not: ['rice cake', 'lasagna noodle', 'lasagne noodle', 'lasagna sheet'],
     examples: ['egg whites', 'yolks', 'egg noodles'],
   },
   {
@@ -89,10 +101,19 @@ export const FAMILIES: readonly Family[] = [
       'croissant', 'bagel', 'bun', 'pita', 'naan', 'tortilla', 'dough', 'crust', 'stuffing', 'pasta',
       'spaghetti', 'macaroni', 'penne', 'linguine', 'fettuccine', 'rigatoni', 'lasagna', 'lasagne', 'ravioli',
       'tortellini', 'orzo', 'noodle', 'ramen', 'udon', 'couscous', 'bulgur', 'semolina', 'farro', 'spelt',
-      'durum', 'einkorn', 'kamut', 'seitan',
+      'durum', 'einkorn', 'kamut', 'seitan', 'gluten', 'triticale', 'matzo', 'matzah', 'challah', 'pancake',
+      'shortbread', 'gingerbread', 'breadstick', 'soba',
     ],
-    often: ['soy sauce', 'teriyaki', 'hoisin', 'ponzu', 'gravy', 'cornbread', 'gnocchi', 'waffle', 'cereal'],
+    often: [
+      'soy sauce', 'teriyaki', 'hoisin', 'ponzu', 'gravy', 'cornbread', 'gnocchi', 'waffle', 'cereal', 'pizza', 'cookie',
+      'cake', 'muffin', 'cupcake', 'donut', 'doughnut', 'brownie', 'nugget', 'breaded', 'battered', 'chicken tender',
+      'chicken finger', 'fish stick', 'corn dog', 'mac and cheese', 'mac cheese', 'mac n cheese', 'macaroni and cheese',
+      'dumpling', 'potsticker', 'gyoza', 'egg roll', 'spring roll', 'wonton', 'lo mein', 'chow mein', 'roll', 'toast',
+      'french toast', 'sandwich', 'burrito', 'quesadilla', 'pastry', 'meatball', 'meatloaf', 'oyster sauce',
+      'cream of mushroom', 'cream of chicken', 'crepe',
+    ],
     not: [
+      'rice cake', 'pizza sauce',
       'almond flour', 'coconut flour', 'rice flour', 'corn flour', 'oat flour', 'chickpea flour',
       'tapioca flour', 'corn tortilla', 'rice noodle', 'rice paper', 'potato flour', 'cassava flour',
       'buckwheat flour',
@@ -103,9 +124,14 @@ export const FAMILIES: readonly Family[] = [
     id: 'soy', label: 'soy', plural: 'soy',
     members: [
       'soymilk', 'bean curd', 'liquid amino', 'textured vegetable protein', 'soy', 'soya', 'soybean', 'tofu',
-      'tempeh', 'edamame', 'miso', 'natto', 'tamari', 'shoyu', 'tvp',
+      'tempeh', 'edamame', 'miso', 'natto', 'tamari', 'shoyu', 'tvp', 'soynut', 'hydrolyzed vegetable protein',
+      'doenjang', 'yuba',
     ],
-    often: ['kecap manis', 'oyster sauce', 'gochujang', 'teriyaki', 'hoisin', 'ponzu'],
+    often: [
+      'kecap manis', 'oyster sauce', 'gochujang', 'teriyaki', 'hoisin', 'ponzu', 'stir fry sauce', 'korean bbq',
+      'bulgogi', 'black bean sauce', 'doubanjiang', 'eel sauce', 'dumpling sauce', 'veggie burger', 'impossible burger',
+      'fried rice', 'lo mein', 'instant ramen',
+    ],
     not: [],
     examples: ['soybeans', 'tofu', 'tempeh', 'miso'],
   },
@@ -118,8 +144,13 @@ export const FAMILIES: readonly Family[] = [
       'sashimi', 'fish', 'salmon', 'tuna', 'cod', 'tilapia', 'halibut', 'trout', 'anchovy', 'sardine',
       'mackerel', 'haddock', 'snapper', 'bass', 'catfish', 'herring', 'pollock', 'mahi', 'mahimahi',
       'swordfish', 'flounder', 'sole', 'perch', 'carp', 'eel', 'lox', 'roe', 'caviar', 'bonito', 'surimi',
+      'albacore', 'sockeye', 'coho', 'chinook', 'lingcod', 'sablefish', 'walleye', 'kipper', 'tunafish', 'codfish',
+      'nam pla', 'nuoc mam', 'skipjack', 'yellowfin', 'smelt', 'basa', 'krab', 'bluefish', 'redfish',
     ],
-    often: ['worcestershire', 'caesar', 'dashi', 'seafood', 'pad thai'],
+    often: [
+      'worcestershire', 'caesar', 'dashi', 'seafood', 'pad thai', 'kimchi', 'puttanesca', 'tapenade', 'green goddess',
+      'sushi', 'poke', 'ceviche', 'california roll', 'miso soup', 'tom yum', 'curry paste', 'furikake',
+    ],
     not: [],
     examples: ['salmon', 'tuna', 'cod', 'anchovies'],
   },
@@ -128,18 +159,24 @@ export const FAMILIES: readonly Family[] = [
     members: [
       'langostino', 'cuttlefish', 'shellfish', 'shrimp', 'prawn', 'scampi', 'crab', 'crabmeat', 'lobster',
       'crawfish', 'crayfish', 'langoustine', 'scallop', 'clam', 'mussel', 'oyster', 'squid', 'calamari',
-      'octopus', 'abalone',
+      'octopus', 'abalone', 'dungeness', 'geoduck', 'clamato', 'escargot', 'snail', 'conch', 'whelk', 'cockle',
     ],
-    often: ['red curry paste', 'oyster sauce', 'seafood', 'paella', 'gumbo', 'cioppino', 'bouillabaisse'],
+    often: [
+      'red curry paste', 'oyster sauce', 'seafood', 'paella', 'gumbo', 'cioppino', 'bouillabaisse', 'kimchi',
+      'curry paste', 'tom yum', 'pad thai', 'jambalaya', 'xo sauce', 'sambal', 'fried rice', 'egg roll', 'krab', 'sushi',
+      'ceviche', 'nam pla', 'fish sauce',
+    ],
     not: ['oyster cracker', 'oyster mushroom'],
     examples: ['shrimp', 'crab', 'lobster', 'scallops'],
   },
   {
     id: 'sesame', label: 'sesame', plural: 'sesame',
-    members: ['sesame', 'tahini', 'tehina', 'halva', 'halvah', 'gomasio', 'benne'],
+    members: ['sesame', 'tahini', 'tehina', 'halva', 'halvah', 'gomasio', 'benne', 'tahina', 'gomashio'],
     often: [
       'zaatar', 'za atar', 'furikake', 'dukkah', 'everything but the bagel', 'hummus', 'baba ghanoush',
-      'everything bagel',
+      'everything bagel', 'falafel', 'burger bun', 'hamburger bun', 'bagel', 'baba ganoush', 'baba ganouj',
+      'baba ghanouj', 'everything seasoning', 'hoisin', 'teriyaki', 'chili crisp', 'seaweed snack', 'sushi', 'poke',
+      'bibimbap', 'korean bbq', 'bulgogi', 'asian dressing', 'goddess dressing', 'togarashi', 'dan dan', 'general tso',
     ],
     not: [],
     examples: ['sesame seeds', 'sesame oil', 'tahini'],
@@ -155,7 +192,8 @@ export const FAMILIES: readonly Family[] = [
     id: 'onion', label: 'onion', plural: 'onions',
     members: ['onion', 'shallot', 'scallion'],
     often: [],
-    not: ['onion powder', 'onion salt'],
+    not: [],
+    dislikeOnlyNot: ['onion powder', 'onion salt'],
     examples: ['onions', 'shallots', 'scallions'],
   },
   {
@@ -168,9 +206,10 @@ export const FAMILIES: readonly Family[] = [
     ],
     often: [
       'hot sauce', 'sriracha', 'chili powder', 'paprika', 'cayenne', 'harissa', 'chili sauce', 'chili paste',
-      'sambal',
+      'sambal', 'pepper jack',
     ],
-    not: ['black pepper', 'white pepper', 'ground pepper', 'salt and pepper', 'pepper jack'],
+    not: ['black pepper', 'white pepper', 'ground pepper', 'salt and pepper'],
+    dislikeOnlyNot: ['pepper jack'],
     examples: ['bell peppers', 'jalapeños', 'chili peppers'],
   },
   {
@@ -233,9 +272,10 @@ interface Compiled {
   family: Family;
   names: Set<string>;
   memberKeys: Set<string>;
-  not: string[][];
-  often: string[][];
+  not: string[][]; // for an allergy
+  notDislike: string[][]; // for a won't-eat: `not` and `dislikeOnlyNot`
   members: string[][];
+  phrases: { phrase: string[]; often: boolean }[]; // often and members together, for matching
 }
 
 const byLength = (a: string[], b: string[]): number => b.length - a.length;
@@ -245,15 +285,19 @@ const COMPILED: readonly Compiled[] = FAMILIES.map((family) => ({
   names: new Set([key(family.plural), key(family.label)]),
   memberKeys: new Set(family.members.map(key)),
   not: family.not.map(words).sort(byLength),
-  often: family.often.map(words).sort(byLength),
+  notDislike: [...family.not, ...(family.dislikeOnlyNot ?? [])].map(words).sort(byLength),
   members: family.members.map(words).sort(byLength),
+  phrases: [
+    ...family.often.map((p) => ({ phrase: words(p), often: true })),
+    ...family.members.map((p) => ({ phrase: words(p), often: false })),
+  ].sort((a, b) => byLength(a.phrase, b.phrase)),
 }));
 
-/** The family a food names: its plural or label always, a single member only when `wide`. */
+/** The family a food names: its plural or label always, a single member only when `wide` (never an alias). */
 function stand(food: string, wide: boolean): Compiled | null {
   const k = key(food);
   if (!k) return null;
-  return COMPILED.find((c) => c.names.has(k) || (wide && c.memberKeys.has(k))) ?? null;
+  return COMPILED.find((c) => c.names.has(k) || (wide && c.memberKeys.has(k) && !Object.hasOwn(ALIASES, k))) ?? null;
 }
 
 const ALLERGEN_IDS: readonly string[] = [
@@ -268,25 +312,56 @@ const TYPED_NOT: Readonly<Record<string, readonly string[]>> = {
 // How each alias reads in an allergy head ("Legumes allergy"). Keyed like ALIASES.
 const ALIAS_WORDS: Readonly<Record<string, string>> = {
   dairy: 'dairy', 'shell fish': 'shellfish', seafood: 'seafood', treenut: 'tree nuts', gluten: 'gluten',
-  legume: 'legumes', pulse: 'pulses',
+  legume: 'legumes', pulse: 'pulses', celiac: 'gluten', coeliac: 'gluten', crustacean: 'shellfish',
+  mollusc: 'shellfish', mollusk: 'shellfish', corn: 'corn', pork: 'pork',
 };
 
-// Typed allergies that are not a family name. Keyed by the singular words.
+// Typed allergies that are not a family name. Keyed by the singular words. Corn and pork have no family: their
+// foods are EXTRAS, so a won't-eat "corn" stays the exact word.
 const ALIASES: Readonly<Record<string, readonly string[]>> = {
   dairy: ['milk'],
   'shell fish': ['shellfish'],
   seafood: ['fish', 'shellfish'],
   treenut: ['tree_nut'],
   gluten: ['wheat'],
+  celiac: ['wheat'],
+  coeliac: ['wheat'],
+  crustacean: ['shellfish'],
+  mollusc: ['shellfish'],
+  mollusk: ['shellfish'],
   legume: ['bean', 'chickpea', 'peanut', 'soy'],
   pulse: ['bean', 'chickpea', 'peanut', 'soy'],
+  corn: [],
+  pork: [],
 };
+
+const GLUTEN_EXTRAS = ['barley', 'rye', 'malt', 'spelt', 'triticale', 'beer'];
+const PULSE_EXTRAS = ['lentil', 'dal', 'dhal', 'pea', 'green bean', 'string bean', 'bean sprout', 'lupin', 'lupine', 'fava'];
 
 // Foods that count as an extra for one typed allergy only, matched as exact words.
 const EXTRAS: Readonly<Record<string, readonly string[]>> = {
-  gluten: ['barley', 'rye', 'malt', 'spelt', 'triticale', 'beer'],
-  legume: ['lentil', 'dal', 'dhal', 'pea', 'green bean', 'string bean', 'bean sprout', 'lupin', 'lupine', 'fava'],
-  pulse: ['lentil', 'dal', 'dhal', 'pea', 'green bean', 'string bean', 'bean sprout', 'lupin', 'lupine', 'fava'],
+  gluten: GLUTEN_EXTRAS,
+  celiac: GLUTEN_EXTRAS,
+  coeliac: GLUTEN_EXTRAS,
+  legume: PULSE_EXTRAS,
+  pulse: PULSE_EXTRAS,
+  corn: [
+    'corn', 'cornstarch', 'corn starch', 'cornmeal', 'corn meal', 'cornflour', 'corn flour', 'popcorn', 'polenta',
+    'masa', 'masa harina', 'tortilla chip', 'corn tortilla', 'corn chip', 'grit', 'hominy', 'corn syrup', 'cornflake',
+    'cornbread', 'corn dog', 'tamale', 'arepa',
+  ],
+  pork: ['pork', 'bacon', 'ham', 'prosciutto', 'pancetta', 'chorizo', 'lard', 'guanciale', 'carnitas'],
+};
+
+// The same, for foods that usually have it ("often").
+const OFTEN_EXTRAS: Readonly<Record<string, readonly string[]>> = {
+  pork: ['sausage', 'pepperoni', 'salami', 'bratwurst', 'kielbasa', 'mortadella'],
+};
+
+// What an alias with no family covers, for its "covers" line.
+const ALIAS_COVERS: Readonly<Record<string, string>> = {
+  corn: 'Corn covers cornstarch, cornmeal, popcorn, polenta and the rest.',
+  pork: 'Pork covers bacon, ham, sausage, chorizo and the rest.',
 };
 
 // Many families say "nuts" when they mean peanuts too, so a bare "nut" typed as an allergy ("nuts", "nuts and
@@ -319,10 +394,18 @@ const widerAt = (typed: string[]): number[] =>
 
 const compiledById = (id: string): Compiled => COMPILED.find((c) => c.family.id === id) as Compiled;
 
+// Allergen families first, in their order, then the rest in table order ("garlic and onions" reaches onions).
+const TYPED_ORDER: readonly Compiled[] = [
+  ...ALLERGEN_IDS.map(compiledById),
+  ...COMPILED.filter((c) => !ALLERGEN_IDS.includes(c.family.id)),
+];
+
 interface Typed {
   families: Compiled[];
   extras: string[][];
+  oftenExtras: string[][];
   viaAlias: boolean; // an alias with extras of its own was used ("gluten")
+  aliases: string[]; // the alias keys found, in table order
   parts: AllergyPart[]; // what it names, in typed order and family wording: eggs, dairy
 }
 
@@ -335,14 +418,16 @@ export interface AllergyPart {
 /**
  * For an allergy typed in the wide reading that names no family ("cashew nuts", "all dairy", "gluten and dairy"):
  * every alias in it (longest first, so "shell fish" is never "fish"), a bare "nut" or a WIDER word, then every
- * allergen family whose name or member sits inside it as whole words, after that family's `not` phrases are
- * blanked ("almond milk" is a tree nut, not milk).
+ * family whose name or member sits inside it as whole words, after that family's `not` phrases are blanked
+ * ("almond milk" is a tree nut, not milk). `every` false keeps to the allergen families.
  */
-function typedFamilies(food: string): Typed {
+function typedFamilies(food: string, every = true): Typed {
   const typed = words(food);
   const taken = typed.map(() => false);
   const families: Compiled[] = [];
   const extras: string[][] = [];
+  const oftenExtras: string[][] = [];
+  const found: string[] = [];
   const named = new Set<Compiled>(); // families a part already names
   const parts: (AllergyPart & { at: number })[] = [];
   let viaAlias = false;
@@ -359,13 +444,15 @@ function typedFamilies(food: string): Typed {
     if (at.length === 0) continue;
     for (const start of at) for (let i = 0; i < phrase.length; i++) taken[start + i] = true;
     name(at[0], ALIAS_WORDS[k] ?? k, ALIASES[k]);
+    found.push(k);
     for (const e of EXTRAS[k] ?? []) { extras.push(words(e)); viaAlias = true; }
+    for (const e of OFTEN_EXTRAS[k] ?? []) { oftenExtras.push(words(e)); viaAlias = true; }
   }
   const nutAt = bareNutAt(typed);
   if (nutAt >= 0) name(nutAt, 'nuts', ['tree_nut', 'peanut']);
   for (const i of widerAt(typed)) name(i, WIDER[typed[i]].word, WIDER[typed[i]].ids);
-  for (const id of ALLERGEN_IDS) {
-    const c = compiledById(id);
+  for (const c of every ? TYPED_ORDER : ALLERGEN_IDS.map(compiledById)) {
+    const id = c.family.id;
     const blank = [...taken];
     for (const phrase of [...c.not, ...(TYPED_NOT[id] ?? []).map(words)]) {
       for (const start of findPhrase(typed, phrase, blank)) {
@@ -378,27 +465,76 @@ function typedFamilies(food: string): Typed {
     add(c);
     if (!named.has(c)) { named.add(c); parts.push({ at: Math.min(...at), word: c.family.plural, ids: [id] }); }
   }
-  families.sort((x, y) => ALLERGEN_IDS.indexOf(x.family.id) - ALLERGEN_IDS.indexOf(y.family.id));
+  families.sort((x, y) => TYPED_ORDER.indexOf(x) - TYPED_ORDER.indexOf(y));
   const ordered = parts.sort((a, b) => a.at - b.at).map(({ word, ids }) => ({ word, ids }));
-  return { families, extras, viaAlias, parts: ordered };
+  return { families, extras, oftenExtras, viaAlias, aliases: found, parts: ordered };
 }
 
 /** `stand`, except that an allergy (wide) with a bare "nut" or a WIDER word goes to `typedFamilies`. */
 const standTyped = (food: string, wide: boolean): Compiled | null =>
   (wide && (bareNutAt(words(food)) >= 0 || widerAt(words(food)).length > 0) ? null : stand(food, wide));
 
+// Words around an allergy that are not the food ("no kiwi", "kiwi allergy").
+const FILLER: ReadonlySet<string> = new Set([
+  'no', 'all', 'any', 'free', 'allergy', 'allergic', 'allergie', 'intolerance', 'intolerant', 'to', 'the', 'a', 'an',
+  'severe', 'mild', 'product', 'contact', 'only', 'raw', 'cooked',
+]);
+
+/**
+ * The parts of a typed allergy box that holds several ("peanuts, kiwi", "garlic and onions"): split on commas,
+ * "and", "or", "&", "/", ";", "+" and new lines. One part when it holds one, or when the whole names a food
+ * ("half and half").
+ */
+function splitTyped(food: string): string[] {
+  if (stand(food, true)) return [food];
+  const parts = food.split(/[,;/&+\n]|\band\b|\bor\b/i).map((p) => p.trim()).filter((p) => words(p).length > 0);
+  return parts.length > 1 ? parts : [food];
+}
+
+/** A part's own food words, without the filler around it. */
+const foodWords = (part: string): string[] => words(part).filter((w) => !FILLER.has(w));
+
+/** True when a part names nothing Basket knows: no family, alias, bare "nut" or WIDER word. */
+const unknownPart = (part: string): boolean => {
+  if (foodWords(part).length === 0 || standTyped(part, true)) return false;
+  const t = typedFamilies(part);
+  return t.families.length === 0 && t.aliases.length === 0;
+};
+
+/**
+ * The parts of an allergy box with several allergies that Basket can't map to anything ("kiwi" in "peanuts,
+ * kiwi"), as typed without filler. Empty for a box with one allergy: that one is matched as its exact words.
+ */
+export function unknownParts(food: string): string[] {
+  const parts = splitTyped(food);
+  if (parts.length < 2) return [];
+  return [...new Set(parts.filter(unknownPart).map((p) => rawWords(p).filter((w) => !FILLER.has(singular(w))).join(' ')))];
+}
+
 /**
  * What a typed allergy names, in family wording and typed order, for its heading: "Nuts!" is [nuts],
- * "eggs and dairy" is ['eggs', 'dairy'], "almonds" is ['tree nuts']. Empty when it names no family.
+ * "eggs and dairy" is ['eggs', 'dairy'], "almonds" is ['tree nuts'], "peanuts, kiwi" is ['peanuts', 'kiwi'].
+ * Empty when it names nothing at all.
  */
 export function allergyParts(food: string): AllergyPart[] {
+  const parts = splitTyped(food);
+  if (parts.length > 1) {
+    const out: AllergyPart[] = [];
+    for (const part of parts) {
+      const found = unknownPart(part)
+        ? [{ word: rawWords(part).filter((w) => !FILLER.has(singular(w))).join(' '), ids: [] }]
+        : allergyParts(part);
+      for (const p of found) if (p.word && !out.some((o) => o.word === p.word)) out.push(p);
+    }
+    return out;
+  }
   const c = standTyped(food, true);
   return c ? [{ word: c.family.plural, ids: [c.family.id] }] : typedFamilies(food).parts;
 }
 
 /** The family a food belongs to by any of its names: plural, label or member, singular or plural. */
 export function familyFor(food: string): Family | null {
-  return (stand(food, true) ?? typedFamilies(food).families[0] ?? null)?.family ?? null;
+  return (stand(food, true) ?? typedFamilies(food, false).families[0] ?? null)?.family ?? null;
 }
 
 /**
@@ -419,13 +555,27 @@ const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 const covers = (f: Family): string => `${capital(f.plural)} covers ${f.examples.join(', ')} and the rest.`;
 
-/** "Mushrooms covers cremini, portobello, shiitake and the rest.", or null if the food names no family. */
+/** "A", "A or B", "A, B or C". */
+const joinOr = (list: string[]): string =>
+  (list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`);
+
+/**
+ * "Mushrooms covers cremini, portobello, shiitake and the rest.", or null if the food names no family. A typed
+ * allergy box with several allergies also says which ones Basket can't check.
+ */
 export function coversLine(food: string, opts?: { wide?: boolean }): string | null {
   const wide = opts?.wide === true;
   const c = standTyped(food, wide);
   if (c) return covers(c.family);
-  const typed = wide ? typedFamilies(food).families : [];
-  return typed.length > 0 ? typed.map((t) => covers(t.family)).join(' ') : null;
+  if (!wide) return null;
+  const t = typedFamilies(food);
+  const unknown = unknownParts(food);
+  const lines = [
+    ...t.families.map((x) => covers(x.family)),
+    ...t.aliases.flatMap((k) => (ALIAS_COVERS[k] ? [ALIAS_COVERS[k]] : [])),
+    ...(unknown.length > 0 ? [`Basket can’t check ${joinOr(unknown)} for you. Check every label.`] : []),
+  ];
+  return lines.length > 0 ? lines.join(' ') : null;
 }
 
 export interface FoodHit {
@@ -464,18 +614,18 @@ const OR_KEEPS: ReadonlySet<string> = new Set([
 ]);
 const NUMBER_BEFORE_OR = /\d+(?:[.,/]\d+)?\s*%?\s+or\s/g;
 
-function matchExact(raw: string[], tokens: string[], phrase: string[]): FoodHit | null {
+function matchExact(raw: string[], tokens: string[], phrase: string[], often = false): FoodHit | null {
   const marked = tokens.map(() => false);
   for (const start of findPhrase(tokens, phrase, marked)) {
     for (let k = 0; k < phrase.length; k++) marked[start + k] = true;
   }
-  return marked.some(Boolean) ? { found: longestRun(raw, marked), often: false } : null;
+  return marked.some(Boolean) ? { found: longestRun(raw, marked), often } : null;
 }
 
-function matchFamily(c: Compiled, raw: string[], tokens: string[]): FoodHit | null {
+function matchFamily(c: Compiled, raw: string[], tokens: string[], wide: boolean): FoodHit | null {
   const marked = tokens.map(() => false);
   const taken = tokens.map(() => false);
-  for (const phrase of c.not) {
+  for (const phrase of wide ? c.not : c.notDislike) {
     for (const start of findPhrase(tokens, phrase, taken)) {
       // "whole or oat milk": the plain-food word before "or" means the last word of the phrase still counts.
       const keep = phrase.length > 1 && tokens[start - 1] === 'or' && OR_KEEPS.has(tokens[start - 2]) ? 1 : 0;
@@ -483,14 +633,10 @@ function matchFamily(c: Compiled, raw: string[], tokens: string[]): FoodHit | nu
     }
   }
   const oftenMarked = tokens.map(() => false);
-  for (const phrase of c.often) {
+  // Longest phrase first, so "english muffin" is a member before "muffin" is an "often"; on a tie, "often" first.
+  for (const { phrase, often } of c.phrases) {
     for (const start of findPhrase(tokens, phrase, taken)) {
-      for (let k = 0; k < phrase.length; k++) { taken[start + k] = true; oftenMarked[start + k] = true; }
-    }
-  }
-  for (const phrase of c.members) {
-    for (const start of findPhrase(tokens, phrase, taken)) {
-      for (let k = 0; k < phrase.length; k++) { taken[start + k] = true; marked[start + k] = true; }
+      for (let k = 0; k < phrase.length; k++) { taken[start + k] = true; (often ? oftenMarked : marked)[start + k] = true; }
     }
   }
   if (marked.some(Boolean)) return { found: longestRun(raw, marked), often: false };
@@ -501,21 +647,24 @@ function matchFamily(c: Compiled, raw: string[], tokens: string[]): FoodHit | nu
 /**
  * Does this ingredient line hold the food? Whole words only, singular or plural.
  * A food that names a family (see `stand`) is read as the whole family. Any other food is matched as typed, and
- * in the wide reading also as every allergen family it mentions ("cashew nuts" is a tree nut).
+ * in the wide reading also as every family it mentions ("cashew nuts" is a tree nut) and as each part of a box
+ * that holds several allergies ("peanuts, kiwi" is peanuts and the word kiwi).
  */
 export function matchFood(food: string, ingredient: string, opts?: { wide?: boolean }): FoodHit | null {
   const wide = opts?.wide === true;
   const raw = rawWords(ingredient.replace(NUMBER_BEFORE_OR, 'regular or '));
   const tokens = raw.map(singular);
   const c = standTyped(food, wide);
-  if (c) return matchFamily(c, raw, tokens);
+  if (c) return matchFamily(c, raw, tokens, wide);
 
   const typed = words(food);
   const hits: (FoodHit | null)[] = [];
   if (wide) {
     const inside = typedFamilies(food);
-    for (const t of inside.families) hits.push(matchFamily(t, raw, tokens));
+    for (const t of inside.families) hits.push(matchFamily(t, raw, tokens, true));
     for (const extra of inside.extras) hits.push(matchExact(raw, tokens, extra));
+    for (const extra of inside.oftenExtras) hits.push(matchExact(raw, tokens, extra, true));
+    for (const part of unknownParts(food)) hits.push(matchExact(raw, tokens, words(part)));
   }
   // A word that names a family on its own ("beans", "nuts") is read only through its families, so their `not`
   // phrases hold ("green beans", "water chestnuts").

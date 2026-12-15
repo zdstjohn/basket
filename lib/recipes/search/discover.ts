@@ -38,6 +38,7 @@ export async function readOwnPage(url: string): Promise<OwnPage | null> {
   }
 }
 
+/** The lines and the recipe's names: a dish named "Pecan chicken" is checked by its name too. */
 const hasAllergy = (ingredients: string[], people: Person[]): boolean =>
   findFlags(ingredients, people).some((f) => f.kind === 'allergy');
 
@@ -90,7 +91,7 @@ export async function discoverNew(opts: {
     if (!url || isSpoonacularUrl(url)) return false;
     const key = urlKey(url);
     if (seen.has(key)) return false;
-    if (hasAllergy(lead.ingredients, people)) return false;
+    if (hasAllergy([...lead.ingredients, lead.title], people)) return false;
     seen.add(key);
     return true;
   });
@@ -109,7 +110,7 @@ export async function discoverNew(opts: {
       if (!finalUrl || isSpoonacularUrl(finalUrl)) return;
       const key = urlKey(finalUrl);
       if (savedUrls.has(key) || offered.has(key)) return;
-      if (hasAllergy(page.recipe.ingredients, people)) return;
+      if (hasAllergy([...page.recipe.ingredients, lead.title, page.recipe.name], people)) return;
       const option = toOption(lead, { ...page, finalUrl });
       if (!option) return;
       offered.add(key);
