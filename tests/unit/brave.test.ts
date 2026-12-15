@@ -13,32 +13,20 @@ beforeEach(() => {
 });
 
 describe('braveSearch', () => {
-  it('sends one site-limited query and returns its hits when some are on the list', async () => {
+  it('sends one plain query (recipe sites come up on their own; the open web is read too)', async () => {
     fetchMock.mockResolvedValueOnce(reply(['https://www.allrecipes.com/a', 'https://random.test/b']));
     const hits = await braveSearch.search('chicken tacos recipe', 20);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(queryOf(0)).toMatch(/^chicken tacos recipe \(site:allrecipes\.com OR site:foodnetwork\.com .* site:tasteofhome\.com\)$/);
-    expect(queryOf(0)!.length).toBeLessThan(400);
+    expect(queryOf(0)).toBe('chicken tacos recipe');
     expect(hits).toHaveLength(2);
     expect(fetchMock.mock.calls[0][1].headers['x-subscription-token']).toBe('test-key');
   });
 
-  it('retries once with the plain query when nothing on the list came back', async () => {
-    fetchMock.mockResolvedValueOnce(reply(['https://random.test/a'])).mockResolvedValueOnce(reply(['https://delish.com/x']));
-    const hits = await braveSearch.search('beef stew recipe', 20);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(queryOf(1)).toBe('beef stew recipe');
-    expect(hits.map((h) => h.url)).toEqual(['https://delish.com/x']);
-  });
-
-  it('counts each call it sends on the meter, including the retry', async () => {
-    fetchMock.mockResolvedValueOnce(reply(['https://random.test/a'])).mockResolvedValueOnce(reply(['https://delish.com/x']));
+  it('counts each call it sends on the meter', async () => {
     const meter = { braveCalls: 0, spoonacularCalls: 0 };
+    fetchMock.mockResolvedValueOnce(reply(['https://random.test/a']));
     await braveSearch.search('beef stew recipe', 20, meter);
-    expect(meter.braveCalls).toBe(2);
-    fetchMock.mockResolvedValueOnce(reply(['https://www.allrecipes.com/a']));
-    await braveSearch.search('tacos recipe', 20, meter);
-    expect(meter.braveCalls).toBe(3);
+    expect(meter.braveCalls).toBe(1);
   });
 
   it('counts a call that failed (it was sent, so it is billed)', async () => {

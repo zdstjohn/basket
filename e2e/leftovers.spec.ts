@@ -82,6 +82,9 @@ async function cookDoubleTo(page: Page, label: string) {
 }
 
 test("cook double, move it, take it off: the week, the sheet and the list agree", async ({ page }, testInfo) => {
+  // A long flow: 17-18 s locally on WebKit, which runs past 30 s on the slower CI runners (Dec 14: timed out on two
+  // branches that do not touch it, passes 3/3 locally on main). The same allowance as the other long iPhone flows.
+  test.slow(testInfo.project.name === "iphone-17");
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   await createHousehold(page);
   await plan(page, "wed");
