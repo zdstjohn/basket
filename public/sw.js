@@ -55,10 +55,48 @@ const SLOW_MS = 4000; // the list waits this long for the network before opening
 
 const save = (cache, path) => self.saveOnce(cache, path, (p) => fetch(p, { credentials: "same-origin" }));
 
+// The signed-in user the pages last told us about (precache-all carries it). Safari has no cookieStore in workers, so
+// there this is the only way to know whose copy a page is.
+let lastUser;
+
+// Who is signed in now: the cookie store when the browser has one, else the user the pages last named.
+async function usersNow() {
+  const users = await self.signedInUsers(self.cookieStore);
+  if (users) return users;
+  return lastUser ? [lastUser] : null;
+}
+
 // The one signed-in user the page is being saved for, when the worker can tell (see signedInUsers in sw-nav.js).
 async function ownerNow() {
-  const users = await self.signedInUsers(self.cookieStore);
+  const users = await usersNow();
   return users && users.length === 1 ? users[0] : undefined;
+}
+
+// Trims old script/style files, but never one a kept screen needs, and nothing at all until every screen's record
+// for the newest build is in (so an update can never leave half an app).
+async function trimKept(cache) {
+  const keep = await self.recordedAssets(cache);
+  if (keep) await trimStatic(cache, MAX_STATIC, keep);
+}
+
+// One precache-all at a time: a second message waits for the first, then finds its files already kept.
+let precacheRun = Promise.resolve();
+
+async function precacheAll(pages) {
+  const cache = await caches.open(CACHE);
+  const owner = await ownerNow();
+  const result = {};
+  for (const page of pages) {
+    result[page] = await self.precachePage(page, {
+      fetch: (p) => fetch(p, { credentials: "same-origin" }),
+      match: (p) => cache.match(p),
+      put: (p, r) => cache.put(p, r),
+      owner,
+      now: Date.now(),
+    });
+  }
+  await trimKept(cache).catch(() => {});
+  return { type: "precached", ok: pages.every((p) => result[p].ok), pages: result };
 }
 
 // The page is saved again (not skipped) when the plan says so; the copy carries the time it was saved and whose it is.
@@ -74,6 +112,20 @@ self.addEventListener("message", (event) => {
     event.waitUntil(caches.delete(CACHE));
     return;
   }
+  if (data && data.type === "precache-all") {
+    if (typeof data.user === "string" && data.user) lastUser = data.user;
+    const asked = Array.isArray(data.pages) ? data.pages : [];
+    const pages = self.ALL_PAGES.filter((p) => asked.includes(p));
+    const run = precacheRun.then(() => precacheAll(pages));
+    precacheRun = run.catch(() => {});
+    event.waitUntil(
+      run.then(
+        (reply) => event.source && event.source.postMessage(reply),
+        () => event.source && event.source.postMessage({ type: "precached", ok: false, pages: {} }),
+      ),
+    );
+    return;
+  }
   if (!data || data.type !== "precache") return;
   event.waitUntil(
     (async () => {
@@ -85,7 +137,7 @@ self.addEventListener("message", (event) => {
         ...plan.assets.map((p) => save(cache, p).catch(() => {})),
         ...(plan.page ? [savePage(cache, data.page).catch(() => {})] : []),
       ]);
-      await trimStatic(cache, MAX_STATIC).catch(() => {});
+      await trimKept(cache).catch(() => {});
       // Say whether the page itself is kept now; the page only claims "saved" on ok.
       const kept = self.savedPage(data.page) ? Boolean(await cache.match(data.page).catch(() => undefined)) : false;
       if (event.source) event.source.postMessage({ type: "precached", page: data.page, ok: kept });
@@ -111,7 +163,7 @@ self.addEventListener("fetch", (event) => {
               event.waitUntil(
                 caches.open(CACHE).then(async (c) => {
                   await c.put(url.pathname, copy);
-                  await trimStatic(c, MAX_STATIC);
+                  await trimKept(c);
                 }),
               );
             }
@@ -122,43 +174,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // The cook page: the same weak-signal race as the list, but the network's answer is never put in the cache.
-  // The only /cook copy is the one the precache message saves (the plain /cook render).
-  if (req.mode === "navigate" && url.pathname === "/cook") {
-    const network = fetch(req);
-    const early = async () => self.savedForUser(await caches.match("/cook"), await self.signedInUsers(self.cookieStore));
+  // A kept screen that opens with no signal (SERVE_OFFLINE): on weak signal it opens from its saved copy after SLOW_MS,
+  // but only for the person it was saved for; with no network at all it opens from the saved copy. Only the list's
+  // network answer refreshes its copy; the other screens' copies come from precache-all (the plain render).
+  const kept = self.savedPage(url.pathname);
+  if (req.mode === "navigate" && kept && self.SERVE_OFFLINE.includes(kept)) {
+    const network =
+      kept !== PAGE
+        ? fetch(req)
+        : fetch(req).then((res) => {
+            if (res.ok && !res.redirected) {
+              const copy = res.clone();
+              // Keep the worker alive until the copy is saved, even if the page was already served from the saved one.
+              event.waitUntil(
+                Promise.all([caches.open(CACHE), ownerNow().then((owner) => self.stampSaved(copy, Date.now(), owner))])
+                  .then(([c, stamped]) => c.put(PAGE, stamped))
+                  .catch(() => {}),
+              );
+            }
+            return res;
+          });
+    const early = async () => self.savedForUser(await caches.match(kept), await usersNow());
     const fallback = async () =>
-      (await self.offlineStart((p) => caches.match(p), PAGE, (to, status) => Response.redirect(to, status))) || Response.error();
+      (kept !== PAGE && (await self.offlineStart((p) => caches.match(p), PAGE, (to, status) => Response.redirect(to, status)))) ||
+      Response.error();
     event.respondWith(
-      self.cookNavigation(network, () => caches.match("/cook"), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)), early, fallback),
+      self.cookNavigation(network, () => caches.match(kept), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)), early, fallback),
     );
-    event.waitUntil(network.catch(() => {}));
-    return;
-  }
-
-  if (req.mode === "navigate" && url.pathname === PAGE) {
-    const network = fetch(req).then((res) => {
-      if (res.ok && !res.redirected) {
-        const copy = res.clone();
-        // Keep the worker alive until the copy is saved, even if the page was already served from the saved one.
-        event.waitUntil(
-          Promise.all([caches.open(CACHE), ownerNow().then((owner) => self.stampSaved(copy, Date.now(), owner))])
-            .then(([c, stamped]) => c.put(PAGE, stamped))
-            .catch(() => {}),
-        );
-      }
-      return res;
-    });
-    // Only the list goes on a timer: on weak signal it opens from the saved page after SLOW_MS instead of waiting,
-    // but only for the person it was saved for (a signed-out or different visitor waits for the network).
-    // With no network at all it opens from the saved page as before.
-    const early = async () => self.savedForUser(await caches.match(PAGE), await self.signedInUsers(self.cookieStore));
-    event.respondWith(
-      self
-        .raceSaved(network, () => caches.match(PAGE), SLOW_MS, (ms) => new Promise((r) => setTimeout(r, ms)), early)
-        .catch(() => Response.error()),
-    );
-    // The page keeps loading after the timer; let it finish so the saved copy is refreshed.
+    // The page keeps loading after the timer; let it finish so the list's copy is refreshed.
     event.waitUntil(network.catch(() => {}));
     return;
   }
