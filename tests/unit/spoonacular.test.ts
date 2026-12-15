@@ -139,7 +139,7 @@ describe('searchRecipes', () => {
     delete process.env.SPOONACULAR_API_KEY;
     sitesSearch.mockResolvedValue([]);
     const r = await searchRecipes('x', 'sites');
-    expect(r).toEqual({ options: [], source: 'sites', fellBack: false, toppedUp: false });
+    expect(r).toEqual({ options: [], source: 'sites', fellBack: false, toppedUp: false, more: false, drops: {} });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

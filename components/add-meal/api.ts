@@ -7,6 +7,8 @@ export interface SearchResult {
   source: RecipeSource;
   fellBack: boolean;
   toppedUp: boolean;
+  /** The web has more results: "Show more" asks for the next page. */
+  more?: boolean;
 }
 
 export interface IdentifyResult extends Partial<Omit<SearchResult, "options">> {
@@ -61,8 +63,8 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   throw new ApiFailure(kind);
 }
 
-export const searchRecipes = (query: string, source: RecipeSource) =>
-  post<SearchResult>("/api/recipes/search", { query, source });
+export const searchRecipes = (query: string, source: RecipeSource, page = 0) =>
+  post<SearchResult>("/api/recipes/search", page > 0 ? { query, source, page } : { query, source });
 
 /** A photo (base64 JPEG) goes in; a guess at the dish and matching recipe cards come out. */
 export const identifyDish = (image: string, source: RecipeSource) =>

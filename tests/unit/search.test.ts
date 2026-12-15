@@ -46,7 +46,7 @@ describe('searchSites', () => {
     delete process.env.RECIPE_SEARCH_FAKE;
   });
 
-  it('fetches trusted hosts first, maps site names, keeps provider order, caps at 8', async () => {
+  it('fetches trusted hosts first, maps site names, keeps provider order, shows up to 12', async () => {
     const hosts = [
       'www.allrecipes.com', 'blog.random.test', 'm.foodnetwork.com', 'notallrecipes.com',
       'www.seriouseats.com', 'budgetbytes.com', 'www.delish.com', 'www.tasteofhome.com',
@@ -56,16 +56,16 @@ describe('searchSites', () => {
     fetchPage.mockImplementation(async (url: string) => page(`R-${new URL(url).host}`));
 
     const options = await searchSites('chicken tacos');
-    expect(search).toHaveBeenCalledWith('chicken tacos recipe', 20, undefined);
+    expect(search).toHaveBeenCalledWith('chicken tacos recipe', 20, undefined, 0);
     const fetched = fetchPage.mock.calls.map((c) => new URL(c[0] as string).host);
-    expect(fetched.length).toBeLessThanOrEqual(12);
+    expect(fetched.length).toBeLessThanOrEqual(20);
     // The ten trusted pages are read before the two open-web ones.
     expect(fetched.slice(0, 10).every((h) => h !== 'blog.random.test' && h !== 'notallrecipes.com')).toBe(true);
-    expect(fetchPage.mock.calls[0][1]).toMatchObject({ timeoutMs: 5000 });
-    expect(options).toHaveLength(8);
+    expect(fetchPage.mock.calls[0][1]).toMatchObject({ timeoutMs: 6000 });
+    expect(options).toHaveLength(10);
     expect(options.map((o) => o.site)).toEqual([
       'Allrecipes', 'Food Network', 'Serious Eats', 'Budget Bytes',
-      'Delish', 'Taste of Home', 'EatingWell', 'Epicurious',
+      'Delish', 'Taste of Home', 'EatingWell', 'Epicurious', 'The Kitchn', 'Food.com',
     ]);
     expect(options[0]).toMatchObject({
       source: 'sites', url: 'https://www.allrecipes.com/r0', title: 'R-www.allrecipes.com',
@@ -91,6 +91,72 @@ describe('searchSites', () => {
     });
     const options = await searchSites('x');
     expect(options.map((o) => o.title)).toEqual(['ok-eatingwell.com', 'ok-thekitchn.com']);
+  });
+
+  const trustedHits = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) => ({ url: `https://www.allrecipes.com/r${from + i}`, title: `T${from + i}` }));
+
+  it('reads up to 20 pages and shows up to 12', async () => {
+    search.mockResolvedValue(trustedHits(20));
+    fetchPage.mockImplementation(async (url: string) => page(`R ${url}`));
+    const options = await searchSites('curry');
+    expect(fetchPage).toHaveBeenCalledTimes(20);
+    expect(options).toHaveLength(12);
+  });
+
+  it('searches a second page of results when fewer than 6 recipes came through', async () => {
+    search.mockResolvedValueOnce(trustedHits(20)).mockResolvedValueOnce(trustedHits(20, 20));
+    fetchPage.mockImplementation(async (url: string) => {
+      const n = Number(url.match(/r(\d+)$/)?.[1]);
+      if (n < 20 && n % 5 !== 0) throw new Error('blocked');
+      return page(`R ${n}`);
+    });
+    const report = { more: false, drops: {} as Record<string, number> };
+    const options = await searchSites('curry', undefined, 0, report);
+    expect(search).toHaveBeenNthCalledWith(2, 'curry recipe', 20, undefined, 1);
+    expect(options.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(options.map((o) => o.url)).size).toBe(options.length);
+    expect(report.drops['allrecipes.com: unreadable']).toBe(16);
+    expect(report.more).toBe(true);
+  });
+
+  it('does not search again when 6 or more came through', async () => {
+    search.mockResolvedValue(trustedHits(8));
+    fetchPage.mockImplementation(async (url: string) => page(`R ${url}`));
+    await searchSites('curry');
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it('Show more asks for the next pages of results', async () => {
+    search.mockResolvedValue(trustedHits(20, 40));
+    fetchPage.mockImplementation(async (url: string) => page(`R ${url}`));
+    const report = { more: false, drops: {} as Record<string, number> };
+    const options = await searchSites('curry', undefined, 1, report);
+    expect(search).toHaveBeenCalledWith('curry recipe', 20, undefined, 2);
+    expect(options).toHaveLength(12);
+    expect(report.more).toBe(true);
+  });
+
+  it('says there is no more when the search came back short', async () => {
+    search.mockResolvedValue(trustedHits(9));
+    fetchPage.mockImplementation(async (url: string) => page(`R ${url}`));
+    const report = { more: true, drops: {} as Record<string, number> };
+    await searchSites('curry', undefined, 0, report);
+    expect(report.more).toBe(false);
+  });
+
+  it('counts why pages were dropped, by site and reason (no other detail)', async () => {
+    search.mockResolvedValue([
+      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.allrecipes.com/b', title: 'b' },
+      { url: 'https://open.test/c', title: 'c' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) =>
+      url.endsWith('/a') ? Promise.reject(new Error('blocked')) : url.endsWith('/b') ? '<html>no card</html>' : page('Thin'),
+    );
+    const report = { more: false, drops: {} as Record<string, number> };
+    await searchSites('x', undefined, 0, report);
+    expect(report.drops).toEqual({ 'allrecipes.com: unreadable': 1, 'allrecipes.com: no recipe card': 1, 'open.test: too thin': 1 });
   });
 
   it('never reads social, video, shop or Spoonacular pages', async () => {
@@ -280,5 +346,33 @@ describe('steps and facts on options', () => {
       const o = (await searchSites('tacos')).find((x) => x.title === 'Chicken tacos')!;
       expect(o.steps).toEqual(['Cook the chicken in a skillet over medium heat.', 'Warm the tortillas and fill them.']);
     });
+  });
+});
+
+describe('searchRecipes pages', () => {
+  beforeEach(() => {
+    search.mockReset();
+    fetchPage.mockReset();
+    delete process.env.RECIPE_SEARCH_FAKE;
+  });
+
+  it('says whether there is more, and reports why pages were dropped', async () => {
+    search.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `T${i}` })));
+    fetchPage.mockImplementation(async (url: string) => (url.endsWith('r0') ? Promise.reject(new Error('blocked')) : page(`R ${url}`)));
+    const { searchRecipes } = await import('@/lib/recipes/search');
+    const r = await searchRecipes('curry', 'sites', undefined, 0);
+    expect(r.more).toBe(true);
+    expect(r.drops).toEqual({ 'allrecipes.com: unreadable': 1 });
+  });
+
+  it('a later page never tops up from Spoonacular', async () => {
+    process.env.SPOONACULAR_API_KEY = 'k';
+    search.mockResolvedValue([{ url: 'https://www.allrecipes.com/only', title: 'o' }]);
+    fetchPage.mockImplementation(async () => page('Only one'));
+    const { searchRecipes } = await import('@/lib/recipes/search');
+    const r = await searchRecipes('curry', 'sites', undefined, 1);
+    expect(r.options.map((o) => o.source)).toEqual(['sites']);
+    expect(r.toppedUp).toBe(false);
+    delete process.env.SPOONACULAR_API_KEY;
   });
 });

@@ -19,7 +19,8 @@ export interface SearchMeter {
 
 export interface WebSearchProvider {
   /** `meter`, when given, counts each request sent (also one that then failed: it was still billed). */
-  search(query: string, count: number, meter?: SearchMeter): Promise<SearchHit[]>;
+  /** `offset` is the page of results (0 the first), each `count` long. */
+  search(query: string, count: number, meter?: SearchMeter, offset?: number): Promise<SearchHit[]>;
 }
 
 export interface RecipeOption {

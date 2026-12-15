@@ -5,10 +5,11 @@ interface BraveResponse {
   web?: { results?: { url?: unknown; title?: unknown }[] };
 }
 
-async function run(query: string, count: number, key: string, meter?: SearchMeter): Promise<SearchHit[]> {
+async function run(query: string, count: number, key: string, meter?: SearchMeter, offset = 0): Promise<SearchHit[]> {
   const url = new URL('https://api.search.brave.com/res/v1/web/search');
   url.searchParams.set('q', query);
   url.searchParams.set('count', String(Math.min(count, 20)));
+  if (offset > 0) url.searchParams.set('offset', String(Math.min(offset, 9)));
   if (meter) meter.braveCalls++; // counted when sent: a request that fails or times out is still billed
   const res = await fetch(url, {
     headers: { accept: 'application/json', 'x-subscription-token': key },
@@ -29,9 +30,9 @@ async function run(query: string, count: number, key: string, meter?: SearchMete
  * the open web after them, so no site-limited query is needed (one call per search, not one or two).
  */
 export const braveSearch: WebSearchProvider = {
-  async search(query, count, meter) {
+  async search(query, count, meter, offset = 0) {
     const key = process.env.BRAVE_SEARCH_API_KEY;
     if (!key) throw new Error('BRAVE_SEARCH_API_KEY is not set');
-    return run(query, count, key, meter);
+    return run(query, count, key, meter, offset);
   },
 };

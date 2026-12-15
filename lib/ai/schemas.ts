@@ -126,6 +126,8 @@ export const RecipeOptionSchema = z.object({
 export const SearchBodySchema = z.object({
   query: z.string().trim().min(1).max(120),
   source: z.enum(['sites', 'spoonacular']),
+  /** "Show more": 0 is the first search, up to 4 more. */
+  page: z.number().int().min(0).max(4).default(0),
 });
 
 /** Plan my week's new recipes: up to three kinds of cooking, and how many dinners are wanted. */

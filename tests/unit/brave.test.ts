@@ -22,6 +22,12 @@ describe('braveSearch', () => {
     expect(fetchMock.mock.calls[0][1].headers['x-subscription-token']).toBe('test-key');
   });
 
+  it('asks for a later page of results with offset', async () => {
+    fetchMock.mockResolvedValueOnce(reply(['https://www.allrecipes.com/a']));
+    await braveSearch.search('curry recipe', 20, undefined, 2);
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('offset')).toBe('2');
+  });
+
   it('counts each call it sends on the meter', async () => {
     const meter = { braveCalls: 0, spoonacularCalls: 0 };
     fetchMock.mockResolvedValueOnce(reply(['https://random.test/a']));

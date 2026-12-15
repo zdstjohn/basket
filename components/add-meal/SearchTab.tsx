@@ -26,6 +26,7 @@ import { QUICK_LABEL } from "@/lib/domain/busy";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { ApiFailure, messageFor, searchRecipes, type SearchResult } from "./api";
+import { Button } from "@/components/ui/Button";
 import { loadSort, saveSort, SortControl, type SortMode } from "./SortControl";
 import { DishCard, FindMyDishButton, lookUpDish, type DishState } from "./FindMyDish";
 
@@ -162,6 +163,8 @@ export function SearchTab({
   onShowAll?: () => void;
 }) {
   const [result, setResult] = useState<SearchResult | null>(null);
+  // "Show more": the query and page the cards on screen came from, and whether the next page is loading.
+  const [more, setMore] = useState<{ query: string; page: number; loading: boolean; failed: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; guard: boolean } | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -218,13 +221,32 @@ export function SearchTab({
     setLoading(true);
     setError(null);
     try {
-      setResult(await searchRecipes(q.trim(), src));
+      const first = await searchRecipes(q.trim(), src);
+      setResult(first);
+      setMore(first.more && first.source === "sites" ? { query: q.trim(), page: 0, loading: false, failed: false } : null);
     } catch (e) {
       setResult(null);
       // The spend guard's answers are notices, not faults: no retry beside them.
       setError({ message: messageFor(e), guard: e instanceof ApiFailure && (e.kind === "cap" || e.kind === "slow" || e.kind === "busy" || e.kind === "source_limit") });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function showMore() {
+    if (!more || more.loading) return;
+    const next = more.page + 1;
+    setMore({ ...more, loading: true, failed: false });
+    try {
+      const got = await searchRecipes(more.query, "sites", next);
+      setResult((r) => {
+        if (!r) return r;
+        const have = new Set(r.options.map((o) => o.url));
+        return { ...r, options: [...r.options, ...got.options.filter((o) => !have.has(o.url))] };
+      });
+      setMore(got.more && next < 4 ? { query: more.query, page: next, loading: false, failed: false } : null);
+    } catch {
+      setMore({ ...more, loading: false, failed: true });
     }
   }
 
@@ -427,6 +449,14 @@ export function SearchTab({
                     </ul>
                   )}
                   {shown.length > 0 && hiddenWords && <HiddenLine words={hiddenWords} onShowAll={onShowAll} />}
+                  {more && (
+                    <div className="mt-4 flex flex-col items-start gap-2">
+                      <Button variant="ghost" busy={more.loading} busyLabel="Finding more…" onClick={() => void showMore()}>
+                        Show more recipes
+                      </Button>
+                      {more.failed && <p className="text-small text-ink-soft">Couldn’t find more just now. Try again.</p>}
+                    </div>
+                  )}
                 </>
               )}
               {showsSpoonacular && (
