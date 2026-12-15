@@ -1,3 +1,4 @@
+import { pushConfigured } from './config';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import { deleteSubscription, mySubscriptions, saveSubscription, savePrefs } from '@/lib/db/queries/reminders';
@@ -157,6 +158,7 @@ export async function turnOffQuietly(sb: Sb): Promise<void> {
 export async function syncSubscription(sb: Sb): Promise<void> {
   try {
     // Local checks first: most opens (nobody turned reminders on here) must cost no auth round trip.
+    if (!pushConfigured()) return;
     const on = localStorage.getItem(PUSH_ON_KEY);
     if (!on) return;
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;

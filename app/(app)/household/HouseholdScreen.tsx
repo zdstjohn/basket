@@ -1,5 +1,6 @@
 "use client";
 
+import { pushConfigured } from "@/lib/push/config";
 import { OfflineSavedLine } from "@/components/household/OfflineSavedLine";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
@@ -319,7 +320,7 @@ export function HouseholdScreen({
 
         <DinnerTimeRow household={household} />
 
-        <RemindersSection />
+        {pushConfigured() && <RemindersSection />}
 
         <StoresSection household={household} kroger={kroger} />
         <BasicsSection household={household} people={people} />
