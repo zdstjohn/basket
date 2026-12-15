@@ -47,6 +47,8 @@ import { newlyFilled, takeSettle } from "@/lib/motion/settle";
 import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { barAboveNav, quietLink } from "@/lib/ui";
+import { boardOrder } from "@/lib/week/board-order";
+import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
 import { dayShort, formatWeekRange } from "@/lib/week/format";
@@ -111,6 +113,7 @@ export function WeekScreen({ household }: { household: Household }) {
   // Meals whose photo turned out too small for a hero this session, and the widths already written back.
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
   const boardRef = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery(WIDE_QUERY);
   const [store] = useState(() => ({
     wrote: new Set<string>(),
     meals: new Map<string, MealRow>(),
@@ -233,8 +236,10 @@ export function WeekScreen({ household }: { household: Household }) {
     tonightInfo.meal.photo_width > 0 &&
     photoVerdict("hero", tonightInfo.meal.photo_width) === "ok" &&
     !demoted.has(tonightInfo.meal.id);
-  const heroDay = heroOk ? tonight : null;
-  const cells = data ? [...(tonight && !heroDay ? [tonight] : []), ...days.filter((d) => d !== tonight)] : [];
+  // A laptop or iPad landscape shows the whole week in one row (no hero); a phone puts tonight first.
+  const board = boardOrder(days, tonight, heroOk ? tonight : null, wide);
+  const heroDay = board.hero;
+  const cells = data ? board.cells : [];
   const flipKey = data ? `${heroDay ?? "-"}|${cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",")}` : "";
   useFlipList(boardRef, flipKey);
 
@@ -404,6 +409,29 @@ export function WeekScreen({ household }: { household: Household }) {
     }
   }
 
+  const budget = (
+    <>
+      <BudgetSentence
+        totalCents={list.totals.totalCents}
+        targetCents={household.budget_cents}
+        cushionCents={household.cushion_cents}
+        exact={!!household.kroger_location_id && list.safewayCounted === 0}
+        extraNote={safewayNote(list.safewayCounted)}
+        totalTestId="week-total"
+      />
+      <ButtonLink variant="main" href="/list">
+        Build shopping list
+      </ButtonLink>
+    </>
+  );
+  const nightLines = (
+    <>
+      {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
+      <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
+      <SalesLine household={household} people={data?.people ?? null} />
+    </>
+  );
+
   return (
     <section data-live={live ? "on" : undefined} className="flex flex-1 flex-col">
       <ScreenHeader
@@ -471,7 +499,7 @@ export function WeekScreen({ household }: { household: Household }) {
           )}
         </div>
 
-        <PrepCard household={household} sb={sb} changes={changes} />
+        {!wide && <PrepCard household={household} sb={sb} changes={changes} />}
         {data && card && data.people.length > 0 && (
           <VerdictCard
             key={`${card.dinner.mealId}|${card.dinner.date}`}
@@ -500,7 +528,7 @@ export function WeekScreen({ household }: { household: Household }) {
           ) : (
             // A two-column grid in week order, row by row (tonight first when it is a tile or an open row). Cells
             // stretch to the tallest in their row, so a short tile or an Add row never leaves a hole beside a tall one.
-            <div ref={boardRef} className="grid grid-cols-2 items-stretch gap-2">
+            <div ref={boardRef} className="grid grid-cols-2 items-stretch gap-2 wide:grid-cols-7 wide:gap-3">
               {cells.map((d) => {
                 const { className, ...rest } = revealProps(d);
                 return (
@@ -509,7 +537,8 @@ export function WeekScreen({ household }: { household: Household }) {
                     data-testid={`day-row-${d}`}
                     data-flip-key={d}
                     {...rest}
-                    className={`flex rounded-md ${d === tonight && !forDay(d) ? "col-span-2" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
+                    data-tonight={wide && d === tonight ? "on" : undefined}
+                    className={`flex rounded-md ${d === board.fullWidth && !forDay(d) ? "col-span-2" : ""} ${wide && d === tonight ? "outline outline-2 outline-offset-2 outline-accent" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
                   >
                     {tile(d)}
                   </div>
@@ -517,10 +546,16 @@ export function WeekScreen({ household }: { household: Household }) {
               })}
             </div>
           )}
-          {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
-          <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
-          <SalesLine household={household} people={data?.people ?? null} />
+          {!wide && nightLines}
         </section>
+        {wide && data && (
+          // Under the week on a big screen: prep ahead, this week's nights, and the budget, side by side.
+          <div data-testid="week-wide-cards" className="bk-gutter mt-4 grid grid-cols-3 items-start gap-4">
+            <PrepCard household={household} sb={sb} changes={changes} />
+            <div className="flex flex-col gap-2 rounded-lg bg-surface p-4">{nightLines}</div>
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-4">{budget}</div>
+          </div>
+        )}
         {data && (
           <BasicsCard
             planned={basicsPlanned}
@@ -534,20 +569,7 @@ export function WeekScreen({ household }: { household: Household }) {
       </div>
 
       <div className="mt-auto" />
-      <div className={`${barAboveNav} flex flex-col gap-2`}>
-        <BudgetSentence
-          totalCents={list.totals.totalCents}
-          targetCents={household.budget_cents}
-          cushionCents={household.cushion_cents}
-          exact={!!household.kroger_location_id && list.safewayCounted === 0}
-          extraNote={safewayNote(list.safewayCounted)}
-          totalTestId="week-total"
-        />
-        <ButtonLink variant="main" href="/list">
-          Build shopping list
-        </ButtonLink>
-      </div>
-
+      {!wide && <div className={`${barAboveNav} flex flex-col gap-2`}>{budget}</div>}
       {data && openDay && open && openMeal && isLeftover(open) && (
         <LeftoverSheet
           sb={sb}

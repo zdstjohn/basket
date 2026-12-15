@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
+import { planMeal, seedFavorites } from "./helpers/db";
+import { soup } from "../lib/fixtures/soup";
 
 // Basket on iPad and laptop (docs/superpowers/specs/2026-12-15-wide-screens-design.md). Phones are covered by layout.spec.ts.
 test.use({ serviceWorkers: "block" });
@@ -85,5 +87,38 @@ test.describe("dialog", () => {
     const box = (await panel.boundingBox())!;
     expect(Math.round(box.y + box.height)).toBe(874);
     await expect(page.getByTestId("sheet-drag")).toBeVisible();
+  });
+});
+
+test.describe("this week", () => {
+  const LONG = "Slow simmered white bean and spinach soup with lemon and garlic breads";
+
+  test("laptop: all seven nights in one row, tonight marked, long names wrap, the three cards below", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const email = await createHousehold(page, "wide-week");
+    const ids = await seedFavorites(email, [{ meal: { ...soup, name: LONG } }]);
+    await planMeal(email, ids[LONG], "thu");
+    await page.goto("/week");
+    const tiles = page.locator('[data-testid^="day-row-"]');
+    await expect(tiles).toHaveCount(7);
+    // The open reveal moves each tile 8 px for 240 ms: measure where they rest.
+    await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
+    const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
+    expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
+    await expect(page.locator('[data-tonight="on"]')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    await expect(page.getByText(LONG)).toBeVisible();
+    const cards = page.getByTestId("week-wide-cards");
+    await expect(cards).toBeVisible();
+    await expect(cards.getByRole("link", { name: "Build shopping list" })).toBeVisible();
+  });
+
+  test("a phone keeps tonight first and the budget bar at the bottom", async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await createHousehold(page, "wide-week-phone");
+    await page.goto("/week");
+    await expect(page.getByTestId("week-wide-cards")).toHaveCount(0);
+    await expect(page.locator('[data-tonight="on"]')).toHaveCount(0);
   });
 });
