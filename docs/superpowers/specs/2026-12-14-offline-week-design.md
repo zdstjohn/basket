@@ -14,7 +14,7 @@ Design for approval. Nothing here is built yet. Written against branch family-g 
 
 1. **Move and swap a dinner between nights: yes.** New Move button on a dinner; moving onto a taken night swaps the two. Works offline from the start.
 2. **Edit a saved meal's name and ingredients: yes.** New Edit row on the meal sheet. Works offline.
-3. **Night off: yes, as its own night state.** It means no cooking at home: the family eats out. It is not Busy night or No school. A night off has no dinner, adds no groceries, and Plan my week leaves it empty. It works offline and follows the same newest-wins rule, notice and Undo as any other night change.
+3. **Night off: yes, as its own night state.** It means no cooking at home: the family eats out. It is not Busy night or No school. A night off has no dinner, adds no groceries, and Plan my week leaves it empty. It works offline and follows the same newest-wins rule, notice and Undo as any other night change. Like Busy night, it can be **this week** or **every week** ("Friday is always eating out"); Plan my week skips every-week nights out on its own. (Decided Dec 14, 20:40 PT.)
 
 ## Approaches considered
 
@@ -395,6 +395,7 @@ Tests:
 - Migration (same file, `0026_week_nights.sql`): `alter table weeks add column if not exists nights_out text[] not null default '{}'` with the same day check as `days_off`. Function `week_night_out(p_week uuid, p_day text, p_out boolean) returns void`, `security invoker`, one transaction: add or remove `p_day` with `array_append` / `array_remove` (never a whole-array write, so two phones marking different nights cannot clobber each other), and when `p_out` is true delete that day's `dinner` row in `week_meals` (its leftovers rows go with it through the existing `on delete cascade`). Grants as `prep_mark`. Realtime already covers `weeks`.
 - Rule, both ways: a dinner and a night off never share a night. `setWeekMeal` for the `dinner` slot on a night-out day removes the day from `nights_out` in the same call (an `array_remove` update before the upsert).
 - Night off is dinner only. Breakfasts and lunchboxes are untouched.
+- Every week, mirroring Busy night (`households.busy_days` + `weeks.busy_days`, `setBusyChoice` in `lib/db/queries/busy.ts`): also add `households.nights_out text[]` with the same check, and a choice `'no' | 'week' | 'every'` set through `week_night_out(p_week, p_day, p_choice text)`. A night is shown as off when it is in either list **and has no dinner row**: a dinner put on an every-week night out wins for that week only, and the every-week mark stays. Choosing "this week" or "every week" takes this week's dinner off that night. The planner reads both lists. Op: `night.out` carries `choice` instead of `out`; the every-week part merges on its own target (household + day).
 - `lib/db/queries/weeks.ts`: `setNightOut(sb, weekId, day, out)`; `Week` gains `nights_out`.
 - Ops: `{ kind: 'night.out'; weekId; day; out; base: NightBase & { out: boolean } }`. Its `targetOf` is the same night target as `night.set` / `night.clear`, so they merge with each other and share one conflict check. `inverseOf` restores the dinner row and the mark.
 - Planner: `openNights` (`lib/plan/inputs.ts:25`) takes `nightsOut` and leaves those days out; Plan my week never fills them. Unit test in the planner tests.
