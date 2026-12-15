@@ -33,3 +33,11 @@ describe("trimStatic", () => {
     expect(cache.entries).toHaveLength(2);
   });
 });
+
+describe("trimStatic keeps the files a saved page needs", () => {
+  it("never deletes a kept path, even the oldest", async () => {
+    const cache = new FakeCache([`${o}/_next/static/a.js`, `${o}/_next/static/b.js`, `${o}/_next/static/c.js`, `${o}/_next/static/d.js`]);
+    await (trimStatic as unknown as (c: FakeCache, m: number, k: Set<string>) => Promise<void>)(cache, 2, new Set(["/_next/static/a.js"]));
+    expect(cache.entries).toEqual([`${o}/_next/static/a.js`, `${o}/_next/static/d.js`]);
+  });
+});

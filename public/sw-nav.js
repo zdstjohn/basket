@@ -153,10 +153,77 @@ function assetsIn(html, css) {
   return [...found].sort();
 }
 
+// Keeps one screen whole: every file it needs first, then the page (stamped with when and for whom), then a record of
+// those files. `deps.fetch` is the network, `match`/`put` the cache. A page that cannot be fetched, or that redirects
+// (signed out), keeps nothing. ok only when the page and every file it needs are in the cache; failures are counted.
+async function precachePage(page, deps) {
+  let res;
+  try {
+    res = await deps.fetch(page);
+  } catch {
+    return { ok: false, asked: 0, kept: 0 };
+  }
+  if (!res || !res.ok || res.redirected) return { ok: false, asked: 0, kept: 0 };
+  const html = await res.clone().text();
+  const fetched = new Map();
+  const get = async (path) => {
+    const hit = await deps.match(path).catch(() => undefined);
+    if (hit) return hit;
+    const r = await deps.fetch(path);
+    if (!r.ok) throw new Error("status " + r.status);
+    fetched.set(path, r);
+    return r;
+  };
+  const css = [];
+  for (const path of assetsIn(html, []).filter((p) => p.endsWith(".css"))) {
+    try {
+      css.push(await (await get(path)).clone().text());
+    } catch {}
+  }
+  const assets = assetsIn(html, css);
+  await Promise.all(
+    assets.map(async (path) => {
+      try {
+        if (!fetched.has(path) && (await deps.match(path).catch(() => undefined))) return;
+        const r = fetched.get(path) || (await get(path));
+        if (fetched.has(path)) await deps.put(path, r);
+      } catch {}
+    }),
+  );
+  try {
+    await deps.put(page, await stampSaved(res, deps.now, deps.owner));
+  } catch {}
+  try {
+    await deps.put(recordKey(page), new Response(JSON.stringify({ assets }), { headers: { "content-type": "application/json" } }));
+  } catch {}
+  let kept = 0;
+  for (const path of [...assets, page]) if (await deps.match(path).catch(() => undefined)) kept++;
+  const asked = assets.length + 1;
+  return { ok: kept === asked, asked, kept };
+}
+
+// Every file any kept screen needs, or null while one screen's record is missing or unreadable (a new build is not
+// complete yet), which means: trim nothing.
+async function recordedAssets(cache) {
+  const keep = new Set();
+  for (const page of ALL_PAGES) {
+    try {
+      const hit = await cache.match(recordKey(page));
+      if (!hit) return null;
+      const rec = await hit.json();
+      if (!rec || !Array.isArray(rec.assets)) return null;
+      for (const a of rec.assets) if (typeof a === "string") keep.add(a);
+    } catch {
+      return null;
+    }
+  }
+  return keep;
+}
+
 // The /cook navigation: the same weak-signal race as the list, and when it rejects (no network, nothing kept) the
 // fallback's answer. It never caches: the one kept /cook page is the one the precache message saved.
 function cookNavigation(network, saved, ms, sleep, early, fallback) {
   return raceSaved(network, saved, ms, sleep, early).catch(() => fallback());
 }
-if (typeof self !== "undefined") Object.assign(self, { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
-if (typeof module !== "undefined") module.exports = { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };
+if (typeof self !== "undefined") Object.assign(self, { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, precachePage, recordedAssets, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser });
+if (typeof module !== "undefined") module.exports = { ALL_PAGES, SERVE_OFFLINE, savedPage, recordKey, assetsIn, precachePage, recordedAssets, cookNavigation, offlineStart, raceSaved, saveOnce, stampSaved, precachePlan, sessionUsers, signedInUsers, savedForUser };
