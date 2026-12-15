@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* Phones: one column. iPad portrait (md): a wider column. iPad landscape and laptops (wide): side menu + content. */}
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col md:max-w-[720px] wide:max-w-none wide:flex-row">
         <SideNav />
-        <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1200px]">
+        <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1200px] wide:pb-[var(--bk-safe-bottom)]">
           <main className="flex flex-1 flex-col">{children}</main>
           <BottomNav />
         </div>

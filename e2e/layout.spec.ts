@@ -16,6 +16,10 @@ const VARIANTS = [
   { name: "dark", look: "dark", insets: null },
   { name: "light, iPhone 17 insets", look: "light", insets: [62, 34] },
   { name: "light, Pixel 7 gesture insets", look: "light", insets: [28, 24] },
+  // iPad portrait, iPad landscape and a laptop (docs/superpowers/specs/2026-12-15-wide-screens-design.md).
+  { name: "light, iPad portrait", look: "light", insets: null, viewport: { width: 820, height: 1180 } },
+  { name: "light, iPad landscape", look: "light", insets: null, viewport: { width: 1180, height: 820 } },
+  { name: "light, laptop", look: "light", insets: null, viewport: { width: 1440, height: 900 } },
 ] as const;
 
 test.beforeEach(async ({ page }) => {
@@ -31,6 +35,7 @@ for (const variant of VARIANTS) {
     test.slow();
     const shots = `e2e/screenshots/${testInfo.project.name}`;
     const tag = variant.name.replace(/[^a-z0-9]+/gi, "-");
+    if ("viewport" in variant) await page.setViewportSize(variant.viewport);
     await setLook(page, variant.look);
     if (variant.insets) await setInsets(page, variant.insets[0], variant.insets[1]);
     await createHousehold(page, "layout");

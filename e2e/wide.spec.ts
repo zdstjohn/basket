@@ -190,3 +190,38 @@ test.describe("cook mode", () => {
     await expect(page.getByTestId("cook-side-ingredients")).toBeHidden();
   });
 });
+
+test.describe("mouse and keyboard", () => {
+  // A laptop with a mouse: the phone projects emulate touch screens, which (rightly) have no hover.
+  test.use({ isMobile: false, hasTouch: false });
+  test("laptop: buttons answer a hover, and Tab walks the side menu then the week with a visible outline", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await createHousehold(page, "wide-keys");
+    await page.goto("/week");
+    const build = page.getByRole("link", { name: "Build shopping list" });
+    await build.waitFor();
+    const shade = () => build.evaluate((e) => getComputedStyle(e).backgroundImage);
+    const before = await shade();
+    await build.hover();
+    await expect.poll(shade).not.toBe(before);
+
+    await page.mouse.move(0, 0);
+    await page.locator("body").focus();
+    await page.keyboard.press("Tab");
+    const order: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const info = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el) return null;
+        const s = getComputedStyle(el);
+        return { text: (el.textContent ?? "").trim().slice(0, 20), inNav: !!el.closest("nav"), outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 };
+      });
+      if (info) {
+        order.push(`${info.inNav ? "nav" : "page"}:${info.text}`);
+        expect(info.outline, info.text).toBe(true);
+      }
+      await page.keyboard.press("Tab");
+    }
+    expect(order.slice(0, 4)).toEqual(["nav:This week", "nav:Favorites", "nav:List", "nav:Household"]);
+  });
+});

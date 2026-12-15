@@ -298,3 +298,15 @@ body {
   .bk-strike, .bk-strike[data-on] { clip-path: inset(0); opacity: 0; transition: opacity var(--bk-dur-fast) linear; transition-delay: 0ms; }
   .bk-strike[data-on] { opacity: 1; }
 }
+
+/* iPad landscape and laptops: no bottom bar, so bars that sat above it rest on the bottom edge. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  :root { --bk-nav-h: var(--bk-safe-bottom); }
+}
+
+/* A mouse: every pressable thing answers a hover with a light wash of its own text color (keeps its shadow). */
+@media (hover: hover) {
+  .bk-press:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-image: linear-gradient(color-mix(in oklab, currentColor 9%, transparent), color-mix(in oklab, currentColor 9%, transparent));
+  }
+}

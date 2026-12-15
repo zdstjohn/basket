@@ -55,7 +55,8 @@ export async function audit(page: Page): Promise<Problem[]> {
     window.scrollTo(0, document.documentElement.scrollHeight);
     // Two menus exist (bottom bar, side menu); only one is shown at a time: measure that one.
     const nav = [...document.querySelectorAll("nav[aria-label='Main']")].find((n) => n.getClientRects().length > 0) ?? null;
-    const bars: Element[] = nav ? [nav] : [];
+    // The bottom bar is a bar content must clear; the side menu (iPad landscape, laptop) sits beside the content instead.
+    const bars: Element[] = nav && nav.getBoundingClientRect().top > window.innerHeight / 2 ? [nav] : [];
     for (const el of document.querySelectorAll<HTMLElement>("body *")) {
       const s = getComputedStyle(el);
       if ((s.position === "fixed" || s.position === "sticky") && s.bottom !== "auto" && el.getBoundingClientRect().top > window.innerHeight / 2) {
