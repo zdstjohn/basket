@@ -12,6 +12,16 @@ const ITEMS = [
   { href: "/household", label: "Household", icon: Users },
 ];
 
+/**
+ * With no signal a tab tap would ask the server for the next screen and hang; a full page load lets the worker serve
+ * the kept copy instead. Returns true when it took over the tap.
+ */
+export function navOffline(href: string, assign: (url: string) => void = (url) => location.assign(url)): boolean {
+  if (typeof navigator === "undefined" || navigator.onLine !== false) return false;
+  assign(href);
+  return true;
+}
+
 export function BottomNav() {
   const pathname = usePathname();
   // Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
@@ -29,6 +39,9 @@ export function BottomNav() {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
+            onClick={(e) => {
+              if (navOffline(href)) e.preventDefault();
+            }}
             className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-label no-underline bk-press ${
               active ? "font-bold text-accent" : "font-semibold text-ink-soft"
             }`}
