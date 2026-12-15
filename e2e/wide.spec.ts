@@ -9,6 +9,12 @@ import { soup } from "../lib/fixtures/soup";
 test.use({ serviceWorkers: "block" });
 test.beforeEach(async ({ page }) => routeFoodImages(page));
 
+/** Taps the dinner on Monday, then Start cooking. */
+async function openCook(page: Page, name: string): Promise<void> {
+  await page.getByTestId("day-row-mon").getByRole("button", { name }).first().click();
+  await page.getByRole("dialog", { name }).getByRole("link", { name: "Start cooking" }).click();
+}
+
 const mainNav = (page: Page) => page.locator('nav[aria-label="Main"]:visible');
 
 test.describe("shell", () => {
@@ -152,5 +158,35 @@ test.describe("list", () => {
     await expect(groups.first()).toBeVisible();
     const xs = await groups.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     expect(new Set(xs).size).toBe(1);
+  });
+});
+
+test.describe("cook mode", () => {
+  test("iPad landscape: ingredients beside a big step, and big Back and Next", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await createHousehold(page, "wide-cook");
+    await addFromSearch(page, { day: "mon", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+    await openCook(page, "Chicken tacos");
+    await page.getByRole("button", { name: "Start with step 1" }).click();
+    await page.getByRole("button", { name: "Next step" }).waitFor();
+    const side = page.getByTestId("cook-side-ingredients");
+    await expect(side).toBeVisible();
+    await expect(side.getByRole("listitem").filter({ hasText: "boneless chicken thighs" })).toBeVisible();
+    const sideBox = (await side.boundingBox())!;
+    const stepBox = (await page.getByTestId("cook-step").boundingBox())!;
+    expect(sideBox.x + sideBox.width).toBeLessThanOrEqual(stepBox.x);
+    expect(sideBox.width).toBeGreaterThan(300);
+    expect(await page.getByTestId("cook-step").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(30);
+    expect((await page.getByRole("button", { name: "Next step" }).boundingBox())!.height).toBeGreaterThanOrEqual(72);
+    await expect(page.getByTestId("swap-note")).toBeVisible();
+  });
+
+  test("a phone keeps ingredients in their sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await createHousehold(page, "wide-cook-phone");
+    await addFromSearch(page, { day: "mon", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+    await openCook(page, "Chicken tacos");
+    await page.getByRole("button", { name: "Start with step 1" }).click();
+    await expect(page.getByTestId("cook-side-ingredients")).toBeHidden();
   });
 });

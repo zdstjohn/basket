@@ -6,7 +6,7 @@ export const mainAction =
 
 /** Cook mode's main action: as mainAction, but 64 px tall and heading-size words, for floury hands. */
 export const cookAction =
-  "flex min-h-16 w-full items-center justify-center rounded-md bg-accent px-4 text-center text-heading font-bold text-on-accent no-underline active:bg-accent-press bk-press";
+  "flex min-h-16 w-full items-center justify-center rounded-md wide:min-h-18 bg-accent px-4 text-center text-heading font-bold text-on-accent no-underline active:bg-accent-press bk-press";
 
 /** Cook mode's Back: as ghostButton, but 64 px tall and heading-size words. */
 export const cookBack =

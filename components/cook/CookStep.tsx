@@ -29,7 +29,7 @@ export function CookStep({
   const named = stepLines(text, lines, { steps, index });
   return (
     <div className="flex flex-col gap-4">
-      <p data-testid="cook-step" className="text-title leading-8 text-ink">
+      <p data-testid="cook-step" className="text-title leading-8 text-ink wide:text-display wide:leading-11">
         {text}
       </p>
       {timers}
