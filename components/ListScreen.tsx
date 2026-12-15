@@ -332,12 +332,15 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
               </div>
             )}
             {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} this week.</p>}
-            {toBuy.map((g) => (
-              <div key={g.id}>
-                <h2 className={heading}>{g.title}</h2>
-                <ul>{g.items.map(row)}</ul>
-              </div>
-            ))}
+            {/* A tablet or laptop: aisles side by side, each on its own card. A phone: one column, as before. */}
+            <div className="md:mt-4 md:grid md:grid-cols-2 md:items-start md:gap-4">
+              {toBuy.map((g) => (
+                <div key={g.id} data-testid="list-group" className="md:rounded-lg md:bg-surface md:px-4 md:pb-2">
+                  <h2 className={`${heading} md:mt-4`}>{g.title}</h2>
+                  <ul>{g.items.map(row)}</ul>
+                </div>
+              ))}
+            </div>
             {gotIt.length > 0 && (
               <section aria-labelledby={`${PANEL}-got-it`}>
                 <h2 id={`${PANEL}-got-it`} className={heading}>

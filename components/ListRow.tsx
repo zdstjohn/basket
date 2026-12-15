@@ -107,7 +107,7 @@ export function ListRow({
       data-testid="list-row"
       data-checked={checked ? "true" : undefined}
       data-flip-key={item.key}
-      className="flex min-h-13 items-center gap-2 border-b border-line"
+      className="flex min-h-13 items-center gap-2 border-b border-line md:min-h-14"
     >
       <span className="-ml-3 shrink-0">
         <Check label={`Got ${name}`} checked={checked} onChange={onToggle} />

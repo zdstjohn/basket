@@ -122,3 +122,35 @@ test.describe("this week", () => {
     await expect(page.locator('[data-tonight="on"]')).toHaveCount(0);
   });
 });
+
+test.describe("list", () => {
+  test("iPad portrait: aisles in two columns with tall rows; the total stays in view", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    const email = await createHousehold(page, "wide-list");
+    const ids = await seedFavorites(email, [{ meal: soup }]);
+    await planMeal(email, ids[soup.name], "thu");
+    await page.goto("/list");
+    const groups = page.locator('[role="tabpanel"] [data-testid="list-group"]');
+    await expect(groups.first()).toBeVisible();
+    expect(await groups.count()).toBeGreaterThan(1);
+    const ys = await groups.evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().y)));
+    expect(ys[0]).toBe(ys[1]);
+    const rowH = await page.locator('[role="tabpanel"] li').first().evaluate((e) => e.getBoundingClientRect().height);
+    expect(rowH).toBeGreaterThanOrEqual(56);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // The total is read out from a hidden live span; its visible bar is the span's parent.
+    await expect(page.getByTestId("list-total").locator("..")).toBeInViewport();
+  });
+
+  test("a phone keeps one column", async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    const email = await createHousehold(page, "wide-list-phone");
+    const ids = await seedFavorites(email, [{ meal: soup }]);
+    await planMeal(email, ids[soup.name], "thu");
+    await page.goto("/list");
+    const groups = page.locator('[role="tabpanel"] [data-testid="list-group"]');
+    await expect(groups.first()).toBeVisible();
+    const xs = await groups.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(new Set(xs).size).toBe(1);
+  });
+});
