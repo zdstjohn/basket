@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { Bookmark, Calendar, ListChecks, Users } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 
-const ITEMS = [
+/** The four tabs, shared by the bottom bar (phones, iPad portrait) and the side menu (iPad landscape, laptops). */
+export const NAV_ITEMS = [
   { href: "/week", label: "This week", icon: Calendar },
   { href: "/favorites", label: "Favorites", icon: Bookmark },
   { href: "/list", label: "List", icon: ListChecks },
@@ -22,17 +23,19 @@ export function navOffline(href: string, assign: (url: string) => void = (url) =
   return true;
 }
 
+// Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
+const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales"];
+export const isOwnScreen = (pathname: string): boolean => OWN_SCREENS.some((p) => pathname.startsWith(p)) || pathname === "/cook";
+
 export function BottomNav() {
   const pathname = usePathname();
-  // Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
-  const own = ["/week/add", "/week/plan", "/week/use-up", "/week/sales"];
-  if (own.some((p) => pathname.startsWith(p)) || pathname === "/cook") return null;
+  if (isOwnScreen(pathname)) return null;
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-20 mt-auto flex bg-surface px-2 pt-1 pb-[var(--bk-safe-bottom)] shadow-[inset_0_1px_0_var(--bk-line)]"
+      className="sticky bottom-0 z-20 mt-auto flex wide:hidden bg-surface px-2 pt-1 pb-[var(--bk-safe-bottom)] shadow-[inset_0_1px_0_var(--bk-line)]"
     >
-      {ITEMS.map(({ href, label, icon }) => {
+      {NAV_ITEMS.map(({ href, label, icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link

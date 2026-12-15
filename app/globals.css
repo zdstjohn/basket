@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* iPad landscape and laptops: wide enough AND tall enough (a big phone on its side keeps the phone layout). */
+@custom-variant wide (@media (min-width: 1024px) and (min-height: 600px));
+
 /* Basket design values, round 2. One system: Butter (light) and Cast Iron (dark).
    From docs/design/tokens.css. <html data-look="light | dark | auto">; with no attribute the light values apply. */
 

@@ -53,7 +53,8 @@ export async function audit(page: Page): Promise<Problem[]> {
     // Nothing sits under a bottom bar or the bottom edge: after scrolling to the end, the last thing in the page
     // ends above the top of the nav and of any bar pinned to the bottom (or the viewport bottom when there is none).
     window.scrollTo(0, document.documentElement.scrollHeight);
-    const nav = document.querySelector("nav[aria-label='Main']");
+    // Two menus exist (bottom bar, side menu); only one is shown at a time: measure that one.
+    const nav = [...document.querySelectorAll("nav[aria-label='Main']")].find((n) => n.getClientRects().length > 0) ?? null;
     const bars: Element[] = nav ? [nav] : [];
     for (const el of document.querySelectorAll<HTMLElement>("body *")) {
       const s = getComputedStyle(el);
@@ -129,7 +130,8 @@ export async function measureShell(page: Page): Promise<ShellMeasure> {
     const insetBottom = parseFloat(ps.paddingBottom);
     probe.remove();
     const h1 = document.querySelector("h1");
-    const nav = document.querySelector("nav[aria-label='Main']");
+    // Two menus exist (bottom bar, side menu); only one is shown at a time: measure that one.
+    const nav = [...document.querySelectorAll("nav[aria-label='Main']")].find((n) => n.getClientRects().length > 0) ?? null;
     return {
       insetTop,
       insetBottom,
