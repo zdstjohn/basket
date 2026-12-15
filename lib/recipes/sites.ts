@@ -15,7 +15,44 @@ export const RECIPE_SITES: { domain: string; name: string }[] = [
   { domain: 'loveandlemons.com', name: 'Love and Lemons' },
   { domain: 'cookieandkate.com', name: 'Cookie and Kate' },
   { domain: 'pinchofyum.com', name: 'Pinch of Yum' },
+  { domain: 'recipetineats.com', name: 'RecipeTin Eats' },
+  { domain: 'skinnytaste.com', name: 'Skinnytaste' },
+  { domain: 'minimalistbaker.com', name: 'Minimalist Baker' },
+  { domain: 'natashaskitchen.com', name: 'Natasha’s Kitchen' },
+  { domain: 'damndelicious.net', name: 'Damn Delicious' },
+  { domain: 'thewoksoflife.com', name: 'The Woks of Life' },
+  { domain: 'spendwithpennies.com', name: 'Spend With Pennies' },
+  { domain: 'cookingclassy.com', name: 'Cooking Classy' },
+  { domain: 'gimmesomeoven.com', name: 'Gimme Some Oven' },
+  { domain: 'onceuponachef.com', name: 'Once Upon a Chef' },
+  { domain: 'sallysbakingaddiction.com', name: 'Sally’s Baking Addiction' },
+  { domain: 'smittenkitchen.com', name: 'Smitten Kitchen' },
+  { domain: 'bbcgoodfood.com', name: 'BBC Good Food' },
+  { domain: 'kingarthurbaking.com', name: 'King Arthur Baking' },
+  { domain: 'thepioneerwoman.com', name: 'The Pioneer Woman' },
+  { domain: 'tasty.co', name: 'Tasty' },
+  { domain: 'indianhealthyrecipes.com', name: 'Swasthi’s Recipes' },
+  { domain: 'rainbowplantlife.com', name: 'Rainbow Plant Life' },
+  { domain: 'ohsheglows.com', name: 'Oh She Glows' },
+  { domain: 'feelgoodfoodie.net', name: 'Feel Good Foodie' },
+  { domain: 'wellplated.com', name: 'Well Plated' },
+  { domain: 'chelseasmessyapron.com', name: 'Chelsea’s Messy Apron' },
+  { domain: 'twopeasandtheirpod.com', name: 'Two Peas & Their Pod' },
+  { domain: 'themediterraneandish.com', name: 'The Mediterranean Dish' },
 ];
+
+/** Never read for a recipe from the open web: social, video, shops, encyclopedias, and Spoonacular (its terms). */
+const BLOCKED_HOSTS = [
+  'pinterest.com', 'youtube.com', 'youtu.be', 'instagram.com', 'facebook.com', 'tiktok.com', 'reddit.com', 'x.com',
+  'twitter.com', 'amazon.com', 'walmart.com', 'target.com', 'kroger.com', 'fredmeyer.com', 'spoonacular.com',
+  'wikipedia.org', 'quora.com', 'medium.com',
+];
+
+/** True for a host on the never-read list (an exact domain or a subdomain of it). */
+export function isBlockedHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  return BLOCKED_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
+}
 
 /** The site a host belongs to: an exact domain match or a subdomain of it. */
 export function siteForHost(host: string): { domain: string; name: string } | null {

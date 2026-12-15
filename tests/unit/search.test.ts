@@ -28,8 +28,12 @@ const page = (name: string, image: string | null = `https://img.example.test/${n
   })}</script>`;
 
 describe('RECIPE_SITES', () => {
-  it('lists the 16 sites', () => {
-    expect(RECIPE_SITES).toHaveLength(16);
+  it('lists about 40 trusted sites, each once, lower-case bare domains', () => {
+    expect(RECIPE_SITES.length).toBeGreaterThanOrEqual(38);
+    expect(new Set(RECIPE_SITES.map((s) => s.domain)).size).toBe(RECIPE_SITES.length);
+    for (const s of RECIPE_SITES) expect(s.domain).toMatch(/^[a-z0-9.-]+\.[a-z]+$/);
+    for (const d of ['recipetineats.com', 'skinnytaste.com', 'minimalistbaker.com', 'natashaskitchen.com', 'damndelicious.net', 'thewoksoflife.com', 'spendwithpennies.com'])
+      expect(RECIPE_SITES.some((s) => s.domain === d)).toBe(true);
     expect(RECIPE_SITES[0]).toEqual({ domain: 'allrecipes.com', name: 'Allrecipes' });
     expect(RECIPE_SITES.find((s) => s.domain === 'bonappetit.com')?.name).toBe('Bon Appétit');
   });
@@ -42,7 +46,7 @@ describe('searchSites', () => {
     delete process.env.RECIPE_SEARCH_FAKE;
   });
 
-  it('fetches only allowed hosts, maps site names, keeps provider order, caps at 8', async () => {
+  it('fetches trusted hosts first, maps site names, keeps provider order, caps at 8', async () => {
     const hosts = [
       'www.allrecipes.com', 'blog.random.test', 'm.foodnetwork.com', 'notallrecipes.com',
       'www.seriouseats.com', 'budgetbytes.com', 'www.delish.com', 'www.tasteofhome.com',
@@ -54,10 +58,9 @@ describe('searchSites', () => {
     const options = await searchSites('chicken tacos');
     expect(search).toHaveBeenCalledWith('chicken tacos recipe', 20, undefined);
     const fetched = fetchPage.mock.calls.map((c) => new URL(c[0] as string).host);
-    expect(fetched).not.toContain('blog.random.test');
-    expect(fetched).not.toContain('notallrecipes.com');
     expect(fetched.length).toBeLessThanOrEqual(12);
-    expect(fetched).toHaveLength(10);
+    // The ten trusted pages are read before the two open-web ones.
+    expect(fetched.slice(0, 10).every((h) => h !== 'blog.random.test' && h !== 'notallrecipes.com')).toBe(true);
     expect(fetchPage.mock.calls[0][1]).toMatchObject({ timeoutMs: 5000 });
     expect(options).toHaveLength(8);
     expect(options.map((o) => o.site)).toEqual([
@@ -90,10 +93,46 @@ describe('searchSites', () => {
     expect(options.map((o) => o.title)).toEqual(['ok-eatingwell.com', 'ok-thekitchn.com']);
   });
 
-  it('returns [] when no hit is on an allowed site', async () => {
-    search.mockResolvedValue([{ url: 'https://random.test/a', title: 'a' }]);
+  it('never reads social, video, shop or Spoonacular pages', async () => {
+    const blocked = ['https://www.pinterest.com/pin/1', 'https://www.youtube.com/watch?v=1', 'https://www.instagram.com/p/1',
+      'https://www.facebook.com/x', 'https://www.tiktok.com/@a/video/1', 'https://www.reddit.com/r/recipes/1', 'https://www.amazon.com/dp/1',
+      'https://spoonacular.com/recipes/x', 'https://en.wikipedia.org/wiki/Taco'];
+    search.mockResolvedValue(blocked.map((url) => ({ url, title: 'x' })));
     expect(await searchSites('x')).toEqual([]);
     expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  const fullPage = (name: string, steps = 1, ingredients = 3) =>
+    `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'Recipe', name, image: `https://img.example.test/${name}.jpg`,
+      recipeIngredient: Array.from({ length: ingredients }, (_, i) => `${i + 1} thing`),
+      recipeInstructions: Array.from({ length: steps }, (_, i) => ({ '@type': 'HowToStep', text: `Step ${i + 1}.` })),
+    })}</script>`;
+
+  it('takes an open-web recipe with a photo, 3+ ingredients and steps, after the trusted ones, named by its host', async () => {
+    search.mockResolvedValue([
+      { url: 'https://www.homecook.test/tacos', title: 'Tacos' },
+      { url: 'https://www.allrecipes.com/a', title: 'a' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) => fullPage(url.includes('homecook') ? 'Home tacos' : 'AR tacos'));
+    const options = await searchSites('tacos');
+    expect(options.map((o) => [o.title, o.site])).toEqual([['AR tacos', 'Allrecipes'], ['Home tacos', 'homecook.test']]);
+  });
+
+  it('holds open-web recipes to a higher bar: no steps or under 3 ingredients is dropped', async () => {
+    search.mockResolvedValue([
+      { url: 'https://a.test/1', title: '1' }, { url: 'https://b.test/2', title: '2' }, { url: 'https://c.test/3', title: '3' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) =>
+      url.includes('a.test') ? fullPage('No steps', 0) : url.includes('b.test') ? fullPage('Two things', 1, 2) : fullPage('Good'));
+    expect((await searchSites('x')).map((o) => o.title)).toEqual(['Good']);
+  });
+
+  it('reads at most two pages from any one open-web host', async () => {
+    search.mockResolvedValue([1, 2, 3, 4].map((i) => ({ url: `https://same.test/r${i}`, title: `r${i}` })));
+    fetchPage.mockImplementation(async (url: string) => fullPage(url));
+    await searchSites('x');
+    expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
   it('uses the fixture options when RECIPE_SEARCH_FAKE=1', async () => {
@@ -145,6 +184,23 @@ describe('searchRecipes ordering', () => {
       '@type': 'Recipe', name, image: `https://img.example.test/${name}.jpg`, recipeIngredient: ['1 thing'],
       ...(rating ? { aggregateRating: { ratingValue: rating.v, ratingCount: rating.n } } : {}),
     })}</script>`;
+
+  it('ranks open-web recipes below the trusted sites, however loved', async () => {
+    delete process.env.SPOONACULAR_API_KEY;
+    search.mockResolvedValue([
+      { url: 'https://open.test/x', title: 'x' },
+      { url: 'https://www.allrecipes.com/a', title: 'a' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) =>
+      url.includes('open.test')
+        ? `<script type="application/ld+json">${JSON.stringify({ '@type': 'Recipe', name: 'Open loved', image: 'https://img.example.test/o.jpg',
+            recipeIngredient: ['1 a', '2 b', '3 c'], recipeInstructions: [{ '@type': 'HowToStep', text: 'Cook.' }],
+            aggregateRating: { ratingValue: 5, ratingCount: 9000 } })}</script>`
+        : sitePage('Trusted plain'));
+    const { searchRecipes } = await import('@/lib/recipes/search');
+    const r = await searchRecipes('x', 'sites');
+    expect(r.options.map((o) => o.title)).toEqual(['Trusted plain', 'Open loved']);
+  });
 
   it('puts the most loved first, stably, after merging sites with Spoonacular', async () => {
     process.env.SPOONACULAR_API_KEY = 'k';
