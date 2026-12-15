@@ -530,8 +530,10 @@ test("tonight with a wide photo leads as the hero", async ({ page }) => {
   await expect(hero).toContainText("Ratatouille with Brie");
   await expect(hero).toContainText("Photo: Foodista");
   await expect(hero.locator("img")).toHaveCSS("opacity", "1");
-  const box = await boxOf(hero);
-  expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
+  // Pantry shelf: a raised rounded card across the page between the 16px side margins, its photo 2:1.
+  const box = await boxOf(hero.locator("button").first());
+  expect(Math.round(box.x)).toBe(16);
+  expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 32 - 1);
   expect(Math.abs(box.width / box.height - 2)).toBeLessThan(0.02);
   // It sits directly under the header, before the pinboard.
   await expect(page.getByTestId("day-row-wed")).toHaveAttribute("data-tonight");

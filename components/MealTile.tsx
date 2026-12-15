@@ -91,7 +91,8 @@ export function MealTile({
       </span>
     </>
   );
-  const shell = "relative block w-full flex-1 rounded-md bg-surface text-left text-ink shadow-card";
+  // A column from the top: a tile stretched to its row's tallest neighbour keeps its photo at the top, not centred.
+  const shell = "relative flex w-full flex-1 flex-col justify-start rounded-md bg-surface text-left text-ink shadow-card";
   return onOpen ? (
     <button type="button" onClick={onOpen} className={`${shell} bk-press bk-lift`}>
       {body}

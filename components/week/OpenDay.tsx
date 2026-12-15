@@ -36,7 +36,8 @@ export function OpenDay({
           </span>
         )}
       </span>
-      <span className="flex items-center gap-1 rounded-pill bg-surface py-2 pl-2 pr-3 text-accent shadow-card">
+      {/* A laptop's narrow columns: no pill, the plus and words stack and wrap inside the dashed card. */}
+      <span className="flex items-center gap-1 rounded-pill bg-surface py-2 pl-2 pr-3 text-accent shadow-card wide:flex-col wide:items-start wide:bg-transparent wide:p-0 wide:shadow-none">
         <Icon icon={Plus} size={18} />
         <span className="text-small font-bold">
           {busy ? "Add a quick dinner" : "Add dinner"}

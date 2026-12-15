@@ -111,7 +111,11 @@ test.describe("this week", () => {
     // The open reveal moves each tile 8 px for 240 ms: measure where they rest.
     await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
     const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
-    expect(new Set(boxes.map((b) => Math.round(b.y))).size).toBe(1);
+    // One row; tonight is lifted 10px above the others (Pantry shelf).
+    const tonightAt = await tiles.evaluateAll((els) => els.findIndex((e) => e.getAttribute("data-tonight") === "on"));
+    const rest = boxes.filter((_, i) => i !== tonightAt);
+    expect(new Set(rest.map((b) => Math.round(b.y))).size).toBe(1);
+    if (tonightAt >= 0) expect(Math.round(rest[0].y - boxes[tonightAt].y)).toBe(10);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
     await expect(page.locator('[data-tonight="on"]')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);

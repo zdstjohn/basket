@@ -206,6 +206,9 @@ export async function textPairs(page: Page): Promise<{ pairs: TextPair[]; skippe
     /** The color behind an element, or why it cannot be known. */
     const backdrop = (el: Element): { color: Rgba } | { reason: string } => {
       const layers: Rgba[] = [];
+      const box = el.getBoundingClientRect();
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
       for (let e: Element | null = el; e; e = e.parentElement) {
         const s = getComputedStyle(e);
         if (s.backgroundImage !== "none") return { reason: "image or gradient background" };
@@ -213,6 +216,18 @@ export async function textPairs(page: Page): Promise<{ pairs: TextPair[]; skippe
         if (!c) return { reason: `unreadable background color ${s.backgroundColor}` };
         if (c[3] > 0) layers.push(c);
         if (c[3] >= 0.999) break;
+        // A sliding tab pill (.bk-pill-slide) is a sibling painted under the tabs: where it covers the text, it is the
+        // layer between this element and its parent.
+        const pill: Element | null | undefined = e.parentElement?.querySelector(":scope > .bk-pill-slide");
+        if (pill && pill !== e) {
+          const r = pill.getBoundingClientRect();
+          const ps = getComputedStyle(pill);
+          if (parseFloat(ps.opacity) > 0 && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+            const pc = parse(ps.backgroundColor);
+            if (pc && pc[3] > 0) layers.push(pc);
+            if (pc && pc[3] >= 0.999) break;
+          }
+        }
       }
       let acc: Rgba = layers.length && layers[layers.length - 1][3] >= 0.999 ? layers.pop()! : [255, 255, 255, 1];
       while (layers.length) acc = over(layers.pop()!, acc);
