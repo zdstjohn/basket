@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { cleanFood, coversLine } from "@/lib/domain/families";
+import { checksNothing, cleanFood, coversLine } from "@/lib/domain/families";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -26,7 +26,12 @@ export function addFood(list: string[], typed: string): { list: string[]; error:
 
 /** True when an allergy names no food family: Basket can only look for those exact words. */
 export function exactWordsOnly(food: string): boolean {
-  return coversLine(food, { wide: true }) === null;
+  return checksNothing(food);
+}
+
+/** The note under an allergy chip that Basket can't check ("Basket can't check kiwi for you…"); null otherwise. */
+export function chipNote(food: string): string | null {
+  return exactWordsOnly(food) ? coversLine(food, { wide: true }) : null;
 }
 
 /** The nine common allergies stay on offer while the list is empty or any entry matches nothing (a typo). */
@@ -37,7 +42,9 @@ export function showSuggestions(allergies: string[]): boolean {
 /** What EACH allergy covers, once each; "None…" when the list is empty; "" when nothing matched. */
 export function allergyHelp(allergies: string[]): string {
   if (allergies.length === 0) return "None. Tap one, or type your own.";
-  const lines = allergies.map((a) => coversLine(a, { wide: true })).filter((l): l is string => l !== null);
+  // An allergy Basket can't check at all says so on its own chip, not here.
+  const lines = allergies.filter((a) => !exactWordsOnly(a)).map((a) => coversLine(a, { wide: true }))
+    .filter((l): l is string => l !== null);
   return [...new Set(lines)].join(" ");
 }
 
@@ -121,7 +128,7 @@ export function FoodChips({
               >
                 <span className="min-w-0 break-words py-2">{food}</span>
               </Chip>
-              {allergy && exactWordsOnly(food) && <p className="mt-1 text-small text-ink-soft">{EXACT_WORDS}</p>}
+              {allergy && chipNote(food) && <p className="mt-1 text-small text-ink-soft">{chipNote(food)}</p>}
             </li>
           ))}
         </ul>

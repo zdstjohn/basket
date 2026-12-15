@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allergyText, detailText } from '@/components/PersonRow';
-import { addFood, allergyHelp, exactWordsOnly, mergeList, showSuggestions } from '@/components/household/FoodChips';
+import { addFood, allergyHelp, chipNote, exactWordsOnly, mergeList, showSuggestions } from '@/components/household/FoodChips';
 import type { Person } from '@/lib/domain/types';
 
 const p: Person = { id: 'p1', name: 'Daughter', age: 4, diet: 'none', appetite: 1, dislikes: [], allergies: [] };
@@ -41,6 +41,8 @@ describe('allergies that match nothing', () => {
     expect(exactWordsOnly('penuts')).toBe(true);
     expect(exactWordsOnly('peanuts')).toBe(false);
     expect(exactWordsOnly('cashew nuts')).toBe(false);
+    expect(exactWordsOnly('kiwi, peanuts')).toBe(false);
+    expect(exactWordsOnly('kiwi, lychee')).toBe(true);
   });
   it('keeps the suggestions up while any entry matches nothing', () => {
     expect(showSuggestions([])).toBe(true);
@@ -54,6 +56,11 @@ describe('allergies that match nothing', () => {
     expect(both).toContain('Milk covers');
     expect(allergyHelp(['tree nuts', 'tree nuts'])).toBe(allergyHelp(['tree nuts']));
     expect(allergyHelp(['penuts'])).toBe('');
+    expect(allergyHelp(['peanuts, kiwi'])).toContain('Basket can’t check kiwi for you. Check every label.');
+  });
+  it('0.8.2: a single allergy Basket can’t check says so, on the chip and while typing', () => {
+    expect(chipNote('penuts')).toBe('Basket can’t check penuts for you. Check every label.');
+    expect(chipNote('peanuts')).toBeNull();
   });
 });
 

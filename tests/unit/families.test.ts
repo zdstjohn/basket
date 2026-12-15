@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMMON_ALLERGENS, FAMILIES, allergyParts, cleanFood, coversLine, familyFor, matchFood, swapIdeas,
+  COMMON_ALLERGENS, FAMILIES, allergyParts, cleanFood, coversLine, familyFor, matchFood, swapIdeas, unknownParts,
 } from '@/lib/domain/families';
 import { rawWords, words } from '@/lib/domain/words';
 
@@ -245,7 +245,7 @@ describe('food families', () => {
     expect(coversLine('dairy', { wide: true })).toBe('Milk covers cheese, butter, yogurt, cream and the rest.');
     expect(coversLine('cashew nuts')).toBeNull();
     expect(coversLine('seafood', { wide: true })).toContain('Shellfish covers');
-    expect(coversLine('beets', { wide: true })).toBeNull();
+    expect(coversLine('beets', { wide: true })).toBe('Basket can\u2019t check beets for you. Check every label.');
   });
   it('"or" keeps the word that is still the real food', () => {
     expect(matchFood('milk', '2 cups whole or oat milk')?.found).toBe('milk');
@@ -460,7 +460,7 @@ describe('food families', () => {
       'Onions covers onions, shallots, scallions and the rest. Basket can’t check garlic for you. Check every label.',
     );
     expect(coversLine('kiwi and lychee', { wide: true })).toBe('Basket can’t check kiwi or lychee for you. Check every label.');
-    expect(coversLine('kiwi', { wide: true })).toBeNull();
+    expect(coversLine('kiwi', { wide: true })).toBe('Basket can\u2019t check kiwi for you. Check every label.');
     expect(coversLine('half and half', { wide: true })).toBe('Milk covers cheese, butter, yogurt, cream and the rest.');
     expect(coversLine('celiac', { wide: true })).toBe('Wheat covers flour, bread, pasta, couscous and the rest.');
     expect(coversLine('crustaceans', { wide: true })).toBe('Shellfish covers shrimp, crab, lobster, scallops and the rest.');
@@ -472,5 +472,35 @@ describe('food families', () => {
     expect(allergyParts('garlic and onions').map((p) => p.word)).toEqual(['garlic', 'onions']);
     expect(allergyParts('eggs and dairy').map((p) => p.word)).toEqual(['eggs', 'dairy']);
     expect(allergyParts('celiac').map((p) => p.word)).toEqual(['gluten']);
+  });
+
+  // 0.8.2 fix round 1: each typed part is matched on its own; a family's `not` never hides a typed part.
+  it.each([
+    ['salt and pepper', '1 red bell pepper'], ['salt and pepper', '1 jalapeño'], ['salt and pepper', '1 tsp salt'],
+    ['peanuts, salt and pepper', '1 red bell pepper'], ['peanuts, salt and pepper', '1 cup peanuts'],
+    ['peanuts, salt and pepper', '1 tsp salt'], ['kiwi, beans', '1 can chickpeas'], ['kiwi, beans', '1/2 cup hummus'],
+    ['kiwi, beans', '1 can black beans'], ['kiwi, beans', '2 kiwis'], ['kiwi; beans', '1/2 cup hummus'],
+    ['kiwi / beans', '1 can garbanzo beans'], ['milk, nuts', '2 tbsp peanut butter'], ['kiwi, gluten', '1 cup pearl barley'],
+    ['mac and cheese', '1 cup whole milk'], ['mac and cheese', '1 lb spaghetti'], ['mac and cheese', '1 box mac and cheese'],
+    ['mac & cheese', '4 oz cheddar'],
+  ])('0.8.2 round 1: typed "%s" is found in "%s"', (food, line) => expect(wide(food, line)).not.toBeNull());
+  it.each([
+    ['kiwi, beans', '1 lb green beans'], ['kiwi, green beans', '1 can black beans'], ['kiwi, almond milk', '1 cup whole milk'],
+    ['kiwi, tree nuts', '2 tbsp peanut butter'], ['salt and pepper', '1/2 tsp black pepper'],
+  ])('0.8.2 round 1: typed "%s" is still not found in "%s"', (food, line) => expect(wide(food, line)).toBeNull());
+  it('0.8.2 round 1: covers lines and parts follow each typed part', () => {
+    expect(coversLine('salt and pepper', { wide: true })).toBe(
+      'Peppers covers bell peppers, jalapeños, chili peppers and the rest. Basket can’t check salt for you. Check every label.',
+    );
+    expect(coversLine('kiwi, beans', { wide: true })).toBe(
+      'Beans covers black beans, kidney beans, pinto beans and the rest. '
+      + 'Chickpeas covers chickpeas, garbanzo beans, hummus and the rest. Basket can’t check kiwi for you. Check every label.',
+    );
+    expect(coversLine('kiwi allergy', { wide: true })).toBe('Basket can’t check kiwi for you. Check every label.');
+    expect(coversLine('beets')).toBeNull();
+    expect(allergyParts('salt and pepper').map((p) => p.word)).toEqual(['salt', 'peppers']);
+    expect(allergyParts('kiwi, beans').map((p) => p.word)).toEqual(['kiwi', 'beans']);
+    expect(allergyParts('mac and cheese')).toEqual([{ word: 'mac and cheese', ids: ['milk', 'wheat'] }]);
+    expect(unknownParts('mac and cheese')).toEqual([]);
   });
 });

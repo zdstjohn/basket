@@ -400,6 +400,14 @@ const TYPED_ORDER: readonly Compiled[] = [
   ...COMPILED.filter((c) => !ALLERGEN_IDS.includes(c.family.id)),
 ];
 
+// Prepared foods of two words or more, and the families that usually have them, in TYPED_ORDER.
+const DISH_IDS: Readonly<Record<string, string[]>> = Object.fromEntries(
+  [...new Set(FAMILIES.flatMap((f) => f.often.map(key)).filter((k) => k.includes(' ')))].map((k) => [
+    k,
+    TYPED_ORDER.filter((c) => c.family.often.some((o) => key(o) === k)).map((c) => c.family.id),
+  ]),
+);
+
 interface Typed {
   families: Compiled[];
   extras: string[][];
@@ -422,6 +430,18 @@ export interface AllergyPart {
  * ("almond milk" is a tree nut, not milk). `every` false keeps to the allergen families.
  */
 function typedFamilies(food: string, every = true): Typed {
+  const memo = `${every ? 1 : 0}|${food}`;
+  const seen = TYPED.get(memo);
+  if (seen) return seen;
+  const t = readTyped(food, every);
+  if (TYPED.size > 500) TYPED.clear();
+  TYPED.set(memo, t);
+  return t;
+}
+
+const TYPED = new Map<string, Typed>();
+
+function readTyped(food: string, every: boolean): Typed {
   const typed = words(food);
   const taken = typed.map(() => false);
   const families: Compiled[] = [];
@@ -436,6 +456,11 @@ function typedFamilies(food: string, every = true): Typed {
     parts.push({ at, word, ids: [...ids] });
     for (const id of ids) { const c = compiledById(id); add(c); named.add(c); }
   };
+  // A dish typed with a joining word reads as itself and covers its families ("mac and cheese": milk, wheat).
+  if (isJoinedDish(food)) {
+    name(0, food.trim().replace(/\s+/g, ' ').toLowerCase(), DISH_IDS[key(food)]);
+    typed.forEach((_, i) => { taken[i] = true; });
+  }
   const aliases = Object.keys(ALIASES)
     .map((k) => ({ k, phrase: k.split(' ') }))
     .sort((a, b) => byLength(a.phrase, b.phrase));
@@ -480,21 +505,47 @@ const FILLER: ReadonlySet<string> = new Set([
   'severe', 'mild', 'product', 'contact', 'only', 'raw', 'cooked',
 ]);
 
+const SEPARATORS = /[,;/&+\n]|\band\b|\bor\b/i;
+const PUNCTUATION = /[,;/&+\n]/;
+const JOINING_WORDS = /\band\b|\bor\b/i;
+
+/** True when a typed text is a dish that holds a joining word or sign ("mac and cheese", "mac & cheese"). */
+const isJoinedDish = (food: string): boolean => SEPARATORS.test(food) && Object.hasOwn(DISH_IDS, key(food));
+
+/** "word and word": its own food (a family name or member, or a dish), so never split. */
+const keepWhole = (food: string): boolean => stand(food, true) !== null || isJoinedDish(food);
+
+const SPLITS = new Map<string, string[]>();
+
 /**
  * The parts of a typed allergy box that holds several ("peanuts, kiwi", "garlic and onions"): split on commas,
- * "and", "or", "&", "/", ";", "+" and new lines. One part when it holds one, or when the whole names a food
- * ("half and half").
+ * "&", "/", ";", "+" and new lines, then on "and" and "or". A part that is a food on its own ("half and half",
+ * "mac and cheese") stays whole. One part when it holds one.
  */
 function splitTyped(food: string): string[] {
-  if (stand(food, true)) return [food];
-  const parts = food.split(/[,;/&+\n]|\band\b|\bor\b/i).map((p) => p.trim()).filter((p) => words(p).length > 0);
-  return parts.length > 1 ? parts : [food];
+  const seen = SPLITS.get(food);
+  if (seen) return seen;
+  const has = (p: string): boolean => words(p).length > 0;
+  let parts: string[];
+  if (keepWhole(food)) {
+    parts = [food];
+  } else {
+    parts = food.split(PUNCTUATION).map((p) => p.trim()).filter(has)
+      .flatMap((chunk) => (keepWhole(chunk) ? [chunk] : chunk.split(JOINING_WORDS).map((p) => p.trim()).filter(has)));
+    if (parts.length < 2) parts = [food];
+  }
+  if (SPLITS.size > 500) SPLITS.clear();
+  SPLITS.set(food, parts);
+  return parts;
 }
 
 /** A part's own food words, without the filler around it. */
 const foodWords = (part: string): string[] => words(part).filter((w) => !FILLER.has(w));
 
-/** True when a part names nothing Basket knows: no family, alias, bare "nut" or WIDER word. */
+/** The same, as written. */
+const foodText = (part: string): string => rawWords(part).filter((w) => !FILLER.has(singular(w))).join(' ');
+
+/** True when one part names nothing Basket knows: no family, alias, bare "nut", WIDER word or dish. */
 const unknownPart = (part: string): boolean => {
   if (foodWords(part).length === 0 || standTyped(part, true)) return false;
   const t = typedFamilies(part);
@@ -502,28 +553,29 @@ const unknownPart = (part: string): boolean => {
 };
 
 /**
- * The parts of an allergy box with several allergies that Basket can't map to anything ("kiwi" in "peanuts,
- * kiwi"), as typed without filler. Empty for a box with one allergy: that one is matched as its exact words.
+ * The parts of a typed allergy that Basket can't map to anything, as typed without filler: "kiwi" for
+ * "peanuts, kiwi", and "kiwi" for "kiwi" too. Those are matched as their exact words only.
  */
 export function unknownParts(food: string): string[] {
-  const parts = splitTyped(food);
-  if (parts.length < 2) return [];
-  return [...new Set(parts.filter(unknownPart).map((p) => rawWords(p).filter((w) => !FILLER.has(singular(w))).join(' ')))];
+  return [...new Set(splitTyped(food).filter(unknownPart).map(foodText).filter(Boolean))];
+}
+
+/** True when a typed allergy names nothing Basket knows, in any part: a typo, or a food outside the table. */
+export function checksNothing(food: string): boolean {
+  return foodWords(food).length > 0 && splitTyped(food).every((p) => unknownPart(p) || foodWords(p).length === 0);
 }
 
 /**
  * What a typed allergy names, in family wording and typed order, for its heading: "Nuts!" is [nuts],
- * "eggs and dairy" is ['eggs', 'dairy'], "almonds" is ['tree nuts'], "peanuts, kiwi" is ['peanuts', 'kiwi'].
- * Empty when it names nothing at all.
+ * "eggs and dairy" is ['eggs', 'dairy'], "almonds" is ['tree nuts'], "peanuts, kiwi" is ['peanuts', 'kiwi'],
+ * "mac and cheese" is itself. Empty when it names nothing at all.
  */
 export function allergyParts(food: string): AllergyPart[] {
   const parts = splitTyped(food);
   if (parts.length > 1) {
     const out: AllergyPart[] = [];
     for (const part of parts) {
-      const found = unknownPart(part)
-        ? [{ word: rawWords(part).filter((w) => !FILLER.has(singular(w))).join(' '), ids: [] }]
-        : allergyParts(part);
+      const found = unknownPart(part) ? [{ word: foodText(part), ids: [] }] : allergyParts(part);
       for (const p of found) if (p.word && !out.some((o) => o.word === p.word)) out.push(p);
     }
     return out;
@@ -539,8 +591,9 @@ export function familyFor(food: string): Family | null {
 
 /**
  * Every family a food stands for: one for a family name or (wide) a member, several for a typed phrase like
- * "eggs and dairy". `viaAlias` is true when the food reached its families through an alias that brings extra
- * foods of its own ("gluten": barley, rye), so callers keep the typed word.
+ * "eggs and dairy", and for a box with several allergies the families of each part. `viaAlias` is true when the
+ * food reached its families through an alias that brings extra foods of its own ("gluten": barley, rye), so
+ * callers keep the typed word.
  */
 export function familiesFor(food: string, opts?: { wide?: boolean }): { families: Family[]; viaAlias: boolean } {
   const wide = opts?.wide === true;
@@ -548,7 +601,17 @@ export function familiesFor(food: string, opts?: { wide?: boolean }): { families
   if (c) return { families: [c.family], viaAlias: false };
   if (!wide) return { families: [], viaAlias: false };
   const t = typedFamilies(food);
-  return { families: t.families.map((x) => x.family), viaAlias: t.viaAlias };
+  const families = t.families.map((x) => x.family);
+  let viaAlias = t.viaAlias;
+  const parts = splitTyped(food);
+  if (parts.length > 1) {
+    for (const part of parts) {
+      const r = familiesFor(part, { wide: true });
+      for (const f of r.families) if (!families.includes(f)) families.push(f);
+      viaAlias ||= r.viaAlias;
+    }
+  }
+  return { families, viaAlias };
 }
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -559,20 +622,35 @@ const covers = (f: Family): string => `${capital(f.plural)} covers ${f.examples.
 const joinOr = (list: string[]): string =>
   (list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} or ${list[list.length - 1]}`);
 
+/** The families and aliases one part covers, in order. */
+function partCovers(part: string): { families: Family[]; aliases: string[] } {
+  const c = standTyped(part, true);
+  if (c) return { families: [c.family], aliases: [] };
+  const t = typedFamilies(part);
+  return { families: t.families.map((x) => x.family), aliases: t.aliases };
+}
+
 /**
- * "Mushrooms covers cremini, portobello, shiitake and the rest.", or null if the food names no family. A typed
- * allergy box with several allergies also says which ones Basket can't check.
+ * "Mushrooms covers cremini, portobello, shiitake and the rest.", or null if the food names no family. Read as
+ * an allergy, each typed part is spelled out, and a part Basket can't map says so ("Basket can't check kiwi").
  */
 export function coversLine(food: string, opts?: { wide?: boolean }): string | null {
   const wide = opts?.wide === true;
   const c = standTyped(food, wide);
   if (c) return covers(c.family);
   if (!wide) return null;
-  const t = typedFamilies(food);
+  const families: Family[] = [];
+  const aliases: string[] = [];
+  const take = (r: { families: Family[]; aliases: string[] }): void => {
+    for (const f of r.families) if (!families.includes(f)) families.push(f);
+    for (const k of r.aliases) if (!aliases.includes(k)) aliases.push(k);
+  };
+  for (const part of splitTyped(food)) if (!unknownPart(part)) take(partCovers(part));
+  take(partCovers(food)); // never less than the whole box names
   const unknown = unknownParts(food);
   const lines = [
-    ...t.families.map((x) => covers(x.family)),
-    ...t.aliases.flatMap((k) => (ALIAS_COVERS[k] ? [ALIAS_COVERS[k]] : [])),
+    ...families.map(covers),
+    ...aliases.flatMap((k) => (ALIAS_COVERS[k] ? [ALIAS_COVERS[k]] : [])),
     ...(unknown.length > 0 ? [`Basket can’t check ${joinOr(unknown)} for you. Check every label.`] : []),
   ];
   return lines.length > 0 ? lines.join(' ') : null;
@@ -664,6 +742,9 @@ export function matchFood(food: string, ingredient: string, opts?: { wide?: bool
     for (const t of inside.families) hits.push(matchFamily(t, raw, tokens, true));
     for (const extra of inside.extras) hits.push(matchExact(raw, tokens, extra));
     for (const extra of inside.oftenExtras) hits.push(matchExact(raw, tokens, extra, true));
+    // Each part of a box with several allergies, on its own: "salt and pepper" is still peppers.
+    const parts = splitTyped(food);
+    if (parts.length > 1) for (const part of parts) hits.push(matchFood(part, ingredient, opts));
     for (const part of unknownParts(food)) hits.push(matchExact(raw, tokens, words(part)));
   }
   // A word that names a family on its own ("beans", "nuts") is read only through its families, so their `not`

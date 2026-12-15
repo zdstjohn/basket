@@ -100,7 +100,7 @@ test("a typo is called out, the suggestions stay, and each allergy says what it 
   await page.goto("/household");
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
-  const exact = "Basket will look for these exact words only.";
+  const exact = "Basket can’t check penuts for you. Check every label.";
 
   const box = form.getByLabel("Add an allergy");
   await box.fill("penuts");

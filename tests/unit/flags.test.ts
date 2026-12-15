@@ -234,6 +234,10 @@ describe('flags', () => {
     [['celiac'], ['1 lb spaghetti'], 'Gluten allergy: Son'],
     [['crustaceans'], ['1 lb shrimp'], 'Shellfish allergy: Son'],
     [['corn'], ['2 tbsp cornstarch'], 'Corn allergy: Son'],
+    [['salt and pepper'], ['1 red bell pepper'], 'Salt and peppers allergy: Son'],
+    [['peanuts, salt and pepper'], ['1 red bell pepper'], 'Peanuts, salt and peppers allergy: Son'],
+    [['kiwi, beans'], ['1/2 cup hummus'], 'Kiwi and beans allergy: Son'],
+    [['mac and cheese'], ['1 cup whole milk'], 'Mac and cheese allergy: Son'],
   ])('0.8.2: %j reads %j as %s', (allergies, lines, head) => {
     expect(headFor(allergies, lines)).toBe(head);
   });
