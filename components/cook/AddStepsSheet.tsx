@@ -91,7 +91,7 @@ export function AddStepsSheet({
       <div className="flex flex-col gap-4 px-4 pb-6">
         <p className="text-body text-ink">Paste or type them, one step on each line. Only your household sees them.</p>
         {changed && (
-          <p role="status" className="rounded-md border border-line bg-surface p-3 text-body text-ink">
+          <p role="status" className="rounded-md bg-surface shadow-card p-3 text-body text-ink">
             {CHANGED_LINE}
           </p>
         )}

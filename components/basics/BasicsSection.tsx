@@ -92,7 +92,7 @@ export function BasicsSection({
       <p className="text-small text-ink-soft">{SECTION_SUB}</p>
       {failed && <ErrorBanner message={LOAD_FAILED} actionLabel={TRY_AGAIN} onAction={() => void load()} />}
       {!ready && !failed && <Loading label="Loading your breakfasts and lunchboxes" />}
-      <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+      <ul className="divide-y divide-line rounded-md bg-surface shadow-card">
         {rows.map((r) => {
           const set = ready && r.basic !== null && r.basic.picks.length > 0;
           const lines = ready && r.basic ? basicAllergyLines(r.basic, whoFor(r.basic, r.person, people), people) : [];

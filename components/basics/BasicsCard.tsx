@@ -44,7 +44,7 @@ export function BasicsCard({
 
   return (
     <div className="bk-gutter mt-3">
-      <section aria-label="Breakfasts and lunchboxes" data-testid="basics-card" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-3">
+      <section aria-label="Breakfasts and lunchboxes" data-testid="basics-card" className="flex flex-col gap-3 rounded-md bg-surface shadow-card p-3">
         {breakfast && copy.breakfast !== null && (
           <div className="flex items-start gap-3">
             <Icon icon={Soup} size={22} className="mt-0.5 text-ink-soft" />

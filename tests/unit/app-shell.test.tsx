@@ -77,27 +77,33 @@ describe("BottomNav", () => {
     expect(host.querySelectorAll("nav svg:not(.lucide)").length).toBe(0);
   });
 
+  // Pantry shelf (owner's pick, Dec 15): the active tab is a plum pill with light words.
   it("marks the active tab with accent and aria-current", () => {
     pathname = "/list";
     render(<BottomNav />);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("nav a")];
     const active = links.filter((a) => a.getAttribute("aria-current") === "page");
     expect(active.map((a) => a.textContent)).toEqual(["List"]);
-    expect(active[0].className).toContain("text-accent");
+    expect(active[0].className).toContain("bg-accent");
+    expect(active[0].className).toContain("text-on-accent");
     expect(active[0].className).toContain("font-bold");
+    expect(active[0].className).toContain("rounded-pill");
     for (const a of links.filter((x) => x !== active[0])) {
       expect(a.className).toContain("text-ink-soft");
-      expect(a.className).not.toContain("text-accent");
+      expect(a.className).not.toContain("bg-accent");
     }
   });
 
-  it("has no top border, a hairline shadow and the nav padding", () => {
+  it("floats the tabs on a cream pill over the page colour, with the nav padding", () => {
     render(<BottomNav />);
     const cls = q("nav").className;
-    expect(cls).toContain("bg-surface");
-    expect(cls).toContain("shadow-[inset_0_1px_0_var(--bk-line)]");
+    expect(cls).toContain("bg-ground");
     expect(cls).not.toMatch(/\bborder-t\b/);
     expect(cls).toContain("pb-[var(--bk-safe-bottom)]");
+    const pill = q("nav > div").className;
+    expect(pill).toContain("rounded-pill");
+    expect(pill).toContain("bg-surface");
+    expect(pill).toContain("shadow-card");
   });
 
   it("is hidden on the add-meal screen", () => {

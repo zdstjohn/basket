@@ -107,7 +107,7 @@ export function PlanNight(props: PlanNightProps) {
 
   if (props.kind === "finding") {
     return (
-      <li data-testid={`plan-night-${day}`} className="flex flex-col gap-2 rounded-md bg-surface p-3">
+      <li data-testid={`plan-night-${day}`} className="flex flex-col gap-2 rounded-md bg-surface shadow-card p-3">
         <span className="flex items-center gap-2">
           <DayLabel day={day} busy={props.busy} />
           <DraftTag />
@@ -126,7 +126,7 @@ export function PlanNight(props: PlanNightProps) {
   // A drafted dinner.
   const adds = props.pricing && props.addsCents === null ? null : addsLine(props.addsCents);
   return (
-    <li data-testid={`plan-night-${day}`} className="flex flex-col gap-2 rounded-md bg-surface p-3">
+    <li data-testid={`plan-night-${day}`} className="flex flex-col gap-2 rounded-md bg-surface shadow-card p-3">
       <span className="flex items-center gap-2">
         <DayLabel day={day} busy={props.busy} />
         <DraftTag />

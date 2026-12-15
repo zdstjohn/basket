@@ -25,7 +25,7 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className="flex border-b border-line">
+    <div role="tablist" aria-label={label} className="flex gap-1 rounded-pill bg-sunk p-1">
       {items.map((it, i) => {
         const on = it.id === active;
         return (
@@ -56,8 +56,8 @@ export function Tabs<T extends string>({
                 go(items.length - 1);
               }
             }}
-            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center border-b-2 px-2 text-small ${
-              on ? "border-accent font-bold text-accent" : "border-transparent text-ink-soft"
+            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-pill px-2 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
+              on ? "bg-surface font-bold text-ink shadow-card" : "text-ink-soft"
             }`}
           >
             <span>{it.label}</span>

@@ -76,7 +76,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
         )}
 
         {state === "no_store" && (
-          <div className="flex flex-col items-start gap-3 rounded-md border border-line bg-surface p-4">
+          <div className="flex flex-col items-start gap-3 rounded-md bg-surface shadow-card p-4">
             <p className="text-body font-semibold text-ink">{SALES_COPY.noStoreTitle}</p>
             <p className="text-small text-ink-soft">{SALES_COPY.noStoreBody}</p>
             <ButtonLink variant="ghost" href="/household">

@@ -72,7 +72,7 @@ export function SaleSheet({
         {uses.length > 0 && (
           <div className="flex flex-col gap-2">
             <h3 className="text-small font-semibold text-ink-soft">{SALES_COPY.yourDinners}</h3>
-            <ul className="flex flex-col divide-y divide-line rounded-md border border-line bg-surface">
+            <ul className="flex flex-col divide-y divide-line rounded-md bg-surface shadow-card">
               {uses.map(({ row, saving }) => {
                 const meal = toMeal(row);
                 const part = current ? saving.parts.find((p) => p.food === sale.food) : undefined;

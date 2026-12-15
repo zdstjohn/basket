@@ -16,7 +16,7 @@ export function PrepCard({ household, sb, changes }: { household: Household; sb:
 
   return (
     <section aria-label="To do ahead" className="bk-gutter mt-2">
-      <div className="rounded-md border border-line bg-surface px-3 pt-2 pb-1">
+      <div className="rounded-md bg-surface shadow-card px-3 pt-2 pb-1">
         <h2 className="text-heading text-ink">To do ahead</h2>
         <ul>
           {list.map(({ row, done }, i) => (

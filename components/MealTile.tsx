@@ -59,24 +59,28 @@ export function MealTile({
           className="rounded-t-md"
         />
         {stamp && (
-          <span className="absolute left-1.5 top-1.5 flex flex-col items-start gap-0.5">
+          <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
             <span
-              className={`rounded-xs bg-surface px-1 py-0.5 text-label bk-caps ${stampTone === "tonight" ? "text-accent" : "text-ink"}`}
+              className={`rounded-pill px-2 py-0.5 text-label bk-caps shadow-card ${stampTone === "tonight" ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
             >
               {stamp}
             </span>
             {busy && (
-              <span aria-hidden="true" className="rounded-xs bg-surface px-1 py-0.5 text-label text-ink-soft">
+              <span aria-hidden="true" className="rounded-pill bg-surface px-2 py-0.5 text-label text-ink-soft">
                 Busy
               </span>
             )}
           </span>
         )}
       </span>
-      <span className="block px-2.5 py-2">
-        <span className="line-clamp-2 break-words text-small font-semibold">{name}</span>
+      <span className="block px-3 pt-2 pb-3">
+        <span className="line-clamp-2 break-words text-small font-bold">{name}</span>
         {busy && <span className="sr-only">, busy night</span>}
-        {note && <span className={`${noteLines === 3 ? "line-clamp-3" : "line-clamp-2"} text-label text-ink-soft`}>{note}</span>}
+        {note && (
+          <span className={`${noteLines === 3 ? "line-clamp-3" : "line-clamp-2"} text-label text-ink-soft`}>
+            {note}
+          </span>
+        )}
         {lines}
         {favorite && (
           <span className="mt-1 block text-ink">
@@ -87,7 +91,7 @@ export function MealTile({
       </span>
     </>
   );
-  const shell = "relative block w-full flex-1 rounded-md bg-surface text-left text-ink";
+  const shell = "relative block w-full flex-1 rounded-md bg-surface text-left text-ink shadow-card";
   return onOpen ? (
     <button type="button" onClick={onOpen} className={`${shell} bk-press`}>
       {body}

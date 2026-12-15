@@ -37,7 +37,7 @@ export function OwnFoodForm({
   }
 
   return (
-    <div className="flex w-full flex-col gap-3 rounded-md border border-line bg-surface p-3">
+    <div className="flex w-full flex-col gap-3 rounded-md bg-surface shadow-card p-3">
       <TextField label="What is it?" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
       <TextField
         label={slot === "breakfast" ? "For one adult" : "In one lunchbox"}

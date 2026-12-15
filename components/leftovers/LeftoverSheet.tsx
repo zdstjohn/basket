@@ -150,7 +150,7 @@ export function LeftoverSheet({
             <CloseButton />
           </div>
           <div className="flex flex-col gap-3 px-4">
-            <div className="flex items-center gap-3 rounded-md bg-surface p-2">
+            <div className="flex items-center gap-3 rounded-md bg-surface shadow-card p-2">
               <Photo src={photo} name={meal.name} crop="thumb" preview={meal.photo_preview} className="w-14 shrink-0 rounded-sm" />
               <div className="min-w-0 flex-1">
                 <p className="break-words text-small font-semibold text-ink">{meal.name}</p>

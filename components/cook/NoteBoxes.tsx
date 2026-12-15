@@ -14,7 +14,7 @@ export function NoteBoxes({ notes }: { notes: StepNote[] }): ReactElement | null
             {note.instead}.
           </p>
         ) : (
-          <p key={i} data-testid="change-note" className="rounded-md border border-line bg-surface p-3 text-body text-ink">
+          <p key={i} data-testid="change-note" className="rounded-md bg-surface shadow-card p-3 text-body text-ink">
             {note.who && <strong className="font-semibold">{note.who}: </strong>}
             {note.text}
           </p>

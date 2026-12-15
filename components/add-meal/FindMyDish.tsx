@@ -82,7 +82,7 @@ export function FindMyDishButton({ busy, onFile }: { busy: boolean; onFile: (fil
 export function DishCard({ state, onChangeName }: { state: DishState; onChangeName: () => void }) {
   return (
     <div className="bk-gutter mt-3">
-      <div className="flex items-start gap-3 rounded-md bg-surface p-3">
+      <div className="flex items-start gap-3 rounded-md bg-surface shadow-card p-3">
         {state.url && (
           // eslint-disable-next-line @next/next/no-img-element -- the person's own photo, a local blob
           <img src={state.url} alt="Your dish photo" className="size-16 shrink-0 rounded-sm object-cover" />

@@ -162,7 +162,7 @@ export function PlanScreen({ household }: { household: Household }) {
         {state === "loading" && (
           <div className="flex flex-col gap-2">
             {plan.days.map((d) => (
-              <div key={d} className="rounded-md bg-surface p-3">
+              <div key={d} className="rounded-md bg-surface shadow-card p-3">
                 <SkeletonLines lines={2} size="small" />
               </div>
             ))}

@@ -43,13 +43,22 @@ export function TonightHero({
   onDemote: () => void;
   imgRef?: Ref<HTMLImageElement>;
   /** The open reveal, on the words only: the photo never fades or moves, so the largest paint is not held back. */
-  reveal?: { className: string; style?: CSSProperties; onAnimationEnd?: (e: AnimationEvent<HTMLElement>) => void };
+  reveal?: {
+    className: string;
+    style?: CSSProperties;
+    onAnimationEnd?: (e: AnimationEvent<HTMLElement>) => void;
+  };
   /** A busy night: the word "Busy" under the label (color never carries it alone). */
   busy?: boolean;
 }) {
   return (
-    <div data-testid={`day-row-${day}`} data-tonight>
-      <button type="button" onClick={onOpen} className="relative block w-full text-left text-on-photo">
+    <div data-testid={`day-row-${day}`} data-tonight className="bk-gutter pt-2">
+      {/* Pantry shelf: tonight is the one raised card on the page, its photo inside rounded corners. */}
+      <button
+        type="button"
+        onClick={onOpen}
+        className="relative block w-full overflow-hidden rounded-lg text-left text-on-photo shadow-accent bk-press"
+      >
         <span className="relative flex aspect-hero flex-col justify-end">
           <Photo
             src={photo}
@@ -70,7 +79,9 @@ export function TonightHero({
             onAnimationEnd={reveal?.onAnimationEnd}
             className={`relative block px-4 pb-3 pt-12 ${reveal?.className ?? ""}`}
           >
-            <span className="block text-label bk-caps text-on-photo-accent">Tonight · {dayName(day)}</span>
+            <span className="inline-block rounded-pill bg-accent px-2 py-0.5 text-label bk-caps text-on-accent">
+              Tonight · {dayName(day)}
+            </span>
             {busy && (
               <span aria-hidden="true" className="block text-label text-on-photo">
                 Busy
@@ -88,7 +99,11 @@ export function TonightHero({
           </span>
         </span>
         {favorite && (
-          <span data-on-photo style={{ backgroundColor: "rgb(var(--bk-scrim) / 0.6)" }} className="absolute right-3 top-3 rounded-sm p-1 text-on-photo">
+          <span
+            data-on-photo
+            style={{ backgroundColor: "rgb(var(--bk-scrim) / 0.6)" }}
+            className="absolute right-3 top-3 rounded-pill p-2 text-on-photo"
+          >
             <Icon icon={Bookmark} size={18} label="Favorite" />
           </span>
         )}

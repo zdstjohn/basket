@@ -27,7 +27,11 @@ export function Segmented<T extends string>({
   }
 
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-md bg-sunk p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-pill bg-sunk p-1"
+    >
       {options.map((o, i) => {
         const on = value === o.id;
         return (
@@ -53,8 +57,8 @@ export function Segmented<T extends string>({
                 move(i, -1);
               }
             }}
-            className={`min-h-11 rounded-md px-2 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
-              on ? "bg-ink font-semibold text-ground" : "text-ink"
+            className={`min-h-11 rounded-pill px-3 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
+              on ? "bg-accent font-bold text-on-accent" : "text-ink"
             }`}
           >
             {o.label}

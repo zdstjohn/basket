@@ -89,7 +89,7 @@ export function DislikeBox({
   if (state === "done") {
     const done = doneCopy(flag, changes, people, eatersLeft(flag, meal, people));
     return (
-      <section aria-label="Won’t eat" data-testid="dislike-box" data-state="done" className={`${className} flex items-center gap-3 rounded-md bg-surface p-3`}>
+      <section aria-label="Won’t eat" data-testid="dislike-box" data-state="done" className={`${className} flex items-center gap-3 rounded-md bg-surface shadow-card p-3`}>
         <Icon icon={Check} size={18} />
         <div className="min-w-0 flex-1">
           <p className="break-words text-small font-bold text-ink">{done.head}</p>

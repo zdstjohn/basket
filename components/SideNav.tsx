@@ -13,7 +13,7 @@ export function SideNav() {
   return (
     <nav
       aria-label="Main"
-      className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-2 border-r border-line bg-surface px-4 py-8 wide:flex"
+      className="sticky top-4 my-4 ml-4 hidden h-[calc(100dvh-2rem)] w-[232px] shrink-0 flex-col gap-2 rounded-lg bg-surface px-3 py-8 shadow-card wide:flex"
     >
       <div className="px-3 pb-6 font-display text-title text-ink">Basket</div>
       {NAV_ITEMS.map(({ href, label, icon }) => {
@@ -26,8 +26,8 @@ export function SideNav() {
             onClick={(e) => {
               if (navOffline(href)) e.preventDefault();
             }}
-            className={`flex min-h-11 items-center gap-3 rounded-md px-3 text-body no-underline bk-press ${
-              active ? "bg-ground font-bold text-accent" : "font-semibold text-ink-soft"
+            className={`flex min-h-11 items-center gap-3 rounded-pill px-4 text-body no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
+              active ? "bg-accent font-bold text-on-accent" : "font-semibold text-ink-soft"
             }`}
           >
             <Icon icon={icon} size={22} />

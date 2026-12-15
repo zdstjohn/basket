@@ -5,12 +5,24 @@ import type { Day } from "@/lib/domain/weeks";
 import { dayShort } from "@/lib/week/format";
 
 /** A day with no dinner: a dashed link to add one. `wide` is tonight's row, a little taller. A busy night asks for a quick dinner. */
-export function OpenDay({ day, slot, tonight, wide, busy }: { day: Day; slot: string; tonight?: boolean; wide?: boolean; busy?: boolean }) {
+export function OpenDay({
+  day,
+  slot,
+  tonight,
+  wide,
+  busy,
+}: {
+  day: Day;
+  slot: string;
+  tonight?: boolean;
+  wide?: boolean;
+  busy?: boolean;
+}) {
   return (
     <Link
       href={`/week/add?day=${day}&slot=${slot}`}
       // A laptop's seven narrow columns: the day, then the plus and words, stacked so nothing spills sideways.
-      className={`flex w-full flex-1 items-center gap-2 rounded-md border-[1.5px] border-dashed border-line-strong px-2.5 text-ink no-underline bk-press wide:flex-col wide:items-start wide:justify-center wide:py-3 ${
+      className={`flex w-full flex-1 items-center gap-2 rounded-md border-2 border-dashed border-line-strong px-3 text-ink no-underline bk-press wide:flex-col wide:items-start wide:justify-center wide:py-3 ${
         wide ? "min-h-13" : "min-h-12"
       }`}
     >
@@ -24,9 +36,9 @@ export function OpenDay({ day, slot, tonight, wide, busy }: { day: Day; slot: st
           </span>
         )}
       </span>
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-1 rounded-pill bg-surface py-2 pl-2 pr-3 text-accent shadow-card">
         <Icon icon={Plus} size={18} />
-        <span className="text-small font-semibold">
+        <span className="text-small font-bold">
           {busy ? "Add a quick dinner" : "Add dinner"}
           {busy && <span className="sr-only">, busy night</span>}
         </span>

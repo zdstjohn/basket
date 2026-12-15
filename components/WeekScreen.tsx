@@ -46,7 +46,7 @@ import { DUR, prefersReducedMotion } from "@/lib/motion/motion";
 import { newlyFilled, takeSettle } from "@/lib/motion/settle";
 import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
 import { photoVerdict } from "@/lib/photos/verdict";
-import { barAboveNav, quietLink } from "@/lib/ui";
+import { quietLink, shelfAboveNav } from "@/lib/ui";
 import { boardOrder } from "@/lib/week/board-order";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
@@ -538,7 +538,7 @@ export function WeekScreen({ household }: { household: Household }) {
                     data-flip-key={d}
                     {...rest}
                     data-tonight={wide && d === tonight ? "on" : undefined}
-                    className={`flex rounded-md ${d === board.fullWidth && !forDay(d) ? "col-span-2" : ""} ${wide && d === tonight ? "outline outline-2 outline-offset-2 outline-accent" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
+                    className={`flex rounded-md ${d === board.fullWidth && !forDay(d) ? "col-span-2" : ""} ${wide && d === tonight ? "-translate-y-2.5 shadow-accent" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
                   >
                     {tile(d)}
                   </div>
@@ -552,8 +552,8 @@ export function WeekScreen({ household }: { household: Household }) {
           // Under the week on a big screen: prep ahead, this week's nights, and the budget, side by side.
           <div data-testid="week-wide-cards" className="bk-gutter mt-4 grid grid-cols-3 items-start gap-4">
             <PrepCard household={household} sb={sb} changes={changes} />
-            <div className="flex flex-col gap-2 rounded-lg bg-surface p-4">{nightLines}</div>
-            <div className="flex flex-col gap-3 rounded-lg bg-surface p-4">{budget}</div>
+            <div className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-card">{nightLines}</div>
+            <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card">{budget}</div>
           </div>
         )}
         {data && (
@@ -569,7 +569,13 @@ export function WeekScreen({ household }: { household: Household }) {
       </div>
 
       <div className="mt-auto" />
-      {!wide && <div className={`${barAboveNav} flex flex-col gap-2`}>{budget}</div>}
+      {!wide && (
+        <div className={shelfAboveNav}>
+          <div data-testid="week-budget-card" className="flex flex-col gap-2 rounded-lg bg-surface p-3 shadow-card">
+            {budget}
+          </div>
+        </div>
+      )}
       {data && openDay && open && openMeal && isLeftover(open) && (
         <LeftoverSheet
           sb={sb}
