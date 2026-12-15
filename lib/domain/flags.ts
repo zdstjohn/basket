@@ -1,4 +1,4 @@
-import { familiesFor, matchFood } from './families';
+import { allergyParts, familiesFor, matchFood, unknownParts, type Family } from './families';
 import type { Meal, Person, PersonChange } from './types';
 import { singular } from './words';
 
@@ -8,6 +8,7 @@ export interface Flag {
   found: string[]; // distinct matched ingredient words, in recipe order: ['almonds']
   often: boolean; // true only when every hit was an "often has"
   people: Person[]; // everyone who listed this food, in household order
+  foods?: string[]; // after a merge: every typed food in it, the kept one first, so the head names each one
 }
 
 export interface FlagCopy {
@@ -72,6 +73,8 @@ function mergeSame(list: Built[], wide: boolean): Built[] {
     twin.flag = {
       ...twin.flag,
       food,
+      // The kept food first, then the rest in typed order.
+      foods: [...new Set([food, ...(twin.flag.foods ?? [twin.flag.food]), ...(b.flag.foods ?? [b.flag.food])])],
       found: [...new Set(hits.map((h) => h.found))],
       often: hits.every((h) => h.often),
     };
@@ -150,6 +153,16 @@ export function ingredientNames(src: Named | Meal): string[] {
   return o.structured && o.structured.length > 0 ? o.structured.map((s) => s.canonical) : o.ingredients;
 }
 
+const withName = (names: string[], name: string | undefined): string[] => (name?.trim() ? [...names, name] : names);
+
+/**
+ * What to check allergies against: `ingredientNames` and the dish's own name, last ("Peanut satay noodles" with
+ * only "bottled sauce" in its lines). A meal brings its name; a recipe option passes its title.
+ */
+export function allergyNames(src: Named | Meal, name?: string): string[] {
+  return withName(ingredientNames(src), name ?? ('vegSwap' in src ? (src as Meal).name : undefined));
+}
+
 /** The meal's own lines and its vegetarian swap. */
 function recipeNames(meal: Meal): string[] {
   return [...meal.ingredients.map((i) => i.canonical), ...(meal.vegSwap ? [meal.vegSwap.canonical] : [])];
@@ -161,14 +174,15 @@ function swappedInNames(meal: Meal): string[] {
 }
 
 /**
- * A meal's flags. Allergies are checked against everything that goes on the list, swapped-in foods too.
+ * A meal's flags. Allergies are checked against everything that goes on the list, swapped-in foods too, and the
+ * dinner's name.
  * Won't-eat only against the recipe's own lines: a swapped-in food is only in the portions of the people it was
  * swapped in for, so a "leave them out" for anyone else could change nothing on the list. `extra` are more names
  * to check for both (a picked option's own lines).
  */
 export function mealFlags(meal: Meal, people: Person[], extra: string[] = []): Flag[] {
   return [
-    ...findFlags([...ingredientNames(meal), ...extra], people).filter((f) => f.kind === 'allergy'),
+    ...findFlags([...ingredientNames(meal), ...extra, ...withName([], meal.name)], people).filter((f) => f.kind === 'allergy'),
     ...findFlags([...recipeNames(meal), ...extra], people).filter((f) => f.kind === 'dislike'),
   ];
 }
@@ -190,12 +204,34 @@ interface AllergyWords {
   x: string; // what other ingredients "can have in them": 'nuts', 'milk'
 }
 
-// A food that spans several families ("eggs and dairy"), or reached them through an alias with extras of its
-// own ("gluten"), keeps the words the person typed.
-function allergyWords(food: string): AllergyWords {
-  const { families, viaAlias } = familiesFor(food, { wide: true });
-  if (families.length !== 1 || viaAlias) return { key: food, label: food, plural: food, x: food };
-  const fam = families[0];
+// Typed foods that all reach one family read as that family ("almonds": tree nut). Foods that span several families
+// ("eggs and dairy", "nuts" and "peanuts"), or reached one through an alias with extras of its own ("gluten"),
+// name every part the person typed, in family wording ("Nuts!" reads "nuts"), so a merge never drops one.
+function allergyWords(foods: string[]): AllergyWords {
+  const fams = new Map<string, Family>();
+  let viaAlias = false;
+  for (const food of foods) {
+    const r = familiesFor(food, { wide: true });
+    for (const f of r.families) fams.set(f.id, f);
+    viaAlias ||= r.viaAlias;
+  }
+  if (fams.size !== 1 || viaAlias || foods.some((f) => unknownParts(f).length > 0)) {
+    // Two parts that name the same one family ("milk", "dairy") read once, as the first; a wider part ("nuts")
+    // never stands in for a narrower one ("peanuts").
+    const parts: string[] = [];
+    const single = new Set<string>();
+    for (const food of foods) {
+      const found = allergyParts(food);
+      for (const p of found.length > 0 ? found : [{ word: food, ids: [] }]) {
+        if (p.ids.length === 1 && single.has(p.ids[0])) continue;
+        if (p.ids.length === 1) single.add(p.ids[0]);
+        if (!parts.includes(p.word)) parts.push(p.word);
+      }
+    }
+    const label = joinAnd(parts);
+    return { key: label, label, plural: label, x: label };
+  }
+  const [fam] = fams.values();
   const x = fam.id === 'tree_nut' ? 'nuts' : fam.id === 'peanut' ? 'peanuts' : fam.label;
   return { key: fam.id, label: fam.label, plural: fam.plural, x };
 }
@@ -216,7 +252,7 @@ function groupAllergies(flags: Flag[]): Group[] {
   const groups = new Map<string, Group>();
   for (const f of flags) {
     if (f.kind !== 'allergy') continue;
-    const w = allergyWords(f.food);
+    const w = allergyWords(f.foods ?? [f.food]);
     const g = groups.get(w.key) ?? { w, who: [], entries: [] };
     for (const p of f.people) if (!g.who.some((o) => o.id === p.id)) g.who.push(p);
     for (const text of f.found) {
@@ -277,7 +313,7 @@ export function swapAllergyCopy(
 export function flagCopy(f: Flag, people: Person[], amount?: string): FlagCopy {
   const pronoun = pronounFor(f);
   if (f.kind === 'allergy') {
-    const w = allergyWords(f.food);
+    const w = allergyWords(f.foods ?? [f.food]);
     const box = allergyCopy([f], people) as { head: string; body: string };
     const cardBody = f.often
       ? `${capital(joinAnd(f.found))} often ${verb(f.found)} ${w.plural}. Check labels.`

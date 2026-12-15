@@ -25,6 +25,10 @@ describe('the flag text on a card', () => {
     expect(cardFlagText(soupOption, people)).toBe(', Has cremini mushrooms. Daughter (4) won’t eat them.');
     expect(cardFlagText(tacosOption, people)).toBe('');
   });
+  it('0.8.2: checks a recipe option\u2019s title for allergies', () => {
+    const named = { ...tacosOption, title: 'Walnut tacos' };
+    expect(cardFlagText(named, people)).toBe(', Tree nut allergy: Daughter (4). Lists walnut. Check labels.');
+  });
   it('speaks it for a saved meal too, and never says safe', () => {
     expect(cardFlagText(soup, people)).toBe(', Has cremini mushrooms. Daughter (4) won’t eat them.');
     expect(cardFlagText(pilaf, people) + cardFlagText(soup, people)).not.toMatch(/\bsafe\b|nut-free|allergen-free|free of|no allergens/i);

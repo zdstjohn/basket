@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { COMMON_ALLERGENS, familyFor } from '@/lib/domain/families';
 import {
-  allergyCopy, findFlags, flagAmount, flagCopy, ingredientNames, namesLabel, personLabel,
+  allergyCopy, allergyNames, findFlags, flagAmount, flagCopy, ingredientNames, mealFlags, namesLabel, personLabel,
 } from '@/lib/domain/flags';
-import type { Person } from '@/lib/domain/types';
+import type { Meal, Person } from '@/lib/domain/types';
 import { familyOfFive } from '@/lib/fixtures/household';
 import { soup } from '@/lib/fixtures/soup';
 import { tacos } from '@/lib/fixtures/tacos';
@@ -177,5 +177,89 @@ describe('flags', () => {
     expect(flagCopy(flags[0], both).cardHead).toBe('Eggs and dairy allergy: Son');
     const flipped = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['eggs and dairy', 'milk'] } : p));
     expect(flagCopy(findFlags(['eggs', 'sharp cheddar'], flipped)[0], flipped).cardHead).toBe('Eggs and dairy allergy: Son');
+  });
+
+  it('0.8.1: a child\'s "nuts" allergy flags a peanut dinner and names nuts', () => {
+    const kid = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['nuts'] } : p));
+    const flags = findFlags(['8 oz rice noodles', '1/3 cup peanut butter', '1/4 cup peanuts'], kid);
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({ kind: 'allergy', food: 'nuts', often: false, found: ['peanut', 'peanuts'] });
+    const box = allergyCopy(flags, kid);
+    expect(box?.head).toBe('Nuts allergy: Son');
+    expect(box?.body).toContain('Other ingredients can have nuts in them too');
+    expect(box?.body).not.toMatch(/\bsafe\b|free of/i);
+  });
+
+  // 0.8.1 fix round 1: a head names every allergen the person typed, in family wording.
+  const headFor = (allergies: string[], lines: string[]): string | undefined => {
+    const who = people.map((p) => ({ ...p, allergies: p.id === 'son' ? allergies : [] }));
+    return allergyCopy(findFlags(lines, who), who)?.head;
+  };
+  it.each([
+    [['nuts', 'peanuts'], ['2 tbsp peanut butter'], 'Nuts and peanuts allergy: Son'],
+    [['peanuts', 'nuts'], ['2 tbsp peanut butter'], 'Nuts and peanuts allergy: Son'],
+    [['chickpeas', 'beans'], ['1/2 cup hummus'], 'Beans and chickpeas allergy: Son'],
+    [['legumes', 'peanuts'], ['1 cup peanuts'], 'Legumes and peanuts allergy: Son'],
+    [['beans', 'chickpeas'], ['1/2 cup hummus'], 'Beans and chickpeas allergy: Son'],
+  ])('0.8.1 round 1: %j on one person names both in the head', (allergies, lines, head) => {
+    expect(headFor(allergies, lines)).toBe(head);
+  });
+  it.each([
+    [['nuts'], ['2 tbsp peanut butter'], 'Nuts allergy: Son'],
+    [['Nut-free'], ['2 tbsp peanut butter'], 'Nuts allergy: Son'],
+    [['Nuts!'], ['chopped walnuts'], 'Nuts allergy: Son'],
+    [['beans'], ['1 can black beans'], 'Beans allergy: Son'],
+    [['legumes'], ['1 can chickpeas'], 'Legumes allergy: Son'],
+    [['gluten free dairy free'], ['1 cup milk'], 'Gluten and dairy allergy: Son'],
+    [['eggs and dairy'], ['2 eggs'], 'Eggs and dairy allergy: Son'],
+    [['peanuts'], ['2 tbsp peanut butter'], 'Peanut allergy: Son'],
+    [['tree nuts', 'almonds'], ['chopped walnuts'], 'Tree nut allergy: Son'],
+    [['chick peas'], ['4 falafel'], 'Chickpea allergy: Son'],
+  ])('0.8.1 round 1: %j reads in family wording', (allergies, lines, head) => {
+    expect(headFor(allergies, lines)).toBe(head);
+  });
+  it('0.8.1 round 1: the merged words carry into the body and the card', () => {
+    const who = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['nuts', 'peanuts'] } : p));
+    const flags = findFlags(['pad thai'], who);
+    expect(flags).toHaveLength(1);
+    expect(allergyCopy(flags, who)?.body).toContain('which often has nuts and peanuts');
+    expect(flagCopy(flags[0], who).cardBody).toBe('Pad thai often has nuts and peanuts. Check labels.');
+  });
+
+  // 0.8.2: every typed allergy is named; a dinner's name is checked too.
+  it.each([
+    [['peanuts, kiwi'], ['2 kiwis'], 'Peanuts and kiwi allergy: Son'],
+    [['peanuts, kiwi'], ['1 cup peanuts'], 'Peanuts and kiwi allergy: Son'],
+    [['garlic and onions'], ['1 yellow onion'], 'Garlic and onions allergy: Son'],
+    [['celiac'], ['1 lb spaghetti'], 'Gluten allergy: Son'],
+    [['crustaceans'], ['1 lb shrimp'], 'Shellfish allergy: Son'],
+    [['corn'], ['2 tbsp cornstarch'], 'Corn allergy: Son'],
+    [['salt and pepper'], ['1 red bell pepper'], 'Salt and peppers allergy: Son'],
+    [['peanuts, salt and pepper'], ['1 red bell pepper'], 'Peanuts, salt and peppers allergy: Son'],
+    [['kiwi, beans'], ['1/2 cup hummus'], 'Kiwi and beans allergy: Son'],
+    [['mac and cheese'], ['1 cup whole milk'], 'Mac and cheese allergy: Son'],
+  ])('0.8.2: %j reads %j as %s', (allergies, lines, head) => {
+    expect(headFor(allergies, lines)).toBe(head);
+  });
+  it('0.8.2: the body names every typed allergy too', () => {
+    const who = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['peanuts, kiwi'] } : p));
+    expect(allergyCopy(findFlags(['1 kiwi'], who), who)?.body)
+      .toBe('This recipe lists kiwi. Other ingredients can have peanuts and kiwi in them too, so check every label.');
+  });
+  it('0.8.2: a dinner’s name is checked for allergies, never for won’t-eat', () => {
+    const who = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['peanuts'], dislikes: ['mushrooms'] } : p));
+    const satay: Meal = {
+      ...tacos, name: 'Peanut satay noodles', vegSwap: null,
+      ingredients: [
+        { canonical: 'rice noodles', amount: 8, unit: 'oz', role: 'pantry' },
+        { canonical: 'chicken breast', amount: 1, unit: 'lb', role: 'meat' },
+        { canonical: 'bottled sauce', amount: 0.5, unit: 'cup', role: 'pantry' },
+      ],
+    };
+    expect(mealFlags(satay, who).map((f) => [f.kind, f.food])).toEqual([['allergy', 'peanuts']]);
+    expect(mealFlags({ ...satay, name: 'Mushroom noodles' }, who)).toEqual([]);
+    const milkKid = people.map((p) => (p.id === 'son' ? { ...p, allergies: ['milk'] } : p));
+    expect(mealFlags({ ...satay, name: 'Friday pizza' }, milkKid)[0]).toMatchObject({ kind: 'allergy', often: true });
+    expect(allergyNames({ ...tacos, name: 'Chicken tacos' })).toContain('Chicken tacos');
   });
 });

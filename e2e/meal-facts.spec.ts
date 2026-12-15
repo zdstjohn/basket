@@ -183,7 +183,7 @@ test("rows still in the open ingredient editor can't be skipped by adding: Add w
   await page.goto("/week/add?day=wed&slot=dinner");
   await page.getByRole("tab", { name: "Paste" }).click();
   await page.getByRole("button", { name: "Type it myself" }).click();
-  await page.getByLabel("What’s it called?").fill("Satay noodles");
+  await page.getByLabel("What’s it called?").fill("Rice noodle bowl");
   await page.getByRole("button", { name: "Start" }).click();
 
   const row1 = page.getByRole("group", { name: "Ingredient 1" });

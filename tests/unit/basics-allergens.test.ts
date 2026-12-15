@@ -10,8 +10,8 @@ const TABLE: Record<string, string[]> = {
   'Oatmeal with berries': ['milk'],
   'Eggs, toast and bacon': ['eggs', 'wheat'],
   'Cereal and milk': ['milk', 'wheat'],
-  'Yogurt and granola': ['milk', 'tree nuts'],
-  'Bagels and cream cheese': ['milk', 'wheat'],
+  'Yogurt and granola': ['milk', 'peanuts', 'tree nuts'], // 0.8.2: granola often has peanuts
+  'Bagels and cream cheese': ['milk', 'sesame', 'wheat'], // 0.8.2: bagels often have sesame
   'Frozen waffles': ['eggs', 'milk', 'wheat'],
   'Smoothies': ['milk'],
   'Peanut butter toast': ['peanuts', 'wheat'],
@@ -19,7 +19,7 @@ const TABLE: Record<string, string[]> = {
   'Cheese quesadilla': ['milk', 'wheat'],
   'PB&J': ['peanuts', 'wheat'],
   'Hummus and pita': ['sesame', 'wheat'],
-  'Bagel and cream cheese': ['milk', 'wheat'],
+  'Bagel and cream cheese': ['milk', 'sesame', 'wheat'],
   'Pasta salad': ['wheat'],
   'Dinner leftovers': [],
   'Apple': [],

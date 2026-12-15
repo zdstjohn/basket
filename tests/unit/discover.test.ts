@@ -76,6 +76,16 @@ describe('discoverNew', () => {
     expect(out.map((o) => o.title)).toEqual(['Lead plain']);
   });
 
+  it('0.8.2: drops a lead or a page whose name holds an allergen', async () => {
+    const read = reader({ 'https://www.budgetbytes.com/b': { recipe: recipe({ name: 'Almond crusted cod' }), finalUrl: 'https://www.budgetbytes.com/b' } });
+    const out = await discoverNew({
+      leads: [lead('a', { title: 'Pecan chicken' }), lead('b'), lead('plain')],
+      people, savedUrls: none, want: 3, read,
+    });
+    expect(read.mock.calls.map((c) => c[0])).toEqual(['https://www.budgetbytes.com/b', 'https://www.budgetbytes.com/plain']);
+    expect(out.map((o) => o.title)).toEqual(['Lead plain']);
+  });
+
   it('drops a page whose own ingredients hold an allergen, after reading it', async () => {
     const nutty = 'https://www.budgetbytes.com/nutty';
     const read = reader({ [nutty]: { recipe: recipe({ ingredients: ['1 lb cod', '2 tbsp almond butter', '1 lemon', 'salt'] }), finalUrl: nutty } });
