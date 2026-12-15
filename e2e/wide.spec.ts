@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
 
@@ -43,5 +44,46 @@ test.describe("shell", () => {
     await page.goto("/week");
     const nav = (await mainNav(page).boundingBox())!;
     expect(Math.round(nav.y + nav.height)).toBe(500);
+  });
+});
+
+test.describe("dialog", () => {
+  test("iPad portrait: a dinner opens as a centred dialog; Esc and a click outside close it", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await createHousehold(page, "wide-dialog");
+    await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+    await page.goto("/week");
+    const tile = page.locator('[data-testid="day-row-thu"] button').first();
+    await tile.click();
+    const panel = page.getByTestId("sheet-panel");
+    await expect(panel).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = (await panel.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(600);
+    expect(Math.abs(box.x - (820 - box.width) / 2)).toBeLessThan(2);
+    expect(box.y).toBeGreaterThan(10);
+    expect(Math.round(box.y + box.height)).toBeLessThan(1180);
+    await expect(page.getByTestId("sheet-drag")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect(tile).toBeFocused();
+    await tile.click();
+    await expect(panel).toBeVisible();
+    await page.mouse.click(20, 20);
+    await expect(panel).toBeHidden();
+  });
+
+  test("a phone still gets the bottom sheet", async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await createHousehold(page, "wide-dialog-phone");
+    await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+    await page.goto("/week");
+    await page.locator('[data-testid="day-row-thu"] button').first().click();
+    const panel = page.getByTestId("sheet-panel");
+    await expect(panel).toBeVisible();
+    await page.waitForTimeout(600);
+    const box = (await panel.boundingBox())!;
+    expect(Math.round(box.y + box.height)).toBe(874);
+    await expect(page.getByTestId("sheet-drag")).toBeVisible();
   });
 });

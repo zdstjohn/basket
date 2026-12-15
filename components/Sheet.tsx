@@ -5,6 +5,16 @@ import { X } from "lucide-react";
 import { IconButton } from "@/components/ui/Button";
 import { DUR, prefersReducedMotion } from "@/lib/motion/motion";
 import { shouldDismiss, velocity } from "@/lib/motion/sheet-gesture";
+import { sheetEnter, sheetExit, WIDE_SHEET_QUERY } from "@/lib/motion/sheet-motion";
+
+/** True on iPad portrait and bigger: the sheet is a centred dialog there (read when it opens). */
+function wideNow(): boolean {
+  try {
+    return typeof window !== "undefined" && window.matchMedia(WIDE_SHEET_QUERY).matches;
+  } catch {
+    return false;
+  }
+}
 
 const SheetCloseContext = createContext<() => void>(() => {});
 
@@ -117,6 +127,8 @@ export function Sheet({
   const closingRef = useRef(false); // the exit is playing
   const aliveRef = useRef(false);
   const animsRef = useRef<(Animation | null)[]>([]);
+  // A centred dialog on iPad portrait and bigger (set when it opens): no drag to dismiss there.
+  const wideRef = useRef(false);
   const gestureRef = useRef<Gesture | null>(null);
 
   const cancelAnimations = useCallback(() => {
@@ -151,20 +163,20 @@ export function Sheet({
     cancelAnimations();
     const height = panel.offsetHeight || 0;
     const reduced = prefersReducedMotion();
+    const wide = wideRef.current;
     let anims: (Animation | null)[];
     let ms: number;
     if (reduced) {
       // Nothing travels: the sheet stays where it is and fades.
       ms = DUR.fast;
-      const at = `translateY(${y}px)`;
       anims = [
-        play(panel, [{ opacity: panelOpacity, transform: at }, { opacity: 0, transform: at }], { duration: ms, easing: "linear", fill: "forwards" }),
+        play(panel, sheetExit(wide, true, { y, height, opacity: panelOpacity }), { duration: ms, easing: "linear", fill: "forwards" }),
         play(scrim, [{ opacity: scrimOpacity }, { opacity: 0 }], { duration: ms, easing: "linear", fill: "forwards" }),
       ];
     } else {
       ms = tokenMs("--bk-dur-snap", DUR.snap);
       anims = [
-        play(panel, [{ transform: `translateY(${y}px)` }, { transform: `translateY(${height}px)` }], {
+        play(panel, sheetExit(wide, false, { y, height, opacity: panelOpacity }), {
           duration: ms,
           easing: snapEase(),
           fill: "forwards",
@@ -188,16 +200,17 @@ export function Sheet({
     const panel = panelRef.current;
     const scrim = scrimRef.current;
     aliveRef.current = true;
+    wideRef.current = wideNow();
     if (d && !d.open) d.showModal();
     if (enter === "slide" && panel) {
       if (prefersReducedMotion()) {
         animsRef.current = [
-          play(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fast, easing: "linear" }),
+          play(panel, sheetEnter(wideRef.current, true), { duration: DUR.fast, easing: "linear" }),
           play(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fast, easing: "linear" }),
         ];
       } else {
         animsRef.current = [
-          play(panel, [{ transform: "translateY(100%)" }, { transform: "translateY(0)" }], {
+          play(panel, sheetEnter(wideRef.current, false), {
             duration: tokenMs("--bk-dur-slow", DUR.slow),
             easing: snapEase(),
           }),
@@ -225,6 +238,7 @@ export function Sheet({
 
   /** Picks the sheet up: stops whatever is moving it and starts a gesture from where it is. */
   const grab = useCallback((startY: number, mode: Gesture["mode"]): Gesture | null => {
+    if (wideRef.current) return null;
     const panel = panelRef.current;
     if (!panel || closingRef.current) return null;
     const baseY = Math.max(0, translateY(panel));
@@ -347,7 +361,7 @@ export function Sheet({
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
-        className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-transparent open:flex open:items-end"
+        className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-transparent open:flex open:items-end md:open:items-center md:open:justify-center"
       >
         <div
           ref={scrimRef}
@@ -359,12 +373,12 @@ export function Sheet({
         <div
           ref={panelRef}
           data-testid="sheet-panel"
-          className="relative mx-auto flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-lg bg-raised pb-[var(--bk-safe-bottom)] text-ink shadow-2"
+          className="relative mx-auto flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-lg bg-raised pb-[var(--bk-safe-bottom)] text-ink shadow-2 md:max-h-[85dvh] md:max-w-[600px] md:rounded-lg md:pb-0"
         >
           <div
             ref={zoneRef}
             data-testid="sheet-drag"
-            className="flex min-h-11 w-full shrink-0 touch-none items-center justify-center"
+            className="flex min-h-11 w-full shrink-0 touch-none items-center justify-center md:hidden"
             onPointerDown={(e) => {
               if (e.button !== 0 || closingRef.current) return;
               const g = grab(e.clientY, "drag");
@@ -381,7 +395,7 @@ export function Sheet({
             <div aria-hidden="true" className="h-1 w-9 rounded-xs bg-line-strong" />
           </div>
           {title ? (
-            <div className="flex shrink-0 items-center justify-between gap-2 pl-4 pr-2">
+            <div className="flex shrink-0 items-center justify-between gap-2 pl-4 pr-2 md:pt-3">
               <h2 className="min-w-0 break-words font-display text-title text-ink">{title}</h2>
               <IconButton icon={X} label="Close" onClick={close} />
             </div>
