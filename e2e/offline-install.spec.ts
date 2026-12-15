@@ -9,6 +9,11 @@ test.describe("first install keeps every screen", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "service worker check runs in Chromium");
 
   const savedLine = (page: Page) => page.getByTestId("offline-saved");
+  // True once React has taken over the server HTML: the screen's scripts ran, so its buttons work.
+  const hydrated = (page: Page) =>
+    page.waitForFunction(() => [...document.querySelectorAll("main *")].some((el) => Object.keys(el).some((k) => k.startsWith("__reactFiber"))), null, {
+      timeout: 10_000,
+    });
 
   test("screens never visited open with no signal", async ({ page, context }) => {
     await createHousehold(page, "offline-install");
@@ -20,22 +25,24 @@ test.describe("first install keeps every screen", () => {
     // Never opened online in this test: each comes from the kept copy and comes alive (its screen renders).
     await page.goto("/list");
     await expect(page).toHaveURL(/\/list$/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await hydrated(page);
+    // The store tabs are drawn by the list's scripts (a list never opened online has no items yet, so it says so).
+    await expect(page.getByRole("tablist", { name: "Stores" })).toBeVisible();
     await page.goto("/cook");
     await expect(page).toHaveURL(/\/cook$/);
-    await expect(page.locator("main, [data-testid='cook']").first()).toBeVisible();
+    await hydrated(page);
     // This week cannot load its data offline until stage 1: it opens the kept list instead.
     await page.goto("/week");
     await expect(page).toHaveURL(/\/list$/);
     // A tab tap with no signal is a full load the worker answers, not a hung request.
     await page.getByRole("link", { name: "Favorites" }).click();
     await expect(page).toHaveURL(/\/list$/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await hydrated(page);
 
     const kept = await page.evaluate(async () =>
       (await (await caches.open("basket-offline-v1")).keys()).map((r) => new URL(r.url).pathname).filter((p) => p.startsWith("/__offline/")),
     );
-    expect(kept.sort()).toEqual(["/__offline/cook.json", "/__offline/favorites.json", "/__offline/list.json", "/__offline/week.json", "/__offline/week/add.json"]);
+    expect(kept.sort()).toEqual(["/__offline/cook.json", "/__offline/favorites.json", "/__offline/list.json", "/__offline/user.json", "/__offline/week.json"]);
   });
 
   test("a file that fails to save keeps the mark at saving, and the retry finishes it", async ({ page, context }) => {
@@ -59,7 +66,7 @@ test.describe("first install keeps every screen", () => {
     await expect(savedLine(page)).toHaveText("Saved for offline · all screens", { timeout: 45_000 });
   });
 
-  test("after signing out, no signal shows nothing of the old household", async ({ page, context }) => {
+  test("after signing out, no signal shows nothing of the old household", async ({ page }) => {
     await createHousehold(page, "offline-signout");
     await waitForWorkerReady(page);
     await page.goto("/household");

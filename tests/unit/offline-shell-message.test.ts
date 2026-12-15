@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OFFLINE_PAGES, readPrecached, saveAllForOffline, offlineSavedNow, resetOfflineSaved } from "@/components/useOfflineShell";
@@ -67,6 +68,21 @@ describe("saveAllForOffline", () => {
     w.reply(true, 3, 3);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(w.posts).toHaveLength(2);
+    stop();
+  });
+  it("gives up after 10 failed asks, and starts again on coming back online", async () => {
+    vi.useFakeTimers();
+    const w = fakeWorker();
+    const stop = saveAllForOffline(w.sw, "u1");
+    for (let i = 0; i < 30; i++) {
+      await vi.advanceTimersByTimeAsync(0);
+      if (w.posts.length > i) w.reply(false, 1, 2);
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+    expect(w.posts).toHaveLength(10);
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.posts).toHaveLength(11);
     stop();
   });
 });

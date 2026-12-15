@@ -129,7 +129,9 @@ async function precachePlan(match, page, assets, now) {
   return { page: stale || missing.length > 0, assets: missing };
 }
 // Every screen the worker keeps for no-signal use. Callers pass url.pathname, so a query never reaches here.
-const ALL_PAGES = ["/week", "/list", "/cook", "/favorites", "/week/add"];
+// Add a dinner (/week/add) is not here: without its day and slot it bounces to /week, so its copy would not be the
+// Add screen. It joins when the meal editor works offline (stage 4a), saved with a real day and slot.
+const ALL_PAGES = ["/week", "/list", "/cook", "/favorites"];
 // The kept screens a no-signal visit opens. The others read their data live; they join once the phone keeps their data.
 const SERVE_OFFLINE = ["/list", "/cook"];
 
@@ -153,18 +155,47 @@ function assetsIn(html, css) {
   return [...found].sort();
 }
 
+// How whole the kept copy of `page` is now: the page, its record, and every file the record lists. Null with no record.
+async function keptStatus(page, match) {
+  try {
+    const rec = await match(recordKey(page));
+    if (!rec) return null;
+    const { assets } = await rec.json();
+    if (!Array.isArray(assets)) return null;
+    let kept = 0;
+    for (const path of [...assets, page]) if (await match(path).catch(() => undefined)) kept++;
+    return { ok: kept === assets.length + 1, asked: assets.length + 1, kept };
+  } catch {
+    return null;
+  }
+}
+
+const NOTHING = { ok: false, asked: 0, kept: 0 };
+
 // Keeps one screen whole: every file it needs first, then the page (stamped with when and for whom), then a record of
-// those files. `deps.fetch` is the network, `match`/`put` the cache. A page that cannot be fetched, or that redirects
-// (signed out), keeps nothing. ok only when the page and every file it needs are in the cache; failures are counted.
+// those files. `deps.fetch` is the network, `match`/`put` the cache.
+// - A whole copy less than a day old is left alone (no new server render).
+// - With no network, a whole kept copy still counts as kept.
+// - A page that redirects or bounces (signed out, or a redirect inside the page) keeps nothing.
+// - The page and its record are written only when every file is in, so an update on weak signal never replaces a
+//   working copy with one that cannot come alive. ok only when the page and every file are in the cache.
 async function precachePage(page, deps) {
+  const before = await keptStatus(page, deps.match);
+  if (before && before.ok) {
+    const hit = await deps.match(page).catch(() => undefined);
+    const at = hit ? Number(hit.headers.get(SAVED_AT)) : NaN;
+    if (Number.isFinite(at) && deps.now - at <= PAGE_MAX_AGE_MS) return before;
+  }
   let res;
   try {
     res = await deps.fetch(page);
   } catch {
-    return { ok: false, asked: 0, kept: 0 };
+    return before || NOTHING;
   }
-  if (!res || !res.ok || res.redirected) return { ok: false, asked: 0, kept: 0 };
+  if (!res || !res.ok) return before || NOTHING;
+  if (res.redirected) return NOTHING;
   const html = await res.clone().text();
+  if (html.includes("NEXT_REDIRECT")) return NOTHING;
   const fetched = new Map();
   const get = async (path) => {
     const hit = await deps.match(path).catch(() => undefined);
@@ -190,16 +221,15 @@ async function precachePage(page, deps) {
       } catch {}
     }),
   );
+  let files = 0;
+  for (const path of assets) if (await deps.match(path).catch(() => undefined)) files++;
+  const asked = assets.length + 1;
+  if (files < assets.length) return { ok: false, asked, kept: files };
   try {
     await deps.put(page, await stampSaved(res, deps.now, deps.owner));
-  } catch {}
-  try {
     await deps.put(recordKey(page), new Response(JSON.stringify({ assets }), { headers: { "content-type": "application/json" } }));
   } catch {}
-  let kept = 0;
-  for (const path of [...assets, page]) if (await deps.match(path).catch(() => undefined)) kept++;
-  const asked = assets.length + 1;
-  return { ok: kept === asked, asked, kept };
+  return (await keptStatus(page, deps.match)) || { ok: false, asked, kept: files };
 }
 
 // Every file any kept screen needs, or null while one screen's record is missing or unreadable (a new build is not

@@ -214,7 +214,7 @@ describe("stampSaved owner", () => {
 });
 
 describe("savedPage", () => {
-  it.each([["/list", "/list"], ["/cook", "/cook"], ["/week", "/week"], ["/favorites", "/favorites"], ["/week/add", "/week/add"], ["/cook/", null], ["/cooking", null], ["/weekly", null], ["/household", null], ["/week/add?day=mon", null], ["", null]])("savedPage(%s)", (p, want) =>
+  it.each([["/list", "/list"], ["/cook", "/cook"], ["/week", "/week"], ["/favorites", "/favorites"], ["/week/add", null], ["/cook/", null], ["/cooking", null], ["/weekly", null], ["/household", null], ["/week/add?day=mon", null], ["", null]])("savedPage(%s)", (p, want) =>
     expect(savedPage(p)).toBe(want));
 });
 
@@ -263,7 +263,7 @@ const more = createRequire(import.meta.url)("../../public/sw-nav.js") as {
 
 describe("pages kept for no signal", () => {
   it("keeps all five screens, serves only the list and cook in stage 0", () => {
-    expect(more.ALL_PAGES).toEqual(["/week", "/list", "/cook", "/favorites", "/week/add"]);
+    expect(more.ALL_PAGES).toEqual(["/week", "/list", "/cook", "/favorites"]);
     expect(more.SERVE_OFFLINE).toEqual(["/list", "/cook"]);
   });
   it("recordKey nests sub-pages", () => {

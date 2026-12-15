@@ -42,7 +42,7 @@ function boot(opts: { fail?: string[]; cookieStore?: unknown; offline?: boolean;
   const ctx: any = {
     self,
     importScripts() {},
-    caches: { open: async () => cache, match: (r: any) => cache.match(r), keys: async () => [], delete: async () => true },
+    caches: { open: async () => cache, match: (r: any) => cache.match(r), keys: async () => [], delete: async () => (store.clear(), true) },
     fetch,
     setTimeout: (f: () => void) => setTimeout(f, 0),
     // A worker resolves a relative redirect against its own address; Node needs the origin spelled out.
@@ -80,7 +80,7 @@ function boot(opts: { fail?: string[]; cookieStore?: unknown; offline?: boolean;
   return { store, fetched, message, navigate };
 }
 
-const ALL = ["/week", "/list", "/cook", "/favorites", "/week/add"];
+const ALL = ["/week", "/list", "/cook", "/favorites"];
 
 describe("precache-all in sw.js", () => {
   it("saves all five screens and says ok", async () => {
@@ -90,14 +90,14 @@ describe("precache-all in sw.js", () => {
     expect(reply.ok).toBe(true);
     expect(Object.keys(reply.pages).sort()).toEqual([...ALL].sort());
     for (const p of ALL) expect(reply.pages[p]).toEqual({ ok: true, asked: 3, kept: 3 });
-    expect(w.store.has("/__offline/week/add.json")).toBe(true);
+    expect(w.store.has("/__offline/favorites.json")).toBe(true);
   });
 
   it("is not ok when one screen misses a file, and the others still are", async () => {
     const w = boot({ fail: ["/_next/static/chunks_cook.js"] });
     const [reply] = await w.message({ type: "precache-all", pages: ALL });
     expect(reply.ok).toBe(false);
-    expect(reply.pages["/cook"]).toEqual({ ok: false, asked: 3, kept: 2 });
+    expect(reply.pages["/cook"]).toEqual({ ok: false, asked: 3, kept: 1 });
     expect(reply.pages["/list"].ok).toBe(true);
   });
 
@@ -141,6 +141,25 @@ describe("weak signal on iPhone (no cookieStore)", () => {
   });
   it("waits for the network when someone else is signed in now", async () => {
     expect(await savedFor("u1", "u2")).toBe("still waiting");
+  });
+});
+
+describe("whose copy it is, across worker restarts and sign-out", () => {
+  it("a fresh worker (iPhone cold open) still knows the last user the pages named", async () => {
+    const w = boot({ slow: true });
+    await w.message({ type: "precache-all", pages: ["/list"], user: "u1" });
+    const cold = boot({ slow: true });
+    for (const [k, v] of w.store) cold.store.set(k, v);
+    const res = await cold.navigate("/list", true);
+    expect(res.headers.get("x-basket-saved-for")).toBe("u1");
+  });
+  it("clear (sign-out) forgets the user too", async () => {
+    const w = boot({ slow: true });
+    await w.message({ type: "precache-all", pages: ["/list"], user: "u1" });
+    const copy = w.store.get("/list")!;
+    await w.message({ type: "clear" });
+    w.store.set("/list", copy);
+    expect(await w.navigate("/list", true)).toBe("still waiting");
   });
 });
 

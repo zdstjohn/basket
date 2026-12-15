@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { retryWithBackoff } from "@/lib/list/single-flight";
 
 /** Every screen the worker keeps for no-signal use (the same list as ALL_PAGES in public/sw-nav.js). */
-export const OFFLINE_PAGES = ["/week", "/list", "/cook", "/favorites", "/week/add"];
+export const OFFLINE_PAGES = ["/week", "/list", "/cook", "/favorites"];
 
 export type OfflineSaved = { saved: boolean; kept: number; asked: number };
 
@@ -55,6 +55,8 @@ export function useOfflineShell(enabled: boolean, page: "/list" | "/cook" = "/li
 }
 
 const ANSWER_WAIT_MS = 120_000;
+/** After this many failed asks in a row it stops, until the phone comes back online or to the foreground. */
+const MAX_ASKS = 10;
 
 /**
  * Asks the worker to keep every screen for `user`, and again (5 s, 10 s, 20 s, then every 30 s) until it says all are
@@ -72,8 +74,14 @@ export function saveAllForOffline(sw: ServiceWorkerContainer, user: string | und
     waiting = null;
   };
   sw.addEventListener("message", onMessage as EventListener);
+  let asks = 0;
   const ask = async (): Promise<boolean> => {
     if (stopped) return true;
+    if (asks >= MAX_ASKS) {
+      stopRetry = null;
+      return true;
+    }
+    asks++;
     const reg = await sw.ready;
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), ANSWER_WAIT_MS);
@@ -94,7 +102,13 @@ export function saveAllForOffline(sw: ServiceWorkerContainer, user: string | und
   };
   const onWake = () => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    if (stopRetry || current.saved) return;
+    if (current.saved) return;
+    if (asks >= MAX_ASKS) {
+      stopRetry?.();
+      stopRetry = null;
+      asks = 0;
+    }
+    if (stopRetry) return;
     askUntilSaved();
   };
   if (typeof window !== "undefined") {

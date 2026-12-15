@@ -59,11 +59,31 @@ const save = (cache, path) => self.saveOnce(cache, path, (p) => fetch(p, { crede
 // there this is the only way to know whose copy a page is.
 let lastUser;
 
+// lastUser is also kept in the cache, because iPhone starts a fresh worker on a cold open.
+const USER_KEY = "/__offline/user.json";
+
+async function rememberUser(user) {
+  lastUser = user;
+  const cache = await caches.open(CACHE);
+  await cache.put(USER_KEY, new Response(JSON.stringify({ user }), { headers: { "content-type": "application/json" } }));
+}
+
+async function recalledUser() {
+  if (lastUser) return lastUser;
+  try {
+    const hit = await caches.match(USER_KEY);
+    const user = hit ? (await hit.json()).user : undefined;
+    if (typeof user === "string" && user) lastUser = user;
+  } catch {}
+  return lastUser;
+}
+
 // Who is signed in now: the cookie store when the browser has one, else the user the pages last named.
 async function usersNow() {
   const users = await self.signedInUsers(self.cookieStore);
   if (users) return users;
-  return lastUser ? [lastUser] : null;
+  const user = await recalledUser();
+  return user ? [user] : null;
 }
 
 // The one signed-in user the page is being saved for, when the worker can tell (see signedInUsers in sw-nav.js).
@@ -109,14 +129,18 @@ async function savePage(cache, path) {
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (data && data.type === "clear") {
+    lastUser = undefined;
     event.waitUntil(caches.delete(CACHE));
     return;
   }
   if (data && data.type === "precache-all") {
-    if (typeof data.user === "string" && data.user) lastUser = data.user;
+    const user = typeof data.user === "string" && data.user ? data.user : undefined;
     const asked = Array.isArray(data.pages) ? data.pages : [];
     const pages = self.ALL_PAGES.filter((p) => asked.includes(p));
-    const run = precacheRun.then(() => precacheAll(pages));
+    const run = precacheRun.then(async () => {
+      if (user) await rememberUser(user).catch(() => {});
+      return precacheAll(pages);
+    });
     precacheRun = run.catch(() => {});
     event.waitUntil(
       run.then(

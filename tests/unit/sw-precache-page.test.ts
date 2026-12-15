@@ -36,7 +36,7 @@ function world(opts: { fail?: string[]; badPut?: string[]; redirected?: boolean;
       if (opts.redirected) Object.defineProperty(res, "redirected", { value: true });
       return res;
     },
-    match: async (p) => store.get(p),
+    match: async (p) => store.get(p)?.clone(),
     put: async (p, r) => {
       if (opts.badPut?.includes(p)) throw new Error("quota");
       puts.push(p);
@@ -57,15 +57,43 @@ describe("precachePage", () => {
     });
     expect(w.store.get("/list")!.headers.get("x-basket-saved-for")).toBe("u1");
   });
-  it("counts a file that failed to download and is not ok", async () => {
+  it("counts a file that failed to download, is not ok, and does not keep a page that could not come alive", async () => {
     const w = world({ fail: ["/_next/static/chunks/b.js"] });
-    expect(await nav.precachePage("/list", w.deps)).toEqual({ ok: false, asked: 5, kept: 4 });
-    expect(w.store.has("/list")).toBe(true);
-    expect(w.store.has("/__offline/list.json")).toBe(true);
+    expect(await nav.precachePage("/list", w.deps)).toEqual({ ok: false, asked: 5, kept: 3 });
+    expect(w.store.has("/list")).toBe(false);
+    expect(w.store.has("/__offline/list.json")).toBe(false);
+  });
+  it("never replaces a whole kept copy with an incomplete new one (an update on weak signal)", async () => {
+    const w = world();
+    await nav.precachePage("/list", { ...w.deps, now: 0 });
+    const before = await w.store.get("/list")!.clone().text();
+    const w2 = { ...w.deps, now: 2 * 86_400_000, fetch: async (p: string) => (p === "/list" ? new Response(PAGE.replace("b.js", "new.js")) : p.endsWith("new.js") ? Promise.reject(new Error("weak")) : w.deps.fetch(p)) };
+    expect((await nav.precachePage("/list", w2)).ok).toBe(false);
+    expect(await w.store.get("/list")!.clone().text()).toBe(before);
+    expect(JSON.parse(await w.store.get("/__offline/list.json")!.clone().text()).assets).toContain("/_next/static/chunks/b.js");
+  });
+  it("does not render the page again while a whole copy is less than a day old", async () => {
+    const w = world();
+    await nav.precachePage("/list", { ...w.deps, now: 0 });
+    w.fetched.length = 0;
+    expect(await nav.precachePage("/list", { ...w.deps, now: 3_600_000 })).toEqual({ ok: true, asked: 5, kept: 5 });
+    expect(w.fetched).toEqual([]);
+  });
+  it("with no signal, a whole kept copy older than a day still counts as kept", async () => {
+    const w = world();
+    await nav.precachePage("/list", { ...w.deps, now: 0 });
+    const off = { ...w.deps, now: 3 * 86_400_000, fetch: () => Promise.reject(new Error("offline")) };
+    expect(await nav.precachePage("/list", off)).toEqual({ ok: true, asked: 5, kept: 5 });
+  });
+  it("keeps nothing from a page that bounced (a redirect inside the page)", async () => {
+    const w = world();
+    const deps = { ...w.deps, fetch: async (p: string) => (p === "/list" ? new Response('<script>self.__next_f.push([1,"NEXT_REDIRECT;replace;/login;307;"])</script>') : w.deps.fetch(p)) };
+    expect(await nav.precachePage("/list", deps)).toEqual({ ok: false, asked: 0, kept: 0 });
+    expect(w.puts).toEqual([]);
   });
   it("counts a file the cache refused and does not throw", async () => {
     const w = world({ badPut: ["/_next/static/chunks/a.js"] });
-    expect(await nav.precachePage("/list", w.deps)).toEqual({ ok: false, asked: 5, kept: 4 });
+    expect(await nav.precachePage("/list", w.deps)).toEqual({ ok: false, asked: 5, kept: 3 });
   });
   it("keeps nothing when signed out (the page was a redirect)", async () => {
     const w = world({ redirected: true });
@@ -99,6 +127,6 @@ describe("recordedAssets", () => {
   it("is every file any screen needs once all records exist", async () => {
     const recs = Object.fromEntries(nav.ALL_PAGES.map((p, i) => [nav.recordKey(p), [`/_next/static/${i}.js`, "/_next/static/shared.js"]]));
     const got = await nav.recordedAssets(cacheWith(recs));
-    expect(got && [...got].sort()).toEqual(["/_next/static/0.js", "/_next/static/1.js", "/_next/static/2.js", "/_next/static/3.js", "/_next/static/4.js", "/_next/static/shared.js"]);
+    expect(got && [...got].sort()).toEqual(["/_next/static/0.js", "/_next/static/1.js", "/_next/static/2.js", "/_next/static/3.js", "/_next/static/shared.js"]);
   });
 });
