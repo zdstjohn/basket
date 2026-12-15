@@ -1,5 +1,6 @@
 "use client";
 
+import { OfflineSavedLine } from "@/components/household/OfflineSavedLine";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { BasicsSection } from "@/components/basics/BasicsSection";
@@ -434,6 +435,7 @@ export function HouseholdScreen({
           <LookPicker labelledBy="household-look" />
         </section>
 
+        <OfflineSavedLine />
         <SignOutButton />
       </div>
     </div>
