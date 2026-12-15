@@ -9,11 +9,12 @@ export function OpenDay({ day, slot, tonight, wide, busy }: { day: Day; slot: st
   return (
     <Link
       href={`/week/add?day=${day}&slot=${slot}`}
-      className={`flex w-full flex-1 items-center gap-2 rounded-md border-[1.5px] border-dashed border-line-strong px-2.5 text-ink no-underline bk-press ${
+      // A laptop's seven narrow columns: the day, then the plus and words, stacked so nothing spills sideways.
+      className={`flex w-full flex-1 items-center gap-2 rounded-md border-[1.5px] border-dashed border-line-strong px-2.5 text-ink no-underline bk-press wide:flex-col wide:items-start wide:justify-center wide:py-3 ${
         wide ? "min-h-13" : "min-h-12"
       }`}
     >
-      <span className="mr-auto flex flex-col">
+      <span className="mr-auto flex flex-col wide:mr-0">
         <span className={`text-label bk-caps ${tonight ? "text-accent" : "text-ink-soft"}`}>
           {tonight ? `Tonight · ${dayShort(day)}` : dayShort(day)}
         </span>
@@ -23,10 +24,12 @@ export function OpenDay({ day, slot, tonight, wide, busy }: { day: Day; slot: st
           </span>
         )}
       </span>
-      <Icon icon={Plus} size={18} />
-      <span className="text-small font-semibold">
-        {busy ? "Add a quick dinner" : "Add dinner"}
-        {busy && <span className="sr-only">, busy night</span>}
+      <span className="flex items-center gap-2">
+        <Icon icon={Plus} size={18} />
+        <span className="text-small font-semibold">
+          {busy ? "Add a quick dinner" : "Add dinner"}
+          {busy && <span className="sr-only">, busy night</span>}
+        </span>
       </span>
     </Link>
   );

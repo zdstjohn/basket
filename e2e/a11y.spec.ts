@@ -8,7 +8,8 @@ import { LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from "../lib/domain/basic-pick
 
 test("the tab bar draws only Lucide icons", async ({ page }) => {
   await createHousehold(page, "a11y-nav");
-  const nav = page.locator('nav[aria-label="Main"]');
+  // The shown menu: the bottom bar here (the side menu is display:none below laptop size).
+  const nav = page.locator('nav[aria-label="Main"]:visible');
   await expect(nav.locator("svg.lucide")).toHaveCount(4);
   await expect(nav.locator("svg:not(.lucide)")).toHaveCount(0);
 });

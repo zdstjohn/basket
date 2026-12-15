@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
-import { createHousehold } from "./helpers/household";
+import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { planMeal, seedFavorites } from "./helpers/db";
 import { soup } from "../lib/fixtures/soup";
 
@@ -224,4 +224,45 @@ test.describe("mouse and keyboard", () => {
     }
     expect(order.slice(0, 4)).toEqual(["nav:This week", "nav:Favorites", "nav:List", "nav:Household"]);
   });
+});
+
+test.describe("review fixes", () => {
+  const withAllergy = (name: string, age: number, allergies: string[]): PersonInput[] =>
+    FAMILY.map((p) => (p.name === name && p.age === age ? { ...p, allergies } : p));
+
+  test("iPad landscape cook mode keeps the allergy box beside the step", async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await createHousehold(page, "wide-cook-allergy", withAllergy("Daughter", 4, ["chicken"]));
+    await addFromSearch(page, { day: "mon", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+    await openCook(page, "Chicken tacos");
+    await page.getByRole("button", { name: "Start with step 1" }).click();
+    const box = page.getByTestId("cook-side-ingredients").getByTestId("allergy-box");
+    await expect(box).toBeVisible();
+    await expect(box).toContainText("Daughter");
+    await expect(box).toContainText("chicken");
+  });
+
+  for (const size of [
+    { width: 1024, height: 768 },
+    { width: 1180, height: 820 },
+  ]) {
+    test(`empty nights stay inside their column at ${size.width} px`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await createHousehold(page, `wide-open-${size.width}`);
+      await page.goto("/week");
+      const tiles = page.locator('[data-testid^="day-row-"]');
+      await expect(tiles).toHaveCount(7);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
+      const spill = await tiles.evaluateAll((els) =>
+        els.flatMap((tile) => {
+          const t = tile.getBoundingClientRect();
+          return [...tile.querySelectorAll("*")]
+            .map((c) => c.getBoundingClientRect())
+            .filter((r) => r.width > 0 && (r.left < t.left - 1 || r.right > t.right + 1))
+            .map(() => tile.getAttribute("data-testid"));
+        }),
+      );
+      expect(spill).toEqual([]);
+    });
+  }
 });

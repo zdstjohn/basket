@@ -36,7 +36,7 @@ export function SideNav() {
         );
       })}
       <div className="mt-auto px-3">
-        <OfflineSavedLine />
+        <OfflineSavedLine testId="offline-saved-side" announce={false} />
       </div>
     </nav>
   );

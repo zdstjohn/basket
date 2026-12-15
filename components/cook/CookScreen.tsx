@@ -1,7 +1,9 @@
 "use client";
 
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
-import { IngredientList } from "@/components/cook/IngredientList";
+import { AllergyBox } from "@/components/flags/AllergyBox";
+import { ReadyList } from "@/components/cook/GetReady";
+import { mealFlags } from "@/lib/domain/flags";
 import {
   useCallback,
   useEffect,
@@ -345,8 +347,11 @@ function CookReady({
             aria-label="Ingredients"
             className="w-[340px] shrink-0 border-r border-line bk-gutter pt-4 pb-6"
           >
-            <h2 className="pb-2 text-heading text-ink">Ingredients</h2>
-            <IngredientList lines={lines} />
+            <div className="flex flex-col gap-4">
+              {/* The same as the phone's Ingredients sheet: the allergy box first, then what you need. */}
+              <AllergyBox flags={snap.people.length === 0 ? [] : mealFlags(snap.meal, snap.people)} people={snap.people} className="" />
+              <ReadyList snap={snap} lines={lines} />
+            </div>
           </aside>
         )}
         <div className="flex flex-1 flex-col gap-4 bk-gutter pt-4 pb-6">
