@@ -33,6 +33,7 @@
   /* Pantry shelf (Dec 15): a card resting on the shelf, lit from above, shadow tinted with the plum. */
   --bk-shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 5px rgb(76 29 58 / 0.08), 0 10px 24px rgb(76 29 58 / 0.10);
   --bk-shadow-accent: 0 14px 28px rgb(76 29 58 / 0.28);
+  --bk-shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 4px 8px rgb(76 29 58 / 0.10), 0 16px 32px rgb(76 29 58 / 0.14);
   --bk-shadow-2: 0 1px 2px rgb(84 58 12 / 0.10), 0 6px 14px rgb(84 58 12 / 0.12), 0 14px 32px rgb(84 58 12 / 0.10);
   --bk-shadow-3: 0 2px 4px rgb(84 58 12 / 0.12), 0 12px 24px rgb(84 58 12 / 0.16), 0 28px 56px rgb(84 58 12 / 0.14);
   --bk-photo-filter: saturate(1.06) contrast(1.03) sepia(0.06);
@@ -116,6 +117,7 @@
   --bk-shadow-1: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 1px 2px rgb(0 0 0 / 0.40), 0 2px 6px rgb(0 0 0 / 0.30);
   --bk-shadow-card: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.35), 0 10px 22px rgb(0 0 0 / 0.35);
   --bk-shadow-accent: 0 12px 26px rgb(0 0 0 / 0.5);
+  --bk-shadow-lift: inset 0 1px 0 rgb(243 237 224 / 0.08), 0 4px 8px rgb(0 0 0 / 0.4), 0 16px 30px rgb(0 0 0 / 0.45);
   --bk-shadow-2: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.40), 0 10px 24px rgb(0 0 0 / 0.45);
   --bk-shadow-3: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 4px 8px rgb(0 0 0 / 0.45), 0 20px 44px rgb(0 0 0 / 0.55);
   --bk-photo-filter: saturate(1.02) contrast(1.02) brightness(0.9) sepia(0.06);
@@ -147,6 +149,7 @@
     --bk-shadow-1: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 1px 2px rgb(0 0 0 / 0.40), 0 2px 6px rgb(0 0 0 / 0.30);
     --bk-shadow-card: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.35), 0 10px 22px rgb(0 0 0 / 0.35);
     --bk-shadow-accent: 0 12px 26px rgb(0 0 0 / 0.5);
+    --bk-shadow-lift: inset 0 1px 0 rgb(243 237 224 / 0.08), 0 4px 8px rgb(0 0 0 / 0.4), 0 16px 30px rgb(0 0 0 / 0.45);
     --bk-shadow-2: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 2px 4px rgb(0 0 0 / 0.40), 0 10px 24px rgb(0 0 0 / 0.45);
     --bk-shadow-3: inset 0 1px 0 rgb(243 237 224 / 0.06), 0 4px 8px rgb(0 0 0 / 0.45), 0 20px 44px rgb(0 0 0 / 0.55);
     --bk-photo-filter: saturate(1.02) contrast(1.02) brightness(0.9) sepia(0.06);
@@ -272,9 +275,15 @@ body {
 .bk-photo { filter: var(--bk-photo-filter); background: var(--bk-sunk); object-fit: cover; }
 .bk-packshot { background: var(--bk-packshot); border-radius: var(--bk-packshot-radius, var(--radius-sm)); }
 .bk-packshot > img { mix-blend-mode: var(--bk-packshot-blend); padding: var(--bk-packshot-pad); object-fit: contain; }
-.bk-press { transition: transform var(--bk-dur-snap) var(--bk-spring-snap); }
+/* A press sinks fast and springs back on release with the settle spring's small overshoot (owner asked for nicer taps, Dec 15). */
+.bk-press { transition: transform var(--bk-dur-settle) var(--bk-spring-settle); }
 .bk-press:active:not(:disabled) { transform: scale(var(--bk-press-scale)); transition: transform var(--bk-dur-fast) var(--bk-ease-out); }
 .bk-press-icon:active:not(:disabled) { transform: scale(calc(1 - (1 - var(--bk-press-scale)) * 2)); }
+/* The plum pill under the chosen tab glides to the next one (positions come from lib/motion/pill.ts). */
+.bk-pill-slide { transition: transform var(--bk-dur-settle) var(--bk-spring-settle), width var(--bk-dur-settle) var(--bk-spring-settle), opacity var(--bk-dur-fast) var(--bk-ease-out); }
+/* A checkbox pops: it sinks under the finger and springs back when let go. */
+.bk-check-box { transition: transform var(--bk-dur-settle) var(--bk-spring-settle), background-color var(--bk-dur-fast) var(--bk-ease-out), border-color var(--bk-dur-fast) var(--bk-ease-out); }
+label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move))); transition: transform var(--bk-dur-fast) var(--bk-ease-out); }
 .bk-caps { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
 .bk-gutter { padding-left: var(--bk-safe-left); padding-right: var(--bk-safe-right); }
 .bk-fallback-letter { font-family: var(--bk-font-display); font-size: 54px; line-height: 1; color: var(--bk-ink-soft); }
@@ -318,6 +327,9 @@ body {
 
 /* A mouse: every pressable thing answers a hover with a light wash of its own text color (keeps its shadow). */
 @media (hover: hover) {
+  /* Cards rise a little under a mouse, then sink again on the click. */
+  .bk-lift { transition: transform var(--bk-dur-settle) var(--bk-spring-settle), box-shadow var(--bk-dur-base) var(--bk-ease-out); }
+  .bk-lift:hover:not(:active):not(:disabled) { transform: translateY(calc(-2px * var(--bk-move))); box-shadow: var(--bk-shadow-lift); }
   .bk-press:hover:not(:disabled):not([aria-disabled="true"]) {
     background-image: linear-gradient(color-mix(in oklab, currentColor 9%, transparent), color-mix(in oklab, currentColor 9%, transparent));
   }

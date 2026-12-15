@@ -77,8 +77,10 @@ for (const variant of VARIANTS) {
         if (shell.nav.paddingBottom < shell.insetBottom - 0.5) {
           found.push(`${where}: nav bottom padding ${shell.nav.paddingBottom} is under the bottom inset ${shell.insetBottom}`);
         }
-        if (Math.abs(shell.nav.bottom - shell.innerHeight) > 1) {
-          found.push(`${where}: nav ends at ${shell.nav.bottom}, not at the screen bottom ${shell.innerHeight}`);
+        // The bottom bar runs to the screen's edge; the side menu is a floating card (Pantry shelf) 16px above it.
+        const end = shell.nav.side ? shell.innerHeight - 16 : shell.innerHeight;
+        if (Math.abs(shell.nav.bottom - end) > 1) {
+          found.push(`${where}: nav ends at ${shell.nav.bottom}, not at ${end} (${shell.nav.side ? "16px above " : ""}the screen bottom)`);
         }
       }
 

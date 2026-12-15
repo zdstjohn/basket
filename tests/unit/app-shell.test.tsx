@@ -84,14 +84,17 @@ describe("BottomNav", () => {
     const links = [...host.querySelectorAll<HTMLAnchorElement>("nav a")];
     const active = links.filter((a) => a.getAttribute("aria-current") === "page");
     expect(active.map((a) => a.textContent)).toEqual(["List"]);
-    expect(active[0].className).toContain("bg-accent");
     expect(active[0].className).toContain("text-on-accent");
     expect(active[0].className).toContain("font-bold");
-    expect(active[0].className).toContain("rounded-pill");
     for (const a of links.filter((x) => x !== active[0])) {
       expect(a.className).toContain("text-ink-soft");
-      expect(a.className).not.toContain("bg-accent");
+      expect(a.className).not.toContain("text-on-accent");
     }
+    // The plum pill sits under the third tab (List) and glides between tabs.
+    const pill = q('[data-testid="nav-pill"]');
+    expect(pill.className).toContain("bg-accent");
+    expect(pill.className).toContain("bk-pill-slide");
+    expect(pill.style.transform).toBe("translateX(200%)");
   });
 
   it("floats the tabs on a cream pill over the page colour, with the nav padding", () => {

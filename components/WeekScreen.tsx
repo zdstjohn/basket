@@ -241,7 +241,8 @@ export function WeekScreen({ household }: { household: Household }) {
   const heroDay = board.hero;
   const cells = data ? board.cells : [];
   const flipKey = data ? `${heroDay ?? "-"}|${cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",")}` : "";
-  useFlipList(boardRef, flipKey);
+  // Moved tiles are picked up and set down (a 4% lift), so a swap reads as two meals trading places.
+  useFlipList(boardRef, flipKey, { lift: 0.04 });
 
   // The order the open reveal plays in: the hero first, then the pinboard in week order.
   const orderKey = data ? [...(heroDay ? [HERO] : []), ...cells].join(",") : "";

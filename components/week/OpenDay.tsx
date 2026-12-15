@@ -22,7 +22,7 @@ export function OpenDay({
     <Link
       href={`/week/add?day=${day}&slot=${slot}`}
       // A laptop's seven narrow columns: the day, then the plus and words, stacked so nothing spills sideways.
-      className={`flex w-full flex-1 items-center gap-2 rounded-md border-2 border-dashed border-line-strong px-3 text-ink no-underline bk-press wide:flex-col wide:items-start wide:justify-center wide:py-3 ${
+      className={`flex w-full flex-1 items-center gap-2 rounded-md border-2 border-dashed border-line-strong px-3 text-ink no-underline bk-press bk-lift wide:flex-col wide:items-start wide:justify-center wide:py-3 ${
         wide ? "min-h-13" : "min-h-12"
       }`}
     >

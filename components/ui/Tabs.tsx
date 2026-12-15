@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { pillSlot } from "@/lib/motion/pill";
 
 /** The tab bar of a screen. Arrow keys move and select; only the selected tab is a tab stop. The caller renders the role="tabpanel" with id={panelId}. */
 export function Tabs<T extends string>({
@@ -25,7 +26,15 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 rounded-pill bg-sunk p-1">
+    <div role="tablist" aria-label={label} className="relative flex rounded-pill bg-sunk p-1">
+      <span
+        aria-hidden="true"
+        className="bk-pill-slide absolute top-1 bottom-1 left-1 rounded-pill bg-surface shadow-card"
+        style={pillSlot(
+          items.findIndex((it) => it.id === active),
+          items.length,
+        )}
+      />
       {items.map((it, i) => {
         const on = it.id === active;
         return (
@@ -56,8 +65,8 @@ export function Tabs<T extends string>({
                 go(items.length - 1);
               }
             }}
-            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-pill px-2 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
-              on ? "bg-surface font-bold text-ink shadow-card" : "text-ink-soft"
+            className={`relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center rounded-pill px-2 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
+              on ? "font-bold text-ink" : "text-ink-soft"
             }`}
           >
             <span>{it.label}</span>

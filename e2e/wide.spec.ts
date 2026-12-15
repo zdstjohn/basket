@@ -24,7 +24,8 @@ test.describe("shell", () => {
     await page.goto("/week");
     await expect(mainNav(page)).toHaveCount(1);
     const nav = (await mainNav(page).boundingBox())!;
-    expect(nav.x).toBe(0);
+    // A floating rounded card (Pantry shelf), 16px in from the left edge.
+    expect(nav.x).toBe(16);
     expect(Math.round(nav.width)).toBe(232);
     expect(nav.height).toBeGreaterThan(800);
     await expect(mainNav(page).getByRole("link", { name: "This week" })).toHaveAttribute("aria-current", "page");

@@ -114,8 +114,8 @@ export interface ShellMeasure {
   insetBottom: number;
   /** Top edge of the first h1 at scroll 0, or null when the page has none. */
   h1Top: number | null;
-  /** The tab bar, or null on a screen without one. */
-  nav: { paddingBottom: number; bottom: number } | null;
+  /** The tab bar or side menu shown, or null on a screen without one. `side`: the side menu (taller than half the screen). */
+  nav: { paddingBottom: number; bottom: number; side: boolean } | null;
   innerHeight: number;
 }
 
@@ -137,7 +137,13 @@ export async function measureShell(page: Page): Promise<ShellMeasure> {
       insetTop,
       insetBottom,
       h1Top: h1 ? h1.getBoundingClientRect().top : null,
-      nav: nav ? { paddingBottom: parseFloat(getComputedStyle(nav).paddingBottom), bottom: nav.getBoundingClientRect().bottom } : null,
+      nav: nav
+        ? {
+            paddingBottom: parseFloat(getComputedStyle(nav).paddingBottom),
+            bottom: nav.getBoundingClientRect().bottom,
+            side: nav.getBoundingClientRect().height > window.innerHeight / 2,
+          }
+        : null,
       innerHeight: window.innerHeight,
     };
   });
