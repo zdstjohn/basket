@@ -27,12 +27,7 @@ export async function POST(req: Request) {
     const draft =
       body.data.mode === 'option'
         ? await draftFromOption(body.data.option, people, { onUsage, meter })
-        : await draftFromText(body.data.value, people, {
-            onUsage,
-            meter,
-            gate,
-            source: household.recipe_source === 'spoonacular' ? 'spoonacular' : 'sites',
-          });
+        : await draftFromText(body.data.value, people, { onUsage, meter, gate });
     return NextResponse.json(draft);
   } catch (e) {
     if (e instanceof ImportError) return NextResponse.json({ error: e.code }, { status: 422 });

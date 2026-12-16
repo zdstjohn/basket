@@ -8,7 +8,7 @@ import { fetchRecipePage } from '@/lib/recipes/import-url';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
 import { isSpoonacularUrl } from '@/lib/recipes/url';
 import { searchRecipes } from '@/lib/recipes/search';
-import type { RecipeOption, RecipeSource, SearchMeter } from '@/lib/recipes/search/provider';
+import type { RecipeOption, SearchMeter } from '@/lib/recipes/search/provider';
 import { generateStructured, UnreadableError, type UsageReport } from './provider';
 import {
   LinesResultSchema, RecipeDraftSchema, TextRecipeNoStepsSchema, TextRecipeSchema, VegSwapResultSchema, type RecipeDraft,
@@ -30,8 +30,6 @@ export interface DraftOptions {
   onUsage?: (e: UsageEvent) => void;
   /** Counts the Brave requests the photo lookup sends; the caller bills them. */
   meter?: SearchMeter;
-  /** Source for the photo lookup in draftFromText; defaults to the big sites. */
-  source?: RecipeSource;
   /**
    * The spend guard for a second paid call (the pasted-text retry without steps). The route passes one that
    * takes the same hold as the first call. Without it there is no retry.
@@ -292,9 +290,8 @@ export async function draftFromText(
   }
 
   if (!draft.photo) {
-    const source = opts.source ?? 'sites';
     try {
-      const found = await searchRecipes(draft.name, source, opts.meter);
+      const found = await searchRecipes(draft.name, opts.meter);
       const first = found.options[0];
       if (first) draft.photo = { url: first.image, credit: first.site, creditUrl: first.url };
     } catch {

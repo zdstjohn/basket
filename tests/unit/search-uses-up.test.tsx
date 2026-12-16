@@ -35,11 +35,11 @@ afterEach(() => {
 });
 
 async function search(useUp: string[], ingredients: string[]) {
-  searchRecipes.mockResolvedValue({ options: [option(ingredients)], source: "sites", fellBack: false, toppedUp: false });
+  searchRecipes.mockResolvedValue({ options: [option(ingredients)] });
   await act(async () =>
     root.render(
       <SearchTab
-        query="stew" onQuery={() => {}} source="sites" onSource={() => {}} hideResults={false} week={null} people={[]}
+        query="stew" onQuery={() => {}} hideResults={false} week={null} people={[]}
         made={new Map()} useUp={useUp} onNeedWeek={() => {}} picking={false} onPick={() => {}} onSearchStart={() => {}}
         onDishPhoto={() => {}}
       />,
@@ -74,11 +74,11 @@ describe("search card: On sale line", () => {
   });
 
   async function searchWith(sales: Sale[], ingredients: string[], people: Person[] = []) {
-    searchRecipes.mockResolvedValue({ options: [option(ingredients)], source: "sites", fellBack: false, toppedUp: false });
+    searchRecipes.mockResolvedValue({ options: [option(ingredients)] });
     await act(async () =>
       root.render(
         <SearchTab
-          query="stew" onQuery={() => {}} source="sites" onSource={() => {}} hideResults={false} week={null} people={people}
+          query="stew" onQuery={() => {}} hideResults={false} week={null} people={people}
           made={new Map()} useUp={[]} sales={sales} onNeedWeek={() => {}} picking={false} onPick={() => {}}
           onSearchStart={() => {}} onDishPhoto={() => {}}
         />,

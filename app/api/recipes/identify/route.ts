@@ -5,7 +5,6 @@ import { IdentifyBodySchema } from '@/lib/ai/schemas';
 import { newMeter, recordSearchCalls } from '@/lib/ai/billing';
 import { holdCents, recordUsage } from '@/lib/ai/usage';
 import { isResponse, readJson, requireHousehold, takeGate } from '@/lib/api/household-context';
-import { updateHousehold } from '@/lib/db/queries/household';
 import { searchRecipes } from '@/lib/recipes/search';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
 
@@ -36,7 +35,7 @@ export async function POST(req: Request) {
   const ctx = await requireHousehold();
   if (isResponse(ctx)) return ctx;
   if (!body.success) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
-  const { image, source } = body.data;
+  const { image } = body.data;
   const { sb, household } = ctx;
 
   if (decodedLength(image) > MAX_IMAGE_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 413 });
@@ -47,20 +46,17 @@ export async function POST(req: Request) {
 
   const usages: UsageReport[] = [];
   const meter = newMeter();
-  let searches = 0;
   try {
     const guess = await identifyDish({ base64: image, mediaType }, { onUsage: (u) => void usages.push(u) });
     if (!guess.isFood || !guess.searchQuery.trim()) {
       return NextResponse.json({ guess: { ...guess, isFood: false }, options: [] });
     }
     const query = guess.searchQuery.trim();
-    let found = await searchRecipes(query, source, meter);
-    searches++;
+    let found = await searchRecipes(query, meter);
     // A long query can find nothing: try once more with just its first three words.
     const shorter = query.split(/\s+/).slice(0, 3).join(' ');
     if (found.options.length === 0 && shorter !== query) {
-      found = await searchRecipes(shorter, source, meter);
-      searches++;
+      found = await searchRecipes(shorter, meter);
     }
     return NextResponse.json({ guess, ...found });
   } catch (e) {
@@ -78,7 +74,6 @@ export async function POST(req: Request) {
       }
       // Bill each paid search request that was sent (Brave, Spoonacular), even when the search then failed.
       await recordSearchCalls(sb, household.id, meter);
-      if (searches > 0 && household.recipe_source !== source) await updateHousehold(sb, household.id, { recipe_source: source });
     } catch (e) {
       console.error('identify bookkeeping failed', e instanceof Error ? e.message : 'unknown');
     }

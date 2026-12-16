@@ -33,9 +33,9 @@ const bytes = (head: number[], extra = '') => Buffer.concat([Buffer.from(head), 
 const JPEG = [0xff, 0xd8, 0xff];
 
 /** A search that made one Brave call (it counts on the meter the route passes) and found `options`. */
-const braveFound = (options: unknown[]) => async (_q: string, source: string, meter?: { braveCalls: number }) => {
-  if (source === 'sites' && meter) meter.braveCalls++;
-  return { options, source, fellBack: false, toppedUp: false };
+const braveFound = (options: unknown[]) => async (_q: string, meter?: { braveCalls: number }) => {
+  if (meter) meter.braveCalls++;
+  return { options };
 };
 
 const req = (body: unknown) =>
@@ -80,7 +80,7 @@ describe('POST /api/recipes/identify', () => {
   });
 
   it('a search that fails after Brave answered is still recorded', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { braveCalls: number }) => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { braveCalls: number }) => {
       if (meter) meter.braveCalls += 2;
       throw new SourceLimitError();
     });
@@ -136,23 +136,24 @@ describe('POST /api/recipes/identify', () => {
     expect(identifyDish).toHaveBeenCalledWith(expect.objectContaining({ mediaType: 'image/webp' }), expect.anything());
   });
 
-  it('food: searches with the guess query and the given source, and records usage', async () => {
+  it('food: searches the one pool with the guess query, and records usage', async () => {
     const res = await POST(req({ image: food, source: 'sites' }));
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.guess).toMatchObject({ isFood: true, dish: 'Chicken tacos' });
     expect(json.options).toHaveLength(1);
-    expect(json).toMatchObject({ source: 'sites', fellBack: false, toppedUp: false });
-    expect(searchRecipes).toHaveBeenCalledWith('chicken tacos', 'sites', expect.anything());
+    expect(searchRecipes).toHaveBeenCalledWith('chicken tacos', expect.anything());
     expect(recordUsage).toHaveBeenCalledWith(expect.anything(), 'h1', 'identify', 'fake', expect.objectContaining({ inputTokens: expect.any(Number) }));
     expect(recordUsage).toHaveBeenCalledWith(expect.anything(), 'h1', 'search', 'brave', { inputTokens: 0, outputTokens: 0 });
   });
 
-  it('does not record a Brave search for Spoonacular, and passes the source on', async () => {
-    searchRecipes.mockResolvedValue({ options: [], source: 'spoonacular', fellBack: false, toppedUp: false });
-    await POST(req({ image: food, source: 'spoonacular' }));
-    expect(searchRecipes).toHaveBeenCalledWith('chicken tacos', 'spoonacular', expect.anything());
-    expect(recordUsage).not.toHaveBeenCalledWith(expect.anything(), 'h1', 'search', expect.anything(), expect.anything());
+  it('searches the one pool whatever source an older tab sends, or none, and never saves a source', async () => {
+    for (const body of [{ image: food, source: 'spoonacular' }, { image: food }]) {
+      searchRecipes.mockClear();
+      expect((await POST(req(body))).status).toBe(200);
+      expect(searchRecipes).toHaveBeenCalledWith('chicken tacos', expect.anything());
+    }
+    expect(updateHousehold).not.toHaveBeenCalled();
   });
 
   it('not food: 200 with a guess, no options and no search', async () => {
@@ -189,13 +190,13 @@ describe('POST /api/recipes/identify', () => {
     searchRecipes.mockImplementationOnce(braveFound([])).mockImplementationOnce(braveFound([option]));
     const res = await POST(req({ image: food, source: 'sites' }));
     expect((await res.json()).options).toHaveLength(1);
-    expect(searchRecipes).toHaveBeenNthCalledWith(1, 'teriyaki salmon brown rice spinach bowl', 'sites', expect.anything());
-    expect(searchRecipes).toHaveBeenNthCalledWith(2, 'teriyaki salmon brown', 'sites', expect.anything());
+    expect(searchRecipes).toHaveBeenNthCalledWith(1, 'teriyaki salmon brown rice spinach bowl', expect.anything());
+    expect(searchRecipes).toHaveBeenNthCalledWith(2, 'teriyaki salmon brown', expect.anything());
     expect(recordUsage.mock.calls.filter((c) => c[2] === 'search')).toHaveLength(2);
   });
 
   it('does not retry when the query is already three words or fewer, or when results exist', async () => {
-    searchRecipes.mockResolvedValue({ options: [], source: 'sites', fellBack: false, toppedUp: false });
+    searchRecipes.mockResolvedValue({ options: [] });
     await POST(req({ image: food, source: 'sites' })); // "chicken tacos"
     expect(searchRecipes).toHaveBeenCalledTimes(1);
   });

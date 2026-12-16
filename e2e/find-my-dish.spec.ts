@@ -77,7 +77,7 @@ test("find my dish: not a dish, a low-confidence guess, and the monthly limit", 
   const answer = (guess: object) => (route: import("@playwright/test").Route) =>
     route.fulfill({
       contentType: "application/json",
-      body: JSON.stringify({ guess, options: [], source: "sites", fellBack: false, toppedUp: false }),
+      body: JSON.stringify({ guess, options: [] }),
     });
 
   await page.route("**/api/recipes/identify", answer({ isFood: false, dish: "", searchQuery: "", keyIngredients: [], confidence: "low" }));

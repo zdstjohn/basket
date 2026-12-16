@@ -6,14 +6,13 @@ import { isBlockedHost, siteForHost } from '../sites';
 import { sortByLoved } from './loved';
 import { clampOption } from './clamp';
 import { fakeSiteOptions } from './fake';
-import { getWebSearch, type RecipeOption, type RecipeSource, type SearchMeter } from './provider';
-import { searchSpoonacular } from './spoonacular';
+import { getWebSearch, type RecipeOption, type SearchMeter } from './provider';
+import { searchSpoonacularPage, SPOON_PER_PAGE } from './spoonacular';
 
 export type { RecipeOption, RecipeSource } from './provider';
 
 const MAX_OPTIONS = 12;
 const MAX_FETCHES = 20;
-const TOP_UP_BELOW = 4;
 const PAGE_TIMEOUT_MS = 6000;
 /** Fewer recipes than this from the first page of web results: read the next page too. */
 const SEARCH_AGAIN_BELOW = 6;
@@ -141,45 +140,55 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
 
 export interface SearchResult {
   options: RecipeOption[];
-  source: RecipeSource;
-  /** Sites found nothing, so these are all Spoonacular's. */
-  fellBack: boolean;
-  /** Sites found a few; Spoonacular's fill the rest. */
-  toppedUp: boolean;
-  /** The web has more results: "Show more" can ask for the next page. */
+  /** The web or Spoonacular has more: "Show more" can ask for the next page. */
   more?: boolean;
   /** Why pages gave no card, "host: reason" → count (logged by the route; holds no query and nothing personal). */
   drops?: Record<string, number>;
 }
 
-async function searchUnsorted(query: string, source: RecipeSource = 'sites', meter?: SearchMeter, page = 0): Promise<SearchResult> {
-  if (source === 'spoonacular') {
-    return { options: await searchSpoonacular(query, meter), source, fellBack: false, toppedUp: false };
-  }
-  const report: SearchReport = { more: false, drops: {} };
-  const options = await searchSites(query, meter, page, report);
-  const seen = { more: report.more, drops: report.drops };
-  // Spoonacular only ever fills in on the first page: "Show more" is the web's next results.
-  if (page > 0 || options.length >= TOP_UP_BELOW || !process.env.SPOONACULAR_API_KEY) {
-    return { options, source, fellBack: false, toppedUp: false, ...seen };
-  }
-  if (options.length === 0) {
-    return { options: await searchSpoonacular(query, meter), source: 'spoonacular', fellBack: true, toppedUp: false, drops: seen.drops };
-  }
+/**
+ * The address a recipe page is known by, so one page found by both the web and Spoonacular shows once: no www,
+ * no trailing slash, no query or fragment, lower-case host.
+ */
+export function recipeKey(url: string): string {
   try {
-    const have = new Set(options.map((o) => o.url));
-    const extra = (await searchSpoonacular(query, meter)).filter((o) => !have.has(o.url));
-    return { options: [...options, ...extra].slice(0, MAX_OPTIONS), source, fellBack: false, toppedUp: extra.length > 0, ...seen };
+    const u = new URL(url);
+    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}`;
   } catch {
-    return { options, source, fellBack: false, toppedUp: false, ...seen };
+    return url;
   }
 }
 
-/** Searches, then puts the most loved recipes first (both sources, both screens). */
-export async function searchRecipes(
-  query: string, source: RecipeSource = 'sites', meter?: SearchMeter, page = 0,
-): Promise<SearchResult> {
-  const result = await searchUnsorted(query, source, meter, page);
+/**
+ * One pool (owner asked Dec 15): every search asks the web and Spoonacular together and ranks all of it as one list.
+ * Page `page` is the web's page and Spoonacular's next 8. Either one failing leaves the other's results; only both
+ * failing fails the search, with the web's error. A Spoonacular key that is unset leaves the web alone.
+ */
+async function searchPool(query: string, meter?: SearchMeter, page = 0): Promise<SearchResult> {
+  const report: SearchReport = { more: false, drops: {} };
+  const useSpoon = !!process.env.SPOONACULAR_API_KEY || fakeOn('RECIPE_SEARCH_FAKE');
+  const [web, spoon] = await Promise.allSettled([
+    searchSites(query, meter, page, report),
+    useSpoon ? searchSpoonacularPage(query, meter, page * SPOON_PER_PAGE) : Promise.resolve({ options: [], more: false }),
+  ]);
+  if (web.status === 'rejected' && (spoon.status === 'rejected' || !useSpoon)) throw web.reason;
+  const fromWeb = web.status === 'fulfilled' ? web.value : [];
+  const fromSpoon = spoon.status === 'fulfilled' ? spoon.value.options : [];
+  const seen = new Set<string>();
+  const options: RecipeOption[] = [];
+  for (const o of [...fromWeb, ...fromSpoon]) {
+    const key = recipeKey(o.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push(o);
+  }
+  const more = (web.status === 'fulfilled' && report.more) || (spoon.status === 'fulfilled' && spoon.value.more);
+  return { options, more, drops: report.drops };
+}
+
+/** Searches the one pool, then puts the most loved recipes first (both screens). */
+export async function searchRecipes(query: string, meter?: SearchMeter, page = 0): Promise<SearchResult> {
+  const result = await searchPool(query, meter, page);
   // The trusted sites and Spoonacular first, most loved first; then the open web, most loved first.
   const isOpen = (o: RecipeOption) => {
     if (o.source !== 'sites') return false;

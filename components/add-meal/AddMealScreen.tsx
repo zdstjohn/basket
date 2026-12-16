@@ -15,7 +15,7 @@ import { listUseUp } from "@/lib/db/queries/use-up";
 import { busyDays, cleanDays } from "@/lib/domain/busy";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { createBrowserClient } from "@/lib/db/client";
-import { updateHousehold, listPeople } from "@/lib/db/queries/household";
+import { listPeople } from "@/lib/db/queries/household";
 import { listAlwaysHave } from "@/lib/db/queries/list";
 import { AllergySwapError, getMeals, listMealsBySource, saveMeal, setMealPhoto } from "@/lib/db/queries/meals";
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
@@ -36,7 +36,7 @@ import { morph } from "@/lib/motion/view-transition";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
-import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
+import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner } from "@/components/ui/states";
@@ -84,7 +84,6 @@ export function AddMealScreen({
     [salesState, salesCurrent, saleList],
   );
   const [paste, setPaste] = useState("");
-  const [source, setSource] = useState<RecipeSource>(household.recipe_source === "spoonacular" ? "spoonacular" : "sites");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
   // The ingredient editor on the recipe page is open: nothing can be added until Done keeps (or Cancel drops) its rows.
   const [editing, setEditing] = useState(false);
@@ -295,11 +294,6 @@ export function AddMealScreen({
     setUseDishPhoto(true);
   }
 
-  function changeSource(next: RecipeSource) {
-    setSource(next);
-    void updateHousehold(sb, household.id, { recipe_source: next }).catch(() => {});
-  }
-
   function startOver() {
     readToken.current += 1;
     setPending(null);
@@ -461,8 +455,6 @@ export function AddMealScreen({
           <SearchTab
             query={query}
             onQuery={setQuery}
-            source={source}
-            onSource={changeSource}
             hideResults={!!draft || !!pending}
             week={week}
             people={people}

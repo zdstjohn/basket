@@ -18,7 +18,7 @@ test("Show more adds the next page of recipes, then goes when there are no more"
     asked.push(body.page ?? 0);
     const first = (body.page ?? 0) === 0;
     await route.fulfill({
-      json: { options: first ? cards(1, 12) : cards(13, 3), source: "sites", fellBack: false, toppedUp: false, more: first },
+      json: { options: first ? cards(1, 12) : cards(13, 3), more: first },
     });
   });
   await createHousehold(page, "search-more");

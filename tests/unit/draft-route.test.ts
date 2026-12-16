@@ -82,7 +82,7 @@ describe('POST /api/meals/draft', () => {
   });
 
   it('records every Brave call the photo lookup made, even if the lookup then failed', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { braveCalls: number }) => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { braveCalls: number }) => {
       if (meter) meter.braveCalls += 2;
       throw new SourceLimitError();
     });
@@ -166,7 +166,7 @@ describe('draftFromOption / draftFromText', () => {
       source: 'sites', fellBack: false,
     });
     const d = await draftFromText('Chicken tacos\n1 lb chicken thighs\n12 corn tortillas', familyOfFive);
-    expect(searchRecipes).toHaveBeenCalledWith('Chicken tacos', expect.anything(), undefined);
+    expect(searchRecipes).toHaveBeenCalledWith('Chicken tacos', undefined);
     expect(d.photo).toEqual({ url: 'https://images.example.test/found.jpg', credit: 'Delish', creditUrl: 'https://delish.com/t' });
   });
 
@@ -224,7 +224,7 @@ describe('POST /api/recipes/search', () => {
   });
 
   it('a Brave fallback that made two calls records two searches', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { braveCalls: number }) => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { braveCalls: number }) => {
       if (meter) meter.braveCalls += 2;
       return { options: [option], source: 'sites', fellBack: false };
     });
@@ -233,7 +233,7 @@ describe('POST /api/recipes/search', () => {
   });
 
   it('a search that fails after Brave answered still records it', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { braveCalls: number }) => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { braveCalls: number }) => {
       if (meter) meter.braveCalls += 1;
       throw new SourceLimitError();
     });
@@ -252,8 +252,8 @@ describe('POST /api/recipes/search', () => {
     expect(searchRecipes).not.toHaveBeenCalled();
   });
 
-  it('200 with options; records a search for sites; saves a changed source only', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { braveCalls: number }) => {
+  it('200 with options; records the search; never saves a source, whatever an older tab sends', async () => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { braveCalls: number }) => {
       if (meter) meter.braveCalls += 1;
       return { options: [option], source: 'sites', fellBack: false };
     });
@@ -261,13 +261,12 @@ describe('POST /api/recipes/search', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).options).toHaveLength(1);
     expect(recordUsage).toHaveBeenCalledWith(expect.anything(), 'h1', 'search', expect.any(String), { inputTokens: 0, outputTokens: 0 });
-    expect(updateHousehold).not.toHaveBeenCalled();
+    expect(searchRecipes).toHaveBeenLastCalledWith('tacos', expect.anything(), 0);
 
-    searchRecipes.mockResolvedValue({ options: [option], source: 'spoonacular', fellBack: false });
-    recordUsage.mockClear();
     await searchPost(req({ query: 'tacos', source: 'spoonacular' }));
-    expect(recordUsage).not.toHaveBeenCalled();
-    expect(updateHousehold).toHaveBeenCalledWith(expect.anything(), 'h1', { recipe_source: 'spoonacular' });
+    await searchPost(req({ query: 'tacos' }));
+    expect(searchRecipes).toHaveBeenLastCalledWith('tacos', expect.anything(), 0);
+    expect(updateHousehold).not.toHaveBeenCalled();
   });
 
   it('429 source_limit when Spoonacular is out of points', async () => {
@@ -284,7 +283,7 @@ describe('POST /api/recipes/search', () => {
   });
 
   it('records each Spoonacular request as a search, so strangers cannot search it for free', async () => {
-    searchRecipes.mockImplementation(async (_q: string, _s: string, meter?: { spoonacularCalls: number }) => {
+    searchRecipes.mockImplementation(async (_q: string, meter?: { spoonacularCalls: number }) => {
       if (meter) meter.spoonacularCalls += 2;
       return { options: [option], source: 'spoonacular', fellBack: false };
     });

@@ -4,7 +4,7 @@ import { createHousehold, joinAsPartner } from "./helpers/household";
 import { FOOD_JPG, routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { tacos } from "../lib/fixtures/tacos";
-import { addFavoriteToDay, addFromSearch as plan, chooseSource, readWeekBudget, seedDinnerOnDay, weekBudget } from "./helpers/flows-a";
+import { addFavoriteToDay, addFromSearch as plan, readWeekBudget, seedDinnerOnDay, weekBudget } from "./helpers/flows-a";
 import { pinToday } from "./helpers/clock";
 import { openItemSheet, openList, setBudget } from "./helpers/flows-b";
 import { getOrCreateWeek, setWeekMeal } from "../lib/db/queries/weeks";
@@ -58,7 +58,6 @@ test("this week: add a search result to Thursday, with a photo and a swap", asyn
   await expect(page).toHaveURL(/\/week\/add\?day=thu&slot=dinner$/);
   await expect(page.getByRole("heading", { name: "Thursday dinner" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Search" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Looking on: Big sites" })).toBeVisible();
 
   await searchFor(page, "tacos");
   const cards = page.getByTestId("result-card");
@@ -76,7 +75,6 @@ test("this week: add a search result to Thursday, with a photo and a swap", asyn
   await expect(page.getByRole("button", { name: "Chicken tacos · Allrecipes, Most loved, ★ 4.7 · 1,203 ratings · 30 min" })).toBeVisible();
   await expect(cards.nth(1)).not.toContainText("Most loved");
   await expect(cards.nth(1)).toContainText("♥ 340 likes · 30 min");
-  await expect(page.getByText("Only a few on the big sites, so here are some from Spoonacular too.")).toBeVisible();
   await page.screenshot({ path: `${shots}/search.png`, fullPage: true });
 
   await page.getByRole("button", { name: "Chicken tacos · Allrecipes" }).click();
@@ -138,41 +136,27 @@ test("budget: the week says what is left, into the wiggle room or past it, with 
   await says(dollars - 2, "past the wiggle room", /\$\d[\d.]* past the wiggle room/);
 });
 
-test("sources: the toggle, the Spoonacular footer, the fallback note and the limit message", async ({ page }) => {
+test("one pool: no source switch, the sites and Spoonacular together, the Spoonacular footer and the empty message", async ({ page }) => {
   await createHousehold(page);
   await page.goto("/week/add?day=mon&slot=dinner");
+  // Search is one pool (owner asked Dec 15): there is nothing to choose.
+  await expect(page.getByRole("button", { name: /Looking on/ })).toHaveCount(0);
 
-  await chooseSource(page, "Spoonacular");
   await searchFor(page, "tacos");
-  await expect(page.getByTestId("result-card").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Recipes from Spoonacular" })).toHaveAttribute(
-    "href",
-    "https://spoonacular.com",
-  );
+  const sites = page.getByTestId("result-site");
+  await expect(sites.first()).toBeVisible();
+  // The big sites' tacos and Spoonacular's sit in one list, with no note about where they came from.
+  await expect(page.getByTestId("result-card").filter({ hasText: "Allrecipes" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Recipes from Spoonacular" })).toHaveAttribute("href", "https://spoonacular.com");
+  await expect(page.getByText(/so here.s Spoonacular|here are some from Spoonacular/)).toHaveCount(0);
 
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Looking on: Spoonacular" })).toBeVisible();
-
-  await chooseSource(page, "Big sites");
+  // A dish only Spoonacular knows comes up from the same search box.
   await searchFor(page, "lasagna");
-  await expect(page.getByText("Nothing on the big sites, so here’s Spoonacular.")).toBeVisible();
-  await expect(page.getByTestId("result-card").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Recipes from Spoonacular" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Easy lasagna · Spoonacular/ })).toBeVisible();
 
-  // The big sites have nothing, so Spoonacular is tried too; the empty answer names the source that was last searched.
   await searchFor(page, "zzzz nothing");
-  await expect(
-    page.getByText("No recipes found on Spoonacular. Try other words, or paste a recipe."),
-  ).toBeVisible();
+  await expect(page.getByText("No recipes found. Try other words, or paste a recipe.")).toBeVisible();
 
-  await page.route("**/api/recipes/search", (route) =>
-    route.fulfill({ status: 429, contentType: "application/json", body: '{"error":"source_limit"}' }),
-  );
-  await chooseSource(page, "Spoonacular");
-  await searchFor(page, "tacos");
-  await expect(page.getByText("Spoonacular’s daily limit is used up. Big sites still works.")).toBeVisible();
-
-  await page.unroute("**/api/recipes/search");
   await page.route("**/api/recipes/search", (route) =>
     route.fulfill({ status: 402, contentType: "application/json", body: '{"error":"cap_reached"}' }),
   );
@@ -507,13 +491,6 @@ test("one tab row, one sort control", async ({ page }) => {
   const groups = page.getByRole("radiogroup");
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toHaveAccessibleName("Order results by");
-
-  // The source choice lives in a sheet, and reads on the screen as one line.
-  await page.getByRole("button", { name: /Looking on/ }).click();
-  const sheet = page.getByRole("dialog", { name: "Where to look" });
-  await expect(sheet.getByRole("radiogroup", { name: "Where to look" })).toBeVisible();
-  await expect(sheet.getByText("Recipe sites we trust")).toBeVisible();
-  await expect(sheet.getByText("A recipe database")).toBeVisible();
 });
 
 /** Where an element is on the page, as a plain box. */

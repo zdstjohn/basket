@@ -3,7 +3,6 @@
 import { useRef } from "react";
 import { resizeForUpload } from "@/lib/photos/upload";
 import type { DishGuess } from "@/lib/ai/schemas";
-import type { RecipeSource } from "@/lib/recipes/search/provider";
 import { Camera } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { ghostButton } from "@/lib/ui";
@@ -30,7 +29,6 @@ function toBase64(blob: Blob): Promise<string> {
 /** Shrinks the photo in the browser, then asks for the dish. `onThumb` gets the small photo as soon as it exists. */
 export async function lookUpDish(
   file: File,
-  source: RecipeSource,
   onThumb: (blob: Blob, url: string) => void,
 ): Promise<{ blob: Blob; result: IdentifyResult }> {
   let blob: Blob;
@@ -43,7 +41,7 @@ export async function lookUpDish(
   }
   onThumb(blob, URL.createObjectURL(blob));
   try {
-    return { blob, result: await identifyDish(b64, source) };
+    return { blob, result: await identifyDish(b64) };
   } catch (e) {
     if (e instanceof ApiFailure && e.kind === "unreadable") {
       throw new Error("We couldn’t tell what that is. Try another photo.");

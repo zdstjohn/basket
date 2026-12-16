@@ -2,17 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Clock, Info, Search } from "lucide-react";
-import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
-import { RadioRows } from "@/components/ui/RadioRows";
 import { EmptyState, ErrorBanner, Loading, SkeletonLines, SkeletonTile } from "@/components/ui/states";
 import { cardFlagText, cardLines, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import type { Flag } from "@/lib/domain/flags";
 import type { Person } from "@/lib/domain/types";
-import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
+import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { isMostLoved, ratingLine } from "@/lib/recipes/search/loved";
 import { linesOf, sharesLine, sortByOverlap } from "@/lib/recipes/search/overlap";
 import type { Sale } from "@/lib/domain/sales";
@@ -29,11 +27,6 @@ import { ApiFailure, messageFor, searchRecipes, type SearchResult } from "./api"
 import { Button } from "@/components/ui/Button";
 import { loadSort, saveSort, SortControl, type SortMode } from "./SortControl";
 import { DishCard, FindMyDishButton, lookUpDish, type DishState } from "./FindMyDish";
-
-const SOURCES: { id: RecipeSource; label: string; detail: string }[] = [
-  { id: "sites", label: "Big sites", detail: "Recipe sites we trust" },
-  { id: "spoonacular", label: "Spoonacular", detail: "A recipe database" },
-];
 
 function metaParts(o: RecipeOption, first: boolean) {
   const rating = ratingLine(o);
@@ -94,30 +87,10 @@ function MetaLine({
 }
 
 /** The two sources as rows; choosing one closes the sheet. */
-function SourceChoice({ source, onChoose }: { source: RecipeSource; onChoose: (s: RecipeSource) => void }) {
-  const close = useSheetClose();
-  return (
-    <div className="bk-gutter pb-4">
-      <RadioRows
-        label="Where to look"
-        name="recipe-source"
-        options={SOURCES.map((s) => ({ value: s.id, label: s.label, detail: s.detail }))}
-        value={source}
-        onChange={(next) => {
-          onChoose(next);
-          close();
-        }}
-      />
-    </div>
-  );
-}
-
-/** Search the big recipe sites or Spoonacular, then pick a card. */
+/** Search the one pool (the recipe sites and Spoonacular, ranked together), then pick a card. */
 export function SearchTab({
   query,
   onQuery,
-  source,
-  onSource,
   hideResults,
   week,
   people,
@@ -134,8 +107,6 @@ export function SearchTab({
 }: {
   query: string;
   onQuery: (q: string) => void;
-  source: RecipeSource;
-  onSource: (s: RecipeSource) => void;
   hideResults: boolean;
   /** Foods on this week's list from the other planned meals; null until known. */
   week: { foods: string[]; otherMeals: number } | null;
@@ -167,7 +138,6 @@ export function SearchTab({
   const [more, setMore] = useState<{ query: string; page: number; loading: boolean; failed: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ message: string; guard: boolean } | null>(null);
-  const [choosing, setChoosing] = useState(false);
   const [dish, setDish] = useState<DishState | null>(null);
   const [sort, setSort] = useState<SortMode>(loadSort);
   const thumbUrl = useRef<string | null>(null);
@@ -188,7 +158,7 @@ export function SearchTab({
     setLoading(true);
     setDish({ phase: "looking", url: "" });
     try {
-      const { blob, result: found } = await lookUpDish(file, source, (_blob, url) => {
+      const { blob, result: found } = await lookUpDish(file, (_blob, url) => {
         if (thumbUrl.current) URL.revokeObjectURL(thumbUrl.current);
         thumbUrl.current = url;
         setDish({ phase: "looking", url });
@@ -199,12 +169,7 @@ export function SearchTab({
         return;
       }
       onQuery(found.guess.searchQuery);
-      setResult({
-        options: found.options,
-        source: found.source ?? source,
-        fellBack: !!found.fellBack,
-        toppedUp: !!found.toppedUp,
-      });
+      setResult({ options: found.options });
       onDishPhoto(blob);
       setDish({ phase: "found", url, guess: found.guess });
     } catch (e) {
@@ -214,16 +179,16 @@ export function SearchTab({
     }
   }
 
-  async function run(q: string, src: RecipeSource) {
+  async function run(q: string) {
     if (!q.trim()) return;
     setDish((d) => (d?.phase === "found" ? d : null));
     onSearchStart();
     setLoading(true);
     setError(null);
     try {
-      const first = await searchRecipes(q.trim(), src);
+      const first = await searchRecipes(q.trim());
       setResult(first);
-      setMore(first.more && first.source === "sites" ? { query: q.trim(), page: 0, loading: false, failed: false } : null);
+      setMore(first.more ? { query: q.trim(), page: 0, loading: false, failed: false } : null);
     } catch (e) {
       setResult(null);
       // The spend guard's answers are notices, not faults: no retry beside them.
@@ -238,7 +203,7 @@ export function SearchTab({
     const next = more.page + 1;
     setMore({ ...more, loading: true, failed: false });
     try {
-      const got = await searchRecipes(more.query, "sites", next);
+      const got = await searchRecipes(more.query, next);
       setResult((r) => {
         if (!r) return r;
         const have = new Set(r.options.map((o) => o.url));
@@ -273,8 +238,6 @@ export function SearchTab({
   const options = found;
   const showsSpoonacular = options.some((o) => o.source === "spoonacular");
 
-  const sourceLabel = SOURCES.find((x) => x.id === source)?.label ?? "Big sites";
-  const searched = result?.source === "spoonacular" ? "Spoonacular" : "our sites";
 
   return (
     <div>
@@ -282,7 +245,7 @@ export function SearchTab({
         className="bk-gutter mt-3 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(query, source);
+          void run(query);
         }}
       >
         <TextField
@@ -300,26 +263,7 @@ export function SearchTab({
           </button>
           <FindMyDishButton busy={loading} onFile={(f) => void findDish(f)} />
         </div>
-        <div>
-          <button type="button" aria-haspopup="dialog" onClick={() => setChoosing(true)} className={quietLink}>
-            Looking on: {sourceLabel}
-            <Icon icon={ChevronRight} size={18} />
-          </button>
-        </div>
       </form>
-
-      {choosing && (
-        <Sheet label="Where to look" title="Where to look" onClose={() => setChoosing(false)}>
-          <SourceChoice
-            source={source}
-            onChoose={(next) => {
-              if (source === next) return;
-              onSource(next);
-              if (query.trim() && (result || error)) void run(query, next);
-            }}
-          />
-        </Sheet>
-      )}
 
       {!hideResults && dish && (
         <DishCard
@@ -355,19 +299,15 @@ export function SearchTab({
                 {error.message}
               </Banner>
             ) : (
-              <ErrorBanner message={error.message} actionLabel="Try again" onAction={() => void run(query, source)} />
+              <ErrorBanner message={error.message} actionLabel="Try again" onAction={() => void run(query)} />
             ))}
           {!loading && !result && !error && !dish && !query.trim() && (
             <EmptyState sentence="Search for a dinner, paste a recipe, or pick a favorite." />
           )}
           {!loading && result && (
             <>
-              {result.fellBack && <p className="mb-2 text-small text-ink-soft">Nothing on the big sites, so here’s Spoonacular.</p>}
-              {result.toppedUp && (
-                <p className="mb-2 text-small text-ink-soft">Only a few on the big sites, so here are some from Spoonacular too.</p>
-              )}
               {options.length === 0 ? (
-                <p className="text-body text-ink">No recipes found on {searched}. Try other words, or paste a recipe.</p>
+                <p className="text-body text-ink">No recipes found. Try other words, or paste a recipe.</p>
               ) : (
                 <>
                   <SortControl

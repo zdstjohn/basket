@@ -125,7 +125,8 @@ export const RecipeOptionSchema = z.object({
 
 export const SearchBodySchema = z.object({
   query: z.string().trim().min(1).max(120),
-  source: z.enum(['sites', 'spoonacular']),
+  /** Ignored: search is one pool now. Older open tabs still send it. */
+  source: z.enum(['sites', 'spoonacular']).optional(),
   /** "Show more": 0 is the first search, up to 4 more. */
   page: z.number().int().min(0).max(4).default(0),
 });
@@ -188,8 +189,9 @@ export const DishGuessSchema = z.object({
 });
 export type DishGuess = z.infer<typeof DishGuessSchema>;
 
-/** A photo (base64 JPEG, PNG or WebP; size and type are checked by the route) and where to look. */
+/** A photo (base64 JPEG, PNG or WebP; size and type are checked by the route). */
 export const IdentifyBodySchema = z.object({
   image: z.string().min(1),
-  source: z.enum(['sites', 'spoonacular']),
+  /** Ignored: search is one pool now. Older open tabs still send it. */
+  source: z.enum(['sites', 'spoonacular']).optional(),
 });

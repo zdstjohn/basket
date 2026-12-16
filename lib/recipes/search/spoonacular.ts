@@ -84,13 +84,25 @@ function toOption(r: SpoonResult): RecipeOption | null {
   };
 }
 
-export async function searchSpoonacular(query: string, meter?: SearchMeter): Promise<RecipeOption[]> {
-  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeSpoonacular(query);
+/** Results asked of Spoonacular per search page. */
+export const SPOON_PER_PAGE = 8;
+
+/** Spoonacular's recipes for a query. `offset` skips the ones earlier pages showed ("Show more"). */
+export async function searchSpoonacular(query: string, meter?: SearchMeter, offset = 0): Promise<RecipeOption[]> {
+  return (await searchSpoonacularPage(query, meter, offset)).options;
+}
+
+/** One page of Spoonacular's recipes, and whether it has more past this page. */
+export async function searchSpoonacularPage(
+  query: string, meter?: SearchMeter, offset = 0,
+): Promise<{ options: RecipeOption[]; more: boolean }> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return { options: offset === 0 ? await fakeSpoonacular(query) : [], more: false };
   const key = process.env.SPOONACULAR_API_KEY;
   if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
   const url = new URL('https://api.spoonacular.com/recipes/complexSearch');
   url.searchParams.set('query', query);
-  url.searchParams.set('number', '8');
+  url.searchParams.set('number', String(SPOON_PER_PAGE));
+  if (offset > 0) url.searchParams.set('offset', String(offset));
   url.searchParams.set('addRecipeInformation', 'true');
   url.searchParams.set('fillIngredients', 'true');
   if (meter) meter.spoonacularCalls++; // counted when sent, like Brave: a refused request used quota too
@@ -101,12 +113,15 @@ export async function searchSpoonacular(query: string, meter?: SearchMeter): Pro
   });
   if (res.status === 402) throw new SourceLimitError();
   if (!res.ok) throw new Error(`Spoonacular search failed: HTTP ${res.status}`);
-  const body = (await res.json()) as { results?: SpoonResult[] };
-  return (body.results ?? [])
+  const body = (await res.json()) as { results?: SpoonResult[]; totalResults?: unknown };
+  const results = body.results ?? [];
+  const total = typeof body.totalResults === 'number' && Number.isFinite(body.totalResults) ? body.totalResults : 0;
+  const options = results
     .map(toOption)
     .map((o) => (o ? clampOption(o) : null))
     .filter((o): o is RecipeOption => o !== null)
-    .slice(0, 8);
+    .slice(0, SPOON_PER_PAGE);
+  return { options, more: total > offset + results.length };
 }
 
 /**

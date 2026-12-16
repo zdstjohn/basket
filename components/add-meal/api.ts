@@ -1,13 +1,11 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
 import type { Cuisine } from "@/lib/domain/variety";
-import type { RecipeOption, RecipeSource } from "@/lib/recipes/search/provider";
+import type { RecipeOption } from "@/lib/recipes/search/provider";
 
+/** One pool: the recipe sites and Spoonacular, ranked together. */
 export interface SearchResult {
   options: RecipeOption[];
-  source: RecipeSource;
-  fellBack: boolean;
-  toppedUp: boolean;
-  /** The web has more results: "Show more" asks for the next page. */
+  /** The web or Spoonacular has more: "Show more" asks for the next page. */
   more?: boolean;
 }
 
@@ -63,12 +61,12 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   throw new ApiFailure(kind);
 }
 
-export const searchRecipes = (query: string, source: RecipeSource, page = 0) =>
-  post<SearchResult>("/api/recipes/search", page > 0 ? { query, source, page } : { query, source });
+export const searchRecipes = (query: string, page = 0) =>
+  post<SearchResult>("/api/recipes/search", page > 0 ? { query, page } : { query });
 
 /** A photo (base64 JPEG) goes in; a guess at the dish and matching recipe cards come out. */
-export const identifyDish = (image: string, source: RecipeSource) =>
-  post<IdentifyResult>("/api/recipes/identify", { image, source });
+export const identifyDish = (image: string) =>
+  post<IdentifyResult>("/api/recipes/identify", { image });
 
 /**
  * Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). `exclude` holds the

@@ -125,52 +125,93 @@ describe('searchSpoonacular', () => {
   });
 });
 
-describe('searchRecipes', () => {
-  it('falls back to Spoonacular when sites find nothing and the key is set', async () => {
-    sitesSearch.mockResolvedValue([]);
+describe('searchRecipes: one pool (owner asked Dec 15: no separate Spoonacular and big-site searches)', () => {
+  const sitePage =
+    '<script type="application/ld+json">{"@type":"Recipe","name":"Site Tacos","image":"https://i.example.test/a.jpg","recipeIngredient":["1 x"]}</script>';
+
+  it('asks the web and Spoonacular together on every search and ranks them as one list', async () => {
+    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
+    fetchPageMock.mockResolvedValue(sitePage);
     fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
-    const r = await searchRecipes('x', 'sites');
-    expect(r.source).toBe('spoonacular');
-    expect(r.fellBack).toBe(true);
+    const r = await searchRecipes('x');
+    expect(sitesSearch).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // The liked Spoonacular result ranks first; the unrated ones keep their order.
+    expect(r.options.map((o) => o.source)).toEqual(['spoonacular', 'sites', 'spoonacular']);
+    expect(r).not.toHaveProperty('fellBack');
+    expect(r).not.toHaveProperty('toppedUp');
+  });
+
+  it('still asks Spoonacular when the web has plenty', async () => {
+    sitesSearch.mockResolvedValue(Array.from({ length: 8 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `${i}` })));
+    fetchPageMock.mockResolvedValue(sitePage);
+    fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
+    const r = await searchRecipes('x');
+    expect(r.options.filter((o) => o.source === 'spoonacular')).toHaveLength(2);
+    expect(r.options.filter((o) => o.source === 'sites')).toHaveLength(8);
+  });
+
+  it('shows one card when the web and Spoonacular find the same recipe page', async () => {
+    const body = JSON.parse(fixture) as { results: { sourceUrl?: string }[] };
+    const same = body.results[0].sourceUrl as string;
+    // The web hit is the same page, spelled with www and a trailing slash and a tracking query.
+    const u = new URL(same);
+    const spelled = `${u.protocol}//www.${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/$/, '')}/?utm_source=x`;
+    sitesSearch.mockResolvedValue([{ url: spelled, title: 'dup' }]);
+    fetchPageMock.mockResolvedValue(
+      '<script type="application/ld+json">{"@type":"Recipe","name":"Dup","image":"https://i.example.test/d.jpg","recipeIngredient":["1 a","2 b","3 c"],"recipeInstructions":["Cook."]}</script>',
+    );
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+    const r = await searchRecipes('x');
     expect(r.options).toHaveLength(2);
   });
 
-  it('returns nothing, without falling back, when the key is unset', async () => {
+  it('keeps the web results when Spoonacular is out of points or fails', async () => {
+    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
+    fetchPageMock.mockResolvedValue(sitePage);
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 402 }));
+    const r = await searchRecipes('x');
+    expect(r.options.map((o) => o.title)).toEqual(['Site Tacos']);
+  });
+
+  it('keeps the Spoonacular results when the web search fails', async () => {
+    sitesSearch.mockRejectedValue(new Error('brave down'));
+    fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
+    const r = await searchRecipes('x');
+    expect(r.options.map((o) => o.source)).toEqual(['spoonacular', 'spoonacular']);
+  });
+
+  it('fails only when both fail, with the web search failure (never a Spoonacular limit notice)', async () => {
+    sitesSearch.mockRejectedValue(new Error('brave down'));
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 402 }));
+    await expect(searchRecipes('x')).rejects.toThrow('brave down');
+  });
+
+  it('uses the web alone when no Spoonacular key is set', async () => {
     delete process.env.SPOONACULAR_API_KEY;
     sitesSearch.mockResolvedValue([]);
-    const r = await searchRecipes('x', 'sites');
-    expect(r).toEqual({ options: [], source: 'sites', fellBack: false, toppedUp: false, more: false, drops: {} });
+    const r = await searchRecipes('x');
+    expect(r).toEqual({ options: [], more: false, drops: {} });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('tops up a thin sites result (fewer than 4) from Spoonacular, without duplicates', async () => {
-    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
-    fetchPageMock.mockResolvedValue(
-      '<script type="application/ld+json">{"@type":"Recipe","name":"Site Tacos","image":"https://i.example.test/a.jpg","recipeIngredient":["1 x"]}</script>',
-    );
-    fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
-    const r = await searchRecipes('x', 'sites');
-    expect(r).toMatchObject({ source: 'sites', fellBack: false, toppedUp: true });
-    // The liked Spoonacular result now ranks first; the unrated ones keep their merge order.
-    expect(r.options.map((o) => o.source)).toEqual(['spoonacular', 'sites', 'spoonacular']);
+  it('Show more asks Spoonacular for its next 8 too, and says there is more while either has more', async () => {
+    sitesSearch.mockResolvedValue([]);
+    const body = { ...JSON.parse(fixture), totalResults: 40 };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+    const r = await searchRecipes('x', undefined, 2);
+    const asked = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(asked.searchParams.get('offset')).toBe('16');
+    expect(asked.searchParams.get('number')).toBe('8');
+    expect(r.more).toBe(true);
   });
 
-  it('keeps the sites options when the top-up fails', async () => {
-    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
-    fetchPageMock.mockResolvedValue(
-      '<script type="application/ld+json">{"@type":"Recipe","name":"Site Tacos","image":"https://i.example.test/a.jpg","recipeIngredient":["1 x"]}</script>',
-    );
-    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 402 }));
-    const r = await searchRecipes('x', 'sites');
-    expect(r.options).toHaveLength(1);
-    expect(r.toppedUp).toBe(false);
-  });
-
-  it('runs Spoonacular directly when chosen', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
-    const r = await searchRecipes('x', 'spoonacular');
-    expect(r).toMatchObject({ source: 'spoonacular', fellBack: false });
-    expect(sitesSearch).not.toHaveBeenCalled();
+  it('has no more once Spoonacular has given its last results and the web is done', async () => {
+    sitesSearch.mockResolvedValue([]);
+    const body = { ...JSON.parse(fixture), totalResults: 10 };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+    const r = await searchRecipes('x', undefined, 1);
+    expect(r.more).toBe(false);
   });
 });
 
@@ -199,14 +240,13 @@ describe('searchSpoonacular metering', () => {
     expect(meter).toEqual({ braveCalls: 0, spoonacularCalls: 2 });
   });
 
-  it('searchRecipes meters a Spoonacular search, and the Spoonacular top-up after a thin Brave one', async () => {
+  it('searchRecipes meters the Spoonacular request every pooled search sends', async () => {
     const meter = { braveCalls: 0, spoonacularCalls: 0 };
-    fetchMock.mockResolvedValue(new Response(fixture, { status: 200 }));
-    await searchRecipes('tacos', 'spoonacular', meter);
-    expect(meter.spoonacularCalls).toBe(1);
     sitesSearch.mockResolvedValue([]);
-    fetchMock.mockResolvedValue(new Response(fixture, { status: 200 }));
-    await searchRecipes('tacos', 'sites', meter);
+    fetchMock.mockImplementation(async () => new Response(fixture, { status: 200 }));
+    await searchRecipes('tacos', meter);
+    expect(meter.spoonacularCalls).toBe(1);
+    await searchRecipes('tacos', meter, 1);
     expect(meter.spoonacularCalls).toBe(2);
   });
 });

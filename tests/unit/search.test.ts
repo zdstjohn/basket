@@ -264,7 +264,7 @@ describe('searchRecipes ordering', () => {
             aggregateRating: { ratingValue: 5, ratingCount: 9000 } })}</script>`
         : sitePage('Trusted plain'));
     const { searchRecipes } = await import('@/lib/recipes/search');
-    const r = await searchRecipes('x', 'sites');
+    const r = await searchRecipes('x');
     expect(r.options.map((o) => o.title)).toEqual(['Trusted plain', 'Open loved']);
   });
 
@@ -281,8 +281,7 @@ describe('searchRecipes ordering', () => {
       { title: 'Spoon liked', image: 'https://i.example.test/2.jpg', sourceUrl: 'https://x.example.test/2', aggregateLikes: 9000, extendedIngredients: [] },
     ] }), { status: 200 }));
     const { searchRecipes } = await import('@/lib/recipes/search');
-    const r = await searchRecipes('x', 'sites');
-    expect(r.toppedUp).toBe(true);
+    const r = await searchRecipes('x');
     expect(r.options.map((o) => o.title)).toEqual(['Spoon liked', 'Beloved', 'Unrated', 'Spoon unrated']);
     expect(r.options[0].likes).toBe(9000);
     vi.unstubAllGlobals();
@@ -360,19 +359,22 @@ describe('searchRecipes pages', () => {
     search.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `T${i}` })));
     fetchPage.mockImplementation(async (url: string) => (url.endsWith('r0') ? Promise.reject(new Error('blocked')) : page(`R ${url}`)));
     const { searchRecipes } = await import('@/lib/recipes/search');
-    const r = await searchRecipes('curry', 'sites', undefined, 0);
+    const r = await searchRecipes('curry', undefined, 0);
     expect(r.more).toBe(true);
     expect(r.drops).toEqual({ 'allrecipes.com: unreadable': 1 });
   });
 
-  it('a later page never tops up from Spoonacular', async () => {
+  it('a later page also brings Spoonacular\'s next results', async () => {
     process.env.SPOONACULAR_API_KEY = 'k';
     search.mockResolvedValue([{ url: 'https://www.allrecipes.com/only', title: 'o' }]);
     fetchPage.mockImplementation(async () => page('Only one'));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ totalResults: 9, results: [
+      { title: 'Spoon later', image: 'https://i.example.test/9.jpg', sourceUrl: 'https://x.example.test/9', extendedIngredients: [] },
+    ] }), { status: 200 }));
     const { searchRecipes } = await import('@/lib/recipes/search');
-    const r = await searchRecipes('curry', 'sites', undefined, 1);
-    expect(r.options.map((o) => o.source)).toEqual(['sites']);
-    expect(r.toppedUp).toBe(false);
+    const r = await searchRecipes('curry', undefined, 1);
+    expect(r.options.map((o) => o.source).sort()).toEqual(['sites', 'spoonacular']);
+    vi.unstubAllGlobals();
     delete process.env.SPOONACULAR_API_KEY;
   });
 });
