@@ -159,6 +159,27 @@ describe('searchSites', () => {
     expect(report.drops).toEqual({ 'allrecipes.com: unreadable': 1, 'allrecipes.com: no recipe card': 1, 'open.test: too thin': 1 });
   });
 
+  it('says why a page was unreadable: its HTTP status, too large or too slow (audit, Dec 15)', async () => {
+    const { ImportError } = await import('@/lib/recipes/import-url');
+    search.mockResolvedValue([
+      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.seriouseats.com/b', title: 'b' },
+      { url: 'https://www.delish.com/c', title: 'c' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) => {
+      if (url.endsWith('/a')) throw new ImportError('fetch_failed', 'http 403', 403);
+      if (url.endsWith('/b')) throw new ImportError('too_large');
+      throw new ImportError('timeout');
+    });
+    const report = { more: false, drops: {} as Record<string, number> };
+    await searchSites('x', undefined, 0, report);
+    expect(report.drops).toEqual({
+      'allrecipes.com: unreadable (http 403)': 1,
+      'seriouseats.com: unreadable (too_large)': 1,
+      'delish.com: unreadable (timeout)': 1,
+    });
+  });
+
   it('never reads social, video, shop or Spoonacular pages', async () => {
     const blocked = ['https://www.pinterest.com/pin/1', 'https://www.youtube.com/watch?v=1', 'https://www.instagram.com/p/1',
       'https://www.facebook.com/x', 'https://www.tiktok.com/@a/video/1', 'https://www.reddit.com/r/recipes/1', 'https://www.amazon.com/dp/1',

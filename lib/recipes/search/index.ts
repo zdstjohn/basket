@@ -1,6 +1,6 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
-import { fetchRecipePageAt } from '../import-url';
+import { fetchRecipePageAt, ImportError } from '../import-url';
 import { extractRecipeJsonLd } from '../jsonld';
 import { isBlockedHost, siteForHost } from '../sites';
 import { sortByLoved } from './loved';
@@ -24,7 +24,13 @@ const PER_OPEN_HOST = 2;
 const OPEN_MIN_INGREDIENTS = 3;
 
 /** Why a page gave no card. Only the site and this reason are ever logged. */
-type Drop = 'unreadable' | 'no recipe card' | 'no photo' | 'too thin' | 'bad link';
+type Drop = 'unreadable' | `unreadable (${string})` | 'no recipe card' | 'no photo' | 'too thin' | 'bad link';
+
+/** Why a page could not be read: its HTTP status, or the reader's code (too_large, timeout, ...). Never a message. */
+function unreadable(e: unknown): Drop {
+  if (!(e instanceof ImportError)) return 'unreadable';
+  return `unreadable (${e.status ? `http ${e.status}` : e.code})`;
+}
 
 async function toOption(
   hit: { url: string; title: string },
@@ -35,8 +41,8 @@ async function toOption(
   let html: string;
   try {
     ({ html } = await fetchRecipePageAt(hit.url, { timeoutMs: PAGE_TIMEOUT_MS }));
-  } catch {
-    return 'unreadable';
+  } catch (e) {
+    return unreadable(e);
   }
   const recipe = extractRecipeJsonLd(html, hit.url);
   if (!recipe) return 'no recipe card';

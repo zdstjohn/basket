@@ -31,13 +31,15 @@ function typeIncludes(node: Record<string, Json>, type: string): boolean {
   return t === type || (Array.isArray(t) && t.includes(type));
 }
 
-/** Every object in a JSON-LD document, descending through arrays and @graph. */
-function* walk(v: Json): Generator<Record<string, Json>> {
+/** Every object in a JSON-LD document, descending through arrays, @graph and a page's mainEntity (at most 6 deep). */
+function* walk(v: Json, depth = 0): Generator<Record<string, Json>> {
+  if (depth > 6) return;
   if (Array.isArray(v)) {
-    for (const x of v) yield* walk(x);
+    for (const x of v) yield* walk(x, depth + 1);
   } else if (isObj(v)) {
     yield v;
-    if ('@graph' in v) yield* walk(v['@graph']);
+    if ('@graph' in v) yield* walk(v['@graph'], depth + 1);
+    if ('mainEntity' in v) yield* walk(v.mainEntity, depth + 1);
   }
 }
 

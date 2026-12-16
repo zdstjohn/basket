@@ -6,6 +6,14 @@ const fx = (name: string) =>
   readFileSync(new URL(`../fixtures/recipes/${name}`, import.meta.url), 'utf8');
 
 describe('extractRecipeJsonLd', () => {
+  it('finds a Recipe held as the mainEntity of a WebPage (audit, Dec 15)', () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({
+      '@type': 'WebPage', name: 'Page',
+      mainEntity: { '@type': 'Recipe', name: 'Inner curry', image: 'https://img.example.test/c.jpg', recipeIngredient: ['1 a', '2 b'] },
+    })}</script>`;
+    expect(extractRecipeJsonLd(html)).toMatchObject({ name: 'Inner curry', ingredients: ['1 a', '2 b'] });
+  });
+
   it('finds a Recipe inside an @graph array and reads all fields', () => {
     const r = extractRecipeJsonLd(fx('graph.html'));
     expect(r).toEqual({
