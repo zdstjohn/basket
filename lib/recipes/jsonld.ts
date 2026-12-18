@@ -185,3 +185,32 @@ export function extractRecipeJsonLd(html: string, pageUrl?: string): ExtractedRe
   }
   return null;
 }
+
+/** Why a page gave no recipe card, for the search drop logs (Dec 17). Never logs anything from the page itself. */
+export type NoCardReason = 'challenge page' | 'list page' | 'microdata only' | 'other data' | 'no data';
+
+const CHALLENGE_TITLE = /<title[^>]*>\s*(just a moment|attention required|access denied|are you a robot|verify you are human|please verify|security check|captcha)/i;
+const LIST_TYPES = new Set(['ItemList', 'CollectionPage', 'SearchResultsPage']);
+
+export function whyNoRecipeCard(html: string): NoCardReason {
+  if (CHALLENGE_TITLE.test(html.slice(0, 20_000)) || /challenge-platform|cf-chl-|captcha-delivery/i.test(html.slice(0, 50_000))) {
+    return 'challenge page';
+  }
+  let anyLd = false;
+  for (const block of ldBlocks(html)) {
+    anyLd = true;
+    let json: Json;
+    try {
+      json = JSON.parse(block) as Json;
+    } catch {
+      continue;
+    }
+    for (const node of walk(json)) {
+      const t = node['@type'];
+      const types = Array.isArray(t) ? t : [t];
+      if (types.some((x) => typeof x === 'string' && LIST_TYPES.has(x))) return 'list page';
+    }
+  }
+  if (/itemtype\s*=\s*["']https?:\/\/schema\.org\/Recipe["']/i.test(html)) return 'microdata only';
+  return anyLd ? 'other data' : 'no data';
+}

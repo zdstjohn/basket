@@ -1,8 +1,8 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
 import { fetchRecipePageAt, ImportError } from '../import-url';
-import { extractRecipeJsonLd } from '../jsonld';
-import { isBlockedHost, siteForHost } from '../sites';
+import { extractRecipeJsonLd, whyNoRecipeCard, type NoCardReason } from '../jsonld';
+import { isBlockedHost, refusesServers, siteForHost } from '../sites';
 import { sortByLoved } from './loved';
 import { clampOption } from './clamp';
 import { fakeSiteOptions } from './fake';
@@ -24,7 +24,14 @@ const PER_OPEN_HOST = 2;
 const OPEN_MIN_INGREDIENTS = 3;
 
 /** Why a page gave no card. Only the site and this reason are ever logged. */
-type Drop = 'unreadable' | `unreadable (${string})` | 'no recipe card' | 'no photo' | 'too thin' | 'bad link';
+type Drop =
+  | 'unreadable'
+  | `unreadable (${string})`
+  | `no recipe card (${NoCardReason})`
+  | 'no photo'
+  | 'too thin'
+  | 'bad link'
+  | 'skipped (blocks servers)';
 
 /** Why a page could not be read: its HTTP status, or the reader's code (too_large, timeout, ...). Never a message. */
 function unreadable(e: unknown): Drop {
@@ -45,7 +52,7 @@ async function toOption(
     return unreadable(e);
   }
   const recipe = extractRecipeJsonLd(html, hit.url);
-  if (!recipe) return 'no recipe card';
+  if (!recipe) return `no recipe card (${whyNoRecipeCard(html)})`;
   if (!recipe.image) return 'no photo';
   if (open && (recipe.ingredients.length < OPEN_MIN_INGREDIENTS || recipe.steps.length === 0)) return 'too thin';
   const option = clampOption({
@@ -69,8 +76,9 @@ async function toOption(
 type Candidate = { hit: { url: string; title: string }; site: string; open: boolean; host: string };
 
 /** The pages worth reading from some search hits: trusted sites first, in the search's order; then the open web
- *  (never a blocked host, at most two per host, none already read). */
-function candidatesOf(hits: { url: string; title: string }[], seen: Set<string>): Candidate[] {
+ *  (never a blocked host, at most two per host, none already read). A site that refuses servers is never read and
+ *  takes no slot; each one is counted in `skipped` by host. */
+function candidatesOf(hits: { url: string; title: string }[], seen: Set<string>, skipped?: Map<string, number>): Candidate[] {
   const trusted: Candidate[] = [];
   const open: Candidate[] = [];
   const perHost = new Map<string, number>();
@@ -85,6 +93,10 @@ function candidatesOf(hits: { url: string; title: string }[], seen: Set<string>)
     }
     if (seen.has(hit.url)) continue;
     const bare = host.replace(/^www\./, '');
+    if (refusesServers(host)) {
+      skipped?.set(bare, (skipped.get(bare) ?? 0) + 1);
+      continue;
+    }
     const site = siteForHost(host);
     if (site) {
       trusted.push({ hit, site: site.name, open: false, host: bare });
@@ -124,7 +136,14 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
     if (offset === page * 2 + 1 && options.length >= SEARCH_AGAIN_BELOW) break;
     const hits = await web.search(`${query} recipe`, HITS, meter, offset);
     more = hits.length >= HITS;
-    const candidates = candidatesOf(hits, seen);
+    const skipped = new Map<string, number>();
+    const candidates = candidatesOf(hits, seen, skipped);
+    if (report) {
+      for (const [host, n] of skipped) {
+        const key = `${host}: skipped (blocks servers)`;
+        report.drops[key] = (report.drops[key] ?? 0) + n;
+      }
+    }
     for (const c of candidates) seen.add(c.hit.url);
     const settled = await Promise.allSettled(candidates.map((c) => toOption(c.hit, c.site, c.open)));
     settled.forEach((r, i) => {

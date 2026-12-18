@@ -48,7 +48,7 @@ describe('searchSites', () => {
 
   it('fetches trusted hosts first, maps site names, keeps provider order, shows up to 12', async () => {
     const hosts = [
-      'www.allrecipes.com', 'blog.random.test', 'm.foodnetwork.com', 'notallrecipes.com',
+      'www.simplyrecipes.com', 'blog.random.test', 'm.halfbakedharvest.com', 'notallrecipes.com',
       'www.seriouseats.com', 'budgetbytes.com', 'www.delish.com', 'www.tasteofhome.com',
       'www.eatingwell.com', 'www.epicurious.com', 'www.thekitchn.com', 'www.food.com',
     ];
@@ -64,28 +64,55 @@ describe('searchSites', () => {
     expect(fetchPage.mock.calls[0][1]).toMatchObject({ timeoutMs: 6000 });
     expect(options).toHaveLength(10);
     expect(options.map((o) => o.site)).toEqual([
-      'Allrecipes', 'Food Network', 'Serious Eats', 'Budget Bytes',
+      'Simply Recipes', 'Half Baked Harvest', 'Serious Eats', 'Budget Bytes',
       'Delish', 'Taste of Home', 'EatingWell', 'Epicurious', 'The Kitchn', 'Food.com',
     ]);
     expect(options[0]).toMatchObject({
-      source: 'sites', url: 'https://www.allrecipes.com/r0', title: 'R-www.allrecipes.com',
-      image: 'https://img.example.test/R-www.allrecipes.com.jpg', structured: null,
+      source: 'sites', url: 'https://www.simplyrecipes.com/r0', title: 'R-www.simplyrecipes.com',
+      image: 'https://img.example.test/R-www.simplyrecipes.com.jpg', structured: null,
       ingredients: ['1 thing'],
     });
   });
 
+  it('skips sites that always refuse servers, and reads the next pages instead (Dec 17 logs)', async () => {
+    search.mockResolvedValue([
+      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.foodnetwork.com/b', title: 'b' },
+      { url: 'https://www.foodandwine.com/c', title: 'c' },
+      { url: 'https://www.budgetbytes.com/d', title: 'd' },
+    ]);
+    fetchPage.mockImplementation(async (url: string) => page(`ok-${new URL(url).host}`));
+    const report = { more: false, drops: {} as Record<string, number> };
+    const options = await searchSites('x', undefined, 0, report);
+    expect(fetchPage.mock.calls.map((c) => new URL(c[0] as string).host)).toEqual(['www.budgetbytes.com']);
+    expect(options.map((o) => o.site)).toEqual(['Budget Bytes']);
+    expect(report.drops).toEqual({
+      'allrecipes.com: skipped (blocks servers)': 1,
+      'foodnetwork.com: skipped (blocks servers)': 1,
+      'foodandwine.com: skipped (blocks servers)': 1,
+    });
+  });
+
+  it('a skipped site does not take a page-read slot', async () => {
+    const blocked = Array.from({ length: 20 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `A${i}` }));
+    search.mockResolvedValue([...blocked, { url: 'https://www.budgetbytes.com/z', title: 'z' }]);
+    fetchPage.mockImplementation(async (url: string) => page(`ok-${url}`));
+    const options = await searchSites('x');
+    expect(options).toHaveLength(1);
+  });
+
   it('drops pages without a Recipe or image, and skips ones that fail or time out', async () => {
     search.mockResolvedValue([
-      { url: 'https://allrecipes.com/a', title: 'a' },
-      { url: 'https://foodnetwork.com/b', title: 'b' },
+      { url: 'https://simplyrecipes.com/a', title: 'a' },
+      { url: 'https://halfbakedharvest.com/b', title: 'b' },
       { url: 'https://delish.com/c', title: 'c' },
       { url: 'https://eatingwell.com/d', title: 'd' },
       { url: 'https://thekitchn.com/e', title: 'e' },
     ]);
     fetchPage.mockImplementation(async (url: string) => {
       const h = new URL(url).host;
-      if (h === 'allrecipes.com') return '<html>no recipe</html>';
-      if (h === 'foodnetwork.com') return page('NoImg', null);
+      if (h === 'simplyrecipes.com') return '<html>no recipe</html>';
+      if (h === 'halfbakedharvest.com') return page('NoImg', null);
       if (h === 'delish.com') throw new Error('timeout');
       return page(`ok-${h}`);
     });
@@ -94,7 +121,7 @@ describe('searchSites', () => {
   });
 
   const trustedHits = (n: number, from = 0) =>
-    Array.from({ length: n }, (_, i) => ({ url: `https://www.allrecipes.com/r${from + i}`, title: `T${from + i}` }));
+    Array.from({ length: n }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${from + i}`, title: `T${from + i}` }));
 
   it('reads up to 20 pages and shows up to 12', async () => {
     search.mockResolvedValue(trustedHits(20));
@@ -116,7 +143,7 @@ describe('searchSites', () => {
     expect(search).toHaveBeenNthCalledWith(2, 'curry recipe', 20, undefined, 1);
     expect(options.length).toBeGreaterThanOrEqual(6);
     expect(new Set(options.map((o) => o.url)).size).toBe(options.length);
-    expect(report.drops['allrecipes.com: unreadable']).toBe(16);
+    expect(report.drops['simplyrecipes.com: unreadable']).toBe(16);
     expect(report.more).toBe(true);
   });
 
@@ -147,8 +174,8 @@ describe('searchSites', () => {
 
   it('counts why pages were dropped, by site and reason (no other detail)', async () => {
     search.mockResolvedValue([
-      { url: 'https://www.allrecipes.com/a', title: 'a' },
-      { url: 'https://www.allrecipes.com/b', title: 'b' },
+      { url: 'https://www.simplyrecipes.com/a', title: 'a' },
+      { url: 'https://www.simplyrecipes.com/b', title: 'b' },
       { url: 'https://open.test/c', title: 'c' },
     ]);
     fetchPage.mockImplementation(async (url: string) =>
@@ -156,13 +183,13 @@ describe('searchSites', () => {
     );
     const report = { more: false, drops: {} as Record<string, number> };
     await searchSites('x', undefined, 0, report);
-    expect(report.drops).toEqual({ 'allrecipes.com: unreadable': 1, 'allrecipes.com: no recipe card': 1, 'open.test: too thin': 1 });
+    expect(report.drops).toEqual({ 'simplyrecipes.com: unreadable': 1, 'simplyrecipes.com: no recipe card (no data)': 1, 'open.test: too thin': 1 });
   });
 
   it('says why a page was unreadable: its HTTP status, too large or too slow (audit, Dec 15)', async () => {
     const { ImportError } = await import('@/lib/recipes/import-url');
     search.mockResolvedValue([
-      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.simplyrecipes.com/a', title: 'a' },
       { url: 'https://www.seriouseats.com/b', title: 'b' },
       { url: 'https://www.delish.com/c', title: 'c' },
     ]);
@@ -174,7 +201,7 @@ describe('searchSites', () => {
     const report = { more: false, drops: {} as Record<string, number> };
     await searchSites('x', undefined, 0, report);
     expect(report.drops).toEqual({
-      'allrecipes.com: unreadable (http 403)': 1,
+      'simplyrecipes.com: unreadable (http 403)': 1,
       'seriouseats.com: unreadable (too_large)': 1,
       'delish.com: unreadable (timeout)': 1,
     });
@@ -199,11 +226,11 @@ describe('searchSites', () => {
   it('takes an open-web recipe with a photo, 3+ ingredients and steps, after the trusted ones, named by its host', async () => {
     search.mockResolvedValue([
       { url: 'https://www.homecook.test/tacos', title: 'Tacos' },
-      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.simplyrecipes.com/a', title: 'a' },
     ]);
     fetchPage.mockImplementation(async (url: string) => fullPage(url.includes('homecook') ? 'Home tacos' : 'AR tacos'));
     const options = await searchSites('tacos');
-    expect(options.map((o) => [o.title, o.site])).toEqual([['AR tacos', 'Allrecipes'], ['Home tacos', 'homecook.test']]);
+    expect(options.map((o) => [o.title, o.site])).toEqual([['AR tacos', 'Simply Recipes'], ['Home tacos', 'homecook.test']]);
   });
 
   it('holds open-web recipes to a higher bar: no steps or under 3 ingredients is dropped', async () => {
@@ -276,7 +303,7 @@ describe('searchRecipes ordering', () => {
     delete process.env.SPOONACULAR_API_KEY;
     search.mockResolvedValue([
       { url: 'https://open.test/x', title: 'x' },
-      { url: 'https://www.allrecipes.com/a', title: 'a' },
+      { url: 'https://www.simplyrecipes.com/a', title: 'a' },
     ]);
     fetchPage.mockImplementation(async (url: string) =>
       url.includes('open.test')
@@ -292,8 +319,8 @@ describe('searchRecipes ordering', () => {
   it('puts the most loved first, stably, after merging sites with Spoonacular', async () => {
     process.env.SPOONACULAR_API_KEY = 'k';
     search.mockResolvedValue([
-      { url: 'https://www.allrecipes.com/a', title: 'a' },
-      { url: 'https://www.allrecipes.com/b', title: 'b' },
+      { url: 'https://www.simplyrecipes.com/a', title: 'a' },
+      { url: 'https://www.simplyrecipes.com/b', title: 'b' },
     ]);
     fetchPage.mockImplementation(async (url: string) =>
       url.endsWith('/a') ? sitePage('Unrated') : sitePage('Beloved', { v: 4.7, n: 2000 }));
@@ -377,17 +404,17 @@ describe('searchRecipes pages', () => {
   });
 
   it('says whether there is more, and reports why pages were dropped', async () => {
-    search.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `T${i}` })));
+    search.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${i}`, title: `T${i}` })));
     fetchPage.mockImplementation(async (url: string) => (url.endsWith('r0') ? Promise.reject(new Error('blocked')) : page(`R ${url}`)));
     const { searchRecipes } = await import('@/lib/recipes/search');
     const r = await searchRecipes('curry', undefined, 0);
     expect(r.more).toBe(true);
-    expect(r.drops).toEqual({ 'allrecipes.com: unreadable': 1 });
+    expect(r.drops).toEqual({ 'simplyrecipes.com: unreadable': 1 });
   });
 
   it('a later page also brings Spoonacular\'s next results', async () => {
     process.env.SPOONACULAR_API_KEY = 'k';
-    search.mockResolvedValue([{ url: 'https://www.allrecipes.com/only', title: 'o' }]);
+    search.mockResolvedValue([{ url: 'https://www.simplyrecipes.com/only', title: 'o' }]);
     fetchPage.mockImplementation(async () => page('Only one'));
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ totalResults: 9, results: [
       { title: 'Spoon later', image: 'https://i.example.test/9.jpg', sourceUrl: 'https://x.example.test/9', extendedIngredients: [] },

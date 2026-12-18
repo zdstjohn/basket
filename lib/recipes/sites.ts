@@ -48,6 +48,19 @@ const BLOCKED_HOSTS = [
   'wikipedia.org', 'quora.com', 'medium.com',
 ];
 
+/**
+ * Trusted sites that refuse every request from a server (HTTP 403 on every read in the Dec 16 logs: Allrecipes 8 of 8,
+ * Food Network 3 of 3, Food & Wine 2 of 2). Their pages are never read, so the search's page reads go to sites that
+ * answer. They stay in RECIPE_SITES, which still names their links. Basket never disguises itself to get past a block.
+ */
+const REFUSES_SERVERS = ['allrecipes.com', 'foodnetwork.com', 'foodandwine.com'];
+
+/** True for a host that refuses server requests (an exact domain or a subdomain of it). */
+export function refusesServers(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  return REFUSES_SERVERS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
 /** True for a host on the never-read list (an exact domain or a subdomain of it). */
 export function isBlockedHost(host: string): boolean {
   const h = host.toLowerCase().replace(/\.$/, '');

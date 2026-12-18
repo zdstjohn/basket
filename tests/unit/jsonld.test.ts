@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
+import { whyNoRecipeCard, extractRecipeJsonLd } from '@/lib/recipes/jsonld';
 
 const fx = (name: string) =>
   readFileSync(new URL(`../fixtures/recipes/${name}`, import.meta.url), 'utf8');
@@ -127,5 +127,24 @@ describe('extractRecipeJsonLd ratings on another scale (B15)', () => {
       ingredients: [], structured: null, steps: r.steps,
     });
     expect(o?.rating).toBeNull();
+  });
+});
+
+describe('whyNoRecipeCard (Dec 17: split the biggest drop reason)', () => {
+  const ld = (o: unknown) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
+  it('a bot check or access page', () => {
+    expect(whyNoRecipeCard('<html><head><title>Just a moment...</title></head></html>')).toBe('challenge page');
+    expect(whyNoRecipeCard('<html><title>Access Denied</title></html>')).toBe('challenge page');
+  });
+  it('a roundup or category page', () => {
+    expect(whyNoRecipeCard(ld({ '@type': 'ItemList', itemListElement: [] }))).toBe('list page');
+    expect(whyNoRecipeCard(ld({ '@graph': [{ '@type': 'CollectionPage' }] }))).toBe('list page');
+  });
+  it('a recipe marked up the older way, in the page itself', () => {
+    expect(whyNoRecipeCard('<div itemscope itemtype="https://schema.org/Recipe"><h1 itemprop="name">X</h1></div>')).toBe('microdata only');
+  });
+  it('other structured data, or none at all', () => {
+    expect(whyNoRecipeCard(ld({ '@type': 'Article', headline: 'h' }))).toBe('other data');
+    expect(whyNoRecipeCard('<html><p>hello</p></html>')).toBe('no data');
   });
 });

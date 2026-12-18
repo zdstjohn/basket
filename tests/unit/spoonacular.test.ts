@@ -130,7 +130,7 @@ describe('searchRecipes: one pool (owner asked Dec 15: no separate Spoonacular a
     '<script type="application/ld+json">{"@type":"Recipe","name":"Site Tacos","image":"https://i.example.test/a.jpg","recipeIngredient":["1 x"]}</script>';
 
   it('asks the web and Spoonacular together on every search and ranks them as one list', async () => {
-    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
+    sitesSearch.mockResolvedValue([{ url: 'https://www.simplyrecipes.com/a', title: 'a' }]);
     fetchPageMock.mockResolvedValue(sitePage);
     fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
     const r = await searchRecipes('x');
@@ -143,7 +143,7 @@ describe('searchRecipes: one pool (owner asked Dec 15: no separate Spoonacular a
   });
 
   it('still asks Spoonacular when the web has plenty', async () => {
-    sitesSearch.mockResolvedValue(Array.from({ length: 8 }, (_, i) => ({ url: `https://www.allrecipes.com/r${i}`, title: `${i}` })));
+    sitesSearch.mockResolvedValue(Array.from({ length: 8 }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${i}`, title: `${i}` })));
     fetchPageMock.mockResolvedValue(sitePage);
     fetchMock.mockResolvedValueOnce(new Response(fixture, { status: 200 }));
     const r = await searchRecipes('x');
@@ -167,7 +167,7 @@ describe('searchRecipes: one pool (owner asked Dec 15: no separate Spoonacular a
   });
 
   it('keeps the web results when Spoonacular is out of points or fails', async () => {
-    sitesSearch.mockResolvedValue([{ url: 'https://www.allrecipes.com/a', title: 'a' }]);
+    sitesSearch.mockResolvedValue([{ url: 'https://www.simplyrecipes.com/a', title: 'a' }]);
     fetchPageMock.mockResolvedValue(sitePage);
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 402 }));
     const r = await searchRecipes('x');
