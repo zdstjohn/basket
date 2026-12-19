@@ -37,8 +37,10 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { Button } from "@/components/ui/Button";
+import { Mic } from "lucide-react";
+import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner } from "@/components/ui/states";
 import { Tabs } from "@/components/ui/Tabs";
 import { barBottom } from "@/lib/ui";
@@ -68,6 +70,7 @@ export function AddMealScreen({
   const sb = useMemo(() => createBrowserClient(), []);
   // Null until the household has loaded: nothing can be added before the allergy check can run.
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [talking, setTalking] = useState(false);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("search");
@@ -435,7 +438,19 @@ export function AddMealScreen({
 
   return (
     <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
-      <ScreenHeader title={`${label} dinner`} back={{ href: "/week", label: "Close", icon: "close" }} />
+      <ScreenHeader
+        title={`${label} dinner`}
+        back={{ href: "/week", label: "Close", icon: "close" }}
+        action={<IconButton icon={Mic} label="Talk to Basket" onClick={() => setTalking(true)} />}
+      />
+      {talking && (
+        <TalkSheet
+          people={people ?? []}
+          night={day}
+          onPutFavorite={(mealId) => putOnDay(mealId)}
+          onClose={() => setTalking(false)}
+        />
+      )}
 
       {/* Paste ignores the switch, so the banner only shows on Search and Favorites. */}
       {!showPage && busyNight && tab !== "paste" && (

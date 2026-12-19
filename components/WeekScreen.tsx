@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChevronRight, History, X } from "lucide-react";
+import { ChevronRight, History, Mic, X } from "lucide-react";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { BasicsCard } from "@/components/basics/BasicsCard";
@@ -18,6 +18,7 @@ import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
 import { OpenDay } from "@/components/week/OpenDay";
 import { AddedLine } from "@/components/plan/AddedLine";
@@ -30,7 +31,7 @@ import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekList } from "@/lib/useWeekList";
-import { copyWeek } from "@/lib/db/queries/weeks";
+import { copyWeek, setWeekMeal } from "@/lib/db/queries/weeks";
 import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
@@ -97,6 +98,7 @@ export function WeekScreen({ household }: { household: Household }) {
   const [settling, setSettling] = useState<ReadonlySet<string>>(new Set());
   const filledBefore = useRef<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [talking, setTalking] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);
   // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
@@ -227,7 +229,8 @@ export function WeekScreen({ household }: { household: Household }) {
     };
   };
   const tonightInfo = tonight ? dayInfo(tonight) : null;
-  const openCount = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }).length : 0;
+  const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
+  const openCount = openDays.length;
   // A hero needs a photo whose width is known and big enough: with an unknown width the dinner starts as a tile.
   const heroOk =
     !!tonightInfo &&
@@ -438,12 +441,28 @@ export function WeekScreen({ household }: { household: Household }) {
       <ScreenHeader
         title="This week"
         action={
-          <Button variant="ghost" className="disabled:opacity-60" aria-label="Repeat last week" disabled={!data?.lastWeek || data.lastWeek.count === 0} onClick={() => setConfirming(true)}>
-            <Icon icon={History} size={18} />
-            Repeat
-          </Button>
+          <div className="flex items-center gap-1">
+            <IconButton icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
+            <Button variant="ghost" className="disabled:opacity-60" aria-label="Repeat last week" disabled={!data?.lastWeek || data.lastWeek.count === 0} onClick={() => setConfirming(true)}>
+              <Icon icon={History} size={18} />
+              Repeat
+            </Button>
+          </div>
         }
       />
+      {talking && data && (
+        <TalkSheet
+          people={data.people}
+          // A favorite goes on the first open night from tonight on; none open, no Put on.
+          night={openDays[0] ?? null}
+          onPutFavorite={async (mealId, night) => {
+            await setWeekMeal(sb, data.week.id, night, slot, mealId);
+            setTalking(false);
+            await reload();
+          }}
+          onClose={() => setTalking(false)}
+        />
+      )}
 
       <div>
         {data && heroDay && tonightInfo && (
