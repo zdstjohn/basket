@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
-import type { Week, WeekMeal } from '@/lib/db/rows';
+import type { MealRow, Week, WeekMeal } from '@/lib/db/rows';
 import { isDay } from '@/lib/week/format';
 import type { Day } from '@/lib/domain/weeks';
 import { cookNightOf, cookedNights, isLeftover } from '@/lib/domain/leftovers';
@@ -19,6 +19,47 @@ export async function findWeek(sb: Sb, householdId: string, weekStart: string): 
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ?? null;
+}
+
+/**
+ * The week, its dinners and their meals in one read (Dec 18 speed pass: the Week screen made five trips one after
+ * another). Null when the week does not exist yet. A dinner whose meal can't be read keeps its row, like listWeekMeals.
+ */
+export async function readWeekPlan(
+  sb: Sb,
+  householdId: string,
+  weekStart: string,
+): Promise<{ week: Week; weekMeals: WeekMeal[]; meals: MealRow[] } | null> {
+  const { data, error } = await sb
+    .from('weeks')
+    .select('*, week_meals(*, meals(*))')
+    .eq('household_id', householdId)
+    .eq('week_start', weekStart)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const { week_meals: rows, ...week } = data as unknown as Week & { week_meals: (WeekMeal & { meals: MealRow | null })[] | null };
+  const weekMeals: WeekMeal[] = [];
+  const meals = new Map<string, MealRow>();
+  for (const { meals: meal, ...row } of rows ?? []) {
+    weekMeals.push(row);
+    if (meal) meals.set(meal.id, meal);
+  }
+  return { week: week as Week, weekMeals, meals: [...meals.values()] };
+}
+
+/** A week's id and how many dinners it has, counted by the database; null when there is no such week. */
+export async function readWeekCount(sb: Sb, householdId: string, weekStart: string): Promise<{ id: string; count: number } | null> {
+  const { data, error } = await sb
+    .from('weeks')
+    .select('id, week_meals(count)')
+    .eq('household_id', householdId)
+    .eq('week_start', weekStart)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const counted = (data as unknown as { id: string; week_meals: { count: number }[] | null }).week_meals;
+  return { id: data.id, count: counted?.[0]?.count ?? 0 };
 }
 
 /** The week row, created on first use. Two phones opening a new week at once both get the same row. */

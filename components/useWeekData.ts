@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
 import { listBasics } from "@/lib/db/queries/basics";
 import { listPeople } from "@/lib/db/queries/household";
-import { getMeals, mealPhotoSrcs } from "@/lib/db/queries/meals";
-import { findWeek, getOrCreateWeek, listWeekMeals } from "@/lib/db/queries/weeks";
+import { mealPhotoSrcs } from "@/lib/db/queries/meals";
+import { getOrCreateWeek, readWeekCount, readWeekPlan } from "@/lib/db/queries/weeks";
 import type { Household, MealRow, Week, WeekMeal } from "@/lib/db/rows";
 import type { Basic } from "@/lib/domain/basics";
 import { cleanDays } from "@/lib/domain/busy";
@@ -52,23 +52,19 @@ export function useWeekData(household: Household) {
     let shown: MealRow[] | null = null;
     try {
       const weekStart = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
-      // Read beside the week and caught on its own: a failure never blanks the week.
-      const basicsRead = listBasics(sb, household.id).catch((): Basic[] => []);
-      const [people, week, prev, hh] = await Promise.all([
+      // Everything is read at once (Dec 18 speed pass: this was five trips one after another). The week comes with
+      // its dinners and their meals in one read; only a brand-new week needs a second trip, to create it.
+      const basicsRead = listBasics(sb, household.id).catch((): Basic[] => []); // caught on its own: never blanks the week
+      const [people, plan, prev, hh] = await Promise.all([
         listPeople(sb, household.id),
-        getOrCreateWeek(sb, household.id, weekStart),
-        findWeek(sb, household.id, previousWeekStart(weekStart)),
+        readWeekPlan(sb, household.id, weekStart),
+        readWeekCount(sb, household.id, previousWeekStart(weekStart)),
         // The household prop is as old as the page, so the list is read here.
         sb.from("households").select("busy_days").eq("id", household.id).single(),
       ]);
       if (hh.error) throw new Error(hh.error.message);
-      const [weekMeals, prevMeals] = await Promise.all([
-        listWeekMeals(sb, week.id),
-        prev ? listWeekMeals(sb, prev.id) : Promise.resolve([]),
-      ]);
-      const basics = await basicsRead;
-      const meals = await getMeals(sb, [...new Set(weekMeals.map((m) => m.meal_id))]);
-      const photos = await mealPhotoSrcs(sb, meals);
+      const { week, weekMeals, meals } = plan ?? { week: await getOrCreateWeek(sb, household.id, weekStart), weekMeals: [], meals: [] };
+      const [basics, photos] = await Promise.all([basicsRead, mealPhotoSrcs(sb, meals)]);
       if (run !== latest.current) return;
       setData({
         week,
@@ -76,7 +72,7 @@ export function useWeekData(household: Household) {
         meals: new Map(meals.map((m) => [m.id, m])),
         photos,
         people,
-        lastWeek: prev ? { id: prev.id, count: prevMeals.length } : null,
+        lastWeek: prev,
         busy: { every: cleanDays(hh.data?.busy_days), thisWeek: cleanDays(week.busy_days) },
         basics,
         daysOff: cleanDays(week.days_off),
