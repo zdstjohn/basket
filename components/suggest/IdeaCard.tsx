@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FlagLines, flagsOf } from "@/components/flags/FlagLines";
+import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { Photo } from "@/components/ui/Photo";
 import type { MealRow } from "@/lib/db/rows";
 import { toMeal } from "@/lib/db/queries/meals";
@@ -21,14 +21,19 @@ export function IdeaCard({
   photo,
   people,
   night,
+  busy = false,
   onPutFavorite,
+  onNewIdea,
 }: {
   idea: Idea;
   meal: MealRow | null;
   photo: string | null;
-  people: Person[];
+  /** Null while the family loads: no allergy check yet, so no Put on for a favorite. */
+  people: Person[] | null;
   night: Day | null;
+  busy?: boolean;
   onPutFavorite: (mealId: string, night: Day) => void;
+  onNewIdea?: (title: string) => void;
 }) {
   const label = night ? `Put on ${dayName(night)}` : null;
   if (idea.kind === "favorite") {
@@ -41,13 +46,19 @@ export function IdeaCard({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-body font-bold text-ink">{meal.name}</p>
-            <p className="text-small text-ink-soft">{idea.why}</p>
-            <FlagLines flags={flagsOf(toMeal(meal), people)} people={people} />
+            {idea.why && <p className="text-small text-ink-soft">{idea.why}</p>}
+            {people && <FlagLines flags={flagsOf(toMeal(meal), people)} people={people} />}
           </div>
         </div>
-        {night && label && (
+        {night && label && people && (
           <div className="px-3 pb-3">
-            <button type="button" className={mainAction} onClick={() => onPutFavorite(meal.id, night)}>
+            <button
+              type="button"
+              className={`${mainAction} disabled:opacity-60`}
+              aria-label={`${label}${cardFlagText(toMeal(meal), people)}`}
+              disabled={busy}
+              onClick={() => onPutFavorite(meal.id, night)}
+            >
               {label}
             </button>
           </div>
@@ -58,10 +69,16 @@ export function IdeaCard({
   return (
     <li data-testid="idea-new" className="rounded-md bg-surface p-3 shadow-card">
       <p className="text-body font-bold text-ink">{idea.title}</p>
-      <p className="text-small text-ink-soft">{idea.why}</p>
-      {night && label && (
+      {idea.why && <p className="text-small text-ink-soft">{idea.why}</p>}
+      {night && label && onNewIdea && (
+        <button type="button" className={`${mainAction} mt-3`} onClick={() => onNewIdea(idea.title)}>
+          {label}
+        </button>
+      )}
+      {night && label && !onNewIdea && (
+        // run=1: Add a dinner searches the title rather than only filling the box (spec: "runs the existing recipe search").
         <Link
-          href={`/week/add?day=${night}&slot=dinner&q=${encodeURIComponent(idea.title)}`}
+          href={`/week/add?day=${night}&slot=dinner&q=${encodeURIComponent(idea.title)}&run=1`}
           className={`${mainAction} mt-3`}
         >
           {label}

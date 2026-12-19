@@ -47,9 +47,9 @@ const screen = {
     });
     return el!;
   },
-  async findAllByRole(role: 'button' | 'link', o: { name: string }) {
+  async findAllByRole(role: 'button' | 'link', o: { name: string | RegExp }) {
     await waitFor(() => {
-      if (all(role, o.name).length === 0) throw new Error(`no ${o.name}`);
+      if (all(role, o.name).length === 0) throw new Error(`no ${String(o.name)}`);
     });
     return all(role, o.name) as HTMLElement[];
   },
@@ -207,16 +207,98 @@ describe('TalkSheet', () => {
     expect(screen.getByText('Use the microphone on your keyboard to talk.')).toBeTruthy();
   });
 
-  it('the button names the night, and a new idea links to Add a dinner with its title', async () => {
+  it('the button names the night, and a new idea links to Add a dinner searching its title', async () => {
+    getMeals.mockResolvedValue([row({ name: 'Bean tacos', ingredients: [{ canonical: 'black beans', amount: 1, unit: 'can', role: 'other' }] as never })]);
     const { onPutFavorite } = open();
     await ask('x');
     const buttons = await screen.findAllByRole('button', { name: 'Put on Tuesday' });
     expect(buttons).toHaveLength(1);
     const link = screen.getByRole('link', { name: 'Put on Tuesday' });
-    expect(link.getAttribute('href')).toBe('/week/add?day=tue&slot=dinner&q=Sheet-pan%20chicken%20fajitas');
+    expect(link.getAttribute('href')).toBe('/week/add?day=tue&slot=dinner&q=Sheet-pan%20chicken%20fajitas&run=1');
     fireEvent.click(buttons[0]);
     await act(async () => new Promise((r) => setTimeout(r, 0)));
     expect(onPutFavorite).toHaveBeenCalledWith(F1, 'tue');
+  });
+
+  // Review C1 (Dec 19): Put on must ask first for an allergen dinner, like every other way of adding a favorite.
+  it('an allergen favorite asks first: Pick a different dinner keeps it off, Put on anyway puts it on', async () => {
+    const { onPutFavorite } = open();
+    await ask('x');
+    const put = (await screen.findAllByRole('button', { name: /^Put on Tuesday, / }))[0];
+    expect(nameOf(put)).toContain('peanut'); // the allergy is in the button's name, as on Favorites
+    fireEvent.click(put);
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a different dinner' }));
+    expect(onPutFavorite).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Put on Tuesday anyway' })).toBeNull();
+    fireEvent.click(put);
+    fireEvent.click(screen.getByRole('button', { name: 'Put on Tuesday anyway' }));
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(onPutFavorite).toHaveBeenCalledWith(F1, 'tue');
+  });
+
+  // Review I1: before the family has loaded, allergies can't be checked, so a favorite can't be put on.
+  it('with the family not loaded yet, a favorite has no Put on button', async () => {
+    open({ people: null });
+    await ask('x');
+    await screen.findByTestId(`idea-${F1}`);
+    expect(screen.queryByRole('button', { name: /^Put on/ })).toBeNull();
+  });
+
+  // Review I3: one put at a time, and a failure says so.
+  it('Put on is busy until it finishes: a second tap does nothing', async () => {
+    getMeals.mockResolvedValue([row({ name: 'Bean tacos', ingredients: [] as never })]);
+    let finish!: () => void;
+    const onPutFavorite = vi.fn(() => new Promise<void>((r) => (finish = r)));
+    open({ onPutFavorite });
+    await ask('x');
+    const put = (await screen.findAllByRole('button', { name: 'Put on Tuesday' }))[0];
+    fireEvent.click(put);
+    fireEvent.click(put);
+    expect(onPutFavorite).toHaveBeenCalledTimes(1);
+    expect((put as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish());
+  });
+
+  it('a failed Put on says so and can be tried again', async () => {
+    getMeals.mockResolvedValue([row({ name: 'Bean tacos', ingredients: [] as never })]);
+    const onPutFavorite = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    open({ onPutFavorite });
+    await ask('x');
+    const put = (await screen.findAllByRole('button', { name: 'Put on Tuesday' }))[0];
+    fireEvent.click(put);
+    expect(await screen.findByText('We couldn’t add that. Try again.')).toBeTruthy();
+    expect((put as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(put);
+    await act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(onPutFavorite).toHaveBeenCalledTimes(2);
+  });
+
+  // Review I2: on Add a dinner the screen searches the title itself.
+  it('with onNewIdea, a new idea is a button that hands over its title', async () => {
+    const onNewIdea = vi.fn();
+    open({ onNewIdea });
+    await ask('x');
+    const card = await screen.findByTestId('idea-new');
+    expect(card.querySelector('a')).toBeNull();
+    fireEvent.click(card.querySelector('button')!);
+    expect(onNewIdea).toHaveBeenCalledWith('Sheet-pan chicken fajitas');
+  });
+
+  // Review I4: words heard after Ask was tapped don't come back into the box.
+  it('Ask while listening: late words do not refill the box', async () => {
+    let opts: { onText: (t: string) => void; onEnd: (w: 'done' | 'unsupported') => void } | undefined;
+    listen.mockImplementation((o) => {
+      opts = o;
+      return () => {};
+    });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Talk to Basket' }));
+    act(() => opts!.onText('something quick'));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    act(() => opts!.onText('something quick with chicken'));
+    act(() => opts!.onEnd('done'));
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+    expect(suggestMeals).toHaveBeenCalledWith(['something quick']);
   });
 
   it('no open night: no Put on button, and the no-open-night line', async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ChevronRight, Clock, Info, Search } from "lucide-react";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
@@ -104,6 +104,7 @@ export function SearchTab({
   onDishPhoto,
   quickOnly = false,
   onShowAll,
+  autoRun = 0,
 }: {
   query: string;
   onQuery: (q: string) => void;
@@ -132,6 +133,8 @@ export function SearchTab({
   quickOnly?: boolean;
   /** "Show all": turns the switch off. */
   onShowAll?: () => void;
+  /** Each new value above 0 searches the box's words once, without a tap on Search. */
+  autoRun?: number;
 }) {
   const [result, setResult] = useState<SearchResult | null>(null);
   // "Show more": the query and page the cards on screen came from, and whether the next page is loading.
@@ -149,6 +152,12 @@ export function SearchTab({
   useEffect(() => () => {
     if (thumbUrl.current) URL.revokeObjectURL(thumbUrl.current);
   }, []);
+
+  // Reads the box's words at the moment autoRun changes, without re-running when the words change.
+  const searchNow = useEffectEvent(() => void run(query));
+  useEffect(() => {
+    if (autoRun > 0) searchNow();
+  }, [autoRun]);
 
   async function findDish(file: File) {
     onSearchStart();

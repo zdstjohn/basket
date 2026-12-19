@@ -59,12 +59,15 @@ export function AddMealScreen({
   day,
   slot,
   initialQuery,
+  searchNow = false,
 }: {
   household: Household;
   day: Day;
   slot: string;
   /** A search a link typed in (Use it up): it fills the box and keeps the Search tab, but nothing searches until Search is tapped. */
   initialQuery?: string;
+  /** Talk to Basket's new idea (run=1): search the link's words straight away, as the spec asks. */
+  searchNow?: boolean;
 }) {
   const router = useRouter();
   const sb = useMemo(() => createBrowserClient(), []);
@@ -77,6 +80,8 @@ export function AddMealScreen({
   // Kept from the first render: once the address drops `q`, the prop goes away but the seed must not change.
   const [seed] = useState(initialQuery);
   const [query, setQuery] = useState(seed ?? "");
+  // Each bump runs the search box's words once: from a run=1 link, or a Talk to Basket new idea on this screen.
+  const [autoRun, setAutoRun] = useState(seed && searchNow ? 1 : 0);
   // The foods this week wants used up; [] until read, and if the read fails.
   const [useUp, setUseUp] = useState<string[]>([]);
   // This week's sales, only when they are current: a card names the headline sale foods it uses (Task 9).
@@ -441,13 +446,23 @@ export function AddMealScreen({
       <ScreenHeader
         title={`${label} dinner`}
         back={{ href: "/week", label: "Close", icon: "close" }}
-        action={<IconButton icon={Mic} label="Talk to Basket" onClick={() => setTalking(true)} />}
+        // Not until the family has loaded: Talk's cards need the allergy check (review I1).
+        action={<IconButton icon={Mic} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
       />
       {talking && (
         <TalkSheet
-          people={people ?? []}
+          people={people}
           night={day}
-          onPutFavorite={(mealId) => putOnDay(mealId)}
+          onPutFavorite={async (mealId) => {
+            if (!weekStart) throw new Error("week not ready");
+            await putOnDay(mealId);
+          }}
+          onNewIdea={(title) => {
+            setTalking(false);
+            setTab("search");
+            setQuery(title);
+            setAutoRun((n) => n + 1);
+          }}
           onClose={() => setTalking(false)}
         />
       )}
@@ -483,6 +498,7 @@ export function AddMealScreen({
             onDishPhoto={foundWithPhoto}
             quickOnly={quickOnly}
             onShowAll={showAll}
+            autoRun={autoRun}
           />
         </div>
         {tab === "paste" && <PasteTab

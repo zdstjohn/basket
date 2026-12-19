@@ -24,6 +24,15 @@ export function nextAsks(prev: string[], ask: string): string[] {
  * The ideas worth showing: favorites only when the id is the household's, no repeated favorite or new title
  * (trimmed, any case), no blank title, in the model's order, at most 5.
  */
+/**
+ * A "why" that vouches for safety (allergies, "safe", "-free" diets) is cleared: only the app's own allergy lines,
+ * from the meal's real ingredients, may say that (review I5, Dec 19). Over-clearing an ordinary line costs little.
+ */
+const SAFETY_CLAIM = /allerg|\bsafe\b|\bsafely\b|[a-z]+[- ]free\b|\bceliac|anaphyla|\bepipen/i;
+function safeWhy(why: string): string {
+  return SAFETY_CLAIM.test(why) ? '' : why;
+}
+
 export function cleanIdeas(ideas: Idea[], favoriteIds: ReadonlySet<string>): Idea[] {
   const out: Idea[] = [];
   const seen = new Set<string>();
@@ -39,7 +48,7 @@ export function cleanIdeas(ideas: Idea[], favoriteIds: ReadonlySet<string>): Ide
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(idea);
+    out.push({ ...idea, why: safeWhy(idea.why) });
     if (out.length >= MAX_IDEAS) break;
   }
   return out;

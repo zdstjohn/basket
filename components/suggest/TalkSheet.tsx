@@ -3,19 +3,23 @@
 import { Mic, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Sheet } from "@/components/Sheet";
+import { AllergyWarning } from "@/components/flags/AllergyWarning";
+import { flagsOf } from "@/components/flags/FlagLines";
 import { ApiFailure } from "@/components/add-meal/api";
 import { suggestMeals } from "@/components/suggest/api";
 import { IdeaCard } from "@/components/suggest/IdeaCard";
 import { Icon } from "@/components/ui/Icon";
 import { TextAreaField } from "@/components/ui/Field";
 import { createBrowserClient } from "@/lib/db/client";
-import { getMeals, mealPhotoSrcs } from "@/lib/db/queries/meals";
+import { getMeals, mealPhotoSrcs, toMeal } from "@/lib/db/queries/meals";
 import type { MealRow } from "@/lib/db/rows";
+import type { Flag } from "@/lib/domain/flags";
 import type { Day } from "@/lib/domain/weeks";
 import type { Person } from "@/lib/domain/types";
 import { nextAsks, type Idea } from "@/lib/suggest/ideas";
 import { listen, speechSupported } from "@/lib/suggest/listen";
 import { ghostButton, mainAction } from "@/lib/ui";
+import { dayName } from "@/lib/week/format";
 
 const NOTE_KEY = "bk-talk-note-seen";
 export const TALK_COPY = {
@@ -26,6 +30,7 @@ export const TALK_COPY = {
   empty: "No ideas fit that. Try saying it another way.",
   failed: "Couldn’t get ideas. Try again.",
   noNight: "Every night this week has a dinner.",
+  putFailed: "We couldn’t add that. Try again.",
 } as const;
 
 type Status = "idle" | "asking" | "done" | "refused" | "offline" | "failed";
@@ -48,11 +53,15 @@ export function TalkSheet({
   people,
   night,
   onPutFavorite,
+  onNewIdea,
   onClose,
 }: {
-  people: Person[];
+  /** Null while the family is loading: allergies can't be checked yet, so favorites can't be put on. */
+  people: Person[] | null;
   night: Day | null;
   onPutFavorite: (mealId: string, night: Day) => Promise<void>;
+  /** Add a dinner searches a new idea's title itself; elsewhere the card links there. */
+  onNewIdea?: (title: string) => void;
   onClose: () => void;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
@@ -68,6 +77,11 @@ export function TalkSheet({
   const stopRef = useRef<(() => void) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const run = useRef(0);
+  // Bumped when Ask is tapped, so words the browser delivers after that don't refill the box (review I4).
+  const hearing = useRef(0);
+  const [putting, setPutting] = useState(false);
+  const [putFailed, setPutFailed] = useState(false);
+  const [warning, setWarning] = useState<{ mealId: string; name: string; flags: Flag[]; night: Day } | null>(null);
 
   useEffect(() => () => stopRef.current?.(), []);
 
@@ -87,8 +101,11 @@ export function TalkSheet({
     }
     setKeyboard(false);
     setListening(true);
+    const mine = ++hearing.current;
     stopRef.current = listen({
-      onText: setText,
+      onText: (t) => {
+        if (mine === hearing.current) setText(t);
+      },
       onEnd: (why) => {
         setListening(false);
         stopRef.current = null;
@@ -101,6 +118,7 @@ export function TalkSheet({
   }
 
   async function ask() {
+    hearing.current += 1;
     stopRef.current?.();
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       setStatus("offline");
@@ -127,6 +145,28 @@ export function TalkSheet({
       const refused = e instanceof ApiFailure && ["cap", "slow", "busy", "source_limit"].includes(e.kind);
       setStatus(refused ? "refused" : "failed");
     }
+  }
+
+  async function put(mealId: string, n: Day) {
+    if (putting) return;
+    setPutting(true);
+    setPutFailed(false);
+    try {
+      await onPutFavorite(mealId, n);
+    } catch {
+      setPutFailed(true);
+    } finally {
+      setPutting(false);
+    }
+  }
+
+  /** Like every other way of adding a favorite, an allergen dinner asks first (review C1). */
+  function tryPut(mealId: string, n: Day) {
+    if (putting || !people) return;
+    const meal = meals[mealId];
+    const flags = meal ? flagsOf(toMeal(meal), people) : [];
+    if (meal && flags.some((f) => f.kind === "allergy")) setWarning({ mealId, name: meal.name, flags, night: n });
+    else void put(mealId, n);
   }
 
   return (
@@ -165,6 +205,7 @@ export function TalkSheet({
           {status === "offline" && <p className="text-small text-ink">{TALK_COPY.offline}</p>}
           {status === "refused" && <p className="text-small text-ink">{TALK_COPY.refused}</p>}
           {status === "failed" && <p className="text-small text-ink">{TALK_COPY.failed}</p>}
+          {putFailed && <p className="text-small text-ink">{TALK_COPY.putFailed}</p>}
           {status === "done" && ideas.length === 0 && <p className="text-small text-ink">{TALK_COPY.empty}</p>}
           {status === "done" && ideas.length > 0 && (
             <>
@@ -178,7 +219,9 @@ export function TalkSheet({
                     photo={idea.kind === "favorite" ? (photos[idea.mealId] ?? null) : null}
                     people={people}
                     night={night}
-                    onPutFavorite={(id, n) => void onPutFavorite(id, n)}
+                    busy={putting}
+                    onPutFavorite={tryPut}
+                    onNewIdea={onNewIdea}
                   />
                 ))}
               </ul>
@@ -186,6 +229,20 @@ export function TalkSheet({
           )}
         </div>
       </div>
+      {warning && people && (
+        <AllergyWarning
+          name={warning.name}
+          flags={warning.flags}
+          people={people}
+          anywayLabel={`Put on ${dayName(warning.night)} anyway`}
+          onPick={() => setWarning(null)}
+          onAnyway={() => {
+            const w = warning;
+            setWarning(null);
+            void put(w.mealId, w.night);
+          }}
+        />
+      )}
     </Sheet>
   );
 }

@@ -19,7 +19,7 @@ export function suggestPrompt(o: {
     'A new idea is a dish title only (no recipe), short enough to search for, e.g. "Sheet-pan chicken fajitas".',
     'Every allergy and every food someone will not eat must be avoided. Respect vegetarian eaters.',
     'Do not repeat a dinner already planned this week.',
-    'For each idea, "why" is one short, plain line saying why it fits the ask.',
+    'For each idea, "why" is one short, plain line saying why it fits the ask. It must never mention allergies, allergens or safety, or call a dish "free" of anything: Basket checks allergies itself from the real ingredients.',
   ].join('\n');
   const family = o.people
     .map((p) => {

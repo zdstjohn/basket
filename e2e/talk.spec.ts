@@ -112,3 +112,18 @@ test("a new idea opens Add a dinner searching its title", async ({ page }) => {
   await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("Sheet-pan chicken fajitas");
   await expect(page.getByTestId("result-meta").first()).toBeVisible();
 });
+
+test("on Add a dinner, a new idea searches its title right there", async ({ page }) => {
+  const email = await createHousehold(page, "talk-add");
+  await seedFavorites(email, FAVORITES.map((name) => ({ meal: { ...soup, name } })));
+  await pinToday(page, "tue");
+  await page.goto("/week/add?day=thu&slot=dinner");
+  await page.getByRole("button", { name: "Talk to Basket" }).click();
+  const sheet = page.getByRole("dialog", { name: "Talk to Basket" });
+  await sheet.getByLabel("What would you like?").fill(SAID);
+  await sheet.getByRole("button", { name: "Ask" }).click();
+  await sheet.getByTestId("idea-new").getByRole("button", { name: "Put on Thursday" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("Sheet-pan chicken fajitas");
+  await expect(page.getByTestId("result-meta").first()).toBeVisible();
+});
