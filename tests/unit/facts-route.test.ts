@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 import { ImportError } from '@/lib/recipes/import-url';
 
 const getUser = vi.fn();
@@ -17,7 +18,7 @@ const updates: Update[] = [];
 
 vi.mock('@/lib/db/server', () => ({
   createServerClient: async () => ({
-    auth: { getUser },
+    auth: { getUser, getClaims: claimsFrom(getUser) },
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: single }) }),
       update: (patch: Record<string, unknown>) => {

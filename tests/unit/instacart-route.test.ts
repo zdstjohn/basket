@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const getUser = vi.fn();
 const getMyHousehold = vi.fn();
-vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser } }) }));
+vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
 vi.mock('@/lib/db/queries/household', () => ({ getMyHousehold: (...a: unknown[]) => getMyHousehold(...a) }));
 
 const real = vi.hoisted(() => ({ create: null as null | ((...a: never[]) => Promise<string>) }));

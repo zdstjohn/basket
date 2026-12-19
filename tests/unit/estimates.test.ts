@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 import type { Quantity } from '@/lib/domain/types';
 
 const getUser = vi.fn();
@@ -33,7 +34,7 @@ const count: Quantity = { amount: 3, kind: 'count', base: 'each', countUnit: 'ea
 function mockSb(cached: { canonical: string; kind: string; cents_per_base: number }[]) {
   const upserts: { rows: unknown[]; opts: unknown }[] = [];
   const sb = {
-    auth: { getUser },
+    auth: { getUser, getClaims: claimsFrom(getUser) },
     from: (table: string) => {
       if (table !== 'price_estimates') throw new Error(`unexpected table ${table}`);
       const b: Record<string, unknown> = {};

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const saveSubscription = vi.fn();
 const deleteSubscription = vi.fn();
@@ -243,7 +244,7 @@ describe('syncSubscription', () => {
   });
   it('asks no one who is signed in until the phone says reminders are on and allowed', async () => {
     const getUser = vi.fn(async () => ({ data: { user: { id: 'u1' } } }));
-    const sb = { auth: { getUser } } as never;
+    const sb = { auth: { getUser, getClaims: claimsFrom(getUser) } } as never;
     store.clear();
     await syncSubscription(sb);
     store.set(PUSH_ON_KEY, 'u1');

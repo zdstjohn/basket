@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 import { ImportError } from '@/lib/recipes/import-url';
 
 const getUser = vi.fn();
@@ -13,7 +14,7 @@ const updates: { patch: Record<string, unknown>; filters: [string, string, unkno
 
 vi.mock('@/lib/db/server', () => ({
   createServerClient: async () => ({
-    auth: { getUser },
+    auth: { getUser, getClaims: claimsFrom(getUser) },
     from: () => ({
       select: (cols: string) => {
         selectCols(cols);

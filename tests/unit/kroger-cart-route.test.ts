@@ -49,7 +49,7 @@ function world(opts: { week?: boolean; insertError?: boolean; existing?: Row[]; 
     cart_sends: sends,
   };
   const sb = {
-    auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }), getClaims: async () => ({ data: { claims: { sub: 'u1' } }, error: null }) },
     rpc: async (fn: string, args: { n?: number }) => {
       if (fn === 'kroger_limited') return { data: false, error: null };
       const n = args.n ?? 0;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ReviewScreen } from "@/components/ReviewScreen";
+import { currentUserId } from "@/lib/db/auth";
 import { createServerClient } from "@/lib/db/server";
 import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
 import { krogerStore } from "@/lib/kroger/banner";
@@ -13,9 +14,8 @@ export const metadata: Metadata = { title: "Review your cart" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ fm?: string | string[] }> }) {
   const { fm } = await searchParams;
   const sb = await createServerClient();
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
+  const userId = await currentUserId(sb);
+  const user = userId ? { id: userId } : null;
   if (!user) redirect("/login");
   const household = await getMyHouseholdOnce();
   if (!household) redirect("/onboarding");

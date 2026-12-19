@@ -2,6 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { aiGate, type GateResult } from '@/lib/ai/usage';
+import { currentUserId } from '@/lib/db/auth';
 import { createServerClient } from '@/lib/db/server';
 import { getMyHousehold } from '@/lib/db/queries/household';
 import type { Household } from '@/lib/db/rows';
@@ -15,8 +16,7 @@ export interface RouteContext {
 /** The signed-in user's household, or the response to send instead. */
 export async function requireHousehold(): Promise<RouteContext | NextResponse> {
   const sb = await createServerClient();
-  const { data } = await sb.auth.getUser();
-  if (!data.user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!(await currentUserId(sb))) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   const household = await getMyHousehold(sb);
   if (!household) return NextResponse.json({ error: 'no_household' }, { status: 404 });
   return { sb, household };

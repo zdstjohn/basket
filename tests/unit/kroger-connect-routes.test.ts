@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const getUser = vi.fn();
-vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser } }) }));
+vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
 const saveLink = vi.fn();
 const deleteLink = vi.fn();
 const linkStatus = vi.fn();

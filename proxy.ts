@@ -24,8 +24,9 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  // Validates the token with Supabase and rotates it if needed.
-  await supabase.auth.getUser();
+  // Verifies the session (locally, with the project's ES256 key) and rotates it when it is close to expiring.
+  // getClaims, not getUser: getUser called the login server on every request (about 140 ms each, Dec 18).
+  await supabase.auth.getClaims();
   return response;
 }
 

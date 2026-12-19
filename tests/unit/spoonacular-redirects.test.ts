@@ -2,6 +2,7 @@
 // Big sites never request spoonacular.com at all; a pasted link may (title and image only), judged by its final address.
 // These run the real guarded fetch, with only the network (undici) and DNS mocked.
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const { lookup, netFetch, getUser, getMyHousehold, single, search } = vi.hoisted(() => ({
   lookup: vi.fn(),
@@ -20,7 +21,7 @@ vi.mock('undici', () => ({
 }));
 vi.mock('@/lib/db/server', () => ({
   createServerClient: async () => ({
-    auth: { getUser },
+    auth: { getUser, getClaims: claimsFrom(getUser) },
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: single }) }),
       update: (patch: Record<string, unknown>) => {

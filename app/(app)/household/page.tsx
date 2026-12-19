@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { currentUserId } from "@/lib/db/auth";
 import { createServerClient } from "@/lib/db/server";
 import { listPeople } from "@/lib/db/queries/household";
 import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
@@ -16,9 +17,8 @@ export default async function HouseholdPage({
 }) {
   const { fm } = await searchParams;
   const sb = await createServerClient();
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
+  const userId = await currentUserId(sb);
+  const user = userId ? { id: userId } : null;
   const household = await getMyHouseholdOnce();
   if (!user || !household) return null; // the layout has already redirected
 

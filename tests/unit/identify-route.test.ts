@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const getUser = vi.fn();
 const getMyHousehold = vi.fn();
@@ -8,7 +9,7 @@ const aiGate = vi.fn();
 const recordUsage = vi.fn();
 const searchRecipes = vi.fn();
 
-vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser } }) }));
+vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
 vi.mock('@/lib/db/queries/household', () => ({
   getMyHousehold: (...a: unknown[]) => getMyHousehold(...a),
   updateHousehold: (...a: unknown[]) => updateHousehold(...a),

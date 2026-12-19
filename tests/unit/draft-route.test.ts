@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 import { familyOfFive } from '@/lib/fixtures/household';
 import { tacos } from '@/lib/fixtures/tacos';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
@@ -11,7 +12,7 @@ const recordUsage = vi.fn();
 const searchRecipes = vi.fn();
 const fetchRecipePage = vi.fn();
 
-vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser } }) }));
+vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
 vi.mock('@/lib/db/queries/household', () => ({
   getMyHousehold: (...a: unknown[]) => getMyHousehold(...a),
   listPeople: async () => familyOfFive,

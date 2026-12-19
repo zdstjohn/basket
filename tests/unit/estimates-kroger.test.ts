@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 import type { Quantity } from '@/lib/domain/types';
 
 const getUser = vi.fn();
@@ -48,6 +49,7 @@ const ago = (h: number) => new Date(Date.now() - h * HOUR).toISOString();
 function mockSb(cached: Cached[], extra: Parameters<typeof krogerSb>[0] = {}) {
   const { sb, calls } = krogerSb({ ...extra, estimates: cached as unknown as Record<string, unknown>[] });
   sb.auth.getUser = getUser;
+  sb.auth.getClaims = claimsFrom(getUser);
   const upserts = (calls.upserts.price_estimates ??= []);
   return { sb, upserts, calls };
 }

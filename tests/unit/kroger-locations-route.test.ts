@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { claimsFrom } from '../helpers/claims';
 
 const getUser = vi.fn();
 const getMyHousehold = vi.fn();
 const rpc = vi.fn();
-vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser }, rpc }) }));
+vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) }, rpc }) }));
 vi.mock('@/lib/db/queries/household', () => ({ getMyHousehold: (...a: unknown[]) => getMyHousehold(...a) }));
 
 import { GET } from '@/app/api/kroger/locations/route';
