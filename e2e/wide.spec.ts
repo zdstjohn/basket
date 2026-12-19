@@ -119,7 +119,8 @@ test.describe("this week", () => {
     for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
     await expect(page.locator('[data-tonight="on"]')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
-    await expect(page.getByText(LONG)).toBeVisible();
+    // The day tile, not "How was last night?", which also names Thursday's dinner on a Friday evening.
+    await expect(tiles.getByText(LONG)).toBeVisible();
     const cards = page.getByTestId("week-wide-cards");
     await expect(cards).toBeVisible();
     await expect(cards.getByRole("link", { name: "Build shopping list" })).toBeVisible();

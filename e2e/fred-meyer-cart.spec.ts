@@ -288,9 +288,19 @@ test("in the send-again sheet the filled button is Cancel", async ({ page }) => 
   const sheet = page.getByRole("dialog", { name: "Send these again" });
   const cancel = sheet.getByRole("button", { name: "Cancel" });
   const addAgain = sheet.getByRole("button", { name: "Add again" });
+  // Cancel, the safe choice, carries the accent fill; "Add again" doesn't. (Since the 0.12.0 polish, outline
+  // buttons have a light surface fill, so "unfilled" no longer means transparent.)
   const fill = (b: typeof cancel) => b.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(await fill(addAgain)).toBe("rgba(0, 0, 0, 0)");
-  expect(await fill(cancel)).not.toBe("rgba(0, 0, 0, 0)");
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--bk-accent)";
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  });
+  expect(await fill(cancel)).toBe(accent);
+  expect(await fill(addAgain)).not.toBe(accent);
   expect(bodies).toHaveLength(1); // nothing is sent until "Add again"
   await cancel.click();
   await expect(sheet).toBeHidden();
