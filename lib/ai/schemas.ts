@@ -195,3 +195,20 @@ export const IdentifyBodySchema = z.object({
   /** Ignored: search is one pool now. Older open tabs still send it. */
   source: z.enum(['sites', 'spoonacular']).optional(),
 });
+
+/** Talk to Basket: the session's asks (1 to 5, each at most 500 characters after trimming). */
+export const SuggestBodySchema = z.object({
+  asks: z.array(z.string().trim().min(1).max(500)).min(1).max(5),
+});
+
+/** Talk to Basket: the model's answer, read leniently; cleanIdeas narrows it. */
+export const SuggestAnswerSchema = z.object({
+  ideas: z
+    .array(
+      z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('favorite'), mealId: z.string().min(1).max(64), why: z.string().max(160) }),
+        z.object({ kind: z.literal('new'), title: z.string().min(1).max(120), why: z.string().max(160) }),
+      ]),
+    )
+    .max(8),
+});
