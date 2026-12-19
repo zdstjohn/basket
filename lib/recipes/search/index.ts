@@ -5,6 +5,7 @@ import { extractRecipeJsonLd, whyNoRecipeCard, type NoCardReason } from '../json
 import { isBlockedHost, refusesServers, siteForHost } from '../sites';
 import { sortByLoved } from './loved';
 import { clampOption } from './clamp';
+import { settleEarly } from './early';
 import { fakeSiteOptions } from './fake';
 import { getWebSearch, type RecipeOption, type SearchMeter } from './provider';
 import { searchSpoonacularPage, SPOON_PER_PAGE } from './spoonacular';
@@ -14,6 +15,8 @@ export type { RecipeOption, RecipeSource } from './provider';
 const MAX_OPTIONS = 12;
 const MAX_FETCHES = 20;
 const PAGE_TIMEOUT_MS = 6000;
+/** After this long, a search with at least one card stops waiting for slower pages. */
+const SOFT_WAIT_MS = 2500;
 /** Fewer recipes than this from the first page of web results: read the next page too. */
 const SEARCH_AGAIN_BELOW = 6;
 /** Results asked of the web search per call (its most). */
@@ -145,9 +148,14 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
       }
     }
     for (const c of candidates) seen.add(c.hit.url);
-    const settled = await Promise.allSettled(candidates.map((c) => toOption(c.hit, c.site, c.open)));
+    // Stop waiting once 12 cards are in, or after 2.5 s with at least one card (Dec 18 speed pass).
+    const settled = await settleEarly(
+      candidates.map((c) => toOption(c.hit, c.site, c.open)),
+      (v) => typeof v !== 'string',
+      { enough: MAX_OPTIONS - options.length, softMs: SOFT_WAIT_MS, have: options.length },
+    );
     settled.forEach((r, i) => {
-      const value = r.status === 'fulfilled' ? r.value : 'unreadable';
+      const value = r.status === 'fulfilled' ? r.value : r.status === 'pending' ? 'not waited for' : 'unreadable';
       if (typeof value === 'string') {
         if (report) {
           const key = `${candidates[i].host}: ${value}`;

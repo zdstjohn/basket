@@ -30,7 +30,7 @@ export function krogerSb(opts: {
     upserts: {} as Record<string, { rows: Record<string, unknown>[]; opts: unknown }[]>,
   };
   const sb = {
-    auth: { getUser: vi.fn() },
+    auth: { getUser: vi.fn(), getClaims: vi.fn() as (() => Promise<unknown>) },
     rpc: async (fn: string, args: { n?: number }) => {
       if (fn === 'kroger_limited') return { data: opts.limited ?? false, error: null };
       if (fn !== 'kroger_spend') throw new Error(`unexpected rpc ${fn}`);

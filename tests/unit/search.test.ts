@@ -123,6 +123,51 @@ describe('searchSites', () => {
   const trustedHits = (n: number, from = 0) =>
     Array.from({ length: n }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${from + i}`, title: `T${from + i}` }));
 
+  it('stops waiting for slow pages after 2.5 s once it has a card, and counts them (Dec 18 speed pass)', async () => {
+    vi.useFakeTimers();
+    try {
+      search.mockResolvedValue([
+        { url: 'https://www.simplyrecipes.com/fast', title: 'Fast' },
+        { url: 'https://budgetbytes.com/slow', title: 'Slow' },
+      ]);
+      fetchPage.mockImplementation((url: string) =>
+        url.includes('slow') ? new Promise((r) => setTimeout(() => r(page('Slow')), 5000)) : Promise.resolve(page('Fast')),
+      );
+      const report = { more: false, drops: {} as Record<string, number> };
+      let done = false;
+      const p = searchSites('tacos', undefined, 0, report).then((o) => ((done = true), o));
+      await vi.advanceTimersByTimeAsync(2499);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      const options = await p;
+      expect(options.map((o) => o.title)).toEqual(['Fast']);
+      expect(report.drops).toEqual({ 'budgetbytes.com: not waited for': 1 });
+      await vi.advanceTimersByTimeAsync(3000); // the slow page finishing later changes nothing
+      expect(options).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns at once when 12 cards are in, without waiting for slower pages', async () => {
+    vi.useFakeTimers();
+    try {
+      const hits = Array.from({ length: 14 }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${i}`, title: `T${i}` }));
+      search.mockResolvedValue(hits);
+      fetchPage.mockImplementation((url: string) => {
+        const n = Number(url.split('/r')[1]);
+        return n < 12 ? Promise.resolve(page(`R${n}`)) : new Promise((r) => setTimeout(() => r(page('late')), 5000));
+      });
+      let done = false;
+      const p = searchSites('tacos').then((o) => ((done = true), o));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).toBe(true);
+      expect(await p).toHaveLength(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads up to 20 pages and shows up to 12', async () => {
     search.mockResolvedValue(trustedHits(20));
     fetchPage.mockImplementation(async (url: string) => page(`R ${url}`));
@@ -405,11 +450,15 @@ describe('searchRecipes pages', () => {
 
   it('says whether there is more, and reports why pages were dropped', async () => {
     search.mockResolvedValue(Array.from({ length: 20 }, (_, i) => ({ url: `https://www.simplyrecipes.com/r${i}`, title: `T${i}` })));
-    fetchPage.mockImplementation(async (url: string) => (url.endsWith('r0') ? Promise.reject(new Error('blocked')) : page(`R ${url}`)));
+    // The good pages answer a moment after the blocked one fails, so the search has stopped for 12 cards only after it.
+    fetchPage.mockImplementation(async (url: string) =>
+      url.endsWith('r0') ? Promise.reject(new Error('blocked')) : new Promise((r) => setTimeout(() => r(page(`R ${url}`)), 5)),
+    );
     const { searchRecipes } = await import('@/lib/recipes/search');
     const r = await searchRecipes('curry', undefined, 0);
     expect(r.more).toBe(true);
-    expect(r.drops).toEqual({ 'simplyrecipes.com: unreadable': 1 });
+    // 19 pages had cards: the first 12 are shown and the search stops waiting for the other 7 (Dec 18 speed pass).
+    expect(r.drops).toEqual({ 'simplyrecipes.com: unreadable': 1, 'simplyrecipes.com: not waited for': 7 });
   });
 
   it('a later page also brings Spoonacular\'s next results', async () => {
