@@ -47,6 +47,7 @@ begin
   -- The zone was checked against the full list when it was saved (households_check_time_zone), so it is
   -- trusted here: reading pg_timezone_names on every call cost about 270 ms. A zone Postgres no longer
   -- knows still falls back to Pacific.
+  tz := coalesce(tz, 'America/Los_Angeles'); -- as before: no zone read means Pacific
   begin
     month_start := date_trunc('month', now() at time zone tz) at time zone tz;
   exception when others then
