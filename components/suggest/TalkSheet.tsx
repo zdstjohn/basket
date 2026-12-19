@@ -171,7 +171,7 @@ export function TalkSheet({
 
   return (
     <Sheet label="Talk to Basket" title="Talk to Basket" onClose={onClose}>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 px-4 pb-4 pt-2">
         <div className="flex items-center gap-2">
           <button
             type="button"

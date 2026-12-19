@@ -41,9 +41,7 @@ export function IdeaCard({
     return (
       <li data-testid={`idea-${meal.id}`} className="overflow-hidden rounded-md bg-surface shadow-card">
         <div className="flex gap-3 p-3">
-          <div className="w-24 shrink-0 overflow-hidden rounded-sm">
-            <Photo src={photo} name={meal.name} crop="tile" />
-          </div>
+          <Photo src={photo} name={meal.name} crop="thumb" className="w-24 shrink-0 self-start rounded-sm" />
           <div className="min-w-0 flex-1">
             <p className="text-body font-bold text-ink">{meal.name}</p>
             {idea.why && <p className="text-small text-ink-soft">{idea.why}</p>}

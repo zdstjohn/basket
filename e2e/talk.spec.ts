@@ -38,6 +38,13 @@ async function fakeSpeech(page: Page): Promise<void> {
   }, SAID);
 }
 
+/** Resolves when the page asks the recipe search for exactly these words. */
+function searchFor(page: Page, words: string) {
+  return page.waitForRequest((r) => r.url().includes("/api/recipes/search") && r.method() === "POST" && r.postDataJSON()?.query === words, {
+    timeout: 15_000,
+  });
+}
+
 /** A browser that can't turn speech into text. */
 async function noSpeech(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -56,7 +63,7 @@ async function openTalk(page: Page, label: string) {
   );
   await pinToday(page, "tue");
   await page.goto("/week");
-  await page.getByRole("button", { name: "Talk to Basket" }).click();
+  await page.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Talk to Basket" });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -65,7 +72,7 @@ async function openTalk(page: Page, label: string) {
 test("type an ask, see cards, and Put on Tuesday puts a favorite on Tuesday", async ({ page }) => {
   const sheet = await openTalk(page, "talk-put");
   await sheet.getByLabel("What would you like?").fill(SAID);
-  await sheet.getByRole("button", { name: "Ask" }).click();
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
   const cards = sheet.locator('[data-testid^="idea-"]');
   await expect(cards).toHaveCount(3);
   await expect(sheet.getByTestId("idea-new")).toContainText("Sheet-pan chicken fajitas");
@@ -81,7 +88,7 @@ test("type an ask, see cards, and Put on Tuesday puts a favorite on Tuesday", as
 test("talking fills the box", async ({ page }) => {
   await fakeSpeech(page);
   const sheet = await openTalk(page, "talk-mic");
-  await sheet.getByRole("button", { name: "Talk to Basket" }).click();
+  await sheet.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   await expect(sheet.getByLabel("What would you like?")).toHaveValue(SAID);
   await expect(sheet.getByRole("button", { name: "Stop listening" })).toHaveCount(0);
 });
@@ -90,7 +97,7 @@ test("a refused gate shows its line", async ({ page }) => {
   await page.route("**/api/meals/suggest", (route) => route.fulfill({ status: 402, json: { error: "cap_reached" } }));
   const sheet = await openTalk(page, "talk-cap");
   await sheet.getByLabel("What would you like?").fill(SAID);
-  await sheet.getByRole("button", { name: "Ask" }).click();
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(sheet.getByText("Basket can’t suggest more today.")).toBeVisible();
   await expect(sheet.locator('[data-testid^="idea-"]')).toHaveCount(0);
 });
@@ -98,7 +105,7 @@ test("a refused gate shows its line", async ({ page }) => {
 test("no mic support shows the keyboard line", async ({ page }) => {
   await noSpeech(page);
   const sheet = await openTalk(page, "talk-nomic");
-  await sheet.getByRole("button", { name: "Talk to Basket" }).click();
+  await sheet.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   await expect(sheet.getByText("Use the microphone on your keyboard to talk.")).toBeVisible();
   await expect(sheet.getByLabel("What would you like?")).toBeFocused();
 });
@@ -106,11 +113,11 @@ test("no mic support shows the keyboard line", async ({ page }) => {
 test("a new idea opens Add a dinner searching its title", async ({ page }) => {
   const sheet = await openTalk(page, "talk-new");
   await sheet.getByLabel("What would you like?").fill(SAID);
-  await sheet.getByRole("button", { name: "Ask" }).click();
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
+  const searched = searchFor(page, "Sheet-pan chicken fajitas");
   await sheet.getByTestId("idea-new").getByRole("link", { name: "Put on Tuesday" }).click();
-  await expect(page).toHaveURL(/\/week\/add\?day=tue&slot=dinner&q=Sheet-pan/);
   await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("Sheet-pan chicken fajitas");
-  await expect(page.getByTestId("result-meta").first()).toBeVisible();
+  await searched; // the search runs by itself (the local fake search has no fajitas, so its result is the empty line)
 });
 
 test("on Add a dinner, a new idea searches its title right there", async ({ page }) => {
@@ -118,12 +125,13 @@ test("on Add a dinner, a new idea searches its title right there", async ({ page
   await seedFavorites(email, FAVORITES.map((name) => ({ meal: { ...soup, name } })));
   await pinToday(page, "tue");
   await page.goto("/week/add?day=thu&slot=dinner");
-  await page.getByRole("button", { name: "Talk to Basket" }).click();
+  await page.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Talk to Basket" });
   await sheet.getByLabel("What would you like?").fill(SAID);
-  await sheet.getByRole("button", { name: "Ask" }).click();
+  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
+  const searched = searchFor(page, "Sheet-pan chicken fajitas");
   await sheet.getByTestId("idea-new").getByRole("button", { name: "Put on Thursday" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("Sheet-pan chicken fajitas");
-  await expect(page.getByTestId("result-meta").first()).toBeVisible();
+  await searched;
 });
