@@ -6,7 +6,7 @@ import { tacos } from '@/lib/fixtures/tacos';
  */
 export const FAKE_CENTS_PER_BASE = { gram: 1, milliliter: 0.1, each: 50 } as const;
 
-export type AiTask = 'lines' | 'vegswap' | 'text' | 'text_nosteps' | 'estimate';
+export type AiTask = 'lines' | 'vegswap' | 'text' | 'text_nosteps' | 'estimate' | 'suggest';
 
 /**
  * Deterministic stand-in for the model (AI_FAKE=1). Input containing "broken" yields invalid output; a pasted recipe
@@ -29,6 +29,16 @@ export function fakeGenerate(task: AiTask, prompt: string): unknown {
       const centsFor = (u?: string): number =>
         u === 'gram' ? FAKE_CENTS_PER_BASE.gram : u === 'milliliter' ? FAKE_CENTS_PER_BASE.milliliter : FAKE_CENTS_PER_BASE.each;
       return { prices: items.map((i) => ({ canonical: i.canonical, centsPerBase: centsFor(i.baseUnit) })) };
+    }
+    case 'suggest': {
+      // The first two favorites by the prompt's "- [<id>] <name>" lines, then one new idea.
+      const ids = [...prompt.matchAll(/^- \[([^\]\s]+)\] /gm)].map((m) => m[1]).slice(0, 2);
+      return {
+        ideas: [
+          ...ids.map((mealId) => ({ kind: 'favorite', mealId, why: 'A family favorite that fits.' })),
+          { kind: 'new', title: 'Sheet-pan chicken fajitas', why: 'Quick, and the kids can build their own.' },
+        ],
+      };
     }
   }
 }
