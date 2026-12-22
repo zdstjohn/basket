@@ -44,6 +44,15 @@ export async function getMyHousehold(sb: Sb): Promise<Household | null> {
   return data ?? null;
 }
 
+/** getMyHousehold and how many people it has, in one read (every signed-in page needs both before it can answer). */
+export async function getMyHome(sb: Sb): Promise<{ household: Household; people: number } | null> {
+  const { data, error } = await sb.from("households").select("*, people(count)").limit(1).maybeSingle();
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (!data) return null;
+  const { people, ...household } = data as unknown as Household & { people: { count: number }[] | null };
+  return { household: household as Household, people: people?.[0]?.count ?? 0 };
+}
+
 /** The household's "Prefer organic" switch as saved now; null when the row can't be read. */
 export async function getPreferOrganic(sb: Sb, householdId: string): Promise<boolean | null> {
   const { data, error } = await sb.from("households").select("prefer_organic").eq("id", householdId).maybeSingle();

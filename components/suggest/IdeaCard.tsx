@@ -21,6 +21,7 @@ export function IdeaCard({
   photo,
   people,
   night,
+  slot = "dinner",
   busy = false,
   onPutFavorite,
   onNewIdea,
@@ -31,6 +32,7 @@ export function IdeaCard({
   /** Null while the family loads: no allergy check yet, so no Put on for a favorite. */
   people: Person[] | null;
   night: Day | null;
+  slot?: string;
   busy?: boolean;
   onPutFavorite: (mealId: string, night: Day) => void;
   onNewIdea?: (title: string) => void;
@@ -76,7 +78,7 @@ export function IdeaCard({
       {night && label && !onNewIdea && (
         // run=1: Add a dinner searches the title rather than only filling the box (spec: "runs the existing recipe search").
         <Link
-          href={`/week/add?day=${night}&slot=dinner&q=${encodeURIComponent(idea.title)}&run=1`}
+          href={`/week/add?day=${night}&slot=${encodeURIComponent(slot)}&q=${encodeURIComponent(idea.title)}&run=1`}
           className={`${mainAction} mt-3`}
         >
           {label}

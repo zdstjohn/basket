@@ -58,6 +58,36 @@ describe('listen', () => {
     expect(onEnd).toHaveBeenCalledWith('unsupported');
   });
 
+  // Audit, Dec 21: silence or a stop is not "this browser can't listen".
+  it.each(['no-speech', 'aborted'])('%s ends done, not unsupported', (error) => {
+    const onEnd = vi.fn();
+    listen({ onText: vi.fn(), onEnd }, win({ webkitSpeechRecognition: Fake }));
+    last!.onerror?.({ error });
+    last!.onend?.({});
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledWith('done');
+  });
+
+  it('stop() ends listening even when the browser never answers', () => {
+    vi.useFakeTimers();
+    try {
+      class Silent extends Fake {
+        stop = vi.fn();
+      }
+      const onEnd = vi.fn();
+      const stop = listen({ onText: vi.fn(), onEnd }, win({ webkitSpeechRecognition: Silent }));
+      stop();
+      expect(onEnd).not.toHaveBeenCalled(); // the last words may still be on their way
+      vi.advanceTimersByTime(1000);
+      expect(onEnd).toHaveBeenCalledTimes(1);
+      expect(onEnd).toHaveBeenCalledWith('done');
+      last!.onend?.({});
+      expect(onEnd).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a start that throws reports unsupported', () => {
     class Throws extends Fake {
       start = vi.fn(() => {

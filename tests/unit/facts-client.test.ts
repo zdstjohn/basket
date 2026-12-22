@@ -148,3 +148,52 @@ describe('facts client after a 429', () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 });
+
+// Audit, Dec 21: three recipe pages that never load were first in line on every visit, so the rest rarely got a turn.
+describe('facts client: a page that failed for now waits its turn', () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 10 * 86_400_000); // past any wait an earlier test left behind
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  /** A new visit: the module's memory of what it asked is gone, the phone's storage is not. */
+  const newVisit = async () => {
+    vi.resetModules();
+    return (await import('@/lib/list/facts-client')).fillFacts;
+  };
+
+  it('the next visit skips the pages that failed for now and reaches the rest', async () => {
+    const later = vi.fn().mockResolvedValue({ found: false, later: true });
+    await (await newVisit())(['bad1', 'bad2', 'bad3', 'good'], later);
+    expect(later.mock.calls.map((c) => c[0])).toEqual(['bad1', 'bad2', 'bad3']);
+    const post = vi.fn().mockResolvedValue({ found: true });
+    expect(await (await newVisit())(['bad1', 'bad2', 'bad3', 'good'], post)).toBe(1);
+    expect(post.mock.calls.map((c) => c[0])).toEqual(['good']);
+  });
+
+  it('asks again after three days', async () => {
+    await (await newVisit())(['bad'], vi.fn().mockResolvedValue({ found: false, later: true }));
+    vi.setSystemTime(Date.now() + 3 * 86_400_000 + 1);
+    const post = vi.fn().mockResolvedValue({ found: true });
+    expect(await (await newVisit())(['bad'], post)).toBe(1);
+  });
+
+  it('works with storage off or damaged', async () => {
+    store.set('bk-facts-later', '{not json');
+    const post = vi.fn().mockResolvedValue({ found: false, later: true });
+    await (await newVisit())(['m1'], post);
+    vi.stubGlobal('localStorage', undefined);
+    await (await newVisit())(['m2'], post);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+});

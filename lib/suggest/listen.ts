@@ -24,6 +24,10 @@ function ctorOf(w: Window): RecognitionCtor | null {
   return typeof c === 'function' ? (c as RecognitionCtor) : null;
 }
 
+const QUIET_ERRORS = new Set(['no-speech', 'aborted']);
+/** How long a stop waits for the browser's last words. */
+const STOP_WAIT_MS = 1000;
+
 /** True when this browser can turn speech into text. */
 export function speechSupported(w: Window = window): boolean {
   return ctorOf(w) !== null;
@@ -31,8 +35,9 @@ export function speechSupported(w: Window = window): boolean {
 
 /**
  * Listens once: `onText` gets the whole transcript so far (interim words included); a pause ends it the browser's own
- * way and `onEnd('done')` follows. An error or a start that throws ends it with `onEnd('unsupported')`. `onEnd` is
- * called exactly once. The returned function stops listening.
+ * way and `onEnd('done')` follows, as does hearing nothing. Any other error, or a start that throws, ends it with
+ * `onEnd('unsupported')`. `onEnd` is called exactly once. The returned function stops listening, and ends it within a
+ * second even when the browser never answers, so the button can never stay on "Stop listening".
  */
 export function listen(
   o: { onText: (text: string) => void; onEnd: (why: 'done' | 'unsupported') => void; lang?: string },
@@ -61,7 +66,9 @@ export function listen(
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0]?.transcript ?? '';
       o.onText(text.trim());
     };
-    r.onerror = () => {
+    r.onerror = (e) => {
+      // Silence, or being stopped, is not a browser that can't listen.
+      if (QUIET_ERRORS.has(String((e as { error?: unknown } | null)?.error))) return end('done');
       failed = true;
       end('unsupported');
     };
@@ -74,6 +81,7 @@ export function listen(
   return () => {
     try {
       r.stop();
+      setTimeout(() => end('done'), STOP_WAIT_MS);
     } catch {
       end('done');
     }

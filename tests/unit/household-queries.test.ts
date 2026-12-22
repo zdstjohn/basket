@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stub } from "../helpers/sb-stub";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import {
   createInviteLink,
   deletePerson,
+  getMyHome,
   getMyHousehold,
   listPeople,
   StalePersonError,
@@ -247,5 +249,19 @@ describe("getMyHousehold", () => {
   it("keeps the database's error code, so a signed-out read can be told apart", async () => {
     const { sb } = mockClient({ data: null, error: { message: "permission denied for table households", code: "42501" } });
     await expect(getMyHousehold(sb)).rejects.toMatchObject({ message: "permission denied for table households", code: "42501" });
+  });
+});
+
+describe('getMyHome (the household and how many people it has, in one read)', () => {
+  it('embeds the count and keeps it off the household', async () => {
+    const { sb, ops } = stub(() => ({ data: { id: 'h', name: 'Us', people: [{ count: 5 }] } }));
+    expect(await getMyHome(sb)).toEqual({ household: { id: 'h', name: 'Us' }, people: 5 });
+    expect(ops).toHaveLength(1);
+    expect(ops[0].filters).toContainEqual(['select', '*, people(count)']);
+  });
+  it('is null with no household, zero people when none are counted, and keeps the error code', async () => {
+    expect(await getMyHome(stub(() => ({ data: null })).sb)).toBeNull();
+    expect((await getMyHome(stub(() => ({ data: { id: 'h', people: [] } })).sb))?.people).toBe(0);
+    await expect(getMyHome(stub(() => ({ error: { message: 'no', code: '42501' } })).sb)).rejects.toMatchObject({ code: '42501' });
   });
 });

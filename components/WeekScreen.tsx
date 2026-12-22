@@ -31,7 +31,8 @@ import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekList } from "@/lib/useWeekList";
-import { copyWeek, setWeekMeal } from "@/lib/db/queries/weeks";
+import { addWeekMeals } from "@/lib/db/queries/plan";
+import { copyWeek } from "@/lib/db/queries/weeks";
 import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
@@ -455,8 +456,15 @@ export function WeekScreen({ household }: { household: Household }) {
           people={data.people}
           // A favorite goes on the first open night from tonight on; none open, no Put on.
           night={openDays[0] ?? null}
+          slot={slot}
           onPutFavorite={async (mealId, night) => {
-            await setWeekMeal(sb, data.week.id, night, slot, mealId);
+            // Never over a dinner the other phone just put there: the sheet says it didn't work, and the reload moves
+            // the button on to the next open night.
+            const r = await addWeekMeals(sb, { householdId: household.id, weekId: data.week.id, slot, rows: [{ day: night, mealId }] });
+            if (r.skipped.length > 0) {
+              void reload();
+              throw new Error("night taken");
+            }
             setTalking(false);
             await reload();
           }}

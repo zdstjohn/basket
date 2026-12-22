@@ -10,8 +10,8 @@ vi.mock("react", () => ({
     };
   },
 }));
-const query = vi.hoisted(() => vi.fn(async () => ({ id: "h1" })));
-vi.mock("@/lib/db/queries/household", () => ({ getMyHousehold: query }));
+const query = vi.hoisted(() => vi.fn(async () => ({ household: { id: "h1" }, people: 2 })));
+vi.mock("@/lib/db/queries/household", () => ({ getMyHome: query }));
 vi.mock("@/lib/db/server", () => ({ createServerClient: async () => ({}) }));
 const redirect = vi.hoisted(() =>
   vi.fn((to: string) => {
@@ -20,18 +20,25 @@ const redirect = vi.hoisted(() =>
 );
 vi.mock("next/navigation", () => ({ redirect }));
 
-import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
+import { getMyHomeOnce, getMyHouseholdOnce } from "@/lib/db/queries/household-server";
 
 describe("getMyHouseholdOnce", () => {
   beforeEach(() => {
     memo.clear();
     query.mockReset();
-    query.mockImplementation(async () => ({ id: "h1" }));
+    query.mockImplementation(async () => ({ household: { id: "h1" }, people: 2 }));
     redirect.mockClear();
   });
   it("two calls in one render make one query", async () => {
     const [a, b] = [await getMyHouseholdOnce(), await getMyHouseholdOnce()];
     expect(a).toBe(b);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+  // Audit, Dec 21: the layout counted the people in a third trip, after sign-in and the household, on every page.
+  it("the layout's household and its number of people come from the same one query as the page's household", async () => {
+    const [home, page] = await Promise.all([getMyHomeOnce(), getMyHouseholdOnce()]);
+    expect(home).toEqual({ household: { id: "h1" }, people: 2 });
+    expect(page).toEqual({ id: "h1" });
     expect(query).toHaveBeenCalledTimes(1);
   });
   it("a new render asks again", async () => {

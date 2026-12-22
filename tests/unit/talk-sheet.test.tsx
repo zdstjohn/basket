@@ -199,7 +199,13 @@ describe('TalkSheet', () => {
     });
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Talk to Basket' }));
-    expect(screen.getByRole('button', { name: 'Stop listening' })).toBeTruthy();
+    const stop = screen.getByRole('button', { name: 'Stop listening' });
+    // The words already say what a tap does, so no pressed state on top of them; and it is announced.
+    expect(stop.getAttribute('aria-pressed')).toBeNull();
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('Listening…');
+    // Same height and width as at rest: nothing jumps when it starts.
+    expect(stop.className).toContain('min-h-11');
+    expect(stop.className).not.toMatch(/w-full|min-h-13/);
     act(() => opts!.onText('something quick'));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('something quick');
     act(() => opts!.onEnd('unsupported'));

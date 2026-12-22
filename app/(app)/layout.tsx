@@ -7,18 +7,15 @@ import { SideNav } from "@/components/SideNav";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
 import { currentUserId } from "@/lib/db/auth";
 import { createServerClient } from "@/lib/db/server";
-import { countPeople } from "@/lib/db/queries/household";
-import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
+import { getMyHomeOnce } from "@/lib/db/queries/household-server";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const sb = await createServerClient();
   const userId = await currentUserId(sb);
   if (!userId) redirect("/login");
-  const household = await getMyHouseholdOnce();
+  const home = await getMyHomeOnce();
   // A household with nobody in it is unfinished: send them back to finish setup.
-  if (!household || (await countPeople(sb, household.id)) === 0) {
-    redirect("/onboarding");
-  }
+  if (!home || home.people === 0) redirect("/onboarding");
 
   return (
     <StoreSetupProvider cartChains={cartChains()} safeway={isInstacartConfigured()}>

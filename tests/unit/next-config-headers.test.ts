@@ -11,8 +11,11 @@ describe('security headers', () => {
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
-      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      // microphone=(self): with microphone=() Chrome and Safari refuse speech recognition, so Talk to Basket's mic
+      // could never work on the live site (audit, Dec 21).
+      'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()',
     });
+    expect(nextConfig.poweredByHeader).toBe(false);
     expect(rules?.[1].source).toBe('/sw.js');
     expect(rules?.[1].headers).toEqual([{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }]);
   });

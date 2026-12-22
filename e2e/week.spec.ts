@@ -336,11 +336,12 @@ test("the Favorites tab inside Add a meal has no Find a dinner link", async ({ p
   await expect(page.getByRole("link", { name: "Find a dinner" })).toHaveCount(0);
 });
 
-test("favorites: listed with a photo and tag, searchable, adds to the first empty day; repeat copies last week", async ({
+test("favorites: listed with a photo and tag, searchable, adds to the first open night; repeat copies last week", async ({
   page,
 }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);
+  await pinToday(page, "sun"); // "+" only uses nights from today on
   await addFromSearch(page, "thu", "tacos", "Chicken tacos · Allrecipes");
 
   await page.goto("/favorites");

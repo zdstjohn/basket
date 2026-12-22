@@ -33,6 +33,10 @@ export const TALK_COPY = {
   putFailed: "We couldn’t add that. Try again.",
 } as const;
 
+/** The mic while it listens: the resting button's size, filled. */
+const micOn =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border border-accent bg-accent px-4 py-2 text-small font-bold text-on-accent bk-press";
+
 type Status = "idle" | "asking" | "done" | "refused" | "offline" | "failed";
 
 function seenNote(): boolean {
@@ -52,6 +56,7 @@ function seenNote(): boolean {
 export function TalkSheet({
   people,
   night,
+  slot,
   onPutFavorite,
   onNewIdea,
   onClose,
@@ -59,6 +64,8 @@ export function TalkSheet({
   /** Null while the family is loading: allergies can't be checked yet, so favorites can't be put on. */
   people: Person[] | null;
   night: Day | null;
+  /** The meal slot a new idea is added to; dinner when left out. */
+  slot?: string;
   onPutFavorite: (mealId: string, night: Day) => Promise<void>;
   /** Add a dinner searches a new idea's title itself; elsewhere the card links there. */
   onNewIdea?: (title: string) => void;
@@ -176,13 +183,14 @@ export function TalkSheet({
           <button
             type="button"
             aria-label={listening ? "Stop listening" : "Talk to Basket"}
-            aria-pressed={listening}
             onClick={toggleMic}
-            className={`${listening ? mainAction : ghostButton} w-auto min-w-11`}
+            className={`${listening ? micOn : ghostButton} min-w-11`}
           >
             <Icon icon={listening ? Square : Mic} size={22} />
           </button>
-          {listening && <span className="text-small text-ink-soft">Listening…</span>}
+          <span role="status" className="text-small text-ink-soft">
+            {listening ? "Listening…" : ""}
+          </span>
         </div>
         {showNote && <p className="text-small text-ink-soft">{TALK_COPY.note}</p>}
         {keyboard && <p className="text-small text-ink-soft">{TALK_COPY.keyboard}</p>}
@@ -219,6 +227,7 @@ export function TalkSheet({
                     photo={idea.kind === "favorite" ? (photos[idea.mealId] ?? null) : null}
                     people={people}
                     night={night}
+                    slot={slot}
                     busy={putting}
                     onPutFavorite={tryPut}
                     onNewIdea={onNewIdea}

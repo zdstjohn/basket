@@ -36,6 +36,28 @@ function waitFrom(retryAfter: string | null): number {
   return DEFAULT_WAIT_MS;
 }
 
+/** Meals whose page failed for now, and when: they give their place to the others for a few days, on this phone. */
+const LATER_KEY = 'bk-facts-later';
+const LATER_MS = 3 * 86_400_000;
+
+function waiting(): Record<string, number> {
+  try {
+    const all = JSON.parse(localStorage.getItem(LATER_KEY) ?? '{}') as Record<string, unknown>;
+    const now = Date.now();
+    return Object.fromEntries(Object.entries(all).filter((e): e is [string, number] => typeof e[1] === 'number' && now - e[1] < LATER_MS));
+  } catch {
+    return {}; // storage off or damaged: every meal may be asked about
+  }
+}
+
+function askLater(id: string): void {
+  try {
+    localStorage.setItem(LATER_KEY, JSON.stringify({ ...waiting(), [id]: Date.now() }));
+  } catch {
+    // Storage off: it is asked again next visit, as before.
+  }
+}
+
 const emit = () => {
   for (const l of listeners) l();
 };
@@ -46,7 +68,7 @@ export function mealsNeedingFacts(rows: Needs[]): string[] {
 }
 
 /** Asks the server to read one meal's recipe page. Throws when the request got no answer (offline), or SlowDown on a 429. */
-export async function postFacts(id: string): Promise<{ found: boolean }> {
+export async function postFacts(id: string): Promise<{ found: boolean; later?: boolean }> {
   const res = await fetch('/api/meals/facts', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -56,8 +78,8 @@ export async function postFacts(id: string): Promise<{ found: boolean }> {
   if (res.status === 429) throw new SlowDown(waitFrom(res.headers.get('retry-after')));
   if (!res.ok) return { found: false };
   try {
-    const body = (await res.json()) as { found?: unknown };
-    return { found: body.found === true };
+    const body = (await res.json()) as { found?: unknown; later?: unknown };
+    return body.later === true ? { found: false, later: true } : { found: body.found === true };
   } catch {
     return { found: false };
   }
@@ -66,12 +88,14 @@ export async function postFacts(id: string): Promise<{ found: boolean }> {
 /**
  * Browser only. Fills in facts for at most three of `ids` not yet asked about, one at a time, stopping at the first
  * network error (or 429); the meals it never reached may be asked about later. After a 429 it asks nothing until the
- * server's Retry-After has passed, and the refused meal is asked again then. Resolves to how many were found;
+ * server's Retry-After has passed, and the refused meal is asked again then. A page that failed for now is left for
+ * three days, so pages that never load can't take every visit's turns. Resolves to how many were found;
  * never rejects.
  */
-export async function fillFacts(ids: string[], post = postFacts): Promise<number> {
+export async function fillFacts(ids: string[], post: typeof postFacts = postFacts): Promise<number> {
   if (Date.now() < slowedUntil) return 0;
-  const picked = ids.filter((id) => !attempted.has(id) && !reserved.has(id)).slice(0, MAX_PER_CALL);
+  const held = waiting();
+  const picked = ids.filter((id) => !attempted.has(id) && !reserved.has(id) && !(id in held)).slice(0, MAX_PER_CALL);
   if (picked.length === 0) return 0;
   for (const id of picked) reserved.add(id);
   while (running) await running;
@@ -90,7 +114,9 @@ export async function fillFacts(ids: string[], post = postFacts): Promise<number
       fetching.add(id);
       emit();
       try {
-        if ((await post(id)).found) found++;
+        const answer = await post(id);
+        if (answer.found) found++;
+        else if (answer.later) askLater(id);
       } catch (e) {
         if (e instanceof SlowDown) {
           slowedUntil = Date.now() + e.ms;

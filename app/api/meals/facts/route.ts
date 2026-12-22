@@ -5,6 +5,7 @@ import { cleanFacts, cookMethod } from '@/lib/domain/method';
 import { fetchRecipePageAt, ImportError } from '@/lib/recipes/import-url';
 import { takeFactsSlot } from '@/lib/recipes/facts-limit';
 import { extractRecipeJsonLd } from '@/lib/recipes/jsonld';
+import { refusesServers } from '@/lib/recipes/sites';
 import { httpUrl, isSpoonacularUrl } from '@/lib/recipes/url';
 import { refreshPrep } from '@/lib/db/queries/meals';
 import type { Database } from '@/lib/db/types';
@@ -21,10 +22,13 @@ const PAGE_FACTS: FactColumn[] = ['steps', 'total_minutes', 'rating', 'rating_co
 
 const unavailable = () => NextResponse.json({ error: 'unavailable' }, { status: 503, headers: { 'retry-after': '60' } });
 
-/** Only the meal's own recipe page is read: a Spoonacular page (or a link that does not parse) counts as no link. */
+/**
+ * Only the meal's own recipe page is read: a Spoonacular page, a site that refuses every server (it would only use up
+ * the visit's reads), or a link that does not parse, counts as no link.
+ */
 function readableLink(url: string | null): string | null {
   if (!url || !httpUrl(url)) return null;
-  return isSpoonacularUrl(url) ? null : url;
+  return isSpoonacularUrl(url) || refusesServers(new URL(url).hostname) ? null : url;
 }
 
 /**
@@ -42,7 +46,7 @@ function mayPass(e: unknown): boolean {
 /**
  * Fills in time, steps, method and rating for a meal saved before facts were kept, by reading its own recipe page once.
  * No AI and no paid call. A value already on the meal is never replaced, even one saved while the page was read.
- * Steps are never logged: log lines are `meal facts <status>` only.
+ * Steps are never logged: log lines are `meal facts <code>`, with the site's HTTP status and host when a read failed.
  */
 export async function POST(req: Request) {
   const body = BodySchema.safeParse(await readJson(req));
@@ -104,10 +108,10 @@ export async function POST(req: Request) {
           console.error('meal facts no_recipe');
         }
       } catch (e) {
-        console.error(`meal facts ${e instanceof ImportError ? e.code : 'unreadable'}`);
+        console.error(`meal facts ${e instanceof ImportError ? `${e.code}:${e.status ?? 'none'}:${new URL(url).hostname}` : 'unreadable'}`);
         // A timeout, a server error or no connection may pass: answer "not found" without marking, so a later visit
-        // reads the page again (the hourly throttle above still counts this read).
-        if (mayPass(e)) return NextResponse.json({ found: false });
+        // reads the page again (the hourly throttle above still counts this read). `later`: other meals go first.
+        if (mayPass(e)) return NextResponse.json({ found: false, later: true });
       }
     }
 

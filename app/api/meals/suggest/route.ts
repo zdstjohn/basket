@@ -10,7 +10,8 @@ import { weekStartFor, type Day } from '@/lib/domain/weeks';
 import { cleanIdeas } from '@/lib/suggest/ideas';
 import { suggestPrompt } from '@/lib/suggest/prompt';
 
-export const maxDuration = 30;
+// The model call may take its full 30 s; the rest is for the reads before it and for recording what it cost after.
+export const maxDuration = 60;
 
 /**
  * Talk to Basket: the session's asks in, 3 to 5 dinner ideas out (spec 2026-12-15-talk-to-basket-design.md).

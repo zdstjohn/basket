@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHousehold, FAMILY, joinAsPartner, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedPastDinner } from "./helpers/db";
-import { noonLosAngeles } from "./helpers/clock";
+import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { addFromSearch } from "./helpers/flows-a";
 import { cookDouble, getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/weeks";
 import { getMyHousehold } from "../lib/db/queries/household";
@@ -345,6 +345,7 @@ test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) =
 });
 
 test("favorites: a leftovers night counts as a planned night", async ({ page }) => {
+  await pinToday(page, "sun"); // "+" only uses nights from today on
   const email = await createHousehold(page);
   await plan(page, "mon");
   const sb = await clientFor(email);
@@ -360,7 +361,7 @@ test("favorites: a leftovers night counts as a planned night", async ({ page }) 
 
   for (const day of ["wed", "thu", "fri", "sat"] as const) await setWeekMeal(sb, week.id, day, "dinner", meal.id);
   await page.getByRole("button", { name: "Add Chicken tacos to this week" }).click();
-  await expect(page.getByText("This week’s dinners are all planned.")).toBeVisible();
+  await expect(page.getByText("Every night left this week has a dinner.")).toBeVisible();
 });
 
 test("offline: the leftovers buttons are off, with a line that says why", async ({ page, context }) => {

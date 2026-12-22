@@ -216,6 +216,18 @@ describe('POST /api/meals/facts', () => {
     },
   );
 
+  // Audit, Dec 21: these sites refuse every server request, so asking only used up the visit's three reads.
+  it.each(['https://www.foodnetwork.com/recipes/salmon', 'https://www.allrecipes.com/recipe/1/dough'])(
+    'never fetches a site that refuses servers (%s), and marks the meal checked',
+    async (url) => {
+      single.mockResolvedValue(row({ source_url: url }));
+      const res = await POST(req({ mealId: ID }));
+      expect(await res.json()).toEqual({ found: false });
+      expect(fetchRecipePage).not.toHaveBeenCalled();
+      expect(updates.map(factColumn)).toEqual(['facts_checked_at']);
+    },
+  );
+
   it('still fetches a site whose name only ends in "spoonacular.com"', async () => {
     single.mockResolvedValue(row({ source_url: 'https://notspoonacular.com/soup' }));
     await POST(req({ mealId: ID }));
@@ -223,11 +235,11 @@ describe('POST /api/meals/facts', () => {
   });
 
   it.each([
-    ['a 404', new ImportError('fetch_failed', 'http 404', 404), 'fetch_failed'],
-    ['a 410', new ImportError('fetch_failed', 'http 410', 410), 'fetch_failed'],
-    ['a blocked host', new ImportError('blocked_host'), 'blocked_host'],
-    ['a page that is not HTML', new ImportError('not_html'), 'not_html'],
-    ['a page too large', new ImportError('too_large'), 'too_large'],
+    ['a 404', new ImportError('fetch_failed', 'http 404', 404), 'fetch_failed:404:www.example.com'],
+    ['a 410', new ImportError('fetch_failed', 'http 410', 410), 'fetch_failed:410:www.example.com'],
+    ['a blocked host', new ImportError('blocked_host'), 'blocked_host:none:www.example.com'],
+    ['a page that is not HTML', new ImportError('not_html'), 'not_html:none:www.example.com'],
+    ['a page too large', new ImportError('too_large'), 'too_large:none:www.example.com'],
   ])('marks the meal checked on a definite answer: %s', async (_what, e, code) => {
     fetchRecipePage.mockRejectedValue(e);
     const res = await POST(req({ mealId: ID }));
@@ -238,16 +250,17 @@ describe('POST /api/meals/facts', () => {
   });
 
   it.each([
-    ['a timeout', new ImportError('timeout'), 'timeout'],
-    ['a 500', new ImportError('fetch_failed', 'http 500', 500), 'fetch_failed'],
-    ['a 503', new ImportError('fetch_failed', 'http 503', 503), 'fetch_failed'],
-    ['a 429 from the site', new ImportError('fetch_failed', 'http 429', 429), 'fetch_failed'],
-    ['a network error', new ImportError('fetch_failed', 'dns lookup failed'), 'fetch_failed'],
+    ['a timeout', new ImportError('timeout'), 'timeout:none:www.example.com'],
+    ['a 500', new ImportError('fetch_failed', 'http 500', 500), 'fetch_failed:500:www.example.com'],
+    ['a 503', new ImportError('fetch_failed', 'http 503', 503), 'fetch_failed:503:www.example.com'],
+    ['a 429 from the site', new ImportError('fetch_failed', 'http 429', 429), 'fetch_failed:429:www.example.com'],
+    ['a network error', new ImportError('fetch_failed', 'dns lookup failed'), 'fetch_failed:none:www.example.com'],
   ])('does not mark the meal checked on %s, so a later visit tries again; the read still counts', async (_what, e, code) => {
     fetchRecipePage.mockRejectedValue(e);
     const res = await POST(req({ mealId: ID }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ found: false });
+    // `later` lets the phone try other meals first for a while (audit, Dec 21).
+    expect(await res.json()).toEqual({ found: false, later: true });
     expect(updates).toHaveLength(0);
     expect(err).toHaveBeenCalledWith(`meal facts ${code}`);
     // The throttle still counted this read: 29 more fit this hour, not 30.
