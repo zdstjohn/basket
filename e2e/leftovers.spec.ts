@@ -238,6 +238,7 @@ test("a night with a dinner cannot be chosen", async ({ page }) => {
 });
 
 test("two phones: each change shows on the other phone, and a night taken in between is explained", async ({ page, browser }) => {
+  test.slow(); // two phones, a dozen steps: each wait is still held to 5 s, only the whole story gets longer
   // Phone 1 hears nothing from the server while this is set, so its picker can go stale on purpose.
   let hold = false;
   await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
