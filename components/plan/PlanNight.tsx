@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { Shuffle } from "lucide-react";
+import { FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { SkeletonLines } from "@/components/ui/states";
 import type { OpenWhy } from "@/lib/domain/plan";
+import type { Meal, Person } from "@/lib/domain/types";
 import { addsLine, exhaustedLine, openWhy, PLAN_COPY } from "@/lib/domain/plan-words";
 import type { Day } from "@/lib/domain/weeks";
 import { quietLink } from "@/lib/ui";
@@ -33,8 +35,9 @@ export type PlanNightProps =
       onTryAnother: () => void;
       onWhy?: () => void;
     }
-  | { kind: "fixed"; day: Day; name: string; photo: string | null; note: string }
-  | { kind: "leftovers"; day: Day; mealName: string; photo: string | null; note: string }
+  // `meal` and `people` are for the allergy line: a dinner already planned warns here as it does everywhere else.
+  | { kind: "fixed"; day: Day; name: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
+  | { kind: "leftovers"; day: Day; mealName: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
   | { kind: "open"; day: Day; busy: boolean; why: OpenWhy; slot: string }
   | { kind: "finding"; day: Day; busy: boolean }
   | { kind: "past"; day: Day };
@@ -61,7 +64,10 @@ function SearchLink({ day, slot }: { day: Day; slot: string }) {
 }
 
 /** A quiet row: a night already planned, a leftovers night, or a night already gone by. */
-function QuietRow({ day, photo, name, title, note }: { day: Day; photo?: string | null; name?: string; title: string; note?: string }) {
+function QuietRow({
+  day, photo, name, title, note, meal, people = [],
+}: { day: Day; photo?: string | null; name?: string; title: string; note?: string; meal?: Meal; people?: Person[] }) {
+  const allergies = meal ? flagsOf(meal, people).filter((f) => f.kind === "allergy") : [];
   return (
     <li data-testid={`plan-night-${day}`} className="flex min-h-12 items-center gap-3 rounded-md bg-sunk px-3 py-2">
       <span className="w-10 shrink-0 text-label bk-caps text-ink-soft">{dayShort(day)}</span>
@@ -69,6 +75,7 @@ function QuietRow({ day, photo, name, title, note }: { day: Day; photo?: string 
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="break-words text-small font-semibold text-ink">{title}</span>
         {note && <span className="break-words text-label text-ink-soft">{note}</span>}
+        <FlagLines flags={allergies} people={people} />
       </span>
     </li>
   );
@@ -79,10 +86,10 @@ export function PlanNight(props: PlanNightProps) {
   const { day } = props;
 
   if (props.kind === "fixed") {
-    return <QuietRow day={day} photo={props.photo} name={props.name} title={props.name} note={props.note} />;
+    return <QuietRow day={day} photo={props.photo} name={props.name} title={props.name} note={props.note} meal={props.meal} people={props.people} />;
   }
   if (props.kind === "leftovers") {
-    return <QuietRow day={day} photo={props.photo} name={props.mealName} title={LEFTOVERS} note={props.note} />;
+    return <QuietRow day={day} photo={props.photo} name={props.mealName} title={LEFTOVERS} note={props.note} meal={props.meal} people={props.people} />;
   }
   if (props.kind === "past") {
     return <QuietRow day={day} title={PLAN_COPY.nothingPlanned} />;

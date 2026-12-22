@@ -36,3 +36,19 @@ describe("PlanNight: a drafted dinner", () => {
     expect(card.querySelector(".sr-only")?.textContent).toContain("Why this dinner");
   });
 });
+
+// Audit, Dec 21: an already-planned allergen dinner read only "Everyone vegetarian" here, though every other screen warned.
+describe("PlanNight: a night already planned keeps its allergy line", () => {
+  const kid = { id: "k", name: "Daughter", age: 4, diet: "none", appetite: 0.5, dislikes: [], allergies: ["peanuts"] } as never;
+  const meal = { id: "m", name: "Satay noodles", baseServings: 4, everyoneVegetarian: true, ingredients: [], vegSwap: null } as never;
+  it.each([
+    ["fixed", { kind: "fixed", day: "fri", name: "Satay noodles", photo: null, note: "Already planned" }],
+    ["leftovers", { kind: "leftovers", day: "sat", mealName: "Satay noodles", photo: null, note: "From Friday" }],
+  ] as const)("%s", (_n, props) => {
+    act(() => root.render(<ul><PlanNight {...props} meal={meal} people={[kid]} /></ul>));
+    const flag = host.querySelector('[data-testid="result-flag"][data-kind="allergy"]');
+    expect(flag?.textContent).toMatch(/peanut/i);
+    act(() => root.render(<ul><PlanNight {...props} meal={meal} people={[]} /></ul>));
+    expect(host.querySelector('[data-testid="result-flag"]')).toBeNull();
+  });
+});

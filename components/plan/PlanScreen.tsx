@@ -67,13 +67,13 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
       const cook = cookNightOf(weekMeals, row);
       const name = pm?.meal.name ?? "";
       const what = cook && pm ? leftoverRowNote(name, cook.day as Day) : name;
-      return { kind: "leftovers", day, mealName: name, photo: pm?.photo ?? null, note: [what, PLAN_COPY.nothingToBuy].filter(Boolean).join(" · ") };
+      return { kind: "leftovers", day, mealName: name, photo: pm?.photo ?? null, note: [what, PLAN_COPY.nothingToBuy].filter(Boolean).join(" · "), meal: pm?.meal, people };
     }
     if (!pm) return { kind: "fixed", day, name: PLAN_COPY.alreadyPlanned, photo: null, note: "" };
     const servings = row.servings_override === null ? null : Number(row.servings_override);
     const double = cookState(row, weekMeals, householdServings(people)).kind === "double";
     const note = [PLAN_COPY.alreadyPlanned, dayNote(pm.meal, people, servings, pm.sourceUrl, double)].filter(Boolean).join(" · ");
-    return { kind: "fixed", day, name: pm.meal.name, photo: pm.photo, note };
+    return { kind: "fixed", day, name: pm.meal.name, photo: pm.photo, note, meal: pm.meal, people };
   }
 
   if (!session) return { kind: "past", day };
