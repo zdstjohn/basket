@@ -22,6 +22,7 @@ import { addDays, dayName } from "../lib/week/format";
 import {
   almondCurry, chickenBake, eggScramble, falafel, PLAN_MEALS, pilaf, ratatouille, soup,
 } from "../lib/fixtures/plan";
+import { holdRealtime } from "./helpers/realtime";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -181,19 +182,6 @@ async function partnerOf(owner: Page, browser: Browser): Promise<{ context: Brow
   await page.goto(url);
   await expect(page).toHaveURL(/\/week$/);
   return { context, page, email };
-}
-
-/** Holds back what the server says over realtime while `hold.on` is set, so this phone goes stale on purpose. */
-async function holdRealtime(page: Page): Promise<{ on: boolean }> {
-  const hold = { on: false };
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
-    const server = ws.connectToServer();
-    ws.onMessage((m) => server.send(m));
-    server.onMessage((m) => {
-      if (!hold.on) ws.send(m);
-    });
-  });
-  return hold;
 }
 
 /** A route that waits until released. */
@@ -399,7 +387,7 @@ test("two phones, stale: Use leaves a night the other phone filled", async ({ pa
   await openPlan(page);
   const names = await draftNames(page);
   expect(names.wed).not.toBe(soup.name);
-  hold.on = true;
+  await hold.start();
   await addFavoriteToDay(partner.page, { day: "wed", name: soup.name });
   await expect(nameOn(page, "wed")).toBeVisible();
 
@@ -438,7 +426,7 @@ test("an allergy is never drafted, the rest are left open, and a dinner edited t
   const names = await draftNames(page);
   const savedDay = DAYS.find((d) => names[d] === falafel.name || names[d] === pilaf.name)!;
   const edited = names[savedDay] === falafel.name ? falafel : pilaf;
-  hold.on = true;
+  await hold.start();
   const sb = await db(email);
   const { error } = await sb
     .from("meals")
@@ -462,7 +450,7 @@ test("an allergy given and a meal deleted on the other phone mid-draft: those ni
   const falafelDay = dayOf(names, falafel.name);
   const eggDay = dayOf(names, eggScramble.name);
 
-  hold.on = true;
+  await hold.start();
   const sb = await db(email);
   expect((await sb.from("people").update({ allergies: ["chickpeas"] }).eq("name", "Son")).error).toBeNull();
   expect((await sb.from("meals").delete().eq("id", ids[eggScramble.name])).error).toBeNull();
@@ -934,7 +922,7 @@ test("a lost answer: the retry adds nothing twice, says the nights already had t
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
   await openPlan(page);
-  hold.on = true;
+  await hold.start();
   let lost = false;
   await page.route("**/rest/v1/week_meals*", async (route) => {
     if (!lost && route.request().method() === "POST") {
@@ -1045,7 +1033,7 @@ test("a failed save with only skipped nights: they show as planned, and the use 
   const savedDay = DAYS.find((d) => d !== newDay && (names[d] === falafel.name || names[d] === pilaf.name))!;
   expect(savedDay).toBeTruthy();
 
-  hold.on = true;
+  await hold.start();
   const { sb, week } = await thisWeek(email);
   const other = names[savedDay] === falafel.name ? ids[pilaf.name] : ids[falafel.name];
   await setWeekMeal(sb, week.id, savedDay, "dinner", other);
@@ -1072,7 +1060,7 @@ test("same dinner on another night, and on the same night: Use leaves them, and 
   const curryDay = dayOf(names, almondCurry.name);
   const otherDay = DAYS.slice(1).find((d) => d !== eggDay && d !== curryDay)!;
 
-  hold.on = true;
+  await hold.start();
   const { sb, week } = await thisWeek(email);
   await setWeekMeal(sb, week.id, curryDay, "dinner", ids[almondCurry.name]); // the same dinner on its own night
   await setWeekMeal(sb, week.id, otherDay, "dinner", ids[eggScramble.name]); // a drafted dinner on another night
