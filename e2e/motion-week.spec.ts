@@ -294,7 +294,7 @@ test("a small photo is a tile in the sheet, not a stretched hero", async ({ page
   const ratioAndWidth = async () => {
     const panel = (await page.getByTestId("sheet-panel").boundingBox())!;
     const photo = (await page.locator("[data-sheet-photo] [data-photo-state]").boundingBox())!;
-    return { ratio: photo.width / photo.height, inset: panel.width - photo.width };
+    return { ratio: photo.width / photo.height, share: photo.height / page.viewportSize()!.height, inset: panel.width - photo.width };
   };
 
   await tileOf(page, "thu").click();
@@ -308,6 +308,6 @@ test("a small photo is a tile in the sheet, not a stretched hero", async ({ page
   await tileOf(page, "fri").click();
   await expect(page.getByRole("dialog", { name: "Wide photo soup" })).toBeVisible();
   const wide = await ratioAndWidth();
-  expect(Math.abs(wide.ratio - 2)).toBeLessThan(0.03); // the 2:1 hero crop
+  expect(Math.abs(wide.share - 0.332)).toBeLessThan(0.01); // the hero takes a third of a phone's height
   expect(wide.inset).toBeLessThan(1); // edge to edge
 });
