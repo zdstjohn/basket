@@ -6,15 +6,15 @@ import type { Person } from '@/lib/domain/types';
 const p: Person = { id: 'p1', name: 'Daughter', age: 4, diet: 'none', appetite: 1, dislikes: [], allergies: [] };
 
 describe('person row text', () => {
-  it('says what a person will not eat, and drops "No restrictions" when there is something to say', () => {
-    expect(detailText({ ...p, diet: 'none', dislikes: [], allergies: [] })).toBe('No restrictions');
+  it('says what a person will not eat, and drops "Eats everything" when there is something to say', () => {
+    expect(detailText({ ...p, diet: 'none', dislikes: [], allergies: [] })).toBe('Eats everything');
     expect(detailText({ ...p, diet: 'none', dislikes: ['olives', 'cilantro'], allergies: [] })).toBe('Won’t eat olives, cilantro');
     expect(detailText({ ...p, diet: 'vegetarian', dislikes: ['beets'], allergies: [] })).toBe('Vegetarian · Won’t eat beets');
     expect(detailText({ ...p, diet: 'none', dislikes: [], allergies: ['tree nuts'] })).toBe('');
   });
   it('reads a person cached before allergies existed', () => {
     const old: Person = { id: 'p2', name: 'Dad', age: 38, diet: 'none', appetite: 1, dislikes: [] };
-    expect(detailText(old)).toBe('No restrictions');
+    expect(detailText(old)).toBe('Eats everything');
     expect(allergyText(old)).toBeNull();
   });
   it('gives allergies their own line', () => {

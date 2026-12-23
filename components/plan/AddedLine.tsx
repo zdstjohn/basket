@@ -81,7 +81,7 @@ export function AddedLine({
             {rest && <> {rest}</>}
           </p>
           {left.length > 0 && (
-            <Button variant="ghost" className="shrink-0 border-transparent" busy={busy} busyLabel="Undoing…" onClick={() => void undo()}>
+            <Button variant="ghost" className="shrink-0 ring-transparent" busy={busy} busyLabel="Undoing…" onClick={() => void undo()}>
               Undo
             </Button>
           )}

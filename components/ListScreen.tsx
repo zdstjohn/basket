@@ -38,7 +38,7 @@ import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 const PANEL = "list-panel";
 /** How long the strike has to draw before the row leaves for "Got it". */
 const MOVE_DELAY_MS = 300;
-const heading = "mt-6 font-display text-title text-ink";
+const heading = "mt-3 font-display text-title text-ink";
 
 /** What the Instacart route's `ic` means. Each says only what Basket knows: nothing was sent, or try later. */
 const IC_COPY: Record<string, string> = {
@@ -127,7 +127,6 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   useFlipList(listRef, `${store}|${toBuy.map((g) => g.items.map((i) => i.key).join(",")).join(";")}|${gotIt.map((i) => i.key).join(",")}`);
   const skipped = useMemo(() => here.filter((i) => i.haveIt), [here]);
   const reviewable = useMemo(() => reviewLines(items, products, checked).lines.length, [items, products, checked]);
-  const buyCount = items.filter((i) => !i.haveIt).length;
   const toCheck = useMemo(() => keysToCheck(items, store, checked), [items, store, checked]);
   const [undo, setUndo] = useState<{ keys: string[]; id: number } | null>(null);
   const undoId = useRef(0);
@@ -251,11 +250,6 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
     >
       <ScreenHeader
         title="Shopping list"
-        action={
-          <span className="min-h-5 text-small text-ink-soft">
-            {list.loading ? "" : `${buyCount} ${buyCount === 1 ? "item" : "items"}`}
-          </span>
-        }
       />
 
       <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} />
@@ -327,7 +321,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         ) : (
           <>
             {unmatched.length > 0 && (
-              <div data-testid="need-product" className="mt-4 flex items-center justify-between gap-3 rounded-md bg-surface py-2 pl-4 pr-3">
+              <div data-testid="need-product" className="mt-4 flex items-center justify-between gap-3 rounded-md bg-surface px-[var(--bk-photo-gap)] py-2">
                 <p className="min-w-0 text-small text-ink">
                   <strong className="block font-bold">
                     {unmatched.length} {unmatched.length === 1 ? "item needs" : "items need"} a product
@@ -383,7 +377,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
 
       {/* Room under the last row for the Undo message, so it never covers a row that can't scroll clear of it. */}
       <div className={`mt-auto ${undo ? "pt-16" : ""}`} />
-      <div data-testid="list-bar" className={`${barAboveNav} flex flex-col gap-2 pt-3! wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
+      <div data-testid="list-bar" className={`${barAboveNav} flex flex-col gap-2 wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
         <BudgetSentence
           totalCents={totals.totalCents}
           targetCents={household.budget_cents}
@@ -395,11 +389,11 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         />
         {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
         {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             <ButtonLink variant="main" href="/list/review" aria-label={`Review and send to ${kroger.name}`}>
               Review and send
             </ButtonLink>
-            <p className="text-center text-small text-ink-soft">Basket never places an order.</p>
+            <p className="text-center text-meta text-ink-soft">Basket never places an order.</p>
           </div>
         )}
         {store === "fred_meyer" && productMode && reviewable > 0 && !kroger.canSendCart && (

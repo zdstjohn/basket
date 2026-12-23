@@ -25,7 +25,7 @@ export function CookTopBar({
         <IconButton onPhoto={onPhoto} size={onPhoto ? 22 : 24} icon={ChevronLeft} label="Stop cooking" onClick={onStop} className={onPhoto ? "" : "-ml-2.5"} />
         {onIngredients &&
           (onPhoto ? (
-            <button type="button" onClick={onIngredients} className={`${photoButton} w-auto! px-4 text-small font-semibold`}>
+            <button type="button" onClick={onIngredients} className={`${photoButton} w-auto! px-4 text-body font-semibold`}>
               Ingredients
             </button>
           ) : (

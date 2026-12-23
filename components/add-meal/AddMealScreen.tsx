@@ -448,7 +448,7 @@ export function AddMealScreen({
         stacked={!showPage}
         back={{ href: "/week", label: "Close" }}
         // Not until the family has loaded: Talk's cards need the allergy check (review I1).
-        action={<IconButton icon={Mic} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
+        action={<IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
       />
       {talking && (
         <TalkSheet

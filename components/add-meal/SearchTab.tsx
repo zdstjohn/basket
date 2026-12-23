@@ -253,7 +253,7 @@ export function SearchTab({
   return (
     <div>
       <form
-        className="group bk-gutter mt-3 flex flex-col gap-2"
+        className="group bk-gutter mt-2 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           // The words on screen, which on a slow start can be ahead of `query`.
@@ -269,7 +269,7 @@ export function SearchTab({
           hideLabel
           placeholder="A dish or an ingredient"
           className="min-w-0 flex-1"
-          icon={Search}
+          lead
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           enterKeyHint="search"

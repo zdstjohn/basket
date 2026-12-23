@@ -56,8 +56,17 @@
   --bk-safe-bottom: max(env(safe-area-inset-bottom), 0.5rem);
   --bk-safe-left: max(env(safe-area-inset-left), var(--bk-gutter));
   --bk-safe-right: max(env(safe-area-inset-right), var(--bk-gutter));
-  /* The bottom bar: a hairline, 6px, 48px tabs, 5px. */
-  --bk-nav-h: calc(3.5rem + 1px + var(--bk-safe-bottom));
+  /* Distances the approved Full Page screens use that sit between two steps of the scale. */
+  --bk-title-top: calc(var(--bk-safe-top) + 12px); /* a screen's title, under the status bar */
+  --bk-tab-gap: 20px;         /* between the words of a tab bar */
+  --bk-photo-gap: 14px;       /* between a row's photo and its words, and between two photo cards */
+  --bk-card-gap: 18px;        /* between two rows of photo cards */
+  --bk-strip-gap: 7px;        /* between two days of the week strip */
+  --bk-strip-label: 5px;      /* from a day's photo to its name */
+  --bk-check-hang: 9px;       /* a checkbox's tap area hangs into the margin, so the box itself meets it */
+  --bk-topnav-top: 22px;      /* over the laptop menu */
+  /* The bottom bar: a hairline, 8px, 51px tabs. */
+  --bk-nav-h: calc(3.75rem + var(--bk-safe-bottom));
 
   /* ---- Photos ---- */
   --bk-crop-hero: 2 / 1;      /* tonight's dinner, full bleed */
@@ -208,31 +217,63 @@
   --font-sans: var(--bk-font-sans);
 
   --text-display: 2.75rem;
-  --text-display--line-height: 2.875rem;
+  --text-display--line-height: 3rem;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 500;
   --text-masthead: 3.5rem; /* "This week" on a laptop */
-  --text-masthead--line-height: 1;
+  --text-masthead--line-height: 3.625rem;
   --text-masthead--letter-spacing: -0.01em;
   --text-masthead--font-weight: 500;
   --text-numeral: 5.25rem; /* the step number while cooking */
-  --text-numeral--line-height: 0.86;
+  --text-numeral--line-height: 4.75rem;
   --text-numeral--font-weight: 500;
-  --text-lead: 2rem; /* the dish that leads Favorites */
-  --text-lead--line-height: 2.25rem;
-  --text-lead--letter-spacing: -0.008em;
+  --text-lead: 2.25rem; /* the dish that leads Favorites */
+  --text-lead--line-height: 2.4375rem;
+  --text-lead--letter-spacing: 0em;
   --text-lead--font-weight: 500;
-  --text-step: 1.875rem; /* a cooking step, read from arm's length */
-  --text-step--line-height: 2.375rem;
+  --text-step: 2.1875rem; /* a cooking step, read from arm's length */
+  --text-step--line-height: 2.625rem;
   --text-step--font-weight: 500;
   --text-title: 1.6875rem;
   --text-title--line-height: 2rem;
-  --text-title--letter-spacing: -0.005em;
+  --text-title--letter-spacing: 0em;
   --text-title--font-weight: 500;
   --text-dish: 1.375rem; /* a dish name in a row or grid */
   --text-dish--line-height: 1.5625rem;
-  --text-dish--letter-spacing: -0.003em;
+  --text-dish--letter-spacing: 0em;
   --text-dish--font-weight: 500;
+  --text-tonight: 2.9375rem; /* tonight's dinner, under its photo */
+  --text-tonight--line-height: 3.125rem;
+  --text-tonight--letter-spacing: -0.01em;
+  --text-tonight--font-weight: 500;
+  --text-question: 2.625rem; /* a title that is a sentence */
+  --text-question--line-height: 2.75rem;
+  --text-question--letter-spacing: -0.01em;
+  --text-question--font-weight: 500;
+  --text-clock: 2.875rem; /* a running timer */
+  --text-clock--line-height: 3rem;
+  --text-clock--font-weight: 500;
+  --text-dish-row: 1.4375rem; /* a dish in a Favorites row */
+  --text-dish-row--line-height: 1.5625rem;
+  --text-dish-row--font-weight: 500;
+  --text-dish-plan: 1.5rem; /* a dish beside the larger photo in Plan my week */
+  --text-dish-plan--line-height: 1.625rem;
+  --text-dish-plan--font-weight: 500;
+  --text-dish-card: 1.3125rem; /* a dish under its photo */
+  --text-dish-card--line-height: 1.4375rem;
+  --text-dish-card--font-weight: 500;
+  --text-item: 1.0625rem; /* the main action, a thing to buy, a line on Household */
+  --text-item--line-height: 1.5rem;
+  --text-item--font-weight: 600;
+  --text-day: 1rem; /* the day column on a laptop */
+  --text-day--line-height: 1.375rem;
+  --text-day--font-weight: 500;
+  --text-meta: 0.875rem; /* the line under a dish */
+  --text-meta--line-height: 1.25rem;
+  --text-meta--font-weight: 400;
+  --text-nav: 0.75rem; /* the words of the bottom bar */
+  --text-nav--line-height: 1.0625rem;
+  --text-nav--font-weight: 600;
   --text-heading: 1.125rem;
   --text-heading--line-height: 1.5rem;
   --text-heading--letter-spacing: -0.004em;
@@ -252,7 +293,8 @@
 
   --spacing: 0.25rem;
   /* Full Page: small, crisp corners. Only round icon buttons, avatars and the switch are circles. */
-  --radius-xs: 4px; /* checkboxes, tags */
+  --radius-xs: 4px; /* tags */
+  --radius-check: 5px; /* checkboxes */
   --radius-sm: 4px; /* thumbs, inputs */
   --radius-md: 6px; /* photos, panels, notices */
   --radius-lg: 12px; /* sheets */
@@ -310,7 +352,7 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
 .bk-gutter { padding-left: var(--bk-safe-left); padding-right: var(--bk-safe-right); }
 .bk-fallback-letter { font-family: var(--bk-font-display); font-weight: 500; font-size: 54px; line-height: 1; color: var(--bk-on-accent); }
 /* A dinner with no photo is a plum cover with its name set as large as it fits (the size follows the longest word). */
-.bk-cover { font-family: var(--bk-font-display); font-weight: 500; line-height: 0.98; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: break-word; }
+.bk-cover { font-family: var(--bk-font-display); font-weight: 500; line-height: 1.02; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: break-word; }
 ::placeholder { color: var(--bk-ink-soft); opacity: 1; }
 .bk-underline { box-shadow: inset 0 -1px 0 var(--bk-line); }
 /* A row that scrolls sideways without a bar (store tabs, filters). */
@@ -349,6 +391,11 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
   .bk-strike[data-on] { opacity: 1; }
 }
 
+/* A narrow phone: the tab words sit a little closer, so all of them fit. */
+@media (max-width: 389px) {
+  :root { --bk-tab-gap: 1rem; }
+}
+
 /* A wider phone or an iPad held upright: photos still run edge to edge, and the words keep to a 640 px column. */
 @media (min-width: 672px) {
   :root { --bk-gutter: calc((100vw - 640px) / 2); }
@@ -356,7 +403,7 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
 
 /* iPad landscape and laptops: no bottom bar, so bars that sat above it rest on the bottom edge. */
 @media (min-width: 1024px) and (min-height: 600px) {
-  :root { --bk-nav-h: var(--bk-safe-bottom); --bk-gutter: 2rem; }
+  :root { --bk-nav-h: var(--bk-safe-bottom); --bk-gutter: 2.5rem; }
 }
 
 /* A mouse: every pressable thing answers a hover with a light wash of its own text color (keeps its shadow). */

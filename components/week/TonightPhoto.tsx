@@ -6,7 +6,8 @@ import { coverSize } from "@/lib/week/cover";
 
 /**
  * Tonight, filling the top of a phone from edge to edge, or the whole left page of a laptop: its photo, or a plum
- * cover with the dinner's name when there is no photo (or only one too small to fill it).
+ * cover with the dinner's name when there is no photo (or only one too small to fill it). With no photo at all it is
+ * taller, since less stands below it. A photo that turns out too small keeps its size, so nothing moves.
  */
 export function TonightPhoto({
   name,
@@ -44,7 +45,7 @@ export function TonightPhoto({
   return (
     <div
       data-testid="tonight-photo"
-      className="relative h-[calc(100svh-28.75rem-var(--bk-safe-bottom))] max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]"
+      className={`relative ${!loading && !photo ? "h-[calc(100svh-25.875rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-29.125rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
     >
       {loading ? (
         <div aria-hidden="true" className="bk-skeleton absolute inset-0" />
@@ -82,7 +83,7 @@ export function TonightPhoto({
           Photo: {credit}
         </p>
       )}
-      {children && <div className="absolute right-4 top-[calc(var(--bk-safe-top)+0.25rem)] flex gap-2">{children}</div>}
+      {children && <div className="absolute right-4 top-[calc(var(--bk-safe-top)+0.5rem)] flex gap-2">{children}</div>}
     </div>
   );
 }

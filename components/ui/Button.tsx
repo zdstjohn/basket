@@ -83,7 +83,7 @@ type IconButtonProps = {
   disabled?: boolean;
   /** Looks and reads as disabled, but keeps focus and ignores taps (a stepper at its limit). */
   softDisabled?: boolean;
-  size?: 18 | 22 | 24;
+  size?: 18 | 22 | 24 | 26;
   /** A solid round button, for an icon over a photo. */
   onPhoto?: boolean;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "onClick" | "disabled" | "aria-label">;

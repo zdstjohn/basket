@@ -428,7 +428,7 @@ test("Favorites in words: a skipped dinner is still made once", async ({ page })
 
   await page.goto("/favorites");
   await expect(favoriteRow(page, "Chicken tacos").getByTestId("favorite-made")).toHaveText(
-    `Made 1 time · last had ${monthDay(date)}`,
+    `Made once · last had ${monthDay(date)}`,
   );
 });
 
@@ -549,7 +549,7 @@ test("if how dinners went can’t be read, Favorites and search look as they did
   await expect.poll(() => aborted).toBeGreaterThan(0);
   // Saved order (newest first), and the words from before this change.
   await expect(rows.first()).toContainText("Chicken tacos");
-  await expect(rows.first().getByTestId("favorite-made")).toHaveText("Made 1 time");
+  await expect(rows.first().getByTestId("favorite-made")).toHaveText("Made once");
   await expect(rows.last()).toContainText("Lemon orzo");
   await expect(rows.last().getByTestId("favorite-made")).toHaveText("Not made yet");
   // No error on the screen (Next's empty route announcer is an alert too, so the words are checked).

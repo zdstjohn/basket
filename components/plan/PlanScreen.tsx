@@ -16,7 +16,7 @@ import {
 } from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
-import type { Day } from "@/lib/domain/weeks";
+import { dinnerDate, type Day } from "@/lib/domain/weeks";
 import { barBottom, screenEnd } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { noNewLine } from "@/lib/plan/session";
@@ -55,10 +55,18 @@ function draftOn(plan: Plan, day: Day): { night: DraftNight; pm: PlanMeal } | nu
   return pm ? { night, pm } : null;
 }
 
+/** A night's note without the everyday part ("Everyone vegetarian"), as the week's rows leave it out. */
+const unusual = (note: string): string =>
+  note
+    .split(" · ")
+    .filter((part) => part !== "Everyone vegetarian" && part !== "Everyone eats this")
+    .join(" · ");
+
 /** What one night shows, from the week as it is and the draft. */
 function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightProps {
   const { session, meals, people, slot, weekMeals } = plan;
   const busy = plan.busy.includes(day);
+  const tonight = plan.weekStart !== null && dinnerDate(plan.weekStart, day) === plan.today;
 
   const row = weekMeals.find((w) => w.day === day && w.slot === slot);
   if (row) {
@@ -67,13 +75,15 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
       const cook = cookNightOf(weekMeals, row);
       const name = pm?.meal.name ?? "";
       const what = cook && pm ? leftoverRowNote(name, cook.day as Day) : name;
-      return { kind: "leftovers", day, mealName: name, photo: pm?.photo ?? null, note: [what, PLAN_COPY.nothingToBuy].filter(Boolean).join(" · "), meal: pm?.meal, people };
+      return { kind: "leftovers", day, tonight, mealName: name, photo: pm?.photo ?? null, note: [what, PLAN_COPY.nothingToBuy].filter(Boolean).join(" · "), meal: pm?.meal, people };
     }
-    if (!pm) return { kind: "fixed", day, name: "A dinner", photo: null, note: "" };
+    if (!pm) return { kind: "fixed", day, tonight, name: "A dinner", photo: null, note: "" };
     const servings = row.servings_override === null ? null : Number(row.servings_override);
     const double = cookState(row, weekMeals, householdServings(people)).kind === "double";
-    const note = dayNote(pm.meal, people, servings, pm.sourceUrl, double);
-    return { kind: "fixed", day, name: pm.meal.name, photo: pm.photo, note, meal: pm.meal, people };
+    const note = [pm.facts.totalMinutes !== null ? formatMinutes(pm.facts.totalMinutes) : null, unusual(dayNote(pm.meal, people, servings, pm.sourceUrl, double))]
+      .filter(Boolean)
+      .join(" · ");
+    return { kind: "fixed", day, tonight, name: pm.meal.name, photo: pm.photo, note, meal: pm.meal, people };
   }
 
   if (!session) return { kind: "past", day };
@@ -92,7 +102,7 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     name: pm.meal.name,
     photo: pm.photo,
     reason: reasonLine(night.points, wordsCtx(plan, day, night, pm)),
-    note: [dayNote(pm.meal, people, null, pm.sourceUrl), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
+    note: [unusual(dayNote(pm.meal, people, null, pm.sourceUrl)), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
       .join(" · "),
     addsCents: night.addsCents,
@@ -103,6 +113,9 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     onWhy: () => onWhy(day),
   };
 }
+
+/** "with these two": the total counts the drafted dinners, which are not on the week yet. */
+const withThese = (n: number): string => ` with ${n === 1 ? "this one" : `these ${["two", "three", "four", "five", "six", "seven"][n - 2] ?? n}`}`;
 
 /** Plan my week: a draft of the open nights, nothing saved until "Use this week". */
 export function PlanScreen({ household }: { household: Household }) {
@@ -202,7 +215,7 @@ export function PlanScreen({ household }: { household: Household }) {
                 <h2 id="plan-already" className="font-display text-title text-ink">
                   {PLAN_COPY.alreadyPlanned}
                 </h2>
-                <ol className="divide-y divide-line">
+                <ol className="divide-y divide-line border-b border-line">
                   {planned.map((n) => (
                     <PlanNight key={n.day} {...n} />
                   ))}
@@ -235,6 +248,7 @@ export function PlanScreen({ household }: { household: Household }) {
                 targetCents={household.budget_cents}
                 cushionCents={household.cushion_cents}
                 exact={cost.exact}
+                tail={drafted > 0 ? withThese(drafted) : undefined}
                 extraNote={safewayNote(cost.safeway)}
                 totalTestId="plan-total"
               />

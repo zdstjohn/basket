@@ -235,7 +235,7 @@ export function HouseholdScreen({
   return (
     <div className="flex flex-col">
       <ScreenHeader title="Household" />
-      <div className="bk-gutter flex flex-col gap-8 pt-3 pb-8">
+      <div className="bk-gutter flex flex-col gap-[var(--bk-card-gap)] pt-2 pb-8">
         <section aria-label="At the table" className="flex flex-col">
           <h2 className={title}>At the table</h2>
           <ul className="divide-y divide-line border-b border-line">

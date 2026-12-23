@@ -4,12 +4,12 @@ import { isStore, shownStores, STORE_NAMES, storeFor } from '@/lib/list/prices';
 
 describe('shownStores', () => {
   it('is the three stores with Instacart off', () => {
-    expect(shownStores(false)).toEqual(['fred_meyer', 'amazon', 'costco']);
+    expect(shownStores(false)).toEqual(['fred_meyer', 'costco', 'amazon']);
     expect(shownStores(false)).not.toContain('safeway');
   });
 
   it('adds Safeway last with Instacart on', () => {
-    expect(shownStores(true)).toEqual(['fred_meyer', 'amazon', 'costco', 'safeway']);
+    expect(shownStores(true)).toEqual(['fred_meyer', 'costco', 'amazon', 'safeway']);
   });
 });
 

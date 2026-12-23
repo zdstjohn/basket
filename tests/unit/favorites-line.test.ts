@@ -106,13 +106,13 @@ it('two saved meals with the same link: the newest answer and the latest date sp
   );
 });
 
-it('the Favorites row line: strong words, then the date, and "Made 1 time" for a skipped dinner', () => {
+it('the Favorites row line: strong words, then the date, and "Made once" for a skipped dinner', () => {
   expect(mealLine({ verdict: verdict('m1', '2026-11-22'), lastHad: '2026-11-22', timesPlanned: 1 })).toEqual({
     strong: 'Everyone liked it',
     rest: 'last had Nov 22',
   });
   expect(mealLine({ verdict: null, lastHad: '2026-11-22', timesPlanned: 1 })).toEqual({
-    strong: 'Made 1 time',
+    strong: 'Made once',
     rest: 'last had Nov 22',
   });
   // With no history read (it failed), the row keeps what it said before this change.
