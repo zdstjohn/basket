@@ -21,7 +21,7 @@ function Body({ text, found }: { text: string; found: string[] }) {
   );
 }
 
-/** The red allergy warning: who has the allergy, what the recipe lists, and a reminder to check every label. */
+/** The allergy warning, on solid plum so it is never missed: who has the allergy, what the recipe lists, and a reminder to check every label. */
 export function AllergyBox({
   flags,
   people,
@@ -42,14 +42,14 @@ export function AllergyBox({
       role="alert"
       aria-label="Allergy"
       data-testid="allergy-box"
-      className={`${className} flex items-start gap-2 rounded-md border border-error bg-error-tint p-3`}
+      className={`${className} flex items-start gap-2 rounded-md bg-accent p-3 text-on-accent`}
     >
-      <span className="flex text-error">
+      <span className="flex pt-0.5">
         <Icon icon={TriangleAlert} size={18} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="break-words text-small font-bold text-error">{copy.head}</p>
-        <p className="mt-1 break-words text-small text-ink">
+        <p className="break-words text-small font-bold">{copy.head}</p>
+        <p className="mt-0.5 break-words text-small">
           <Body text={copy.body} found={allergies.flatMap((f) => f.found)} />
         </p>
       </div>

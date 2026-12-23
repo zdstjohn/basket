@@ -197,7 +197,7 @@ test("the meal sheet remembers: Last time, and Change", async ({ page }) => {
   await page.getByTestId(`day-row-${today}`).getByRole("button").click();
   const sheet = page.getByRole("dialog", { name: "Tuscan white bean soup" });
   await expect(sheet.getByTestId("last-time")).toHaveText("Last time: 4 of 5 liked it");
-  await sheet.getByRole("button", { name: "Change", exact: true }).click();
+  await sheet.getByRole("button", { name: "Change how it went" }).click();
   const change = page.getByRole("dialog").last();
   await change.getByRole("radiogroup", { name: "Dad" }).getByRole("radio", { name: "Liked it" }).click();
   await change.getByRole("button", { name: "Save" }).click();
@@ -407,7 +407,7 @@ test("Favorites in words: 4 of 5, and the meal sheet's Last time and Change", as
   await page.getByTestId(`day-row-${today}`).getByRole("button", { name: /Chicken tacos/ }).first().click();
   const meal = page.getByRole("dialog", { name: "Chicken tacos" });
   await expect(meal.getByTestId("last-time")).toHaveText("Last time: 4 of 5 liked it");
-  await meal.getByRole("button", { name: "Change", exact: true }).click();
+  await meal.getByRole("button", { name: "Change how it went" }).click();
   const change = page.getByRole("dialog").last();
   await change.getByRole("radiogroup", { name: "Daughter (4)" }).getByRole("radio", { name: "Liked it" }).click();
   await change.getByRole("button", { name: "Save" }).click();
@@ -484,7 +484,7 @@ test("a meal most disliked twice goes to the end of Favorites, and search still 
   const today = DAY_IDS[new Date(`${addDays(newer.date, 1)}T00:00:00Z`).getUTCDay()];
   await page.goto(`/week/add?day=${today}&slot=dinner`);
   await page.getByLabel(/What.s for dinner\?/).fill("tacos");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   const result = page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ });
   await expect(result.getByTestId("result-made")).toHaveText(
     `You’ve made this. 2 of 5 liked it · last had ${monthDay(newer.date)}`,
@@ -561,7 +561,7 @@ test("if how dinners went can’t be read, Favorites and search look as they did
   await page.goto(`/week/add?day=${today}&slot=dinner`);
   await expect.poll(() => aborted).toBeGreaterThan(0);
   await page.getByLabel(/What.s for dinner\?/).fill("tacos");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   await expect(page.getByRole("button", { name: /^Chicken tacos · Allrecipes/ })).toBeVisible();
   await expect(page.getByTestId("result-made")).toHaveCount(0);
 });

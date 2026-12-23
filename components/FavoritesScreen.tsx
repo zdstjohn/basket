@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { FavoritesBrowser } from "@/components/FavoritesBrowser";
 import { Toast } from "@/components/ui/Toast";
-import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { createBrowserClient } from "@/lib/db/client";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { markSettle } from "@/lib/motion/settle";
@@ -32,11 +31,10 @@ export function FavoritesScreen({ household }: { household: Household }) {
 
   return (
     <section className="pb-6">
-      <ScreenHeader title="Favorites" />
       {message && <Toast message={message.text} tone={message.bad ? "bad" : "ok"} onDone={() => setMessage(null)} />}
       <FavoritesBrowser
         household={household}
-        showChips
+        title="Favorites"
         addLabel={(m) => `Add ${m.name} to this week`}
         onAdd={addToWeek}
         emptyAction={{ label: "Find a dinner", href: "/week" }}

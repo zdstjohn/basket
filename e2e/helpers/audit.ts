@@ -53,9 +53,9 @@ export async function audit(page: Page): Promise<Problem[]> {
     // Nothing sits under a bottom bar or the bottom edge: after scrolling to the end, the last thing in the page
     // ends above the top of the nav and of any bar pinned to the bottom (or the viewport bottom when there is none).
     window.scrollTo(0, document.documentElement.scrollHeight);
-    // Two menus exist (bottom bar, side menu); only one is shown at a time: measure that one.
+    // Two menus exist (bottom bar, top menu); only one is shown at a time: measure that one.
     const nav = [...document.querySelectorAll("nav[aria-label='Main']")].find((n) => n.getClientRects().length > 0) ?? null;
-    // The bottom bar is a bar content must clear; the side menu (iPad landscape, laptop) sits beside the content instead.
+    // The bottom bar is a bar content must clear; the top menu (iPad landscape, laptop) sits above the content instead.
     const bars: Element[] = nav && nav.getBoundingClientRect().top > window.innerHeight / 2 ? [nav] : [];
     for (const el of document.querySelectorAll<HTMLElement>("body *")) {
       const s = getComputedStyle(el);
@@ -71,6 +71,7 @@ export async function audit(page: Page): Promise<Problem[]> {
     probe.remove();
     const limit = Math.min(window.innerHeight - (bars.length ? 0 : insetBottom), ...bars.map((b) => b.getBoundingClientRect().top));
     const main = document.querySelector("main") ?? document.body;
+    const fixed = [...main.querySelectorAll<HTMLElement>("*")].filter((e) => getComputedStyle(e).position === "fixed");
     const visible = [...main.querySelectorAll<HTMLElement>("*")].filter((e) => {
       const r = e.getBoundingClientRect();
       const s = getComputedStyle(e);
@@ -81,7 +82,9 @@ export async function audit(page: Page): Promise<Problem[]> {
         s.position !== "sticky" &&
         s.visibility !== "hidden" &&
         // A bar and whatever wraps it are not "content under the bar".
-        !bars.some((b) => b.contains(e) || e.contains(b))
+        !bars.some((b) => b.contains(e) || e.contains(b)) &&
+        // A laptop's tonight photo is pinned down the left edge: it is meant to reach the bottom.
+        !fixed.some((f) => f.contains(e))
       );
     });
     let lowest = 0;
@@ -114,8 +117,8 @@ export interface ShellMeasure {
   insetBottom: number;
   /** Top edge of the first h1 at scroll 0, or null when the page has none. */
   h1Top: number | null;
-  /** The tab bar or side menu shown, or null on a screen without one. `side`: the side menu (taller than half the screen). */
-  nav: { paddingBottom: number; bottom: number; side: boolean } | null;
+  /** The tab bar or top menu shown, or null on a screen without one. `top`: the menu along the top (iPad landscape, laptop). */
+  nav: { paddingBottom: number; bottom: number; top: boolean } | null;
   innerHeight: number;
 }
 
@@ -131,7 +134,7 @@ export async function measureShell(page: Page): Promise<ShellMeasure> {
     const insetBottom = parseFloat(ps.paddingBottom);
     probe.remove();
     const h1 = document.querySelector("h1");
-    // Two menus exist (bottom bar, side menu); only one is shown at a time: measure that one.
+    // Two menus exist (bottom bar, top menu); only one is shown at a time: measure that one.
     const nav = [...document.querySelectorAll("nav[aria-label='Main']")].find((n) => n.getClientRects().length > 0) ?? null;
     return {
       insetTop,
@@ -141,7 +144,7 @@ export async function measureShell(page: Page): Promise<ShellMeasure> {
         ? {
             paddingBottom: parseFloat(getComputedStyle(nav).paddingBottom),
             bottom: nav.getBoundingClientRect().bottom,
-            side: nav.getBoundingClientRect().height > window.innerHeight / 2,
+            top: nav.getBoundingClientRect().top < window.innerHeight / 2,
           }
         : null,
       innerHeight: window.innerHeight,

@@ -18,33 +18,31 @@ async function openCook(page: Page, name: string): Promise<void> {
 const mainNav = (page: Page) => page.locator('nav[aria-label="Main"]:visible');
 
 test.describe("shell", () => {
-  test("laptop: a side menu on the left, no bottom bar", async ({ page }) => {
+  test("laptop: the menu is words along the top, no bottom bar", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await createHousehold(page, "wide-shell");
-    await page.goto("/week");
+    await page.goto("/favorites");
     await expect(mainNav(page)).toHaveCount(1);
     const nav = (await mainNav(page).boundingBox())!;
-    // A floating rounded card (Pantry shelf), 16px in from the left edge.
-    expect(nav.x).toBe(16);
-    expect(Math.round(nav.width)).toBe(232);
-    expect(nav.height).toBeGreaterThan(800);
-    await expect(mainNav(page).getByRole("link", { name: "This week" })).toHaveAttribute("aria-current", "page");
+    expect(nav.y).toBeLessThan(40);
+    expect(nav.height).toBeLessThan(100);
+    await expect(mainNav(page).getByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page");
     const main = (await page.locator("main").boundingBox())!;
-    expect(main.x).toBeGreaterThanOrEqual(232);
     expect(main.width).toBeLessThanOrEqual(1200);
     expect(main.width).toBeGreaterThan(900);
   });
 
-  test("iPad portrait: the bottom bar, and a wider centred column", async ({ page }) => {
+  test("iPad portrait: the bottom bar, tonight's photo edge to edge, and the words in a centred column", async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     await createHousehold(page, "wide-portrait");
     await page.goto("/week");
     const nav = (await mainNav(page).boundingBox())!;
     expect(Math.round(nav.y + nav.height)).toBe(1180);
-    const main = (await page.locator("main").boundingBox())!;
-    expect(main.width).toBeGreaterThan(600);
-    expect(main.width).toBeLessThanOrEqual(720);
-    expect(Math.abs(main.x - (820 - main.width) / 2)).toBeLessThan(2);
+    expect(Math.round((await page.getByTestId("tonight-photo").boundingBox())!.width)).toBe(820);
+    const words = (await page.getByTestId("day-row-mon").boundingBox())!;
+    expect(words.width).toBeGreaterThan(560);
+    expect(words.width).toBeLessThanOrEqual(720);
+    expect(Math.abs(words.x - (820 - words.width) / 2)).toBeLessThan(2);
   });
 
   test("a big phone on its side keeps the bottom bar", async ({ page }) => {
@@ -100,43 +98,46 @@ test.describe("dialog", () => {
 test.describe("this week", () => {
   const LONG = "Slow simmered white bean and spinach soup with lemon and garlic breads";
 
-  test("laptop: all seven nights in one row, tonight marked, long names wrap, the three cards below", async ({ page }) => {
+  test("laptop: tonight's photo down the left, all seven nights as lines beside it, long names wrap, the total under them", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const email = await createHousehold(page, "wide-week");
     const ids = await seedFavorites(email, [{ meal: { ...soup, name: LONG } }]);
     await planMeal(email, ids[LONG], "thu");
     await page.goto("/week");
-    const tiles = page.locator('[data-testid^="day-row-"]');
-    await expect(tiles).toHaveCount(7);
-    // The open reveal moves each tile 8 px for 240 ms: measure where they rest.
+    const rows = page.locator('[data-testid^="day-row-"]');
+    await expect(rows).toHaveCount(7);
+    // The open reveal moves each row 8 px for 240 ms: measure where they rest.
     await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
-    const boxes = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
-    // One row; tonight is lifted 10px above the others (Pantry shelf).
-    const tonightAt = await tiles.evaluateAll((els) => els.findIndex((e) => e.getAttribute("data-tonight") === "on"));
-    const rest = boxes.filter((_, i) => i !== tonightAt);
-    expect(new Set(rest.map((b) => Math.round(b.y))).size).toBe(1);
-    if (tonightAt >= 0) expect(Math.round(rest[0].y - boxes[tonightAt].y)).toBe(10);
-    for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
+    const cover = (await page.getByTestId("tonight-photo").boundingBox())!;
+    expect(Math.round(cover.x)).toBe(0);
+    expect(Math.round(cover.height)).toBe(900);
+    const boxes = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
+    for (const b of boxes) expect(b.x).toBeGreaterThan(cover.x + cover.width);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
     await expect(page.locator('[data-tonight="on"]')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
-    // The day tile, not "How was last night?", which also names Thursday's dinner on a Friday evening.
-    await expect(tiles.getByText(LONG)).toBeVisible();
-    const cards = page.getByTestId("week-wide-cards");
-    await expect(cards).toBeVisible();
-    await expect(cards.getByRole("link", { name: "Build shopping list" })).toBeVisible();
+    // The day's line, not "How was last night?", which also names Thursday's dinner on a Friday evening.
+    await expect(rows.getByText(LONG)).toBeVisible();
+    const budget = page.getByTestId("week-budget");
+    await expect(budget).toBeVisible();
+    await expect(budget.getByRole("link", { name: "Build shopping list" })).toBeVisible();
   });
 
-  test("a phone keeps tonight first and the budget bar at the bottom", async ({ page }) => {
+  test("a phone keeps tonight first, then the strip, then the budget", async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });
     await createHousehold(page, "wide-week-phone");
     await page.goto("/week");
-    await expect(page.getByTestId("week-wide-cards")).toHaveCount(0);
-    await expect(page.locator('[data-tonight="on"]')).toHaveCount(0);
+    const cover = (await page.getByTestId("tonight-photo").boundingBox())!;
+    const strip = (await page.getByTestId("day-strip").boundingBox())!;
+    const budget = (await page.getByTestId("week-budget").boundingBox())!;
+    expect(Math.round(cover.y)).toBe(0);
+    expect(strip.y).toBeGreaterThanOrEqual(cover.y + cover.height);
+    expect(budget.y).toBeGreaterThan(strip.y);
   });
 });
 
 test.describe("list", () => {
-  test("iPad portrait: aisles in two columns with tall rows; the total stays in view", async ({ page }) => {
+  test("iPad portrait: one column of aisles with tall rows; the total stays in view", async ({ page }) => {
     await page.setViewportSize({ width: 820, height: 1180 });
     const email = await createHousehold(page, "wide-list");
     const ids = await seedFavorites(email, [{ meal: soup }]);
@@ -145,8 +146,8 @@ test.describe("list", () => {
     const groups = page.locator('[role="tabpanel"] [data-testid="list-group"]');
     await expect(groups.first()).toBeVisible();
     expect(await groups.count()).toBeGreaterThan(1);
-    const ys = await groups.evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().y)));
-    expect(ys[0]).toBe(ys[1]);
+    const xs = await groups.evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(xs[0]).toBe(xs[1]);
     const rowH = await page.locator('[role="tabpanel"] li').first().evaluate((e) => e.getBoundingClientRect().height);
     expect(rowH).toBeGreaterThanOrEqual(56);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

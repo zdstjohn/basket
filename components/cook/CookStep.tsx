@@ -29,14 +29,28 @@ export function CookStep({
   const named = stepLines(text, lines, { steps, index });
   return (
     <div className="flex flex-col gap-4">
-      <p data-testid="cook-step" className="text-title leading-8 text-ink wide:text-display wide:leading-11">
+      <div className="flex items-center gap-4">
+        <span aria-hidden="true" className="font-display text-numeral text-accent">
+          {index + 1}
+        </span>
+        <h1 className="min-w-0 text-small font-normal text-ink-soft">
+          <span aria-hidden="true">
+            of {steps.length} {steps.length === 1 ? "step" : "steps"}
+          </span>
+          <span className="sr-only">
+            Step {index + 1} of {steps.length}
+          </span>
+          <span className="block break-words">{meal.name}</span>
+        </h1>
+      </div>
+      <p data-testid="cook-step" className="font-display text-step text-pretty text-ink wide:text-display">
         {text}
       </p>
       {timers}
       <NoteBoxes notes={notesFor({ steps, index }, meal, people, lines)} />
       {named.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-heading text-ink">{scaled ? COOK_COPY.stepLinesScaled : COOK_COPY.stepLines}</h2>
+          <h2 className="font-display text-title text-ink">{scaled ? COOK_COPY.stepLinesScaled : COOK_COPY.stepLines}</h2>
           <IngredientList lines={named} inAll={usedInSeveralSteps(steps, lines)} />
         </section>
       )}

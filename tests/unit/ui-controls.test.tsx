@@ -81,7 +81,7 @@ describe("Tabs", () => {
   });
   it("names a tab by its label then its detail", () => {
     render(<TabsHarness />);
-    expect(all('[role="tab"]')[0].textContent).toBe("Plan7 meals");
+    expect(all('[role="tab"]')[0].textContent).toBe("Plan, 7 meals");
   });
 });
 

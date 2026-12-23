@@ -12,21 +12,29 @@ export function ScreenHeader({
   below,
   back,
   size = "display",
+  stacked = false,
 }: {
   title: string;
   action?: ReactNode;
   below?: ReactNode;
-  /** A way out: a back chevron by default, or an X with `icon: "close"`. */
+  /** A way out: a back chevron on the left by default, or an X on the right with `icon: "close"`. */
   back?: { href: string; label: string; icon?: "back" | "close" };
   size?: "display" | "title";
+  /** The buttons on their own row, with the title under them across the whole width: for a title that is a sentence. */
+  stacked?: boolean;
 }) {
+  const heading = (
+    <h1 className={`min-w-0 flex-1 font-display text-ink ${size === "title" ? "text-title" : "text-display"}`}>{title}</h1>
+  );
   return (
     <header data-bk-header className="bk-gutter pt-[var(--bk-safe-top)] pb-2">
       <div className="flex min-h-11 items-center gap-2">
-        {back && <IconButton icon={back.icon === "close" ? X : ChevronLeft} label={back.label} href={back.href} />}
-        <h1 className={`min-w-0 flex-1 font-display text-ink ${size === "title" ? "text-title" : "text-display"}`}>{title}</h1>
+        {back && back.icon !== "close" && <IconButton icon={ChevronLeft} label={back.label} href={back.href} className="-ml-2.5" />}
+        {stacked ? <span className="flex-1" /> : heading}
         {action}
+        {back?.icon === "close" && <IconButton icon={X} label={back.label} href={back.href} className="-mr-2.5" />}
       </div>
+      {stacked && heading}
       {below}
     </header>
   );

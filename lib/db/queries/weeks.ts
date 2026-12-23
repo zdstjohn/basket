@@ -289,6 +289,17 @@ async function clearDouble(sb: Sb, cookId: string): Promise<void> {
 }
 
 /** Takes a leftovers night off by putting its cooking night back to the usual amount. */
+/**
+ * Moves a planned dinner to an open night, with its servings and its leftovers link. Never over another dinner: the
+ * week holds one row a night, so a night taken meanwhile fails as NightTakenError.
+ */
+export async function moveDinner(sb: Sb, weekMealId: string, day: Day): Promise<void> {
+  if (!isDay(day)) throw new Error('Unknown day');
+  const { data, error } = await sb.from('week_meals').update({ day }).eq('id', weekMealId).select('id');
+  if (error) failWrite(error);
+  if (!data || data.length === 0) throw new DinnerGoneError();
+}
+
 export async function removeLeftover(sb: Sb, leftover: WeekMeal): Promise<void> {
   if (!leftover.leftover_of) throw new Error('Not a leftovers night');
   await clearDouble(sb, leftover.leftover_of);

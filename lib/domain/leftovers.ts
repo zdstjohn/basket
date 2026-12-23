@@ -93,3 +93,27 @@ export function defaultChoice(choices: NightChoice[]): Day | null {
 export function laterWords(daysLater: number): string {
   return daysLater === 1 ? 'The next night' : `${daysLater} days later`;
 }
+
+/** A night a dinner could move to. `why` says what is in the way; null when it is free. */
+export interface MoveChoice {
+  day: Day;
+  why: null | 'dinner' | 'leftovers' | 'after_leftovers' | 'too_early';
+  takenMealId: string | null;
+  busy: boolean;
+}
+
+/**
+ * The other nights of the week, from `from` (tonight) on, that a planned dinner could move to. Its own leftovers night must
+ * stay after it, and within the days leftovers keep.
+ */
+export function moveChoices(o: { row: Night; weekDays: Day[]; rows: Night[]; busy: Day[]; from: Day | null }): MoveChoice[] {
+  const start = o.from === null ? 0 : Math.max(0, o.weekDays.indexOf(o.from));
+  const left = leftoverFor(o.rows, o.row.id);
+  const leftAt = left ? o.weekDays.indexOf(left.day as Day) : -1;
+  return o.weekDays.flatMap((day, i): MoveChoice[] => {
+    if (i < start || day === o.row.day) return [];
+    const here = o.rows.find((r) => r.day === day && r.slot === o.row.slot) ?? null;
+    const why = here ? (isLeftover(here) ? 'leftovers' : 'dinner') : left && i > leftAt ? 'after_leftovers' : left && leftAt - i > KEEP_DAYS ? 'too_early' : null;
+    return [{ day, why, takenMealId: here?.meal_id ?? null, busy: o.busy.includes(day) }];
+  });
+}

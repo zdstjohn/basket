@@ -69,7 +69,7 @@ export function FlagLines({ flags, people, onPhoto = false }: { flags: Flag[]; p
   const lines = linesFor(flags, people);
   if (lines.length === 0) return null;
   return (
-    <span className={`mt-2 flex flex-col gap-1 ${onPhoto ? "" : "border-t border-line pt-2"}`}>
+    <span className="mt-1 flex flex-col gap-1">
       {lines.map((l) =>
         l.kind === "allergy" ? (
           <span

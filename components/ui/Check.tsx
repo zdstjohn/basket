@@ -27,8 +27,8 @@ export function Check({
       />
       <span
         aria-hidden="true"
-        className={`bk-check-box grid size-5 shrink-0 place-items-center rounded-xs border-[1.5px] text-ground transition-colors duration-[var(--bk-dur-fast)] ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&_path]:[stroke-dasharray:24] [&_path]:transition-[stroke-dashoffset] [&_path]:duration-[var(--bk-dur-fast)] [&_path]:ease-out ${
-          checked ? "border-ink bg-ink [&_path]:[stroke-dashoffset:0]" : "border-line-strong [&_path]:[stroke-dashoffset:24]"
+        className={`bk-check-box grid size-6 shrink-0 place-items-center rounded-xs border-[1.5px] text-on-accent transition-colors duration-[var(--bk-dur-fast)] ease-out peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&_path]:[stroke-dasharray:24] [&_path]:transition-[stroke-dashoffset] [&_path]:duration-[var(--bk-dur-fast)] [&_path]:ease-out ${
+          checked ? "border-accent bg-accent [&_path]:[stroke-dashoffset:0]" : "border-line-strong [&_path]:[stroke-dashoffset:24]"
         }`}
       >
         <Icon icon={CheckGlyph} size={18} />

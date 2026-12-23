@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import { Timer as TimerIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { textAction } from "@/lib/ui";
 import { unlockSound } from "@/lib/cook/ring";
 import { clock, isDone, secondsLeft, timerName, type FoundTime } from "@/lib/cook/timers";
 import type { Timers } from "./useTimers";
@@ -35,9 +34,16 @@ export function TimerButton({
   if (running) {
     const finished = isDone(running, timers.now);
     return (
-      <div className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-body text-ink">
-        <span className="min-w-0 flex-1 font-semibold">{finished ? `${name} done` : `${name} ${clock(secondsLeft(running, timers.now))} left`}</span>
-        <Button variant="ghost" aria-label={`Stop ${name} timer`} onClick={() => timers.stop(id)}>
+      <div className="flex items-center justify-between gap-3 rounded-md bg-surface p-4 text-ink">
+        <div className="min-w-0">
+          <p className="break-words text-small text-ink-soft">{finished ? `${name} done` : `${name} timer`}</p>
+          <p className="font-display text-display tabular-nums">
+            <span className="sr-only">{finished ? "" : `${name} `}</span>
+            {finished ? "0:00" : clock(secondsLeft(running, timers.now))}
+            <span className="sr-only">{finished ? "" : " left"}</span>
+          </p>
+        </div>
+        <Button variant="ghost" className="min-h-12! shrink-0 px-7!" aria-label={`Stop ${name} timer`} onClick={() => timers.stop(id)}>
           Stop
         </Button>
       </div>
@@ -45,17 +51,16 @@ export function TimerButton({
   }
   return (
     <div className="flex flex-col gap-2">
-      <Button
-        variant="ghost"
-        className="self-start"
+      <button
+        type="button"
+        className={`${textAction} self-start text-body!`}
         onClick={() => {
           unlockSound();
           setFull(timers.start({ id, mealId, mealName, name, stepIndex: index, seconds: found.seconds }) === "full");
         }}
       >
-        <Icon icon={TimerIcon} size={18} />
         Start {found.label} timer
-      </Button>
+      </button>
       {full && (
         <p role="alert" className="text-small text-ink">
           {TIMERS_FULL}

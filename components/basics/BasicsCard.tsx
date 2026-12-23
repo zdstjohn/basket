@@ -43,7 +43,7 @@ export function BasicsCard({
   const school = schoolDaysOf(planned);
 
   return (
-    <div className="bk-gutter mt-3">
+    <div className="bk-gutter">
       <section aria-label="Breakfasts and lunchboxes" data-testid="basics-card" className="flex flex-col gap-3 rounded-md bg-surface shadow-card p-3">
         {breakfast && copy.breakfast !== null && (
           <div className="flex items-start gap-3">

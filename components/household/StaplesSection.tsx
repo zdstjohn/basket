@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
 import { deleteStaple, listStaples, saveStaple, setStapleActive, type Staple } from "@/lib/db/queries/list";
@@ -98,8 +99,7 @@ export function StaplesSection({ household }: { household: Household }) {
   }
 
   return (
-    <section aria-label="Staples" className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">Staples</h2>
+    <Disclosure title="Staples" detail={staples ? (staples.length === 0 ? "Nothing yet" : `${staples.filter((s) => s.active).length} bought every week`) : undefined}>
       <p className="text-small text-ink-soft">Bought every week, on top of the dinners.</p>
       {staples === null && !loadFailed && (
         <>
@@ -163,6 +163,6 @@ export function StaplesSection({ household }: { household: Household }) {
       <Button variant="ghost" className="self-start" onClick={() => setDraft(BLANK)}>
         + Add staple
       </Button>
-    </section>
+    </Disclosure>
   );
 }

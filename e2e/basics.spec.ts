@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { createHousehold, joinAsPartner, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
@@ -69,7 +70,7 @@ async function setUpSon(page: Page) {
 test("a new household has no card; Household lists a breakfast row and a lunchbox for each child", async ({ page }) => {
   await createHousehold(page, "basics-new");
   await expect(card(page)).toHaveCount(0);
-  await page.goto("/household");
+  await openHousehold(page);
   const section = page.getByTestId("basics-section");
   const rows = section.getByTestId("basics-row");
   await expect(rows).toHaveCount(4);
@@ -85,7 +86,7 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   await page.goto("/week");
   const before = (await readWeekBudget(page)).totalCents;
 
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, SONS);
   const days = sheet.getByRole("group", { name: "Days", exact: true });
   for (const d of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await expect(days.getByRole("button", { name: d, exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -106,6 +107,7 @@ test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page
   const summary = "Turkey sandwich, cheese quesadilla and 2 more · Mon to Fri";
   await expect(row).toContainText(summary);
   await page.reload();
+  await unfold(page);
   await expect(page.getByTestId("basics-row").filter({ hasText: SONS })).toContainText(summary);
   await page.screenshot({ path: `${shots}/basics-section.png`, fullPage: true });
   await page.getByTestId("basics-section").scrollIntoViewIfNeeded();
@@ -134,7 +136,7 @@ test("Cast Iron (dark) screenshots of the lunchbox editor, the section, the week
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   await setLook(page, "dark");
   await createHousehold(page, "basics-castiron");
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, SONS);
   await pick(page, "Mains", "Turkey sandwich");
   await pick(page, "Mains", "Cheese quesadilla");
@@ -169,7 +171,7 @@ test("Cast Iron (dark) screenshots of the lunchbox editor, the section, the week
 test("a day off for the week: every child loses it, next week is back to normal", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page, "basics-off");
-  await page.goto("/household");
+  await openHousehold(page);
   await setUpSon(page);
   await page.goto("/week");
   await expect(card(page)).toContainText("5 lunchboxes");
@@ -206,7 +208,7 @@ test("weekday breakfasts: the week line, who skips what, and the list", async ({
   await page.goto("/week");
   const before = (await readWeekBudget(page)).totalCents;
 
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, "Weekday breakfasts");
   await pick(page, "Breakfasts", "Oatmeal with berries");
   await pick(page, "Breakfasts", "Eggs, toast and bacon");
@@ -227,7 +229,7 @@ test("weekday breakfasts: the week line, who skips what, and the list", async ({
 
 test("your own snack: a name is needed, then it is on the list", async ({ page }) => {
   await createHousehold(page, "basics-own");
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, SONS);
   await pick(page, "Mains", "Turkey sandwich");
   await sheet.getByRole("group", { name: "Snacks", exact: true }).getByRole("button", { name: "+ Your own" }).click();
@@ -249,7 +251,7 @@ test("your own snack: a name is needed, then it is on the list", async ({ page }
 test("allergy: the line is on the editor, the section row and the week card, and never says safe", async ({ page }) => {
   const people: PersonInput[] = FAMILY.map((p, i) => (i === 4 ? { ...p, allergies: ["peanuts", "tree nuts"] } : p));
   await createHousehold(page, "basics-allergy", people);
-  await page.goto("/household");
+  await openHousehold(page);
 
   // Son has no allergy: no mark, no standing line.
   const son = await openBasic(page, SONS);
@@ -287,7 +289,7 @@ test("allergy: the line is on the editor, the section row and the week card, and
 
 test("Daughter (4) on Tuesday and Thursday only", async ({ page }) => {
   await createHousehold(page, "basics-days");
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, "Daughter (4)’s lunchbox");
   await pick(page, "Mains", "Turkey sandwich");
   const days = sheet.getByRole("group", { name: "Days", exact: true });
@@ -300,7 +302,7 @@ test("Daughter (4) on Tuesday and Thursday only", async ({ page }) => {
 
 test("deleting a child removes their lunchbox and their foods", async ({ page }) => {
   await createHousehold(page, "basics-delete");
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, "Daughter (4)’s lunchbox");
   await pick(page, "Mains", "Hummus and pita");
   await sheet.getByRole("button", { name: "Save" }).click();
@@ -308,7 +310,7 @@ test("deleting a child removes their lunchbox and their foods", async ({ page })
   await gotoList(page);
   await expect(listRow(page, "pita bread")).toBeVisible();
 
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.getByTestId("person-row")).toHaveCount(5);
   await page.getByTestId("person-row").last().click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
@@ -328,7 +330,7 @@ test("two phones: a saved lunchbox and a day off reach the other card within 5 s
   await routeFoodImages(partner.page);
   await expect(partner.page.getByTestId("basics-card")).toHaveCount(0);
 
-  await page.goto("/household");
+  await openHousehold(page);
   await setUpSon(page);
   await expect(partner.page.getByTestId("basics-card")).toContainText("5 lunchboxes", { timeout: 5000 });
 
@@ -342,7 +344,7 @@ test("two phones: a saved lunchbox and a day off reach the other card within 5 s
 
 test("offline: the list keeps the lunchbox rows and the editor cannot save", async ({ page, context }) => {
   await createHousehold(page, "basics-offline");
-  await page.goto("/household");
+  await openHousehold(page);
   await setUpSon(page);
 
   await gotoList(page);
@@ -352,7 +354,7 @@ test("offline: the list keeps the lunchbox rows and the editor cannot save", asy
   await expect(listRow(page, "granola bars")).toBeVisible();
   await context.setOffline(false);
 
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.getByTestId("basics-row").filter({ hasText: SONS })).toContainText("Mon to Fri");
   await context.setOffline(true);
   const sheet = await openBasic(page, SONS);
@@ -368,7 +370,7 @@ test("a failed read never shows a cheaper week", async ({ page }) => {
   await seedLunchbox(email, "Son", [LUNCH_MAINS[0], LUNCH_SIDES[0], LUNCH_SNACKS[0]]);
 
   // A phone with nothing saved for offline use: the read fails, so the list says so and shows no rows.
-  await page.goto("/household");
+  await openHousehold(page);
   await page.evaluate(() => {
     for (const k of Object.keys(window.localStorage)) if (/^(list:|list-week$|list-queue)/.test(k)) window.localStorage.removeItem(k);
   });
@@ -418,7 +420,7 @@ async function settled(page: Page) {
 
 test("taps are 44 px: day buttons, chips, the unit choice, Change, the radios and the rows", async ({ page }) => {
   await createHousehold(page, "basics-taps");
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.getByTestId("basics-row").first()).toContainText("Not set up yet");
   await expectBig([page.getByTestId("basics-row")]);
   const sheet = await openBasic(page, SONS);
@@ -448,7 +450,7 @@ test("taps are 44 px: day buttons, chips, the unit choice, Change, the radios an
 
 test("the editor fits 360 px with a pick name of 60 characters", async ({ page }) => {
   await createHousehold(page, "basics-360");
-  await page.goto("/household");
+  await openHousehold(page);
   const sheet = await openBasic(page, SONS);
   const name = `${"Crunchy ".repeat(7)}Zzzz`;
   expect(name).toHaveLength(60);

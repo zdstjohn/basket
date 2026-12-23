@@ -5,8 +5,8 @@ import { RadioRows } from "@/components/ui/RadioRows";
 import { applyLook, readLook, saveLook, type Look } from "@/lib/look";
 
 const OPTIONS: { value: Look; label: string; detail: string }[] = [
-  { value: "light", label: "Light", detail: "Butter" },
-  { value: "dark", label: "Dark", detail: "Cast Iron" },
+  { value: "light", label: "Light", detail: "Butter and plum" },
+  { value: "dark", label: "Dark", detail: "Plum and gold" },
   { value: "auto", label: "Match my phone", detail: "Follows your phone’s setting" },
 ];
 
@@ -19,6 +19,12 @@ function subscribe(onChange: () => void): () => void {
     window.removeEventListener("storage", onChange);
     window.removeEventListener(CHANGED, onChange);
   };
+}
+
+/** The look in use, in words. */
+export function useLookWords(): string {
+  const look = useSyncExternalStore(subscribe, () => readLook(), () => "auto" as Look);
+  return OPTIONS.find((o) => o.value === look)?.label ?? "Match my phone";
 }
 
 /** Light, Dark or Match my phone. Saved on this device only. With `labelledBy`, a visible heading names the group. */

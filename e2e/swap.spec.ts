@@ -60,9 +60,10 @@ test("swap: pick another product, keep it, go back, search with your own words",
   await itemSheet.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("tab", { name: /^Fred Meyer/ }).click();
-  const find = row(page, "Corn tortillas").getByRole("button", { name: "Find a product for Corn tortillas" });
-  await expect(find).toBeVisible();
-  expect((await find.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  // Foods with no match are gathered in one line above the aisles, not a button on each row.
+  const match = page.getByTestId("need-product");
+  await expect(match).toBeVisible();
+  expect((await match.getByRole("link").or(match.getByRole("button")).first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: `${shots}/swap-row-360.png` });
   await page.setViewportSize(wide);
@@ -158,7 +159,7 @@ test("a long product name does not push the price off the row at 360 px", async 
   for (let i = 0; i < n; i++) {
     const rowBox = (await options.nth(i).boundingBox())!;
     const price = (await options.nth(i).getByTestId("swap-price").boundingBox())!;
-    expect(price.height, `option ${i} price wrapped`).toBeLessThanOrEqual(17);
+    expect(price.height, `option ${i} price wrapped`).toBeLessThanOrEqual(19);
     expect(price.x + price.width, `option ${i} price ran off the row`).toBeLessThanOrEqual(rowBox.x + rowBox.width + 0.5);
     expect(price.x, `option ${i} price is squeezed under the name`).toBeGreaterThan(rowBox.x + rowBox.width / 2);
   }

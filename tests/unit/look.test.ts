@@ -45,12 +45,12 @@ describe("look values", () => {
 });
 
 describe("boot", () => {
-  it("with dark stored sets data-look and both theme-color tags to #191614", () => {
+  it("with dark stored sets data-look and both theme-color tags to #221A1E", () => {
     const tags = addTags();
     localStorage.setItem(LOOK_KEY, "dark");
     boot(LOOK_KEY, THEME_COLOR);
     expect(document.documentElement.dataset.look).toBe("dark");
-    for (const t of tags) expect(t.content).toBe("#191614");
+    for (const t of tags) expect(t.content).toBe("#221A1E");
   });
 
   it("with light stored sets both tags to #F5E6A6", () => {
@@ -61,12 +61,12 @@ describe("boot", () => {
     for (const t of tags) expect(t.content).toBe("#F5E6A6");
   });
 
-  it("with auto gives the light tag #F5E6A6 and the dark tag #191614", () => {
+  it("with auto gives the light tag #F5E6A6 and the dark tag #221A1E", () => {
     const [light, dark] = addTags();
     boot(LOOK_KEY, THEME_COLOR);
     expect(document.documentElement.dataset.look).toBe("auto");
     expect(light.content).toBe("#F5E6A6");
-    expect(dark.content).toBe("#191614");
+    expect(dark.content).toBe("#221A1E");
   });
 
   it("a junk stored value behaves as auto", () => {
@@ -81,7 +81,7 @@ describe("boot", () => {
     localStorage.setItem(LOOK_KEY, "dark");
     applyLook();
     expect(document.documentElement.dataset.look).toBe("dark");
-    expect(tags[0].content).toBe("#191614");
+    expect(tags[0].content).toBe("#221A1E");
   });
 
   it("the boot script sets data-look from storage and survives a throwing localStorage", () => {
@@ -89,7 +89,7 @@ describe("boot", () => {
     localStorage.setItem(LOOK_KEY, "dark");
     new Function(LOOK_BOOT_SCRIPT)();
     expect(document.documentElement.dataset.look).toBe("dark");
-    expect(tags[1].content).toBe("#191614");
+    expect(tags[1].content).toBe("#221A1E");
 
     document.documentElement.removeAttribute("data-look");
     const real = Object.getOwnPropertyDescriptor(window, "localStorage")!;

@@ -147,7 +147,7 @@ export function VerdictCard({
           data-testid="verdict-saved"
           aria-label="Saved"
           role="status"
-          className="mx-4 mt-3 flex items-center gap-2 rounded-md bg-surface shadow-card p-3"
+          className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex items-center gap-2 rounded-md bg-surface shadow-card p-3"
         >
           <Icon icon={Check} size={18} />
           <p className="min-w-0 flex-1 text-body">
@@ -169,7 +169,7 @@ export function VerdictCard({
         ref={box}
         data-testid="verdict-card"
         aria-label="How was dinner"
-        className="mx-4 mt-3 flex flex-col gap-3 rounded-md bg-surface shadow-card p-3"
+        className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-col gap-3 rounded-md bg-surface shadow-card p-3"
       >
         <div className="flex items-start gap-3">
           <Photo src={photo} name={meal.name} crop="thumb" className="w-12 shrink-0 rounded-sm" />

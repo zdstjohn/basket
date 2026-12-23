@@ -69,7 +69,7 @@ export function LoginForm({
   if (status === "sent") {
     return (
       <section aria-live="polite" className="bk-gutter mt-6 flex flex-col gap-3">
-        <h2 className="text-heading text-ink">Check your email</h2>
+        <h2 className="font-display text-title text-ink">Check your email</h2>
         <p className="text-body text-ink">
           We sent a link and a 6-digit code to <strong className="font-semibold">{email.trim()}</strong>.
           Tap the link, or type the code here.

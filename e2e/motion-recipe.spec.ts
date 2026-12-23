@@ -58,7 +58,7 @@ test("Not this one returns to the results", async ({ page }) => {
   await page.getByRole("button", { name: "Not this one" }).click();
   await expect(page.getByRole("region", { name: "Draft recipe" })).toHaveCount(0);
   await expect(page.getByRole("button", TACOS)).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Search" })).toBeVisible();
+  await expect(page.getByLabel("What’s for dinner?")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add to Thursday" })).toHaveCount(0);
   await expect.poll(() => named(page)).toBe(0);
 });

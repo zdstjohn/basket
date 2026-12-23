@@ -124,7 +124,7 @@ export function MealFactsSheet({
 
         {also && (
           <section aria-labelledby="facts-also" className="flex flex-col gap-1">
-            <h3 id="facts-also" className="text-heading text-ink">
+            <h3 id="facts-also" className="font-display text-title text-ink">
               Also saved with this meal
             </h3>
             <p className="text-small text-ink-soft">{also}</p>

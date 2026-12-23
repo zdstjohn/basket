@@ -117,12 +117,12 @@ export function Photo({
     <div
       data-photo-state={shown}
       style={style}
-      className={`relative overflow-hidden bg-sunk ${ASPECT[crop]} ${style ? PREVIEW_LAYER : ""} ${className ?? ""}`}
+      className={`relative overflow-hidden ${shown === "fallback" ? "bg-accent" : "bg-sunk"} ${ASPECT[crop]} ${style ? PREVIEW_LAYER : ""} ${className ?? ""}`}
     >
       {shown === "fallback" ? (
         crop === "thumb" ? (
           <div className="absolute inset-0 grid place-items-center">
-            <span aria-hidden="true" className="font-display text-title text-ink-soft">
+            <span aria-hidden="true" className="font-display text-title text-on-accent">
               {letter}
             </span>
           </div>
@@ -131,7 +131,7 @@ export function Photo({
             <span aria-hidden="true" className="bk-fallback-letter">
               {letter}
             </span>
-            {hint !== false && <span className="text-small font-semibold text-ink-soft">Add a photo</span>}
+            {hint !== false && <span className="text-small font-semibold text-on-accent">Add a photo</span>}
           </div>
         )
       ) : (

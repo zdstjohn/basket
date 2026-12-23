@@ -25,11 +25,11 @@ const item: ListItem = {
   role: "produce", store: "safeway", estimateCents: 300, haveIt: false, alwaysHave: false, outsideBudget: false, sources: [],
 };
 const noop = () => {};
-const row = (source: PriceSource | undefined, productMode = false) =>
+const row = (source: PriceSource | undefined, productMode = false, over: Partial<ListItem> = {}) =>
   act(() =>
     root.render(
       <ul>
-        <ListRow item={item} checked={false} source={source} productMode={productMode} storeName="Fred Meyer" onToggle={noop} onOpen={noop} />
+        <ListRow item={{ ...item, ...over }} checked={false} source={source} productMode={productMode} storeName="Fred Meyer" onToggle={noop} onOpen={noop} />
       </ul>,
     ),
   );
@@ -53,7 +53,7 @@ describe("ListRow for a Safeway row", () => {
   });
 
   it("no price yet says so", () => {
-    row(undefined);
-    expect(host.textContent).toContain("no price yet");
+    row(undefined, false, { estimateCents: null });
+    expect(host.querySelector('[data-testid="row-total"]')?.textContent).toBe("no price");
   });
 });

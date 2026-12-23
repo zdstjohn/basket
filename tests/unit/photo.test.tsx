@@ -165,12 +165,12 @@ describe("<Photo>", () => {
   it("shows the hint under the letter unless hint is false", () => {
     render(<Photo src={null} name="Soup" crop="hero" />);
     expect(host.textContent).toContain("Add a photo");
-    expect(host.querySelector(".text-small.font-semibold.text-ink-soft")).not.toBeNull();
+    expect(host.querySelector(".text-small.font-semibold.text-on-accent")).not.toBeNull();
     render(<Photo src={null} name="Soup" crop="hero" hint={false} />);
     expect(host.textContent).not.toContain("Add a photo");
   });
 
-  it("thumb fallback is the letter alone, in Gloock at 24 px", () => {
+  it("thumb fallback is the letter alone, in the display face", () => {
     render(<Photo src={null} name="Soup" crop="thumb" />);
     expect(host.textContent).toBe("S");
     expect(host.innerHTML).toMatch(/font-display/);

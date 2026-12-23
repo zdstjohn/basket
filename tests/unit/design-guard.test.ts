@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  */
 
 const ROOT = process.cwd();
-const ROUND_OK = ["components/ui/RadioRows.tsx", "components/ui/Switch.tsx", "components/PersonRow.tsx"];
+const ROUND_OK = ["components/ui/RadioRows.tsx", "components/ui/Switch.tsx", "lib/ui.ts"];
 
 const SPACING_OK = new Set(["0", "0.5", "1", "2", "2.5", "3", "4", "6", "8", "12", "16", "px", "auto"]);
 const BUTTON_LIKE = new Set(["button", "a", "input", "Link"]);
@@ -229,7 +229,7 @@ describe("design guard", () => {
 });
 
 /** Only these files may set `data-on-photo`, which exempts text from the contrast audit. Adding one needs a real scrim behind the text. */
-const ON_PHOTO_OK: string[] = ["components/week/TonightHero.tsx"];
+const ON_PHOTO_OK: string[] = ["components/week/TonightPhoto.tsx"];
 
 describe("data-on-photo allowlist", () => {
   it("only allowlisted files set data-on-photo", () => {

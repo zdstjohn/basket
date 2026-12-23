@@ -7,8 +7,8 @@ import type { ListItem } from "@/lib/domain/list";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, className }: { href: string; children?: ReactNode; className?: string }) => (
-    <a href={href} className={className}>
+  default: ({ href, children, className, "aria-label": label }: { href: string; children?: ReactNode; className?: string; "aria-label"?: string }) => (
+    <a href={href} className={className} aria-label={label}>
       {children}
     </a>
   ),
@@ -103,13 +103,15 @@ describe("the list's cart send", () => {
 
   it("once QFC is a cart chain it shows Review and send to QFC", () => {
     show(qfc, ["FRED", "QFC"]);
-    expect(bar()).toContain("Review and send to QFC");
+    expect(host.querySelector('a[href="/list/review"]')?.getAttribute("aria-label")).toBe("Review and send to QFC");
+    expect(bar()).toContain("Basket never places an order.");
     expect(bar()).not.toContain("can’t send");
   });
 
   it("a Fred Meyer household keeps Review and send to Fred Meyer", () => {
     show(fred, ["FRED"]);
-    expect(bar()).toContain("Review and send to Fred Meyer");
+    expect(host.querySelector('a[href="/list/review"]')?.getAttribute("aria-label")).toBe("Review and send to Fred Meyer");
+    expect(bar()).toContain("Basket never places an order.");
     expect(bar()).not.toContain("can’t send");
   });
 });
