@@ -39,4 +39,19 @@ describe("subscribeHousehold on a returning phone", () => {
     vi.advanceTimersByTime(200);
     expect(onChange).toHaveBeenCalledTimes(2);
   });
+
+  it("refetches once more when the database side starts listening, which can be after SUBSCRIBED", () => {
+    const onChange = vi.fn();
+    channel.on.mockClear();
+    subscribeHousehold("h1", ["week_meals"], onChange);
+    const system = channel.on.mock.calls.find((c) => c[0] === "system")![2] as (m: object) => void;
+    status("SUBSCRIBED");
+    vi.advanceTimersByTime(200);
+    system({ extension: "presence", status: "ok" });
+    vi.advanceTimersByTime(200);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    system({ extension: "postgres_changes", status: "ok" });
+    vi.advanceTimersByTime(200);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
 });

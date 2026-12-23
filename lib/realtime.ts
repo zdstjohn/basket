@@ -45,6 +45,11 @@ export function subscribeHousehold(
       )
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table }, fire);
   }
+  // The channel says SUBSCRIBED up to a couple of seconds before the database side is listening, and a change made in
+  // between is never sent. This message marks the moment it does listen, so read once more then.
+  channel = channel.on('system', {}, (msg: { extension?: string; status?: string }) => {
+    if (msg.extension === 'postgres_changes' && msg.status === 'ok') fire();
+  });
   channel.subscribe((status) => {
     if (stopped) return;
     if (status === 'SUBSCRIBED') {
