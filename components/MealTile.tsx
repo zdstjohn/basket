@@ -56,7 +56,7 @@ export function MealTile({
           width={width}
           imgRef={imgRef}
           hint={hint}
-          className="rounded-t-md"
+          className="rounded-md"
         />
         {stamp && (
           <span className="absolute left-2 top-2 flex flex-col items-start gap-1">
@@ -73,8 +73,8 @@ export function MealTile({
           </span>
         )}
       </span>
-      <span className="block px-3 pt-2 pb-3">
-        <span className="line-clamp-2 break-words text-small font-bold">{name}</span>
+      <span className="block pt-2">
+        <span className="block break-words font-display text-dish">{name}</span>
         {busy && <span className="sr-only">, busy night</span>}
         {note && (
           <span className={`${noteLines === 3 ? "line-clamp-3" : "line-clamp-2"} text-label text-ink-soft`}>
@@ -92,7 +92,7 @@ export function MealTile({
     </>
   );
   // A column from the top: a tile stretched to its row's tallest neighbour keeps its photo at the top, not centred.
-  const shell = "relative flex w-full flex-1 flex-col justify-start rounded-md bg-surface text-left text-ink shadow-card";
+  const shell = "relative flex w-full flex-1 flex-col justify-start text-left text-ink";
   return onOpen ? (
     <button type="button" onClick={onOpen} className={`${shell} bk-press bk-lift`}>
       {body}

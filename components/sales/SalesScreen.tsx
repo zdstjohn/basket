@@ -79,7 +79,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
           <div className="flex flex-col items-start gap-3 rounded-md bg-surface shadow-card p-4">
             <p className="text-body font-semibold text-ink">{SALES_COPY.noStoreTitle}</p>
             <p className="text-small text-ink-soft">{SALES_COPY.noStoreBody}</p>
-            <ButtonLink variant="ghost" href="/household">
+            <ButtonLink variant="ghost" href="/household#stores">
               {SALES_COPY.openHousehold}
             </ButtonLink>
           </div>

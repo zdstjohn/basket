@@ -228,8 +228,8 @@ export function PlanScreen({ household }: { household: Household }) {
         <>
           <div className="mt-auto" />
           <div className={barBottom}>
-            <div className="flex flex-col gap-2 pb-2">
-              {saveLine && <ErrorBanner message={saveLine} />}
+            <div className="flex flex-col gap-2 pt-1 pb-2 wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6">
+              {saveLine && <div className="wide:col-span-2"><ErrorBanner message={saveLine} /></div>}
               <BudgetSentence
                 totalCents={cost.cents}
                 targetCents={household.budget_cents}
@@ -249,7 +249,7 @@ export function PlanScreen({ household }: { household: Household }) {
               >
                 Use this week
               </Button>
-              <p id="plan-use-note" className={useNote ? "text-center text-small text-ink-soft" : "sr-only"}>
+              <p id="plan-use-note" className={useNote ? "text-center text-small text-ink-soft wide:col-start-2" : "sr-only"}>
                 {useNote ?? toAddLine(drafted)}
               </p>
             </div>

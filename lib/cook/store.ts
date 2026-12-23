@@ -17,6 +17,8 @@ export interface CookSnapshot {
   servingsOverride: number | null;
   /** A link, never read, no steps: phase (a)'s fill-in may still find them. */
   needsFacts: boolean;
+  /** The dish's photo, for the top of the screen. Missing in a copy kept by an older version, and it may not load without signal. */
+  photo?: { src: string; preview: string | null; width: number | null } | null;
 }
 
 export const COOK_KEY_PATTERN = /^cook[:-]/;
@@ -79,6 +81,10 @@ function peopleShaped(p: unknown): boolean {
   return Array.isArray(p) && p.every(personShaped);
 }
 
+function photoShaped(p: unknown): boolean {
+  return isObj(p) && isStr(p.src) && (p.preview === null || isStr(p.preview)) && (p.width === null || isNum(p.width));
+}
+
 const orNull = (x: unknown, ok: (v: unknown) => boolean): boolean => x === null || ok(x);
 
 export function loadCook(mealId: string): CookSnapshot | null {
@@ -87,6 +93,7 @@ export function loadCook(mealId: string): CookSnapshot | null {
     if (!isObj(s) || s.v !== 1 || s.mealId !== mealId || !mealShaped(s.meal, mealId) || !peopleShaped(s.people)) return null;
     if (!orNull(s.steps, strArray) || !orNull(s.totalMinutes, isNum) || !orNull(s.sourceUrl, isStr) || !orNull(s.sourceName, isStr)) return null;
     if (!orNull(s.servingsOverride, isNum) || typeof s.needsFacts !== 'boolean') return null;
+    if (s.photo !== undefined && !orNull(s.photo, photoShaped)) return null;
     return s as unknown as CookSnapshot;
   } catch {
     return null;

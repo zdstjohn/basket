@@ -81,7 +81,7 @@ export function DinnerTiles({
   return (
     <>
       {dinners.length > 0 && (
-        <ul className="grid grid-cols-2 items-start gap-2">
+        <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-5 md:grid-cols-3 wide:grid-cols-4">
           {dinners.map(({ row, line: own }) => {
             const meal = toMeal(row);
             const line = mealLine({
@@ -106,14 +106,14 @@ export function DinnerTiles({
                     </>
                   }
                   trailing={
-                    <span className="mt-1 flex justify-end">
+                    <span className="mt-2 flex">
                       <IconButton
                         icon={Plus}
                         size={18}
                         label={label}
                         disabled={nextNight === null || offline || busy}
                         onClick={() => void run(row)}
-                        className="bg-sunk"
+                        className="rounded-full! border-[1.5px] border-ink"
                       />
                     </span>
                   }

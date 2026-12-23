@@ -56,7 +56,8 @@ export function GetReady({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-title text-ink">{meal.name}</h1>
+        <p className="text-small font-semibold text-accent">Get ready</p>
+        <h1 className="break-words font-display text-display text-ink">{meal.name}</h1>
         {bits.length > 0 && (
           <p className="text-small text-ink-soft">
             {bits.map((b, i) => (

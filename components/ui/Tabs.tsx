@@ -61,8 +61,7 @@ export function Tabs<T extends string>({
               on ? "border-accent text-ink" : "border-transparent text-ink-soft"
             }`}
           >
-            {it.label}
-            {it.detail && <span>{it.detail}</span>}
+            {it.detail ? `${it.label}, ${it.detail}` : it.label}
           </button>
         );
       })}

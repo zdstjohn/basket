@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { useId, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Sheet, useSheetClose } from "@/components/Sheet";
@@ -82,9 +83,15 @@ export function StoresSection({ household, kroger }: { household: Household; kro
     }
   }
 
+  // "Fred Meyer first, then Costco": the stores in use, the one with the most kinds of food first.
+  const used = shownStores(safeway)
+    .map((st) => ({ name: storeLabel(st, kroger), kinds: GROUPS.filter((g) => storeOf(g) === st).length }))
+    .filter((u) => u.kinds > 0)
+    .sort((a, b) => b.kinds - a.kinds);
+  const mostly = used.length === 1 ? `Everything from ${used[0].name}` : `${used[0].name} first, then ${used.slice(1).map((u) => u.name).join(" and ")}`;
+
   return (
-    <section aria-label="Where things come from" className="flex flex-col gap-2">
-      <h2 className="font-display text-title text-ink">Where things come from</h2>
+    <Disclosure title="Where things come from" detail={mostly}>
       <p className="text-small text-ink-soft">The shopping list sorts each kind of food to this store.</p>
       <ul className="divide-y divide-line">
         {GROUPS.map((g) => {
@@ -123,6 +130,6 @@ export function StoresSection({ household, kroger }: { household: Household; kro
           <StoreRows kind={open.title} current={storeOf(open)} kroger={kroger} onChoose={(s) => void choose(open.roles, s)} />
         </Sheet>
       )}
-    </section>
+    </Disclosure>
   );
 }

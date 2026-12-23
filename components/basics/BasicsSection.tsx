@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { Backpack, ChevronRight, Soup } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BasicEditor } from "@/components/basics/BasicEditor";
@@ -86,13 +87,15 @@ export function BasicsSection({
     })),
   ];
 
+  const setUp = rows.filter((r) => r.basic !== null && r.basic.picks.length > 0).length;
+
   return (
-    <section aria-label={SECTION_TITLE} data-testid="basics-section" className="flex flex-col gap-2">
-      <h2 className="font-display text-title text-ink">{SECTION_TITLE}</h2>
+    <Disclosure title={SECTION_TITLE} detail={ready ? (setUp === 0 ? "Not set up yet" : `${setUp} set up`) : undefined}>
+      <div data-testid="basics-section" className="flex flex-col gap-2">
       <p className="text-small text-ink-soft">{SECTION_SUB}</p>
       {failed && <ErrorBanner message={LOAD_FAILED} actionLabel={TRY_AGAIN} onAction={() => void load()} />}
       {!ready && !failed && <Loading label="Loading your breakfasts and lunchboxes" />}
-      <ul className="divide-y divide-line rounded-md bg-surface shadow-card">
+      <ul className="divide-y divide-line">
         {rows.map((r) => {
           const set = ready && r.basic !== null && r.basic.picks.length > 0;
           const lines = ready && r.basic ? basicAllergyLines(r.basic, whoFor(r.basic, r.person, people), people) : [];
@@ -106,7 +109,7 @@ export function BasicsSection({
                   setOpen({ slot: r.slot, person: r.person });
                   onOpen?.(r.slot, r.person);
                 }}
-                className="flex min-h-13 w-full items-center gap-3 px-3 py-2 text-left"
+                className="flex min-h-13 w-full items-center gap-3 py-2 text-left"
               >
                 <Icon icon={r.slot === "breakfast" ? Soup : Backpack} size={22} className="text-ink-soft" />
                 <span className="min-w-0 flex-1">
@@ -120,7 +123,7 @@ export function BasicsSection({
                 {ready && (set ? <Icon icon={ChevronRight} size={18} className="text-ink-soft" /> : <span className="text-small font-semibold text-ink">{SET_UP}</span>)}
               </button>
               {lines.length > 0 && (
-                <div className="px-3 pb-3">
+                <div className="pb-3">
                   <PickFlagLines lines={lines} />
                 </div>
               )}
@@ -148,6 +151,7 @@ export function BasicsSection({
         </Sheet>
       )}
       {children.length === 0 && <p className="text-small text-ink-soft">{NO_CHILDREN}</p>}
-    </section>
+      </div>
+    </Disclosure>
   );
 }

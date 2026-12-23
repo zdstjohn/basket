@@ -2,12 +2,11 @@
 
 import { Tabs } from "@/components/ui/Tabs";
 import type { Store } from "@/lib/domain/list";
-import { formatMoney } from "@/lib/domain/money-input";
 import type { KrogerStore } from "@/lib/kroger/banner";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { shownStores, storeLabel } from "@/lib/list/prices";
 
-/** The household's Kroger store, Amazon, Costco and (with Instacart set up) Safeway: each shows what you'd spend there and how many things to get. The rows below are its tab panel (id `panelId`). */
+/** The household's Kroger store, Amazon, Costco and (with Instacart set up) Safeway, each with how many things to get there. The rows below are its tab panel (id `panelId`). */
 export function StoreTabs({
   active,
   onChange,
@@ -27,7 +26,7 @@ export function StoreTabs({
     <div className="bk-gutter">
       <Tabs
         label="Stores"
-        items={shownStores(safeway).map((s) => ({ id: s, label: storeLabel(s, kroger), detail: `${formatMoney(byStore[s].cents)} · ${byStore[s].count}` }))}
+        items={shownStores(safeway).map((s) => ({ id: s, label: storeLabel(s, kroger), detail: byStore[s].count > 0 ? String(byStore[s].count) : undefined }))}
         active={active}
         onChange={onChange}
         panelId={panelId}

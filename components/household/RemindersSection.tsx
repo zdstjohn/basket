@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -170,10 +171,20 @@ export function RemindersSection() {
   const locked = offline || prefsFailed;
 
   return (
-    <section aria-labelledby="household-reminders" className="flex flex-col gap-2">
-      <h2 id="household-reminders" className="font-display text-title text-ink">
-        Reminders
-      </h2>
+    <Disclosure
+      title="Reminders"
+      detail={
+        phase === "on"
+          ? prefs.eveningOn
+            ? `Thaw and prep, at ${clockWords(prefs.eveningTime)}`
+            : "On for this phone"
+          : phase === "loading"
+            ? undefined
+            : phase === "blocked"
+              ? "Blocked on this phone"
+              : "Off on this phone"
+      }
+    >
       {offline && <Banner>You’re offline. Reminders can be changed when you’re back.</Banner>}
 
       {phase === "loading" && (
@@ -304,6 +315,6 @@ export function RemindersSection() {
           </div>
         </>
       )}
-    </section>
+    </Disclosure>
   );
 }

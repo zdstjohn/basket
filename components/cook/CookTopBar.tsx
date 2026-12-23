@@ -1,32 +1,40 @@
-import type { ReactElement } from "react";
-import { X } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
-import { screenTop } from "@/lib/ui";
+import { photoButton, screenTop } from "@/lib/ui";
 
-/** The top of the cook screen: stop, where you are over the meal's name, and (on a step) Ingredients. Sticks to the top. */
+/**
+ * The top of the cook screen: stop, and (on a step) Ingredients. It stays in reach while the page scrolls. Over the dish's
+ * photo the two are solid round buttons and the bar has no ground of its own; without one it is a plain bar.
+ */
 export function CookTopBar({
-  label,
-  name,
+  onPhoto,
   onStop,
   onIngredients,
+  children,
 }: {
-  label: string;
-  name: string;
+  onPhoto: boolean;
   onStop: () => void;
   onIngredients?: () => void;
+  /** A finished timer, under the buttons. */
+  children?: ReactNode;
 }): ReactElement {
   return (
-    <header className={`sticky top-0 z-10 flex items-center gap-2 bg-ground bk-gutter pb-2 ${screenTop}`}>
-      <IconButton icon={X} label="Stop cooking" onClick={onStop} />
-      <div className="min-w-0 flex-1">
-        <p className="text-small font-semibold text-ink">{label}</p>
-        <p className="truncate text-small text-ink-soft">{name}</p>
+    <header className={`sticky top-0 z-10 ${onPhoto ? "h-0" : "bg-ground"}`}>
+      <div className={`bk-gutter flex items-center justify-between gap-2 pb-2 ${onPhoto ? "pt-[calc(var(--bk-safe-top)+0.5rem)]" : screenTop}`}>
+        <IconButton onPhoto={onPhoto} size={onPhoto ? 22 : 24} icon={ChevronLeft} label="Stop cooking" onClick={onStop} className={onPhoto ? "" : "-ml-2.5"} />
+        {onIngredients &&
+          (onPhoto ? (
+            <button type="button" onClick={onIngredients} className={`${photoButton} w-auto! px-5 text-small font-semibold`}>
+              Ingredients
+            </button>
+          ) : (
+            <Button variant="ghost" className="shrink-0" onClick={onIngredients}>
+              Ingredients
+            </Button>
+          ))}
       </div>
-      {onIngredients && (
-        <Button variant="ghost" className="shrink-0" onClick={onIngredients}>
-          Ingredients
-        </Button>
-      )}
+      {children && <div className="bk-gutter pb-2">{children}</div>}
     </header>
   );
 }

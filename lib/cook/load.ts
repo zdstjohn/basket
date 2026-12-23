@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/lib/db/types';
 import { listPeople } from '@/lib/db/queries/household';
-import { getMeals, toFacts, toMeal } from '@/lib/db/queries/meals';
+import { getMeals, mealPhotoSrcs, toFacts, toMeal } from '@/lib/db/queries/meals';
 import { mealsNeedingFacts } from '@/lib/list/facts-client';
 import { siteName } from '@/lib/recipes/sites';
 import type { CookSnapshot } from '@/lib/cook/store';
@@ -52,6 +52,8 @@ export async function fetchCookSnapshot(sb: Sb, householdId: string, mealId: str
   const row = rows.find((r) => r.id === mealId && r.household_id === householdId);
   if (!row) return null;
   const facts = toFacts(row);
+  // Without its photo the recipe still opens: a failed link is no photo.
+  const src = await mealPhotoSrcs(sb, [row]).then((all) => all[row.id] ?? null, () => row.photo_url);
   const override = night && night.meal_id === mealId && night.servings_override !== null ? Number(night.servings_override) : null;
   return {
     v: 1,
@@ -64,6 +66,7 @@ export async function fetchCookSnapshot(sb: Sb, householdId: string, mealId: str
     people,
     servingsOverride: override !== null && Number.isFinite(override) ? override : null,
     needsFacts: mealsNeedingFacts([row]).length > 0,
+    photo: src ? { src, preview: row.photo_preview ?? null, width: row.photo_width ?? null } : null,
   };
 }
 

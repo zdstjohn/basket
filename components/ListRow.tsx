@@ -3,7 +3,6 @@ import { ExternalLink, Tag } from "lucide-react";
 import { Check } from "@/components/ui/Check";
 import { Icon } from "@/components/ui/Icon";
 import { OrganicTag } from "@/components/ui/OrganicTag";
-import { Packshot } from "@/components/ui/Packshot";
 import { Qty } from "@/components/ui/Qty";
 import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
@@ -11,8 +10,8 @@ import { isOrganic } from "@/lib/domain/organic";
 import type { Recommendation } from "@/lib/domain/packages";
 import type { Quantity } from "@/lib/domain/types";
 import { isVague } from "@/lib/domain/units";
-import { krogerImageUrl, STORE_NAMES, storeSearchUrl, type PriceRow, type PriceSource } from "@/lib/list/prices";
-import { ghostButton, quietLink } from "@/lib/ui";
+import { STORE_NAMES, storeSearchUrl, type PriceRow, type PriceSource } from "@/lib/list/prices";
+import { quietLink } from "@/lib/ui";
 
 export const displayName = (canonical: string): string => canonical.charAt(0).toUpperCase() + canonical.slice(1);
 
@@ -43,7 +42,6 @@ export function ListRow({
   lookingUp = false,
   onToggle,
   onOpen,
-  onFind,
 }: {
   item: ListItem;
   checked: boolean;
@@ -62,16 +60,12 @@ export function ListRow({
   lookingUp?: boolean;
   onToggle: (checked: boolean) => void;
   onOpen: () => void;
-  /** Opens the swap sheet from a row that has no match yet. Swapping a matched product is the first action of the item sheet. */
-  onFind?: () => void;
 }) {
   const name = displayName(item.canonical);
   const skipped = item.haveIt;
   const shelf = source === "kroger" && !skipped ? detail : undefined;
   const real = productMode && item.store === "fred_meyer";
   const offer = real && !skipped ? (product?.pick ?? null) : null;
-  const photo = krogerImageUrl(offer?.candidate.imageUrl) ?? shelf?.imageUrl ?? null;
-  const productName = offer?.candidate.name ?? shelf?.productName ?? null;
   const productLine = offer
     ? offer.candidate.sizeText
       ? `${offer.candidate.name} · ${offer.candidate.sizeText}`
@@ -99,7 +93,7 @@ export function ListRow({
         ? { text: `${storeName} price`, tone: "text-price" }
         : source === "ai"
           ? { text: "estimate", tone: "text-estimate" }
-          : { text: "no price yet", tone: "text-ink-soft" };
+          : null;
   // A checked row's text eases to ink-soft; the line itself is the name's overlay (.bk-strike), not text-decoration.
   const dim = checked ? "text-ink-soft" : "";
   return (
@@ -113,15 +107,14 @@ export function ListRow({
         <Check label={`Got ${name}`} checked={checked} onChange={onToggle} />
       </span>
       <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 text-left">
-        <Packshot src={photo} alt={productName ?? ""} />
         <span className="min-w-0 flex-1">
-          <span className="relative inline-block max-w-full align-top text-small font-semibold">
+          <span className="relative inline-block max-w-full align-top text-body font-semibold">
             <span className={`line-clamp-2 block transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>{name}</span>
             <span aria-hidden="true" data-testid="strike" data-on={checked ? "" : undefined} className="bk-strike line-clamp-2">
               {name}
             </span>
           </span>
-          <span className="block text-label text-ink-soft">
+          <span className="ml-2 text-small text-ink-soft">
             <Need parts={item.parts} />
             {item.alwaysHave ? " · always have" : ""}
             {item.usingUp ? " · using it up" : ""}
@@ -145,8 +138,8 @@ export function ListRow({
         </span>
         {!skipped && !searchLink && (
           <span className="shrink-0 whitespace-nowrap text-right">
-            <span data-testid="row-total" className={`bk-price block text-small font-semibold transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>
-              {item.estimateCents === null ? "—" : `${offer?.approx ? "about " : ""}${formatMoney(item.estimateCents)}`}
+            <span data-testid="row-total" className={`bk-price block text-body ${item.estimateCents === null ? "font-normal text-ink-soft" : "font-semibold"} transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>
+              {item.estimateCents === null ? "no price" : `${offer?.approx ? "about " : ""}${formatMoney(item.estimateCents)}`}
             </span>
             {countLine && (
               <span data-testid="row-count" className="bk-price block text-label text-ink-soft">
@@ -173,11 +166,6 @@ export function ListRow({
           Search {STORE_NAMES[searchLink]}
           <Icon icon={ExternalLink} size={18} />
         </a>
-      )}
-      {onFind && noMatch && (
-        <button type="button" onClick={onFind} aria-label={`Find a product for ${name}`} className={`${ghostButton} shrink-0`}>
-          Find a product
-        </button>
       )}
     </li>
   );

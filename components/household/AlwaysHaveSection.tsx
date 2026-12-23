@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
 import { addAlwaysHave, listAlwaysHave, removeAlwaysHave } from "@/lib/db/queries/list";
@@ -20,6 +21,14 @@ function dismissed(): boolean {
   } catch {
     return false;
   }
+}
+
+/** "Olive oil, salt and 9 more". */
+function someOf(names: string[]): string {
+  if (names.length === 0) return "Nothing yet";
+  const first = names.slice(0, 2).join(", ");
+  const words = names.length > 2 ? `${first} and ${names.length - 2} more` : names.join(" and ");
+  return displayName(words);
 }
 
 /** Things you never need to buy. They show up on the list under "Skipped, you have them". */
@@ -80,8 +89,7 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
   const suggestions = hideSuggestions || !names ? [] : SUGGESTED.filter((s) => !names.includes(s));
 
   return (
-    <section aria-label="Always have" className="flex flex-col gap-2">
-      <h2 className="font-display text-title text-ink">Always have</h2>
+    <Disclosure title="Always have" detail={names ? someOf(names) : undefined}>
       <p className="text-small text-ink-soft">Never on your shopping list, even when a meal needs them.</p>
       {names === null && !loadFailed && (
         <>
@@ -135,6 +143,6 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
         </Button>
       </form>
       {error && <ErrorBanner message="That didn’t save. Try again." />}
-    </section>
+    </Disclosure>
   );
 }

@@ -17,6 +17,7 @@ import { ChevronLeft } from "lucide-react";
 import { useOfflineShell } from "@/components/useOfflineShell";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Photo } from "@/components/ui/Photo";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { cookLines } from "@/lib/cook/lines";
@@ -28,6 +29,7 @@ import {
   savePlace,
   type CookSnapshot,
 } from "@/lib/cook/store";
+import { photoVerdict } from "@/lib/photos/verdict";
 import { findTimes, isDone } from "@/lib/cook/timers";
 import { todayIn } from "@/lib/domain/weeks";
 import { barBottom, cookAction, cookBack, screenTop } from "@/lib/ui";
@@ -230,31 +232,45 @@ function CookReady({
     else void leave();
   };
   const oldestDone = timers.done[0];
-  const top = (label: string, onIngredients?: () => void) => (
-    <div className="sticky top-0 z-10 bg-ground">
-      <CookTopBar
-        label={label}
+  // The dish leads the screen while its photo is there; one that will not load (no signal) or is too small gives its room back.
+  const [noPhoto, setNoPhoto] = useState(false);
+  const photo = !noPhoto && snap.photo && photoVerdict("hero", snap.photo.width) === "ok" ? snap.photo : null;
+  const picture = (className: string) =>
+    photo && (
+      <Photo
+        src={photo.src}
         name={snap.meal.name}
-        onStop={() => askLeave("stop")}
-        onIngredients={onIngredients}
+        crop="hero"
+        preview={photo.preview}
+        width={photo.width}
+        priority
+        hint={false}
+        onDemote={() => setNoPhoto(true)}
+        onFallback={() => setNoPhoto(true)}
+        className={className}
       />
-      {oldestDone && (
-        <div className="bk-gutter pb-2">
+    );
+  const top = (onIngredients?: () => void) => (
+    <>
+      <CookTopBar onPhoto={!!photo && !wide} onStop={() => askLeave("stop")} onIngredients={onIngredients}>
+        {oldestDone && (
           <TimerDone
             timer={oldestDone}
             mealId={snap.mealId}
             onStop={() => timers.stop(oldestDone.id)}
             onMore={() => timers.more(oldestDone.id)}
           />
-        </div>
-      )}
-    </div>
+        )}
+      </CookTopBar>
+      {!wide && picture("aspect-auto! h-[28svh] min-h-44 w-full shrink-0")}
+    </>
   );
   const strip = (
     <TimerStrip
       timers={timers}
       mealId={snap.mealId}
       stepCount={steps?.length ?? 0}
+      shownStep={steps && step >= 0 ? Math.min(step, steps.length - 1) : null}
       onStep={(i) => setStep(i)}
     />
   );
@@ -308,7 +324,7 @@ function CookReady({
         <NoSteps
           snap={snap}
           lines={lines}
-          top={top("Cooking")}
+          top={top()}
           strip={strip}
           footer={doneBar}
           screenOn={screenOn}
@@ -334,10 +350,7 @@ function CookReady({
   const found = step < 0 ? [] : findTimes(steps[index]);
   return withSheet(
     <>
-      {top(
-        step < 0 ? "Get ready" : `Step ${index + 1} of ${steps.length}`,
-        step < 0 ? undefined : () => setSheet(true),
-      )}
+      {top(step < 0 || wide ? undefined : () => setSheet(true))}
       {strip}
       <div className="flex flex-1 flex-col wide:flex-row">
         {/* A propped iPad or a laptop: the ingredients stay beside the step (a phone opens them in a sheet). */}
@@ -345,9 +358,10 @@ function CookReady({
           <aside
             data-testid="cook-side-ingredients"
             aria-label="Ingredients"
-            className="w-[340px] shrink-0 border-r border-line bk-gutter pt-4 pb-6"
+            className="w-[40%] shrink-0 border-r border-line bk-gutter pb-6"
           >
             <div className="flex flex-col gap-4">
+              {picture("rounded-md aspect-[16/10]!")}
               {/* The same as the phone's Ingredients sheet: the allergy box first, then what you need. */}
               <AllergyBox flags={snap.people.length === 0 ? [] : mealFlags(snap.meal, snap.people)} people={snap.people} className="" />
               <ReadyList snap={snap} lines={lines} />

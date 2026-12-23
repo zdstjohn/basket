@@ -37,7 +37,7 @@ export function allergyText(person: Person): string | null {
   return `${list.length === 1 ? "Allergy" : "Allergies"}: ${list.join(", ")}`;
 }
 
-/** One person: an initial, the name, what they eat, and their allergies in words (never clamped). Tapping opens the editor. */
+/** One person: the name, what they eat, and their allergies in words (never clamped). Tapping opens the editor. */
 export function PersonRow({
   person,
   expanded,
@@ -59,21 +59,15 @@ export function PersonRow({
       data-testid="person-row"
       aria-expanded={expanded}
       onClick={onClick}
-      className="flex min-h-13 w-full items-center gap-3 py-2 text-left text-ink"
+      className="flex min-h-15 w-full items-center gap-3 py-2.5 text-left text-ink"
     >
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sunk text-small font-semibold text-ink"
-      >
-        {shown.trim().charAt(0).toUpperCase()}
-      </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-body">
+        <span className="block text-body font-semibold">
           {shown}
           {!shown.includes(`(${person.age})`) && <span className="sr-only">, age {person.age}</span>}
         </span>
-        <span className="block text-small text-ink-soft">{portionText(person)}</span>
         {detail && <span className="block text-small text-ink-soft">{detail}</span>}
+        <span className="block text-small text-ink-soft">{portionText(person)}</span>
         {allergy && (
           <span className="flex items-start gap-1 text-small font-semibold text-error">
             <Icon icon={TriangleAlert} size={18} className="mt-0.5" />
