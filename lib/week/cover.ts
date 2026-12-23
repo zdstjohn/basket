@@ -12,16 +12,24 @@ export function coverSize(name: string): number {
   return Math.round(Math.min(byWord, byLength) * 10) / 10;
 }
 
+/** "40 minutes", "1 hour 10 minutes"; null while unknown. */
+function timeWords(minutes: number | null): string | null {
+  if (minutes === null || minutes <= 0) return null;
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [h > 0 ? `${h} hour${h === 1 ? "" : "s"}` : "", m > 0 ? `${m} minutes` : ""].filter(Boolean).join(" ");
+}
+
+const whoParts = (note: string): string[] => note.split(" · ").filter(Boolean).map((p) => p.replace(/^Everyone/, "everyone"));
+
+/** The line under a dinner's name on its own page: "Friday, 40 minutes, everyone vegetarian". */
+export function dinnerLine({ day, minutes, note }: { day: string; minutes: number | null; note: string }): string {
+  return [day, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
+}
+
 /** The line over tonight's name, in words: "Tonight, 55 minutes, everyone vegetarian". */
 export function tonightLine({ minutes, note, busy }: { minutes: number | null; note: string; busy: boolean }): string {
-  const h = minutes === null ? 0 : Math.floor(minutes / 60);
-  const m = minutes === null ? 0 : Math.round(minutes % 60);
-  const time =
-    minutes === null || minutes <= 0
-      ? null
-      : [h > 0 ? `${h} hour${h === 1 ? "" : "s"}` : "", m > 0 ? `${m} minutes` : ""].filter(Boolean).join(" ");
-  const who = note.split(" · ").filter(Boolean).map((p) => p.replace(/^Everyone/, "everyone"));
-  return ["Tonight", busy ? "a busy night" : null, time, ...who].filter(Boolean).join(", ");
+  return ["Tonight", busy ? "a busy night" : null, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
 }
 
 /** The way into Plan my week, said with what is left to plan. */

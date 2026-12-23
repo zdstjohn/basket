@@ -5,7 +5,7 @@ import type { RecipeDraft } from "@/lib/ai/schemas";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/states";
 import { TextAreaField, TextField } from "@/components/ui/Field";
-import { ghostButton, quietLink } from "@/lib/ui";
+import { ghostButton } from "@/lib/ui";
 import { draftFromText, messageFor } from "./api";
 
 /** Paste recipe text, or a link to a recipe page; or start one by hand with only its name (no AI, no network). */
@@ -15,6 +15,8 @@ export function PasteTab({
   onDraft,
   onStart,
   onTyped,
+  typing,
+  focusFirst = false,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -22,23 +24,20 @@ export function PasteTab({
   onStart: () => void;
   /** Starts a meal typed by hand from its name (trimmed, never empty). No network: it never waits for anything. */
   onTyped: (name: string) => void;
+  /** The name field in place of the paste box. */
+  typing: boolean;
+  /** Opened from the words at the foot of the page: its field takes the focus at once. */
+  focusFirst?: boolean;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [typing, setTyping] = useState(false);
   const [name, setName] = useState("");
-  // The button that switched modes is gone, so focus moves to the field that took its place.
-  const focusTo = useRef<string | null>(null);
+  // The words that switched modes are gone, so focus moves to the field that took their place.
+  const mounted = useRef(false);
   useEffect(() => {
-    if (!focusTo.current) return;
-    document.getElementById(focusTo.current)?.focus();
-    focusTo.current = null;
-  }, [typing]);
-
-  function switchTo(next: boolean) {
-    focusTo.current = next ? "typed-name" : "paste";
-    setTyping(next);
-  }
+    if (mounted.current || focusFirst) document.getElementById(typing ? "typed-name" : "paste")?.focus();
+    mounted.current = true;
+  }, [typing, focusFirst]);
 
   async function read() {
     const text = value.trim();
@@ -59,8 +58,6 @@ export function PasteTab({
     if (!name.trim()) return;
     setError(null);
     onTyped(name);
-    // Back to the paste box if they let this one go.
-    setTyping(false);
     setName("");
   }
 
@@ -85,9 +82,6 @@ export function PasteTab({
         <Button variant="ghost" type="submit" disabled={!name.trim()}>
           Start
         </Button>
-        <button type="button" onClick={() => switchTo(false)} className={quietLink}>
-          Paste a recipe instead
-        </button>
       </form>
     );
   }
@@ -111,9 +105,6 @@ export function PasteTab({
       />
       <button type="submit" disabled={loading || !value.trim()} className={ghostButton}>
         {loading ? "Reading…" : "Read recipe"}
-      </button>
-      <button type="button" onClick={() => switchTo(true)} className={quietLink}>
-        Type it myself
       </button>
       {error && (
         <div className="w-full">

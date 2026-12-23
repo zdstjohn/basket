@@ -12,7 +12,7 @@ import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
 import {
-  budgetSwapLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+  budgetSwapLine, draftLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
 } from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
@@ -69,10 +69,10 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
       const what = cook && pm ? leftoverRowNote(name, cook.day as Day) : name;
       return { kind: "leftovers", day, mealName: name, photo: pm?.photo ?? null, note: [what, PLAN_COPY.nothingToBuy].filter(Boolean).join(" · "), meal: pm?.meal, people };
     }
-    if (!pm) return { kind: "fixed", day, name: PLAN_COPY.alreadyPlanned, photo: null, note: "" };
+    if (!pm) return { kind: "fixed", day, name: "A dinner", photo: null, note: "" };
     const servings = row.servings_override === null ? null : Number(row.servings_override);
     const double = cookState(row, weekMeals, householdServings(people)).kind === "double";
-    const note = [PLAN_COPY.alreadyPlanned, dayNote(pm.meal, people, servings, pm.sourceUrl, double)].filter(Boolean).join(" · ");
+    const note = dayNote(pm.meal, people, servings, pm.sourceUrl, double);
     return { kind: "fixed", day, name: pm.meal.name, photo: pm.photo, note, meal: pm.meal, people };
   }
 
@@ -117,7 +117,11 @@ export function PlanScreen({ household }: { household: Household }) {
   const showBar = state === "ready" && session !== null;
   // After a try that failed: what went in (above the bar) and the error (in it). R1, R4.
   const { summary: partial, error: saveLine } = plan.saveNotice;
-  const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : toAddLine(drafted);
+  const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : drafted === 0 ? PLAN_COPY.nothingToAdd : null;
+  // The nights this is about come first; what is already on the week follows, and a night gone by with nothing is left out.
+  const nights = plan.days.map((d) => nightProps(plan, d, setWhyDay));
+  const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
+  const planned = nights.filter((n) => n.kind === "fixed" || n.kind === "leftovers");
 
   return (
     <div className="flex flex-1 flex-col">
@@ -127,7 +131,7 @@ export function PlanScreen({ household }: { household: Household }) {
         below={
           state === "ready" || state === "loading" ? (
             <div className="flex flex-col gap-2">
-              <p className="text-small text-ink-soft">{PLAN_COPY.draftSub}</p>
+              <p className="text-small text-ink-soft">{state === "ready" && drafted > 0 ? draftLine(drafted) : PLAN_COPY.draftSub}</p>
               {session?.restored && (
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-small text-ink-soft">{PLAN_COPY.restored}</p>
@@ -162,7 +166,7 @@ export function PlanScreen({ household }: { household: Household }) {
         {state === "loading" && (
           <div className="flex flex-col gap-2">
             {plan.days.map((d) => (
-              <div key={d} className="rounded-md bg-surface shadow-card p-3">
+              <div key={d} className="border-b border-line py-4">
                 <SkeletonLines lines={2} size="small" />
               </div>
             ))}
@@ -172,16 +176,18 @@ export function PlanScreen({ household }: { household: Household }) {
 
         {state === "ready" && session && (
           <>
+            {newNights.length > 0 && (
+              <ol aria-label="New dinners" className="divide-y divide-line border-b border-line">
+                {newNights.map((n) => (
+                  <PlanNight key={n.day} {...n} />
+                ))}
+              </ol>
+            )}
+
+            <NewRecipesControl count={session.newCount} none={noNewLine(session)} onChange={plan.setNewCount} />
+
             <div className="flex flex-col gap-1">
-              <BudgetSentence
-                totalCents={cost.cents}
-                targetCents={household.budget_cents}
-                cushionCents={household.cushion_cents}
-                exact={cost.exact}
-                extraNote={safewayNote(cost.safeway)}
-                totalTestId="plan-total"
-              />
-              {meterNote({ drafted, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
+              {meterNote({ drafted: 0, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}
                 </p>
@@ -191,13 +197,18 @@ export function PlanScreen({ household }: { household: Household }) {
               </p>
             </div>
 
-            <NewRecipesControl count={session.newCount} none={noNewLine(session)} onChange={plan.setNewCount} />
-
-            <ol aria-label="Dinners" className="flex flex-col gap-2">
-              {plan.days.map((d) => (
-                <PlanNight key={d} {...nightProps(plan, d, setWhyDay)} />
-              ))}
-            </ol>
+            {planned.length > 0 && (
+              <section aria-labelledby="plan-already">
+                <h2 id="plan-already" className="font-display text-title text-ink">
+                  {PLAN_COPY.alreadyPlanned}
+                </h2>
+                <ol className="divide-y divide-line">
+                  {planned.map((n) => (
+                    <PlanNight key={n.day} {...n} />
+                  ))}
+                </ol>
+              </section>
+            )}
 
             {/* What a save that failed part way did put on the week. The live region stays mounted, so the words put
                 into it are read out; it sits above the bar, which at 360 px has no room for it beside the error. */}
@@ -219,6 +230,14 @@ export function PlanScreen({ household }: { household: Household }) {
           <div className={barBottom}>
             <div className="flex flex-col gap-2 pb-2">
               {saveLine && <ErrorBanner message={saveLine} />}
+              <BudgetSentence
+                totalCents={cost.cents}
+                targetCents={household.budget_cents}
+                cushionCents={household.cushion_cents}
+                exact={cost.exact}
+                extraNote={safewayNote(cost.safeway)}
+                totalTestId="plan-total"
+              />
               <Button
                 variant="main"
                 className="disabled:opacity-45"
@@ -230,8 +249,8 @@ export function PlanScreen({ household }: { household: Household }) {
               >
                 Use this week
               </Button>
-              <p id="plan-use-note" className="text-center text-small text-ink-soft">
-                {useNote}
+              <p id="plan-use-note" className={useNote ? "text-center text-small text-ink-soft" : "sr-only"}>
+                {useNote ?? toAddLine(drafted)}
               </p>
             </div>
           </div>

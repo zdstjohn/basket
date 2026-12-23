@@ -105,12 +105,18 @@ export function Sheet({
   onClose,
   title,
   enter = "slide",
+  full = false,
+  footer,
   children,
 }: {
   label: string;
   onClose: () => void;
   title?: string;
   enter?: "slide" | "none";
+  /** A page of its own on a phone: it fills the screen edge to edge. From iPad portrait up it is the usual dialog. */
+  full?: boolean;
+  /** Pinned under the scrolling content. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -373,12 +379,17 @@ export function Sheet({
         <div
           ref={panelRef}
           data-testid="sheet-panel"
-          className="relative mx-auto flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-lg bg-raised pb-[var(--bk-safe-bottom)] text-ink shadow-2 md:max-h-[85dvh] md:max-w-[600px] md:rounded-lg md:pb-0"
+          className={`relative mx-auto flex w-full flex-col overflow-hidden text-ink shadow-2 md:max-h-[85dvh] md:max-w-[600px] md:rounded-lg md:pb-0 ${
+            full ? "h-dvh bg-ground md:h-auto" : "max-h-[90dvh] max-w-md rounded-t-lg bg-raised"
+          } ${footer ? "" : "pb-[var(--bk-safe-bottom)]"}`}
         >
           <div
             ref={zoneRef}
             data-testid="sheet-drag"
-            className="flex min-h-11 w-full shrink-0 touch-none items-center justify-center md:hidden"
+            className={`touch-none md:hidden ${
+              // Over a full page the zone lies between the photo's two round buttons, with no handle drawn on the food.
+              full ? "absolute inset-x-20 top-0 z-10 h-[calc(var(--bk-safe-top)+3rem)]" : "flex min-h-11 w-full shrink-0 items-center justify-center"
+            }`}
             onPointerDown={(e) => {
               if (e.button !== 0 || closingRef.current) return;
               const g = grab(e.clientY, "drag");
@@ -392,7 +403,7 @@ export function Sheet({
             onPointerCancel={abandon}
             onLostPointerCapture={abandon}
           >
-            <div aria-hidden="true" className="h-1 w-9 rounded-xs bg-line-strong" />
+            {!full && <div aria-hidden="true" className="h-1 w-9 rounded-xs bg-line-strong" />}
           </div>
           {title ? (
             <div className="flex shrink-0 items-center justify-between gap-2 pl-4 pr-2 md:pt-3">
@@ -403,6 +414,11 @@ export function Sheet({
           <div ref={scrollRef} data-testid="sheet-scroll" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
           </div>
+          {footer && (
+            <div data-testid="sheet-footer" className="shrink-0 border-t border-line px-4 pt-3 pb-[max(0.75rem,var(--bk-safe-bottom))]">
+              {footer}
+            </div>
+          )}
         </div>
       </dialog>
     </SheetCloseContext.Provider>

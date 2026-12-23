@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Bookmark, ChevronRight, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
 import { leftoverFailure } from "@/components/leftovers/errors";
@@ -12,7 +12,8 @@ import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
 import { AheadLine } from "@/components/prep/AheadLine";
 import { Sheet, useSheetClose } from "@/components/Sheet";
-import { Button, IconButton } from "@/components/ui/Button";
+import { MoveNight } from "@/components/week/MoveNight";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { Qty } from "@/components/ui/Qty";
@@ -23,11 +24,11 @@ import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AllergySwapError, setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
-import { cookDouble, DinnerGoneError, setWeekMeal, usualAmount } from "@/lib/db/queries/weeks";
+import { cookDouble, DinnerGoneError, moveDinner, setWeekMeal, usualAmount } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
 import { flagAmount, mealFlags } from "@/lib/domain/flags";
-import { cookState, defaultChoice, doubleServings, nightChoices } from "@/lib/domain/leftovers";
+import { cookState, defaultChoice, doubleServings, moveChoices, nightChoices } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import { roundUpCount } from "@/lib/domain/units";
@@ -38,9 +39,10 @@ import { photoVerdict } from "@/lib/photos/verdict";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { siteName } from "@/lib/recipes/sites";
 import { servingsText } from "@/lib/text/typography";
-import { ghostButton, quietLink } from "@/lib/ui";
+import { ghostButton, quietLink, softButton, textAction } from "@/lib/ui";
+import { dinnerLine } from "@/lib/week/cover";
 import { dayName } from "@/lib/week/format";
-import { swapDoubleLine, takeOffNote } from "@/lib/week/leftover-copy";
+import { OFFLINE_LINE, swapDoubleLine, takeOffNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 
 /** A planned dinner opened from the week: photo, link to the recipe, leftovers, favorite, take it off. */
@@ -56,6 +58,7 @@ export function MealSheet({
   mealNames,
   weekDays,
   busyDays,
+  tonight = null,
   dinnerTime,
   onClose,
   onNotice,
@@ -74,6 +77,8 @@ export function MealSheet({
   mealNames: Record<string, string>;
   weekDays: Day[];
   busyDays: Day[];
+  /** Tonight, while it is in this week: a dinner never moves to a night gone by. */
+  tonight?: Day | null;
   /** The household's dinner time as "HH:MM" (dinnerClock). */
   dinnerTime: string;
   onClose: () => void;
@@ -114,15 +119,16 @@ export function MealSheet({
   const base = householdServings(people);
   const override = weekMeal.servings_override === null ? null : Number(weekMeal.servings_override);
   const online = !useOffline();
-  const [view, setView] = useState<"main" | "pick">("main");
+  const [view, setView] = useState<"main" | "pick" | "move">("main");
   // Focus goes back to the button that opened the picker (Cook double, or Change once it is doubled).
   const opener = useRef<HTMLButtonElement>(null);
-  const wasPicking = useRef(false);
+  const mover = useRef<HTMLButtonElement>(null);
+  const wasPicking = useRef<"pick" | "move" | null>(null);
   useEffect(() => {
-    if (view === "pick") wasPicking.current = true;
+    if (view !== "main") wasPicking.current = view;
     else if (wasPicking.current) {
-      wasPicking.current = false;
-      opener.current?.focus();
+      (wasPicking.current === "move" ? mover : opener).current?.focus();
+      wasPicking.current = null;
     }
   }, [view]);
   const state = cookState(weekMeal, nights, base);
@@ -199,6 +205,28 @@ export function MealSheet({
     }
   }
 
+  async function moveTo(to: Day) {
+    setBusy(true);
+    setPickError(null);
+    try {
+      await moveDinner(sb, weekMeal.id, to);
+    } catch (e) {
+      await onChanged().catch(() => undefined);
+      if (e instanceof DinnerGoneError) {
+        onNotice?.(e.message);
+        onClose();
+        return;
+      }
+      setPickError(leftoverFailure(e, to, "We couldn’t move that. Try again."));
+      setBusy(false);
+      return;
+    }
+    // It moved: the week says so, and shows its own error if the reload after it fails.
+    onNotice?.(`Moved ${meal.name} to ${dayName(to)}.`);
+    onClose();
+    await onChanged().catch(() => undefined);
+  }
+
   // A failed save throws, so the sheet says so and stays open. A failed reload after it does not: the save held,
   // so the sheet closes and the week shows its own "Couldn’t load this week." (realtime also brings the change).
   async function saveFacts(patch: FactsPatch) {
@@ -237,10 +265,31 @@ export function MealSheet({
     );
   }
 
+  if (view === "move") {
+    return (
+      <Sheet label={meal.name} enter={enter} onClose={onClose}>
+        <MoveNight
+          mealName={meal.name}
+          day={day}
+          choices={moveChoices({ row: weekMeal, weekDays, rows: nights, busy: busyDays, from: tonight })}
+          takenNames={mealNames}
+          busy={busy}
+          error={pickError}
+          onMove={(to) => void moveTo(to)}
+          onBack={() => {
+            setPickError(null);
+            setView("main");
+          }}
+        />
+      </Sheet>
+    );
+  }
+
+  const usual = state.kind === "usual";
   return (
-    <Sheet label={meal.name} enter={enter} onClose={onClose}>
+    <Sheet label={meal.name} enter={enter} full onClose={onClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} />}>
       <div className="relative">
-        <div data-sheet-photo className={asTile ? "mx-4 mt-2 overflow-hidden rounded-lg" : "overflow-hidden rounded-t-lg"}>
+        <div data-sheet-photo className={asTile ? "mx-4 mt-[calc(var(--bk-safe-top)+4rem)] overflow-hidden rounded-md md:mt-16" : "overflow-hidden"}>
           <Photo
             src={photo}
             name={meal.name}
@@ -249,19 +298,39 @@ export function MealSheet({
             width={meal.photo_width}
             priority
             onDemote={() => setDemoted(true)}
-            className={asTile ? "rounded-lg" : ""}
+            className={asTile ? "rounded-md" : ""}
           />
         </div>
-        <CloseButton onGrownClose={onGrownClose} className={asTile ? "right-6 top-4" : "right-2 top-2"} />
+        <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+0.5rem)] flex justify-between md:top-3">
+          <CloseButton onGrownClose={onGrownClose} />
+          <IconButton
+            onPhoto
+            size={22}
+            icon={meal.is_favorite ? BookmarkCheck : Bookmark}
+            label={meal.is_favorite ? "Remove from favorites" : "Save as a favorite"}
+            disabled={busy}
+            className={meal.is_favorite ? "bg-accent! text-on-accent!" : ""}
+            onClick={() =>
+              void run(async () => void (await updateMeal(sb, meal.id, { is_favorite: !meal.is_favorite })), "We couldn’t change that. Try again.")
+            }
+          />
+        </div>
       </div>
 
-      <div className="flex flex-col gap-3 px-4 pb-6 pt-3">
+      <div className="flex flex-col gap-4 px-4 pb-6 pt-3">
         <div>
-          <h2 className="break-words font-display text-title text-ink">{meal.name}</h2>
-          {credit && <p className="text-label text-ink-soft">Photo: {credit}</p>}
+          <h2 className="break-words font-display text-display text-ink">{meal.name}</h2>
+          <p data-testid="dinner-line" className="mt-0.5 text-small text-ink-soft">
+            {dinnerLine({
+              day: day === tonight ? "Tonight" : dayName(day),
+              minutes: meal.total_minutes,
+              note: dayNote(domainMeal, people, override, meal.source_url, state.kind === "double"),
+            })}
+            {credit && `. Photo: ${credit}`}
+          </p>
         </div>
 
-        <p className="text-small text-ink">{dayNote(domainMeal, people, override, meal.source_url, state.kind === "double")}</p>
+        {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry ?? undefined} />}
         <AllergyBox flags={flags} people={people} className="" />
         {flags.filter((f) => f.kind === "dislike").map((f) => (
           <DislikeBox
@@ -276,98 +345,108 @@ export function MealSheet({
             className=""
           />
         ))}
-        <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
-        <AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />
-        {last && lastWords && (
-          <div className="flex items-center justify-between gap-3">
-            <p data-testid="last-time" className="min-w-0 text-small text-ink-soft">
-              Last time: {lastWords}
-            </p>
-            <Button variant="ghost" className="shrink-0" onClick={() => setChanging(true)}>
-              Change
-            </Button>
-          </div>
-        )}
-        <StartCooking mealId={meal.id} nightId={weekMeal.id} />
-        {meal.source_url && (
-          <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className={`${quietLink} self-start`}>
-            Open the full recipe
-            <Icon icon={ChevronRight} size={18} />
-          </a>
-        )}
 
-        <div className="flex items-center justify-between gap-3" data-testid="regular-row">
-          <div className="min-w-0">
-            <p className="text-small font-semibold text-ink">A regular</p>
-            <p id={regularNote} className="text-small text-ink-soft">
-              Fine to plan every week.
-            </p>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2 [&>*]:flex-1 [&>*]:px-2!">
+            <button ref={mover} type="button" disabled={busy || !online} onClick={() => setView("move")} className={ghostButton}>
+              Move night
+            </button>
+            <ButtonLink variant="ghost" href={`/week/add?day=${day}&slot=${weekMeal.slot}`} aria-label={`Change ${dayName(day)}’s dinner`}>
+              Change
+            </ButtonLink>
+            {usual && (
+              <button ref={opener} type="button" disabled={busy || base <= 0 || !online} onClick={() => setView("pick")} className={ghostButton}>
+                Cook double
+              </button>
+            )}
           </div>
-          <Switch
-            checked={regular}
-            label="A regular"
-            describedBy={regularNote}
-            onChange={(on) => {
-              // One save at a time (M10); a failed save snaps back to what was showing before this tap.
-              if (busy) return;
-              setRegular(on);
-              void run(async () => {
-                setRegular(on);
-                try {
-                  await updateMeal(sb, meal.id, { is_regular: on });
-                } catch (e) {
-                  setRegular(!on);
-                  throw e;
-                }
-              }, "That didn’t save. Try again.");
-            }}
-          />
+          {!usual && <CookDoubleRow state={state} disabled={busy || base <= 0} offline={false} buttonRef={opener} onOpen={() => setView("pick")} />}
+          {!online && <p className="text-small text-ink-soft">{OFFLINE_LINE}</p>}
         </div>
 
         {scaled.length > 0 && (
-          <section aria-label="Ingredients" className="flex flex-col gap-1">
-            <h3 className="font-display text-title text-ink">Ingredients</h3>
+          <section aria-label="What you need" className="flex flex-col">
+            <h3 className="font-display text-title text-ink">What you need</h3>
             <p className="text-small text-ink-soft">Scaled to {servingsText(target)}</p>
-            <ul className="divide-y divide-line">
+            <ul className="mt-1 divide-y divide-line border-b border-line">
               {scaled.map((line, i) => (
-                <li key={`${line.canonical}|${i}`} className="flex min-h-11 items-center justify-between gap-3 py-2">
-                  <span className="min-w-0 break-words text-body text-ink">{line.canonical}</span>
-                  <span className="bk-price shrink-0 text-body text-ink">
+                <li key={`${line.canonical}|${i}`} className="grid min-h-11 grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] items-baseline gap-3 py-2.5 text-body text-ink">
+                  <span className="bk-price max-w-32 font-bold">
                     <Qty q={roundUpCount(line.qty)} />
                   </span>
+                  <span className="min-w-0 break-words">{line.canonical}</span>
                 </li>
               ))}
             </ul>
           </section>
         )}
 
-        <CookDoubleRow state={state} disabled={busy || base <= 0} offline={!online} buttonRef={opener} onOpen={() => setView("pick")} />
+        <section aria-label="About this dinner" className="flex flex-col">
+          <h3 className="font-display text-title text-ink">About this dinner</h3>
+          <div className="mt-1 divide-y divide-line [&>*]:min-h-13 [&>*]:py-1.5">
+            <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
+            <AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />
+            {last && lastWords && (
+              <div className="flex items-center justify-between gap-3">
+                <p data-testid="last-time" className="min-w-0 text-small text-ink">
+                  Last time: {lastWords}
+                </p>
+                <button type="button" className={`${textAction} shrink-0`} onClick={() => setChanging(true)}>
+                  Change<span className="sr-only"> how it went</span>
+                </button>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3" data-testid="regular-row">
+              <div className="min-w-0">
+                <p className="text-small font-semibold text-ink">A regular</p>
+                <p id={regularNote} className="text-small text-ink-soft">
+                  Fine to plan every week.
+                </p>
+              </div>
+              <Switch
+                checked={regular}
+                label="A regular"
+                describedBy={regularNote}
+                onChange={(on) => {
+                  // One save at a time (M10); a failed save snaps back to what was showing before this tap.
+                  if (busy) return;
+                  setRegular(on);
+                  void run(async () => {
+                    setRegular(on);
+                    try {
+                      await updateMeal(sb, meal.id, { is_regular: on });
+                    } catch (e) {
+                      setRegular(!on);
+                      throw e;
+                    }
+                  }, "That didn’t save. Try again.");
+                }}
+              />
+            </div>
+            {meal.source_url && (
+              <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className={`${quietLink} w-full justify-between`}>
+                Open the full recipe
+                <Icon icon={ChevronRight} size={18} />
+              </a>
+            )}
+          </div>
+        </section>
 
-        <label className={`${ghostButton} bk-focus-within cursor-pointer`}>
-          Change photo
-          <input
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            aria-label="Change photo"
-            disabled={busy}
-            onChange={(e) => {
-              void changePhoto(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-        <Button
-          variant="ghost"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => void (await updateMeal(sb, meal.id, { is_favorite: !meal.is_favorite })), "We couldn’t change that. Try again.")
-          }
-        >
-          <Icon icon={Bookmark} size={18} />
-          {meal.is_favorite ? "Remove from favorites" : "Save as a favorite"}
-        </Button>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-2">
+          <label className={`${softButton} bk-focus-within cursor-pointer`}>
+            Change photo
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              aria-label="Change photo"
+              disabled={busy}
+              onChange={(e) => {
+                void changePhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </label>
           {takeOffNote(leftoverNight) && <p className="text-small text-ink-soft">{takeOffNote(leftoverNight)}</p>}
           <Button
             variant="danger"
@@ -382,7 +461,6 @@ export function MealSheet({
             Take off {dayName(day)}
           </Button>
         </div>
-        {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry ?? undefined} />}
       </div>
       {editingFacts && (
         <MealFactsSheet mealName={meal.name} facts={facts} source={source} onSave={saveFacts} onClose={() => setEditingFacts(false)} />
@@ -394,15 +472,8 @@ export function MealSheet({
   );
 }
 
-/** The Close button over the photo's top-right corner. It lives inside the Sheet so it can use the sheet's own exit. */
-function CloseButton({ onGrownClose, className }: { onGrownClose?: () => void; className: string }) {
+/** The way back over the photo's top-left corner. It lives inside the Sheet so it can use the sheet's own exit. */
+function CloseButton({ onGrownClose }: { onGrownClose?: () => void }) {
   const close = useSheetClose();
-  return (
-    <IconButton
-      icon={X}
-      label="Close"
-      onClick={onGrownClose ?? close}
-      className={`absolute bg-[rgb(var(--bk-scrim)/0.6)] text-on-photo ${className}`}
-    />
-  );
+  return <IconButton onPhoto size={22} icon={ChevronLeft} label="Close" onClick={onGrownClose ?? close} />;
 }

@@ -8,7 +8,7 @@ import { PasteTab } from "@/components/add-meal/PasteTab";
 import { SearchTab } from "@/components/add-meal/SearchTab";
 import { useStoreSales } from "@/components/sales/useStoreSales";
 import { draftFromOption, messageFor } from "@/components/add-meal/api";
-import { FavoritesBrowser } from "@/components/FavoritesBrowser";
+import { FamilyLiked } from "@/components/add-meal/FamilyLiked";
 import { BusyBanner } from "@/components/busy/BusyBanner";
 import { readBusy } from "@/lib/db/queries/busy";
 import { listUseUp } from "@/lib/db/queries/use-up";
@@ -42,17 +42,10 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner } from "@/components/ui/states";
-import { Tabs } from "@/components/ui/Tabs";
-import { barBottom } from "@/lib/ui";
+import { barBottom, textAction } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 
-type Tab = AddMealTab;
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: "search", label: "Search" },
-  { id: "paste", label: "Paste" },
-  { id: "favorites", label: "Favorites" },
-];
+type Tab = Exclude<AddMealTab, "favorites">;
 
 export function AddMealScreen({
   household,
@@ -77,6 +70,9 @@ export function AddMealScreen({
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [weekStart, setWeekStart] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("search");
+  // Typing a dinner by hand takes the paste box's place; `moved` says the person asked for this view, so its field takes focus.
+  const [typing, setTyping] = useState(false);
+  const [moved, setMoved] = useState(false);
   // Kept from the first render: once the address drops `q`, the prop goes away but the seed must not change.
   const [seed] = useState(initialQuery);
   const [query, setQuery] = useState(seed ?? "");
@@ -150,7 +146,7 @@ export function AddMealScreen({
     /* eslint-disable react-hooks/set-state-in-effect */
     if (saved) {
       // A link's search keeps the Search tab; a restored open recipe still opens over it.
-      if (!seed) setTab(saved.tab);
+      if (!seed) setTab(saved.tab === "paste" ? "paste" : "search");
       // Text typed before the page woke up is newer than the saved draft's.
       setQuery((q) => q || saved.query);
       setPaste((p) => p || saved.paste);
@@ -292,9 +288,12 @@ export function AddMealScreen({
   // A photo they changed by hand wins; otherwise the one they found the dish with, unless they unticked it.
   const mine = custom ?? (dishPhoto && useDishPhoto ? dishPhoto : null);
 
-  function changeTab(next: Tab) {
-    setTab(next);
+  function show(next: "search" | "paste" | "type") {
+    setTab(next === "search" ? "search" : "paste");
+    setTyping(next === "type");
+    setMoved(true);
     if (next !== "search") setDishPhoto(null);
+    window.scrollTo(0, 0);
   }
 
   function foundWithPhoto(blob: Blob | null) {
@@ -430,7 +429,7 @@ export function AddMealScreen({
     }
   }
 
-  const showPage = (!!draft || !!pending) && tab !== "favorites";
+  const showPage = !!draft || !!pending;
   const hasAllergy = useMemo(
     () => !!draft && !!people && draftFlags(draft, people, checkNames).some((f) => f.kind === "allergy"),
     [draft, people, checkNames],
@@ -442,10 +441,12 @@ export function AddMealScreen({
   const editHint = showPage && !!draft && editing;
 
   return (
-    <section className={`flex flex-1 flex-col ${showPage ? "" : "mb-[var(--bk-safe-bottom)]"}`}>
+    <section className="flex flex-1 flex-col">
       <ScreenHeader
-        title={`${label} dinner`}
-        back={{ href: "/week", label: "Close", icon: "close" }}
+        title={showPage ? `${label} dinner` : tab === "search" ? `What sounds good ${label}?` : typing ? "Type a dinner" : "Paste a recipe"}
+        size={showPage ? "title" : "display"}
+        stacked={!showPage}
+        back={{ href: "/week", label: "Close" }}
         // Not until the family has loaded: Talk's cards need the allergy check (review I1).
         action={<IconButton icon={Mic} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
       />
@@ -467,20 +468,14 @@ export function AddMealScreen({
         />
       )}
 
-      {/* Paste ignores the switch, so the banner only shows on Search and Favorites. */}
+      {/* Paste ignores the switch, so the banner only shows on Search. */}
       {!showPage && busyNight && tab !== "paste" && (
         <div className="bk-gutter">
           <BusyBanner day={day} on={quickSwitch} onChange={setQuickSwitch} />
         </div>
       )}
 
-      {!showPage && (
-        <div className="bk-gutter">
-          <Tabs label="How to add" items={TABS} active={tab} onChange={changeTab} panelId="add-panel" />
-        </div>
-      )}
-
-      <div role="tabpanel" id="add-panel" aria-labelledby={`add-panel-tab-${tab}`} hidden={showPage}>
+      <div hidden={showPage}>
         <div hidden={tab !== "search"}>
           <SearchTab
             query={query}
@@ -499,27 +494,30 @@ export function AddMealScreen({
             quickOnly={quickOnly}
             onShowAll={showAll}
             autoRun={autoRun}
+            idle={
+              <FamilyLiked
+                household={household}
+                people={people}
+                query={query}
+                addLabel={(m) => `Add ${m.name} to ${label}`}
+                anywayLabel={`Add to ${label} anyway`}
+                onAdd={addFavorite}
+                quickOnly={quickOnly}
+                onShowAll={showAll}
+              />
+            }
           />
         </div>
-        {tab === "paste" && <PasteTab
+        {tab === "paste" && (
+          <PasteTab
             value={paste}
             onChange={setPaste}
             onDraft={openDraft}
             onStart={startOver}
             onTyped={startTyped}
-          />}
-        {tab === "favorites" && (
-          <div className="mt-3">
-            <FavoritesBrowser
-              household={household}
-              showChips={false}
-              addLabel={(m) => `Add ${m.name} to ${label}`}
-              anywayLabel={`Add to ${label} anyway`}
-              onAdd={addFavorite}
-              quickOnly={quickOnly}
-              onShowAll={showAll}
-            />
-          </div>
+            typing={typing}
+            focusFirst={moved}
+          />
         )}
       </div>
 
@@ -555,6 +553,25 @@ export function AddMealScreen({
       )}
 
       <div className="mt-auto" />
+      {!showPage && (
+        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 flex justify-around gap-4 pb-[max(0.5rem,var(--bk-safe-bottom))]!`}>
+          {tab !== "search" && (
+            <button type="button" className={textAction} onClick={() => show("search")}>
+              Search recipes
+            </button>
+          )}
+          {(tab === "search" || typing) && (
+            <button type="button" className={textAction} onClick={() => show("paste")}>
+              Paste a recipe
+            </button>
+          )}
+          {!typing || tab === "search" ? (
+            <button type="button" className={textAction} onClick={() => show("type")}>
+              Type it myself
+            </button>
+          ) : null}
+        </nav>
+      )}
       {showPage && (
         <div className={barBottom}>
           {editHint && (

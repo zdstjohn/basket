@@ -28,6 +28,7 @@ import { singleFlight } from "@/lib/list/single-flight";
 import { subscribeHousehold } from "@/lib/realtime";
 import type { Flag } from "@/lib/domain/flags";
 import { ghostButton } from "@/lib/ui";
+import { formatMinutes } from "@/lib/week/format";
 import { mealTag } from "@/lib/week/note";
 import { hiddenLine, mealQuick, quickSplit } from "@/lib/recipes/search/quick";
 import { HiddenLine } from "@/components/busy/HiddenLine";
@@ -47,12 +48,13 @@ interface History {
 }
 
 /** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
-export function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
+export function MadeLine({ strong, rest, minutes = null }: { strong: string; rest: string | null; minutes?: number | null }) {
   return (
     // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" can wrap past two lines on a narrow tile, and the
     // date must stay in view.
     <span data-testid="favorite-made" className="block text-label text-ink-soft">
-      <strong className="font-semibold text-ink">{strong}</strong>
+      {minutes !== null && minutes > 0 && `${formatMinutes(minutes)}, `}
+      <strong className="font-semibold text-ink">{minutes !== null && minutes > 0 ? strong.replace(/^[A-Z]/, (c) => c.toLowerCase()) : strong}</strong>
       {rest && (
         <span className="font-normal">
           {" · "}

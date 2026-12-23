@@ -125,20 +125,20 @@ export function RecipePage({
 
   return (
     <section aria-label="Draft recipe" className={pending ? undefined : "bk-fade-in"}>
-      <div ref={heroRef} className={asTile ? "mx-4 mt-3 overflow-hidden rounded-lg" : undefined}>
+      <div ref={heroRef} className={asTile ? "ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] mt-1 overflow-hidden rounded-md" : "wide:ml-[var(--bk-safe-left)] wide:mr-[var(--bk-safe-right)] wide:overflow-hidden wide:rounded-md"}>
         <Photo
           src={shownPhoto}
           name={name}
           crop={asTile ? "tile" : "hero"}
           priority
-          className={asTile ? "rounded-lg" : undefined}
+          className={asTile ? "rounded-md" : undefined}
           onDemote={() => setSmallSrc(shownPhoto)}
           onFallback={() => setSmallSrc(shownPhoto)}
         />
       </div>
 
       <div className="bk-gutter mt-3 flex items-start justify-between gap-3">
-        <h2 className="min-w-0 break-words font-display text-title">{name}</h2>
+        <h2 className="min-w-0 break-words font-display text-display">{name}</h2>
         <Button variant="ghost" onClick={onDismiss} className="shrink-0">
           Not this one
         </Button>
@@ -210,7 +210,7 @@ export function RecipePage({
             </section>
           )}
 
-          <AllergyBox flags={flags} people={people} />
+          <AllergyBox flags={flags} people={people} className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] mt-3" />
           {flags
             .filter((f) => f.kind === "dislike")
             .map((f) => (
@@ -240,7 +240,7 @@ export function RecipePage({
             ) : (
               <>
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="font-display text-title">Ingredients</h3>
+                  <h3 className="font-display text-title">What you need</h3>
                   {servings > 0 && <span className="text-small text-ink-soft">Scaled to {servingsText(servings)}</span>}
                 </div>
                 <ul className="mt-2 flex flex-col divide-y divide-line">

@@ -748,6 +748,7 @@ export function WeekScreen({ household }: { household: Household }) {
           mealNames={mealNames}
           weekDays={days}
           busyDays={busyDays}
+          tonight={tonight}
           dinnerTime={dinnerClock(household.dinner_time)}
           enter={grown ? "none" : "slide"}
           onGrownClose={grown ? () => void closeDinner() : undefined}
