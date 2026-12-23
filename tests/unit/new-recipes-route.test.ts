@@ -11,6 +11,7 @@ const listMealsBySource = vi.fn();
 const aiGate = vi.fn();
 const recordUsage = vi.fn();
 const popularMains = vi.fn();
+const mainsUsing = vi.fn();
 const fetchRecipePageAt = vi.fn();
 
 vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
@@ -27,6 +28,7 @@ vi.mock('@/lib/ai/usage', async (orig) => ({
 vi.mock('@/lib/recipes/search/spoonacular', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/search/spoonacular')>()),
   popularMains: (...a: unknown[]) => popularMains(...a),
+  mainsUsing: (...a: unknown[]) => mainsUsing(...a),
 }));
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
@@ -68,6 +70,7 @@ const spoonRecorded = () => recordUsage.mock.calls.filter((c) => c[2] === 'searc
 beforeEach(() => {
   vi.clearAllMocks();
   popularMains.mockReset();
+  mainsUsing.mockReset();
   fetchRecipePageAt.mockReset();
   delete process.env.RECIPE_SEARCH_FAKE;
   delete process.env.AI_FAKE;
@@ -259,5 +262,37 @@ describe('POST /api/plan/new-recipes', () => {
     const res = await POST(req({ cuisines: [], want: 2 }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ options: [] });
+  });
+});
+
+describe('POST /api/plan/new-recipes with foods', () => {
+  const beans = (slug: string) => lead(slug, ['2 cans kidney beans', '1 cup rice', '1 onion']);
+  const urls = async (res: Response) => ((await res.json()) as { options: { url: string }[] }).options.map((o) => o.url);
+
+  beforeEach(() => fetchRecipePageAt.mockImplementation(async (url: string) => ({ html: page(['2 cans kidney beans', '1 cup rice', '1 onion']), finalUrl: url })));
+
+  it('enough recipes use the foods: only those, in one search', async () => {
+    mainsUsing.mockResolvedValue([lead('plain'), beans('a'), beans('b')]);
+    const res = await POST(req({ cuisines: [], want: 1, foods: ['kidney beans'] }));
+    expect(await urls(res)).toEqual(['https://www.budgetbytes.com/a', 'https://www.budgetbytes.com/b']);
+    expect(mainsUsing.mock.calls[0][0]).toMatchObject({ foods: ['kidney beans'] });
+    expect(popularMains).not.toHaveBeenCalled();
+  });
+
+  it('too few: popular ones follow', async () => {
+    mainsUsing.mockResolvedValue([beans('a')]);
+    answers([lead('pop')]);
+    const res = await POST(req({ cuisines: [], want: 1, foods: ['kidney beans'] }));
+    expect(await urls(res)).toEqual(['https://www.budgetbytes.com/a', 'https://www.budgetbytes.com/pop']);
+  });
+
+  it('refuses more than three foods', async () => {
+    expect((await POST(req({ cuisines: [], want: 1, foods: ['a', 'b', 'c', 'd'] }))).status).toBe(400);
+  });
+
+  it('without foods, searches as before', async () => {
+    await POST(req({ cuisines: [], want: 1 }));
+    expect(mainsUsing).not.toHaveBeenCalled();
+    expect(popularMains).toHaveBeenCalledOnce();
   });
 });

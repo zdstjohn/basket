@@ -10,15 +10,17 @@ import { weekStartFor, type Day } from '@/lib/domain/weeks';
 import { fakeOn } from '@/lib/fake';
 import { discoverNew } from '@/lib/recipes/search/discover';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
-import { popularMains, weekOffset } from '@/lib/recipes/search/spoonacular';
+import { mainsUsing, popularMains, weekOffset } from '@/lib/recipes/search/spoonacular';
+import { leadsUsing } from '@/lib/recipes/search/using';
 
-// One Spoonacular request (6 s), then up to four page reads, two at a time (5 s each), and a few database calls.
+// One Spoonacular request, or two when the household's foods find too little (6 s each), then up to four page reads, two at a time (5 s each), and a few database calls.
 export const maxDuration = 30;
 
 /**
  * Plan my week's new recipes. Spoonacular only finds them (title, image, own page); each is read from its
- * own page, and saved or allergen recipes are dropped here, on the server. Nothing about the family is sent
- * to Spoonacular or any page, and logs carry only an error's message.
+ * own page, and saved or allergen recipes are dropped here, on the server. Only the foods asked for are sent to
+ * Spoonacular, as a typed search is; nothing about people goes to it or to any page, and logs carry only an error's
+ * message.
  */
 export async function POST(req: Request) {
   const body = NewRecipesBodySchema.safeParse(await readJson(req));
@@ -29,7 +31,7 @@ export async function POST(req: Request) {
   if (!process.env.SPOONACULAR_API_KEY && !fakeOn('RECIPE_SEARCH_FAKE')) return NextResponse.json({ options: [] });
   const refused = await takeGate(ctx, holdCents('search'));
   if (refused) return refused;
-  const { cuisines, want, exclude = [] } = body.data;
+  const { cuisines, want, exclude = [], foods = [] } = body.data;
   const { sb, household } = ctx;
 
   // Each Spoonacular request sent is billed, whether or not the rest then succeeded.
@@ -39,7 +41,9 @@ export async function POST(req: Request) {
     // Saved recipes, and those the phone already found or spent in this draft, are skipped before any page is read.
     const savedUrls = new Set([...saved.map((m) => urlKey(m.source_url)), ...exclude.map(urlKey)]);
     const offset = weekOffset(weekStartFor(new Date(), household.week_start as Day, household.time_zone));
-    const leads = await popularMains({ cuisines, offset, meter });
+    // Recipes that use what the household has come first; popular ones fill in when those are few.
+    const using = foods.length > 0 ? leadsUsing(await mainsUsing({ foods, meter }), foods) : [];
+    const leads = using.length > want ? using : [...using, ...(await popularMains({ cuisines, offset, meter }))];
     const options = await discoverNew({ leads, people, savedUrls, want });
     return NextResponse.json({ options });
   } catch (e) {

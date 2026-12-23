@@ -137,6 +137,8 @@ export const NewRecipesBodySchema = z.object({
   want: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   /** Recipe links (urlKey) the phone already found or spent in this draft: skipped before any page is read. */
   exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
+  /** Foods the household has: recipes that use them come first. Older open tabs do not send it. */
+  foods: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
 });
 
 export const DraftBodySchema = z.discriminatedUnion('mode', [

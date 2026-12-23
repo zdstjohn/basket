@@ -745,6 +745,16 @@ describe('use it up', () => {
     expect(point(pts, 'use_up')).toEqual({ key: 'use_up', points: 16, foods: ['zucchini', 'eggplant', 'brie'] });
   });
 
+  it('"as little as possible": using what is there beats a dinner everyone liked, and three foods beat one', () => {
+    const pool = [cand(ratatouille), cand(pilaf)];
+    const verdicts: Verdict[] = [{ mealId: pilaf.id, eatenOn: '2026-10-01', status: 'answered', votes: { mom: 'up', dad: 'up' } }];
+    const both = { open: ['mon'] as Day[], pool, verdicts, usesUp: usesZucchini };
+    expect(picks(planWeek(input(both)))).toEqual([['mon', 'pilaf']]);
+    expect(picks(planWeek(input({ ...both, shopLess: true })))).toEqual([['mon', 'ratatouille']]);
+    const pts = (foods: string[]) => point(scoreNight(cand(ratatouille), 'mon', new Map(), input({ shopLess: true, usesUp: () => foods })), 'use_up')?.points;
+    expect([pts(['a']), pts(['a', 'b', 'c']), pts(['a', 'b', 'c', 'd'])]).toEqual([30, 90, 90]);
+  });
+
   it('gives a new recipe the point too', () => {
     const fresh = newCand({ ...zucchiniPasta }, 'https://example.com/zucchini-pasta');
     const pts = scoreNight(fresh, 'mon', new Map(), input({ usesUp: zucchiniOnly }));

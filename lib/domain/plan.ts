@@ -61,7 +61,7 @@ export const POINTS = {
   allLiked: 30, mostLiked: 20, favorite: 12, regular: 6, restedPerWeek: 1, restedMax: 8, restedNever: 4,
   share: 5, shareMax: 15, centsPerPoint: 300, overBudget: -10, overCushion: -40, wontEat: -8, wontEatMax: -16,
   noSwap: -50, noSwapNights: 1, sameProtein: -100, sameCuisine: -60, newBase: 10,
-  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16, sale: 4, saleMax: 8,
+  costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16, useUpLess: 30, useUpLessMax: 90, sale: 4, saleMax: 8,
 } as const;
 
 /** Everything except what the draft session owns. */
@@ -77,6 +77,8 @@ export interface PlanBase {
   pastNights?: Day[];
   /** The sale foods this dinner uses (lib/plan supplies it); absent: none. */
   onSale?(meal: Meal): string[];
+  /** "As little as possible": what the household has counts for more than a favorite does. */
+  shopLess?: boolean;
 }
 
 export interface PlanInput extends PlanBase {
@@ -279,7 +281,10 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
 
   // Use it up: each food scores once a week. Fixed nights claim it first, then the earliest drafted night.
   const used = usesUpHere(ctx, c, day, others);
-  if (used.length > 0) add({ key: 'use_up', points: Math.min(used.length * POINTS.useUp, POINTS.useUpMax), foods: used });
+  if (used.length > 0) {
+    const [each, max] = input.shopLess ? [POINTS.useUpLess, POINTS.useUpLessMax] : [POINTS.useUp, POINTS.useUpMax];
+    add({ key: 'use_up', points: Math.min(used.length * each, max), foods: used });
+  }
 
   // What's really on sale this week: every dinner that uses a sale food, not once a week. Only a nudge: it never
   // brings back an allergen dinner (runs) or a second no-swap night (limitNoSwap), and adds no request of its own.

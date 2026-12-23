@@ -77,9 +77,15 @@ describe('coversItem (strict: what is not bought)', () => {
     expect(coversItem(food, { canonical, role: role as Role })).toBe(yes);
   });
 
-  it('never covers a pantry or frozen row, even with the very same words', () => {
-    expect(coversItem('rice', { canonical: 'rice', role: 'pantry' })).toBe(false);
-    expect(coversItem('peas', { canonical: 'peas', role: 'frozen' })).toBe(false);
+  it.each([
+    ['rice', 'rice', 'pantry', true], ['peas', 'peas', 'frozen', true], ['kidney beans', 'kidney bean', 'pantry', true],
+    ['rice', 'brown rice', 'pantry', false], ['beans', 'black beans', 'pantry', false], ['quinoa', 'organic quinoa', 'pantry', false],
+    // Fresh in the kitchen, a can or a jar on the list: bought.
+    ['tomatoes', 'tomatoes', 'pantry', false], ['basil', 'basil', 'pantry', false], ['spinach', 'spinach', 'frozen', false],
+  ])('a shelf or freezer row needs the very same words: %s covers %s (%s) → %s', (food, canonical, role, yes) => {
+    expect(coversItem(food, { canonical, role: role as Role })).toBe(yes);
+  });
+  it('covers a row of any other kind as before', () => {
     expect(coversItem('rice', { canonical: 'rice', role: 'other' })).toBe(true);
   });
   it('keeps "whole" on a fish row and sets it aside on any other', () => {

@@ -190,8 +190,8 @@ export function buildList(raw: ListInputs) {
     userCents: (c, q, s) => userCentsFor(prices, c, q, s),
   });
   // A food the household is using up this week counts as "I have it", so it isn't bought again. When in doubt it is
-  // bought: an always-have row, and a row the weekly staples buy too, are never covered (coveringFoods already
-  // leaves pantry and frozen rows alone). A row with the stored flag is covered too, so one "I need it" clears both.
+  // bought: an always-have row, and a row the weekly staples buy too, are never covered (coveringFoods takes
+  // a pantry or frozen row off only for the very same words). A row with the stored flag is covered too, so one "I need it" clears both.
   const useUp = raw.useUp ?? [];
   const listed =
     useUp.length === 0

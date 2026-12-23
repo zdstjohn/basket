@@ -33,8 +33,22 @@ const DESCRIBERS: ReadonlySet<string> = new Set(
 /** "Whole" describes milk or wheat bread; a whole chicken is not chicken thighs, and whole tomatoes come in a can. */
 const WHOLE_ASIDE: ReadonlySet<Role> = new Set<Role>(['dairy', 'bakery']);
 
-/** Shelf and freezer foods are not what goes bad, so a use-it-up food never takes them off the list. */
-const NEVER_COVERED: ReadonlySet<Role> = new Set<Role>(['pantry', 'frozen']);
+/** Shelf and freezer rows: covered only by the very same words, and never when the food is also sold fresh. */
+const SHELF: ReadonlySet<Role> = new Set<Role>(['pantry', 'frozen']);
+
+/**
+ * Foods that come both fresh and in a can, a jar or a bag. "Tomatoes" in the kitchen are most likely fresh, so they
+ * never take a shelf row ("tomatoes", canned) off the list: when in doubt it is bought.
+ */
+const FRESH_OR_SHELF: ReadonlySet<string> = new Set(
+  [
+    'tomatoes', 'corn', 'peaches', 'pears', 'pineapple', 'mango', 'cherries', 'berries', 'blueberries', 'strawberries',
+    'raspberries', 'apricots', 'mushrooms', 'artichokes', 'beets', 'peppers', 'chilies', 'jalapenos', 'spinach', 'broccoli',
+    'cauliflower', 'carrots', 'potatoes', 'onions', 'garlic', 'ginger', 'basil', 'thyme', 'oregano', 'rosemary', 'sage',
+    'parsley', 'cilantro', 'dill', 'mint', 'bay', 'chives', 'salmon', 'tuna', 'chicken', 'shrimp', 'crab', 'coconut',
+    'lemon', 'lime', 'okra', 'pumpkin', 'squash',
+  ].map(singular),
+);
 
 /** The kinds of food the "From your recent lists" taps offer. */
 const RECENT_ROLES: ReadonlySet<Role> = new Set<Role>(['produce', 'dairy', 'meat', 'fish', 'bakery', 'veg_protein']);
@@ -58,9 +72,11 @@ export function sameFood(food: string, item: { canonical: string; role: Role }):
   return a.length > 0 && a.length === b.length && a.every((w, i) => w === b[i]);
 }
 
-/** STRICT. False for a pantry or frozen row; otherwise sameFood. */
+/** STRICT. sameFood; a pantry or frozen row needs the very same words, for a food that is not also sold fresh. */
 export function coversItem(food: string, item: { canonical: string; role: Role }): boolean {
-  return !NEVER_COVERED.has(item.role) && sameFood(food, item);
+  if (!SHELF.has(item.role)) return sameFood(food, item);
+  const key = foodKey(food);
+  return key !== '' && key === foodKey(item.canonical) && !words(food).some((w) => FRESH_OR_SHELF.has(w));
 }
 
 /** Every one of `foods` that covers this list row, in `foods` order ([] usually). */
