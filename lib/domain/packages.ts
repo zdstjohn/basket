@@ -1,4 +1,4 @@
-import { eachGrams, eachGramsKnown, gramsPerMl } from './density';
+import { eachGrams, eachGramsKnown, gramsPerMl, pieceGrams } from './density';
 import { isNonFoodCategory } from './non-food';
 import { isOrganic } from './organic';
 import type { Quantity } from './types';
@@ -26,6 +26,8 @@ export interface Offer {
   totalCents: number;
   onSale: boolean;
   approx: boolean;
+  /** Several are needed and nothing says how many this product holds, so the count is a guess to check. */
+  unsure?: boolean;
 }
 export interface Recommendation {
   pick: Offer | null;
@@ -68,6 +70,8 @@ function partNeeds(canonical: string, rawPart: Quantity, size: Quantity | null):
   if (isVague(part)) return 0;
   const unit = part.countUnit;
   if (part.kind === 'count' && unit !== undefined) {
+    const piece = pieceGrams(canonical, unit);
+    if (piece !== null && size) return convert(canonical, part.amount * piece, 'mass', size.kind) / size.amount;
     if (NOTHING.has(unit)) return 0;
     if (CONTAINERS.has(unit)) return part.amount;
   }
@@ -79,6 +83,19 @@ function partNeeds(canonical: string, rawPart: Quantity, size: Quantity | null):
     return convert(canonical, part.amount * each, 'mass', size.kind) / size.amount;
   }
   return convert(canonical, part.amount, part.kind, size.kind) / size.amount;
+}
+
+/**
+ * True when some part is a count of more than one ("7 dragonfruit") that can't be set against this package, because
+ * the food's weight or the package's size is unknown. packagesNeeded still answers 1 then, which may be too few.
+ */
+export function countUnsure(canonical: string, parts: Quantity[], size: Quantity | null): boolean {
+  return parts.some((p) => {
+    if (p.kind !== 'count' || isVague(p) || p.amount <= 1) return false;
+    const unit = p.countUnit;
+    if (unit !== undefined && (NOTHING.has(unit) || CONTAINERS.has(unit))) return false;
+    return size === null || (size.kind !== 'count' && partNeeds(canonical, p, size) === 0);
+  });
 }
 
 /** The exact packages (fractional) these parts need: packagesNeeded's sum before rounding; 0 when nothing counts. */
@@ -108,7 +125,9 @@ export function poolOf(candidates: Candidate[]): Candidate[] {
 
 export function offerFor(canonical: string, parts: Quantity[], c: Candidate, count?: number | null): Offer {
   const weight = c.soldBy === 'WEIGHT';
-  const n = validCount(count) ? count : packagesNeeded(canonical, parts, weight ? POUND : c.size);
+  const size = weight ? POUND : c.size;
+  const typed = validCount(count);
+  const n = typed ? count : packagesNeeded(canonical, parts, size);
   const unitCents = c.promoCents ?? c.regularCents;
   return {
     candidate: c,
@@ -117,6 +136,7 @@ export function offerFor(canonical: string, parts: Quantity[], c: Candidate, cou
     totalCents: n * unitCents,
     onSale: c.promoCents !== null && c.promoCents > 0 && c.promoCents < c.regularCents,
     approx: weight,
+    ...(!typed && countUnsure(canonical, parts, size) ? { unsure: true } : {}),
   };
 }
 

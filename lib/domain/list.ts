@@ -151,7 +151,8 @@ export function listTotals(items: ListItem[]): {
     if (it.haveIt) continue;
     byStore[it.store].count += 1;
     byStore[it.store].cents += it.estimateCents ?? 0;
-    if (it.estimateCents === null) missingEstimates += 1;
+    // Outside the budget it is outside the total too, so its price is not missing from it.
+    if (it.estimateCents === null && !it.outsideBudget) missingEstimates += 1;
     if (!it.outsideBudget) totalCents += it.estimateCents ?? 0;
   }
   return { totalCents, byStore, missingEstimates };

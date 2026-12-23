@@ -18,6 +18,7 @@ import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { TalkSheet } from "@/components/suggest/TalkSheet";
+import { Toast } from "@/components/ui/Toast";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { DayRow } from "@/components/week/DayRow";
 import { DayStrip } from "@/components/week/DayStrip";
@@ -31,7 +32,7 @@ import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekList } from "@/lib/useWeekList";
 import { addWeekMeals } from "@/lib/db/queries/plan";
-import { copyWeek } from "@/lib/db/queries/weeks";
+import { copyWeek, undoCopy, type CopiedDinner } from "@/lib/db/queries/weeks";
 import { setMealPhoto, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
@@ -102,6 +103,7 @@ export function WeekScreen({ household }: { household: Household }) {
   const [talking, setTalking] = useState(false);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);
+  const [copied, setCopied] = useState<CopiedDinner[] | null>(null);
   // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
   const [notice, setNotice] = useState<string | null>(null);
   const [busyOpen, setBusyOpen] = useState(false);
@@ -434,14 +436,29 @@ export function WeekScreen({ household }: { household: Household }) {
     setCopying(true);
     setCopyError(false);
     try {
-      await copyWeek(sb, data.lastWeek.id, data.week.id);
+      // Only the nights still ahead: a dinner already eaten is history, and its food would land on the list again.
+      const ahead = days.filter((d) => dinnerDate(data.week.week_start, d) >= todayIn(household.time_zone));
+      const added = await copyWeek(sb, data.lastWeek.id, data.week.id, ahead);
       setConfirming(false);
+      if (added.length > 0) setCopied(added);
+      else setNotice("Nothing to copy: last week has no dinners for the nights still open.");
       await reload();
     } catch {
       setCopyError(true);
     } finally {
       setCopying(false);
     }
+  }
+
+  async function undoRepeat() {
+    if (!copied) return;
+    setCopied(null);
+    try {
+      await undoCopy(sb, copied);
+    } catch {
+      setNotice("We couldn’t undo that. Take the dinners off one at a time.");
+    }
+    await reload();
   }
 
   const budget = (
@@ -789,10 +806,22 @@ export function WeekScreen({ household }: { household: Household }) {
         />
       )}
 
+      {copied && (
+        <Toast
+          message={`Added ${copied.length} ${copied.length === 1 ? "dinner" : "dinners"} from last week`}
+          tone="ok"
+          action={{ label: "Undo", onAction: () => void undoRepeat() }}
+          ms={8000}
+          onDone={() => setCopied(null)}
+          testId="repeat-undo"
+          focusAction
+        />
+      )}
+
       {confirming && (
         <Sheet label="Repeat last week" title="Repeat last week" onClose={() => setConfirming(false)}>
           <div className="flex flex-col gap-3 px-4 pb-4">
-            <p className="text-body font-semibold">Copy last week’s dinners into this week? This replaces what’s planned.</p>
+            <p className="text-body font-semibold">Copy last week’s dinners into this week’s open nights? What’s already planned stays.</p>
             {copyError && (
               <p role="alert" className="text-small font-semibold text-error">
                 We couldn’t copy last week. Try again.
