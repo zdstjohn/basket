@@ -12,10 +12,13 @@ import { listUseUp } from "@/lib/db/queries/use-up";
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import { listWeekMeals } from "@/lib/db/queries/weeks";
 import type { Household, MealRow, WeekMeal } from "@/lib/db/rows";
+import { busyDays } from "@/lib/domain/busy";
 import type { Person } from "@/lib/domain/types";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
-import { daysOfWeek, todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { daysOfWeek, dinnerDate, todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
 import { singleFlight } from "@/lib/list/single-flight";
+import { plannable } from "@/lib/plan/flow";
+import { openNights } from "@/lib/plan/inputs";
 import { subscribeHousehold } from "@/lib/realtime";
 import { addFood, planDinner, removeFood, type PlanShow } from "@/lib/use-up/actions";
 import { nextOpen } from "@/lib/use-up/add";
@@ -40,6 +43,13 @@ export interface UseUp {
   verdicts: Verdict[];
   dinnerDates: Dinner[];
   today: string;
+  /** The nights still to come with no dinner, and the nights marked busy. */
+  open: Day[];
+  busy: Day[];
+  /** The nights from today on that already have a dinner. */
+  planned: Day[];
+  /** Saved dinners Plan my week could pick from: false for a household with no favorites yet. */
+  canPlan: boolean;
   nextNight: Day | null;
   everyNightPlanned: boolean;
   slot: string;
@@ -203,6 +213,20 @@ export function useUseUp(household: Household): UseUp {
     return recentFresh([...thisWeek, ...last].map(toMeal), shownFoods);
   }, [ready, data, days, lastWeek, lastWeekId, shownFoods]);
 
+  const open = useMemo(
+    () => (data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : []),
+    [data, days, today, slot],
+  );
+  const busy = useMemo(() => (data ? busyDays(data.busy.every, data.busy.thisWeek) : []), [data]);
+  const planned = useMemo(
+    () =>
+      data
+        ? days.filter(
+            (d) => dinnerDate(data.week.week_start, d) >= today && data.weekMeals.some((w) => w.day === d && w.slot === slot),
+          )
+        : [],
+    [data, days, today, slot],
+  );
   const nextNight = data
     ? nextOpen({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot })
     : null;
@@ -294,6 +318,10 @@ export function useUseUp(household: Household): UseUp {
     verdicts: pool?.verdicts ?? [],
     dinnerDates: pool?.dinners ?? [],
     today,
+    open,
+    busy,
+    planned,
+    canPlan: pool ? plannable(pool.rows, pool.verdicts) : false,
     nextNight,
     everyNightPlanned,
     slot,

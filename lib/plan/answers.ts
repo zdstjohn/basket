@@ -13,16 +13,21 @@ export interface PlanAnswers {
   shopLess: boolean;
 }
 
-/** Before anyone answers: every open night is cooked, the busy ones quick; shopping light once there is food to use. */
-export function defaultAnswers(o: { open: Day[]; busy: Day[]; hasFoods: boolean }): PlanAnswers {
-  return {
-    nights: Object.fromEntries(o.open.map((d) => [d, o.busy.includes(d) ? 'quick' : 'cook'])),
-    shopLess: o.hasFoods,
-  };
+/** The answers while they are being given: what nobody has touched is worked out by settleAnswers. */
+export interface AnswersDraft { nights: PlanAnswers['nights']; shopLess: boolean | null }
+
+export const NO_ANSWERS: AnswersDraft = { nights: {}, shopLess: null };
+
+/** Shopping light is offered first once there is food to use; without any, a normal shop is. */
+export const shopLessOf = (a: Pick<AnswersDraft, 'shopLess'>, foods: string[]): boolean => a.shopLess ?? foods.length > 0;
+
+/** What the draft is made from: an answer for every open night, the busy ones quick unless said otherwise. */
+export function settleAnswers(a: AnswersDraft, o: { open: Day[]; busy: Day[]; foods: string[] }): PlanAnswers {
+  return { nights: Object.fromEntries(o.open.map((d) => [d, nightAnswer(a, d, o.busy)])), shopLess: shopLessOf(a, o.foods) };
 }
 
-/** A night nobody answered for (it came open since) follows the household's busy nights. */
-export const nightAnswer = (a: PlanAnswers, day: Day, busy: Day[]): NightAnswer =>
+/** A night nobody answered for (or that came open since) follows the household's busy nights. */
+export const nightAnswer = (a: Pick<AnswersDraft, 'nights'>, day: Day, busy: Day[]): NightAnswer =>
   a.nights[day] ?? (busy.includes(day) ? 'quick' : 'cook');
 
 /** The scorer's base with the answers on it: "Quick" and "Cook" win over the saved busy nights for the open nights. */
@@ -33,7 +38,7 @@ export function withAnswers(base: PlanBase, a: PlanAnswers): PlanBase {
 }
 
 /** The open nights answered "Off", in week order: they stay open in the draft. */
-export const offNights = (open: Day[], a: PlanAnswers): Day[] => open.filter((d) => a.nights[d] === 'off');
+export const offNights = (open: Day[], a: Pick<AnswersDraft, 'nights'>): Day[] => open.filter((d) => a.nights[d] === 'off');
 
 /** Which of `foods` the week ahead uses (drafted dinners, and planned ones from today on), and which it leaves. */
 export function foodsUsed(

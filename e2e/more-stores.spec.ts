@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { answerPlan } from "./helpers/plan";
 import { openHousehold, unfold } from "./helpers/open-household";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
@@ -177,7 +178,7 @@ test("QFC: sales and Plan my week say QFC", async ({ page, request }) => {
   await expect(page.getByText("Fred Meyer")).toHaveCount(0);
 
   await page.getByTestId("plan-week").click();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await answerPlan(page);
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/QFC prices/).first()).toBeVisible();
   await expect(page.getByText("Fred Meyer")).toHaveCount(0);
@@ -324,7 +325,7 @@ test("Safeway: the note and the guess show on Plan my week", async ({ page }) =>
   await expect(page.getByTestId("list-row").getByText("estimate", { exact: true }).first()).toBeVisible();
   await page.goto("/week");
   await page.getByTestId("plan-week").click();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await answerPlan(page);
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
 });

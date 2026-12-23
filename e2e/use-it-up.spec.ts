@@ -572,7 +572,7 @@ test("offline: nothing on Use it up can be changed, and it says so", async ({ pa
 // ---------------------------------------------------------------------------------------------------------------
 // The reviews' cases beyond the brief (progress.md)
 
-test("staples, pantry and frozen rows are never covered: milk for the week stays on the list", async ({ page }) => {
+test("a staple and a frozen food also sold fresh are never covered; a pantry food named word for word is", async ({ page }) => {
   const email = await createHousehold(page, "useup-staples");
   const bake: Meal = {
     id: "useup-bake", name: "Green bake", baseServings: 4, vegSwap: null, everyoneVegetarian: false, isFavorite: true,
@@ -592,7 +592,9 @@ test("staples, pantry and frozen rows are never covered: milk for the week stays
   await openList(page);
   await openSkipped(page);
   await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
-  for (const name of ["Milk", "Olive oil", "Spinach"]) {
+  // "Olive oil" can only be the bottle in the cupboard; "spinach" is most likely the fresh kind, so the bag is still bought.
+  await expect(skippedRow(page, "Olive oil")).toContainText("· using it up");
+  for (const name of ["Milk", "Spinach"]) {
     await expect(listRow(page, name)).toBeVisible();
     await expect(skippedRow(page, name)).toHaveCount(0);
     await expect(listRow(page, name)).not.toContainText("using it up");

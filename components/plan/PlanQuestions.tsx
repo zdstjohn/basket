@@ -1,0 +1,393 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, Plus, X } from "lucide-react";
+import { flagsOf } from "@/components/flags/FlagLines";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { TextField } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
+import { Photo } from "@/components/ui/Photo";
+import { RadioRows } from "@/components/ui/RadioRows";
+import { Segmented } from "@/components/ui/Segmented";
+import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
+import { useUseUp, type UseUp } from "@/components/use-up/useUseUp";
+import { toMeal } from "@/lib/db/queries/meals";
+import type { Household } from "@/lib/db/rows";
+import { formatDollars } from "@/lib/domain/money-input";
+import {
+  nightAnswer, offNights, settleAnswers, shopLessOf, splitFoods, type AnswersDraft, type NightAnswer,
+} from "@/lib/plan/answers";
+import { alreadyLine, ASK_COPY, normalDetail, sumLine, countLine } from "@/lib/plan/ask-words";
+import { barBottom, ghostButton, screenTop } from "@/lib/ui";
+import { MAX_USE_UP } from "@/lib/use-up/match";
+import { USE_UP_COPY } from "@/lib/use-up/words";
+import { dayName } from "@/lib/week/format";
+import { PlanScreen } from "./PlanScreen";
+import type { Asked } from "./usePlanDraft";
+
+export const QUESTIONS = ["foods", "nights", "week"] as const;
+export type Question = (typeof QUESTIONS)[number];
+type Count = 0 | 1 | 2 | 3;
+
+const TITLE: Record<Question, string> = { foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, week: ASK_COPY.weekTitle };
+/** The longest one food can be; the box itself takes several at once. */
+const FOOD_CHARS = 40;
+/** The dinners pictured under the foods. */
+const STRIP = 10;
+
+const NIGHT_OPTIONS: { id: NightAnswer; label: string }[] = [
+  { id: "cook", label: "Cook" },
+  { id: "quick", label: "Quick" },
+  { id: "off", label: "Off" },
+];
+const COUNT_OPTIONS: { id: `${Count}`; label: string }[] = [
+  { id: "0", label: "None" },
+  { id: "1", label: "1" },
+  { id: "2", label: "2" },
+  { id: "3", label: "3" },
+];
+
+/** Plan my week's three questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
+export function PlanQuestions({
+  household, question, answers, onAnswers, newCount, onNewCount, onGo, onBack, onDone,
+}: {
+  household: Household;
+  question: Question;
+  answers: AnswersDraft;
+  onAnswers: (a: AnswersDraft) => void;
+  newCount: Count;
+  onNewCount: (n: Count) => void;
+  onGo: (q: Question) => void;
+  onBack: (q: Question) => void;
+  onDone: (asked: Asked) => void;
+}) {
+  const u = useUseUp(household);
+  const box = useFoodBox(u);
+  const ready = u.state === "ready";
+  const no = QUESTIONS.indexOf(question);
+
+  // Each question starts at its top, with a screen reader on its title. The first one is left alone: it just opened.
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(question);
+  useEffect(() => {
+    if (shown.current === question) return;
+    shown.current = question;
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, [question]);
+
+  const using = useMemo(
+    () => u.dinners.filter((d) => !flagsOf(toMeal(d.row), u.people).some((f) => f.kind === "allergy")),
+    [u.dinners, u.people],
+  );
+  const pictured = useMemo(
+    () => using.filter((d) => u.photos[d.row.id]).slice(0, STRIP).map((d) => ({ id: d.row.id, name: d.row.name, src: u.photos[d.row.id]! })),
+    [using, u.photos],
+  );
+  // The left page of a laptop: a dinner that uses what is there, else any of the family's own. Held once found, so a
+  // food added or taken off never changes the picture behind the question.
+  const [cover, setCover] = useState<string | null>(null);
+  if (ready && cover === null) {
+    const first = pictured[0]?.src ?? Object.values(u.photos).find((p) => p) ?? null;
+    if (first) setCover(first);
+  }
+
+  // Nothing to ask about: the plan screen says why (no favorites yet, or every night has its dinner).
+  if (ready && (!u.canPlan || u.open.length === 0)) return <PlanScreen household={household} asked={null} onChangeAnswers={null} />;
+
+  const cooking = u.open.length - offNights(u.open, answers).length;
+  const shopLess = shopLessOf(answers, u.foods);
+
+  const next = async () => {
+    if (question === "foods") {
+      // Foods typed and not yet added count too.
+      if (await box.addTyped()) onGo("nights");
+    } else if (question === "nights") onGo("week");
+    else onDone({ answers: settleAnswers(answers, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods });
+  };
+  const note = !ready ? null
+    : question === "nights" && cooking === 0 ? ASK_COPY.allOff
+    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : sumLine(cooking, u.foods.length))
+    : null;
+
+  return (
+    <div data-live={u.live ? "on" : undefined} className="flex flex-1 flex-col">
+      {(cover || u.state === "loading") && (
+        <div data-split="" aria-hidden="true" className="hidden overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:block wide:w-[47vw]">
+          {cover ? (
+            <Photo src={cover} name="" crop="hero" hint={false} className="absolute! inset-0 aspect-auto!" />
+          ) : (
+            <div className="bk-skeleton absolute inset-0" />
+          )}
+        </div>
+      )}
+
+      <header data-bk-header className={`bk-gutter ${screenTop} pb-2`}>
+        <div className="flex min-h-11 items-center gap-1">
+          {no > 0 && <IconButton icon={ChevronLeft} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
+          <p className="min-w-0 flex-1 text-small text-ink-soft">
+            Question {no + 1} of {QUESTIONS.length}
+          </p>
+          <IconButton icon={X} label="Close" href="/week" className="-mr-2.5" />
+        </div>
+        <h1 ref={title} tabIndex={-1} className="font-display text-display text-ink outline-none">
+          {TITLE[question]}
+        </h1>
+        {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}
+      </header>
+
+      <div className="bk-gutter flex flex-col gap-4 pt-2 pb-8">
+        {u.state === "offline-cached" && <ErrorBanner message={ASK_COPY.offline} actionLabel="Try again" onAction={u.retry} />}
+        {u.state === "failed" && <ErrorBanner message={ASK_COPY.loadFailed} actionLabel="Try again" onAction={u.retry} />}
+        {u.state === "loading" && (
+          <>
+            <SkeletonLines lines={4} size="body" />
+            <Loading label="Opening Plan my week" />
+          </>
+        )}
+        {ready && question === "foods" && <Foods u={u} box={box} count={using.length} pictured={pictured} />}
+        {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
+        {ready && question === "week" && (
+          <>
+            <Part head={ASK_COPY.shopHead} id="plan-shop">
+              <RadioRows
+                label={ASK_COPY.shopHead}
+                labelledBy="plan-shop"
+                name="plan-shop"
+                value={shopLess ? "less" : "normal"}
+                onChange={(v) => onAnswers({ ...answers, shopLess: v === "less" })}
+                options={[
+                  { value: "less", label: ASK_COPY.less, detail: ASK_COPY.lessDetail },
+                  { value: "normal", label: ASK_COPY.normal, detail: normalDetail(formatDollars(household.budget_cents)) },
+                ]}
+              />
+            </Part>
+            <Part head={ASK_COPY.newHead} id="plan-new">
+              <Segmented
+                label={ASK_COPY.newHead}
+                options={COUNT_OPTIONS}
+                value={`${newCount}`}
+                onChange={(id) => onNewCount(Number(id) as Count)}
+              />
+              <p className="text-small text-ink-soft">{newCount === 0 ? ASK_COPY.noneNote : ASK_COPY.newNote}</p>
+            </Part>
+          </>
+        )}
+      </div>
+
+      {(ready || u.state === "loading") && (
+        <>
+          <div className="mt-auto" />
+          <div className={barBottom}>
+            <div className="flex flex-col gap-2 pt-1 pb-2 wide:items-end">
+              <p id="plan-next-note" role="status" className={note ? "text-center text-small text-ink-soft" : "sr-only"}>
+                {note}
+              </p>
+              <Button
+                variant="main"
+                className="disabled:opacity-45 wide:max-w-80"
+                disabled={!ready || (question !== "foods" && cooking === 0) || (question === "week" && u.offline)}
+                busy={box.adding}
+                busyLabel="Adding…"
+                aria-describedby="plan-next-note"
+                onClick={() => void next()}
+              >
+                {question === "week" ? ASK_COPY.plan : ASK_COPY.next}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Part({ head, id, children }: { head: string; id: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2 pb-4">
+      <h2 id={id} className="font-display text-title text-ink">
+        {head}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Question 1
+
+type FoodBox = {
+  typed: string;
+  setTyped: (t: string) => void;
+  say: string | null;
+  adding: boolean;
+  addTyped: () => Promise<boolean>;
+  addOne: (food: string) => Promise<void>;
+  remove: (food: string) => Promise<void>;
+};
+
+/** The box that takes several foods at once. What could not be added stays typed, with why under it. */
+function useFoodBox(u: UseUp): FoodBox {
+  const [typed, setTyped] = useState("");
+  const [say, setSay] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const busy = useRef(false);
+
+  /** True when every food typed is on the list now. */
+  const addTyped = async (): Promise<boolean> => {
+    const foods = splitFoods(typed);
+    if (busy.current) return false;
+    if (foods.length === 0) return true;
+    if (foods.some((f) => f.length > FOOD_CHARS)) {
+      setSay(ASK_COPY.tooLong);
+      return false;
+    }
+    busy.current = true;
+    setAdding(true);
+    try {
+      let said: string | null = null;
+      for (const [i, food] of foods.entries()) {
+        const r = await u.add(food);
+        // One already there is no reason to stop.
+        if (r === null || r === USE_UP_COPY.repeat) {
+          said = said ?? r;
+          continue;
+        }
+        setTyped(foods.slice(i).join(", "));
+        setSay(r);
+        return false;
+      }
+      setTyped("");
+      setSay(foods.length === 1 ? said : null);
+      return true;
+    } finally {
+      busy.current = false;
+      setAdding(false);
+    }
+  };
+
+  return {
+    typed, setTyped, say, adding, addTyped,
+    addOne: async (food) => setSay(await u.add(food)),
+    remove: async (food) => setSay(await u.remove(food)),
+  };
+}
+
+function Foods({ u, box, count, pictured }: {
+  u: UseUp; box: FoodBox; count: number; pictured: { id: string; name: string; src: string }[];
+}) {
+  const full = u.foods.length >= MAX_USE_UP;
+  const line = u.offline ? USE_UP_COPY.offline : (box.say ?? (full ? USE_UP_COPY.full : ""));
+  return (
+    <>
+      {u.foods.length > 0 && (
+        <ul aria-label="What you have" className="flex flex-wrap gap-2">
+          {u.foods.map((food) => (
+            <li key={food} className="max-w-full">
+              <Chip removeLabel={`Remove ${food}`} onRemove={() => void box.remove(food)} disabled={u.offline} className="max-w-full break-words">
+                {food}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-col gap-2">
+        <form
+          className="flex items-start gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void box.addTyped();
+          }}
+        >
+          <TextField
+            className="min-w-0 flex-1"
+            label={ASK_COPY.addLabel}
+            hideLabel
+            placeholder={ASK_COPY.addHint}
+            maxLength={300}
+            enterKeyHint="done"
+            value={box.typed}
+            onChange={(e) => box.setTyped(e.target.value)}
+            disabled={u.offline || full}
+          />
+          <Button variant="ghost" type="submit" className="min-h-12" disabled={u.offline || full || box.adding}>
+            {ASK_COPY.add}
+          </Button>
+        </form>
+        <p role="status" className={line ? `text-small ${line === USE_UP_COPY.failed ? "text-error" : "text-ink-soft"}` : "sr-only"}>
+          {line}
+        </p>
+      </div>
+
+      {u.recent.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-small font-semibold text-ink-soft">{ASK_COPY.recent}</p>
+          <ul className="flex flex-wrap gap-2">
+            {u.recent.map((food) => (
+              <li key={food} className="max-w-full">
+                <button
+                  type="button"
+                  className={`${ghostButton} max-w-full break-words`}
+                  aria-label={`Add ${food}`}
+                  disabled={u.offline || full}
+                  onClick={() => void box.addOne(food)}
+                >
+                  <Icon icon={Plus} size={18} />
+                  {food}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {u.foods.length > 0 && (
+        <section aria-labelledby="plan-using" className="flex flex-col gap-3 border-t border-line pt-4">
+          <h2 id="plan-using" className="font-display text-title text-ink">
+            {countLine(count)}
+          </h2>
+          {pictured.length > 0 && (
+            // Reaches the edge of the screen, so the last photo is seen to go on. Focusable, so the keys can scroll it.
+            <ul aria-labelledby="plan-using" tabIndex={0} data-scroll-x className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0">
+              {pictured.map((p) => (
+                <li key={p.id} className="w-32 shrink-0">
+                  <Photo src={p.src} name={p.name} crop="thumb" className="w-full aspect-[4/3]! rounded-md" />
+                  <span className="sr-only">{p.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Question 2
+
+function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; onAnswers: (a: AnswersDraft) => void }) {
+  const already = alreadyLine(u.planned);
+  const anyBusy = u.open.some((d) => u.busy.includes(d));
+  return (
+    <>
+      <ul className="divide-y divide-line border-b border-line">
+        {u.open.map((day) => (
+          <li key={day} data-testid={`plan-ask-${day}`} className="flex items-center gap-3 py-2">
+            <span className="w-24 shrink-0 text-small font-semibold text-ink">{dayName(day)}</span>
+            <span className="min-w-0 flex-1">
+              <Segmented
+                label={dayName(day)}
+                options={NIGHT_OPTIONS}
+                value={nightAnswer(answers, day, u.busy)}
+                onChange={(a) => onAnswers({ ...answers, nights: { ...answers.nights, [day]: a } })}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-small text-ink-soft">{[already, ASK_COPY.quickNote, anyBusy && ASK_COPY.busyNote].filter(Boolean).join(" ")}</p>
+    </>
+  );
+}

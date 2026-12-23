@@ -59,7 +59,7 @@ export interface Point {
 
 export const POINTS = {
   allLiked: 30, mostLiked: 20, favorite: 12, regular: 6, restedPerWeek: 1, restedMax: 8, restedNever: 4,
-  share: 5, shareMax: 15, centsPerPoint: 300, overBudget: -10, overCushion: -40, wontEat: -8, wontEatMax: -16,
+  share: 5, shareMax: 15, centsPerPoint: 300, centsPerPointLess: 100, overBudget: -10, overCushion: -40, wontEat: -8, wontEatMax: -16,
   noSwap: -50, noSwapNights: 1, sameProtein: -100, sameCuisine: -60, newBase: 10,
   costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16, useUpLess: 30, useUpLessMax: 90, sale: 4, saleMax: 8,
 } as const;
@@ -77,7 +77,7 @@ export interface PlanBase {
   pastNights?: Day[];
   /** The sale foods this dinner uses (lib/plan supplies it); absent: none. */
   onSale?(meal: Meal): string[];
-  /** "As little as possible": what the household has counts for more than a favorite does. */
+  /** "As little as possible": what the household has counts for more than a favorite does, and so does money. */
   shopLess?: boolean;
 }
 
@@ -293,7 +293,7 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
 
   if (withCost) {
     const { adds, week } = addsOf(ctx, c, others);
-    if (adds !== null) add({ key: 'cost', points: -Math.round(adds / POINTS.centsPerPoint), cents: adds });
+    if (adds !== null) add({ key: 'cost', points: -Math.round(adds / (input.shopLess ? POINTS.centsPerPointLess : POINTS.centsPerPoint)), cents: adds });
     const { targetCents, cushionCents } = input.budget;
     if (week > targetCents + cushionCents) add({ key: 'over_cushion', points: POINTS.overCushion });
     else if (week > targetCents) add({ key: 'over_budget', points: POINTS.overBudget });

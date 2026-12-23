@@ -454,6 +454,11 @@ describe('money', () => {
     expect(point(draft(nights, 'mon').points, 'cost')).toEqual({ key: 'cost', points: -4, cents: 1300 });
   });
 
+  it('"as little as possible" minds what a dinner adds three times as much', () => {
+    const nights = planWeek(input({ open: ['mon'], pool: [cand(falafel)], prices: { falafel: 1300 }, shopLess: true }));
+    expect(point(draft(nights, 'mon').points, 'cost')).toEqual({ key: 'cost', points: -13, cents: 1300 });
+  });
+
   it('gives no amount when the dinner’s own food is unpriced', () => {
     const nights = planWeek(input({ open: ['mon'], pool: [cand(falafel)], unpriced: ['chickpeas'] }));
     expect(draft(nights, 'mon').addsCents).toBeNull();

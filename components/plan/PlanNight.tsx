@@ -24,6 +24,7 @@ export type PlanNightProps =
       name: string;
       photo: string | null;
       reason: string;
+      isNew: boolean;
       note: string;
       addsCents: number | null;
       pricing: boolean;
@@ -39,18 +40,18 @@ export type PlanNightProps =
   | { kind: "finding"; day: Day; busy: boolean }
   | { kind: "past"; day: Day };
 
-/** "Thursday, new" and, on a busy one, "busy night". */
-function DayLabel({ day, busy, isNew = false }: { day: Day; busy?: boolean; isNew?: boolean }) {
+/** "Tuesday, quick" for a night kept quick, "Saturday, new recipe" for one with a recipe the family has not had. */
+function DayLabel({ day, quick, isNew, strong = false }: { day: Day; quick?: boolean; isNew?: boolean; strong?: boolean }) {
   return (
-    <span className={`block text-small ${isNew ? "font-semibold text-ink" : "text-ink-soft"}`}>
-      {dayName(day)}
-      {isNew && ", new"}
-      {busy && <span className="font-normal text-ink-soft">, {PLAN_COPY.busyNight.toLowerCase()}</span>}
+    <span className={`block text-small ${strong ? "font-semibold text-ink" : "text-ink-soft"}`}>
+      {[dayName(day), quick && "quick", isNew && "new recipe"].filter(Boolean).join(", ")}
     </span>
   );
 }
 
-const ROW = "flex items-center gap-3 py-3";
+// Each night carries its own rule under it, so the two columns of a laptop line up.
+const ITEM = "border-b border-line py-3";
+const ROW = `flex items-center gap-3 ${ITEM}`;
 const THUMB = "w-[104px] shrink-0 aspect-[4/3]! rounded-md";
 
 function SearchLink({ day, slot }: { day: Day; slot: string }) {
@@ -100,7 +101,7 @@ export function PlanNight(props: PlanNightProps) {
         className={ROW}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <DayLabel day={day} busy={props.busy} />
+          <DayLabel day={day} quick={props.busy} strong />
           <span className="break-words text-label text-ink-soft">
             {PLAN_COPY.leftOpen} · {openWhy(props.why)}
           </span>
@@ -115,7 +116,7 @@ export function PlanNight(props: PlanNightProps) {
       <li data-testid={`plan-night-${day}`} className={ROW}>
         <span aria-hidden="true" className={`${THUMB} bg-sunk`} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <DayLabel day={day} busy={props.busy} isNew />
+          <DayLabel day={day} quick={props.busy} isNew strong />
           <span className="text-small text-ink-soft">{PLAN_COPY.finding}</span>
           <SkeletonLines lines={1} size="small" />
         </span>
@@ -126,13 +127,13 @@ export function PlanNight(props: PlanNightProps) {
   // A drafted dinner.
   const adds = props.pricing && props.addsCents === null ? null : addsLine(props.addsCents);
   return (
-    <li data-testid={`plan-night-${day}`} className="py-3">
+    <li data-testid={`plan-night-${day}`} className={ITEM}>
       <span className="flex items-center gap-3">
         {/* No aria-label: it would hide the reason and the swap line from screen readers (M12). */}
         <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left bk-press">
           <Photo src={props.photo} name={props.name} crop="thumb" className={THUMB} />
           <span className="min-w-0 flex-1">
-            <DayLabel day={day} busy={props.busy} isNew />
+            <DayLabel day={day} quick={props.busy} isNew={props.isNew} strong />
             <span data-testid="plan-name" className="block break-words font-display text-dish text-ink">{props.name}</span>
             <span className="block break-words text-label text-ink">{props.reason}</span>
             {(props.note || adds) && (

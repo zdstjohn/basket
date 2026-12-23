@@ -3,7 +3,7 @@ import type { Night, PlanBase } from '@/lib/domain/plan';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
 import { jambalaya, pilaf, ratatouille } from '@/lib/fixtures/plan';
-import { defaultAnswers, foodsToFind, foodsUsed, offNights, splitFoods, withAnswers } from '@/lib/plan/answers';
+import { foodsToFind, foodsUsed, NO_ANSWERS, offNights, settleAnswers, splitFoods, withAnswers } from '@/lib/plan/answers';
 
 const DAYS: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const base = (over: Partial<PlanBase> = {}): PlanBase => ({
@@ -12,10 +12,15 @@ const base = (over: Partial<PlanBase> = {}): PlanBase => ({
 });
 
 describe('the answers', () => {
-  it('start from the open nights, with the busy ones quick', () => {
-    expect(defaultAnswers({ open: ['mon', 'tue'], busy: ['tue', 'fri'], hasFoods: true }))
+  it('untouched: every open night is cooked, the busy ones quick, and shopping is light only with food to use', () => {
+    expect(settleAnswers(NO_ANSWERS, { open: ['mon', 'tue'], busy: ['tue', 'fri'], foods: ['feta'] }))
       .toEqual({ nights: { mon: 'cook', tue: 'quick' }, shopLess: true });
-    expect(defaultAnswers({ open: [], busy: [], hasFoods: false })).toEqual({ nights: {}, shopLess: false });
+    expect(settleAnswers(NO_ANSWERS, { open: [], busy: [], foods: [] })).toEqual({ nights: {}, shopLess: false });
+  });
+
+  it('what was picked stands, and an answer for a night since planned is dropped', () => {
+    expect(settleAnswers({ nights: { tue: 'cook', fri: 'off' }, shopLess: false }, { open: ['tue'], busy: ['tue'], foods: ['feta'] }))
+      .toEqual({ nights: { tue: 'cook' }, shopLess: false });
   });
 
   it('win over the saved busy nights on open nights only; a night nobody answered for follows them', () => {
@@ -26,7 +31,7 @@ describe('the answers', () => {
   });
 
   it('leave only the open nights answered Off', () => {
-    expect(offNights(['mon', 'wed'], { nights: { wed: 'off', fri: 'off', mon: 'cook' }, shopLess: false })).toEqual(['wed']);
+    expect(offNights(['mon', 'wed'], { nights: { wed: 'off', fri: 'off', mon: 'cook' } })).toEqual(['wed']);
   });
 });
 
