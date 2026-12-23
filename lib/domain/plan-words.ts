@@ -76,14 +76,14 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
     const who = peopleOf(noSwap, ctx);
     if (who.length > 0) parts.push(`${namesLabel(who, ctx.people)} ${who.length === 1 ? 'has' : 'have'} no swap saved`);
   }
-  if (isNew) {
-    parts.push('New to you');
-    if (ctx.loved) parts.push(ctx.loved);
-  }
-  const quick = find(points, 'quick');
-  if (quick) parts.push(`${quickWords(quick, ctx)}, for a busy night`);
+  // What is there comes first, and then neither a food another night shares nor "A favorite" adds to it.
   const useUp = find(points, 'use_up');
-  if (useUp && (useUp.foods?.length ?? 0) > 0) parts.push(`Uses up the ${leftFoods(useUp)}`);
+  const usesYours = !!useUp && (useUp.foods?.length ?? 0) > 0;
+  if (usesYours) parts.push(`Uses your ${leftFoods(useUp)}`);
+  if (isNew && ctx.loved) parts.push(ctx.loved);
+  // The row already says "quick" and how many minutes: only another reason it is quick is said here.
+  const quick = find(points, 'quick');
+  if (quick && quick.quick && quick.quick !== 'minutes') parts.push(quickWords(quick, ctx));
   if (has(points, 'regular')) parts.push('A regular');
   const sale = find(points, 'sale');
   if (sale && (sale.foods?.length ?? 0) > 0) parts.push(saleWords(sale.foods ?? []));
@@ -92,7 +92,7 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
     if (v) parts.push(v);
   }
   const shares = find(points, 'shares');
-  if (shares && (shares.foods?.length ?? 0) > 0) {
+  if (!usesYours && shares && (shares.foods?.length ?? 0) > 0) {
     parts.push(`Uses ${shares.day ? `${dayName(shares.day)}’s ` : ''}${sharedFoods(shares)}`);
   }
   // No dinner date on record never means "not made yet": the family may have cooked it for years before the app (M7).
@@ -101,9 +101,9 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
     const had = rested.lastHad === undefined ? ctx.lastHad : rested.lastHad;
     if (had) parts.push(`Not had since ${monthDay(had)}`);
   }
-  if (has(points, 'favorite')) parts.push('A favorite');
+  if (!usesYours && has(points, 'favorite')) parts.push('A favorite');
 
-  return parts.length > 0 ? parts.slice(0, 2).join(' · ') : 'A favorite';
+  return parts.length > 0 ? parts.slice(0, 2).join(' · ') : isNew ? 'New to you' : 'A favorite';
 }
 
 const MOST_OF: Record<number, string> = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven' };
@@ -114,7 +114,7 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   const isNew = has(points, 'new');
 
   const useUp = find(points, 'use_up');
-  if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses up the ${leftFoods(useUp)} you said won’t last`);
+  if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses the ${joinAnd(useUp.foods ?? [])} you have`);
   const sale = find(points, 'sale');
   if (sale && (sale.foods?.length ?? 0) > 0) forIt.push(`${saleWords(sale.foods ?? [])} this week`);
   if (has(points, 'regular')) forIt.push('A regular in your house');
@@ -128,7 +128,7 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
     forIt.push(`Uses the ${sharedFoods(shares)} you’re buying for ${shares.day ? dayName(shares.day) : 'another night'}`);
   }
   const quick = find(points, 'quick');
-  if (quick) forIt.push(`Quick enough for a busy night: ${quickWords(quick, ctx).toLowerCase()}`);
+  if (quick) forIt.push(`Quick enough for the night: ${quickWords(quick, ctx).toLowerCase()}`);
   if (isNew) forIt.push(ctx.loved ? `New to you · ${ctx.loved}` : 'New to you');
   const rested = find(points, 'rested');
   if (rested) {
@@ -189,11 +189,16 @@ export function meterNote(o: { drafted: number; exact: boolean; pricing: boolean
   return out;
 }
 
-/** The line under "Use this week". Not named use…: the hooks lint rule would take it for a hook. */
-/** Under the title: how many dinners the draft adds. */
-export const draftLine = (drafted: number): string =>
-  `${drafted} new ${plural(drafted, 'dinner', 'dinners')}. Nothing is saved until you say so.`;
+/** Under the title: what the week makes of the food at home. Null with none. */
+export function foodsLine(u: { used: string[]; left: string[] }): string | null {
+  const all = u.used.length + u.left.length;
+  if (all === 0) return null;
+  if (u.left.length === 0) return all === 1 ? `Uses the ${u.used[0]} you have.` : all === 2 ? `Uses both foods you have.` : `Uses all ${all} foods you have.`;
+  const left = u.left.length <= 3 ? joinAnd(u.left) : `${u.left.slice(0, 2).join(', ')} and ${u.left.length - 2} more`;
+  return u.used.length === 0 ? `Nothing here uses your ${left}.` : `Uses ${u.used.length} of the ${all} foods you have. Not used: ${left}.`;
+}
 
+/** The line under "Use this week". Not named use…: the hooks lint rule would take it for a hook. */
 export function toAddLine(drafted: number): string {
   if (drafted <= 0) return 'Nothing to add yet.';
   return drafted === 1 ? 'Adds 1 dinner. You can change it after.' : `Adds ${drafted} dinners. You can change any of them after.`;
@@ -240,10 +245,10 @@ export function undoFailedLine(r: { removed: Day[]; failed: Day[] }): string {
 }
 
 export const PLAN_COPY = {
-  draftSub: 'A draft. Nothing is saved until you tap Use this week.',
+  draftTitle: 'Your week',
+  notSavedYet: 'Nothing is saved until you say so.',
   restored: 'Picked earlier today.',
-  startOver: 'Start over',
-  newRecipes: 'New recipes',
+  changeAnswers: 'Change answers',
   noNew: 'No new recipe this time. These are all from your own list.',
   finding: 'Finding something new…',
   nothingHead: 'Nothing to plan from yet.',
@@ -255,7 +260,6 @@ export const PLAN_COPY = {
   saveFailed: 'That didn’t save. Try again.',
   nothingToAdd: 'Nothing to add yet.',
   undoFailed: 'We couldn’t undo that. Try again.',
-  busyNight: 'Busy night',
   draftTag: 'Draft',
   alreadyPlanned: 'Already planned',
   nothingToBuy: 'nothing to buy',

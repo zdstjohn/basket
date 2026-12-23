@@ -15,7 +15,7 @@ vi.mock('@/lib/recipes/search/provider', async (orig) => ({
 }));
 
 import { RecipeOptionSchema } from '@/lib/ai/schemas';
-import { popularMains, searchSpoonacular, SPOON_CUISINES, weekOffset } from '@/lib/recipes/search/spoonacular';
+import { mainsUsing, popularMains, searchSpoonacular, SPOON_CUISINES, weekOffset } from '@/lib/recipes/search/spoonacular';
 import { fakeLeads } from '@/lib/recipes/search/fake';
 import { CUISINES } from '@/lib/domain/variety';
 import { searchRecipes } from '@/lib/recipes/search';
@@ -290,6 +290,17 @@ describe('popularMains', () => {
     expect(sent().searchParams.get('cuisine')).toBe('Chinese,Japanese,Korean,Thai,Vietnamese,Mexican');
     expect(SPOON_CUISINES.east_asian.split(',')).toHaveLength(5);
     expect(Object.keys(SPOON_CUISINES).sort()).toEqual([...CUISINES].sort());
+  });
+
+  it('mainsUsing sends only the food names, most used first, and counts the request', async () => {
+    fetchMock.mockResolvedValueOnce(ok([lead()]));
+    const meter = { braveCalls: 0, spoonacularCalls: 0 };
+    expect(await mainsUsing({ foods: ['kidney beans', 'feta'], meter })).toHaveLength(1);
+    const p = sent().searchParams;
+    expect(p.get('includeIngredients')).toBe('kidney beans,feta');
+    expect(p.get('sort')).toBe('max-used-ingredients');
+    expect([...p.keys()].sort()).toEqual(['addRecipeInformation', 'fillIngredients', 'includeIngredients', 'number', 'sort', 'type']);
+    expect(meter.spoonacularCalls).toBe(1);
   });
 
   it('never sends excludeIngredients, intolerances or diet', async () => {

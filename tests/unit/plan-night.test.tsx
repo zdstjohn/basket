@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const draft: Extract<PlanNightProps, { kind: "draft" }> = {
-  kind: "draft", day: "wed", busy: false, name: "Chicken sausage jambalaya", photo: null, reason: "A regular · Everyone liked it",
+  kind: "draft", day: "wed", busy: false, name: "Chicken sausage jambalaya", photo: null, isNew: false, reason: "A regular · Everyone liked it",
   note: "Mom: black beans instead", addsCents: 1900, pricing: false, exhausted: false, slot: "dinner", onTryAnother: () => {},
   onWhy: () => {},
 };

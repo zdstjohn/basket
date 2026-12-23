@@ -7,6 +7,7 @@ import type { Night, OpenWhy, PlanInput, PointKey } from '@/lib/domain/plan';
 import { CUISINES, PROTEIN_LABEL, type Cuisine, type Protein } from '@/lib/domain/variety';
 import type { Day } from '@/lib/domain/weeks';
 import { clearDraft, saveDraft } from '@/lib/drafts';
+import type { NightAnswer, PlanAnswers } from './answers';
 import type { FreshEntry } from './session';
 
 export interface StoredDraft {
@@ -15,6 +16,8 @@ export interface StoredDraft {
   budgetPassDone: boolean;
   /** New recipes the budget pass traded away: never offered again in this draft. */
   spent: string[];
+  /** What the questions were answered with; a draft made before them has none. */
+  answers?: PlanAnswers;
 }
 
 export const draftKey = (householdId: string, weekStart: string): string => `plan:${householdId}:${weekStart}`;
@@ -33,6 +36,7 @@ const POINT_KEYS: Record<PointKey, true> = {
   over_cushion: true, wont_eat: true, no_swap: true, same_protein: true, same_cuisine: true, quick: true, new: true,
   use_up: true, sale: true,
 };
+const NIGHT_ANSWERS: Record<NightAnswer, true> = { cook: true, quick: true, off: true };
 const OPEN_WHY: Record<OpenWhy, true> = { none_quick: true, none_left: true, chosen: true };
 
 const DaySchema = z.enum(keysOf(DAYS));
@@ -70,6 +74,7 @@ const StoredDraftSchema = z.object({
   savedByUrl: z.record(z.string(), z.string()),
   budgetPassDone: z.boolean(),
   spent: z.array(z.string()).max(30).default([]), // drafts stored before it have none
+  answers: z.object({ nights: z.partialRecord(DaySchema, z.enum(keysOf(NIGHT_ANSWERS))), shopLess: z.boolean() }).optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------

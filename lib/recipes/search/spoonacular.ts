@@ -178,26 +178,39 @@ function toLead(r: SpoonResult): Lead | null {
  * excludeIngredients, intolerances or diet. Allergens are dropped on our server once the answer is back.
  */
 export async function popularMains(opts: { cuisines: Cuisine[]; offset: number; meter?: SearchMeter }): Promise<Lead[]> {
+  const cuisines = [...new Set(opts.cuisines)].map((c) => SPOON_CUISINES[c]);
+  return findMains(
+    { sort: 'popularity', offset: String(opts.offset), ...(cuisines.length > 0 ? { cuisine: cuisines.join(',') } : {}) },
+    opts.meter,
+  );
+}
+
+/**
+ * Main courses that use foods the household said it has, most used first. Only the food names are sent, as a typed
+ * search sends them: nothing about people, allergies or the week.
+ */
+export async function mainsUsing(opts: { foods: string[]; meter?: SearchMeter }): Promise<Lead[]> {
+  return findMains({ sort: 'max-used-ingredients', includeIngredients: opts.foods.join(',') }, opts.meter);
+}
+
+async function findMains(params: Record<string, string>, meter?: SearchMeter): Promise<Lead[]> {
   if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeLeads();
   const key = process.env.SPOONACULAR_API_KEY;
   if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
   const url = new URL('https://api.spoonacular.com/recipes/complexSearch');
   url.searchParams.set('type', 'main course');
-  url.searchParams.set('sort', 'popularity');
   url.searchParams.set('number', '20');
-  url.searchParams.set('offset', String(opts.offset));
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('addRecipeInformation', 'true');
   url.searchParams.set('fillIngredients', 'true');
-  const cuisines = [...new Set(opts.cuisines)].map((c) => SPOON_CUISINES[c]);
-  if (cuisines.length > 0) url.searchParams.set('cuisine', cuisines.join(','));
-  if (opts.meter) opts.meter.spoonacularCalls++; // counted when sent, as searchSpoonacular does
+  if (meter) meter.spoonacularCalls++; // counted when sent, as searchSpoonacular does
   const res = await fetch(url, {
     headers: { 'x-api-key': key, accept: 'application/json' },
     signal: AbortSignal.timeout(6000),
     cache: 'no-store',
   });
   if (res.status === 402) throw new SourceLimitError();
-  if (!res.ok) throw new Error(`Spoonacular popular mains failed: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Spoonacular mains failed: HTTP ${res.status}`);
   const body = (await res.json()) as { results?: SpoonResult[] };
   return (Array.isArray(body.results) ? body.results : []).map(toLead).filter((l): l is Lead => l !== null);
 }

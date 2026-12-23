@@ -3,7 +3,7 @@ import type { Point } from '@/lib/domain/plan';
 import type { Person } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import {
-  PLAN_COPY, addedLine, addsLine, budgetSwapLine, entryLine, exhaustedLine, meterNote, openWhy, reasonLine,
+  PLAN_COPY, addedLine, addsLine, budgetSwapLine, entryLine, exhaustedLine, foodsLine, meterNote, openWhy, reasonLine,
   notSavedLine, saleWords, toAddLine, undoFailedLine, undoneLine, whyLists, type WordsCtx,
 } from '@/lib/domain/plan-words';
 
@@ -28,12 +28,12 @@ describe('reasonLine', () => {
   it.each<[string, Point[], Partial<WordsCtx>, string]>([
     ['no swap, one person', [pt('no_swap', { people: ['m'] })], {}, 'Mom has no swap saved'],
     ['no swap, two people', [pt('no_swap', { people: ['m', 's'] })], {}, 'Mom and Son have no swap saved'],
-    ['new with loved is two parts', [pt('new'), pt('regular'), pt('favorite')], { loved: '★ 4.7 from 812 ratings' }, 'New to you · ★ 4.7 from 812 ratings'],
-    ['new without loved leaves room for one more', [pt('new'), pt('regular')], {}, 'New to you · A regular'],
-    ['quick minutes', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, '25 min, for a busy night'],
-    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, 'Slow cooker, for a busy night'],
-    ['quick make ahead', [pt('quick', { quick: 'make_ahead' })], {}, 'Made ahead, for a busy night'],
-    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, 'No cooking, for a busy night'],
+    ['new says how loved it is', [pt('new'), pt('regular'), pt('favorite')], { loved: '★ 4.7 from 812 ratings' }, '★ 4.7 from 812 ratings · A regular'],
+    ['new with nothing else to say', [pt('new')], {}, 'New to you'],
+    ['quick minutes: the row has them already', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, 'A favorite'],
+    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, 'Slow cooker'],
+    ['quick make ahead', [pt('quick', { quick: 'make_ahead' })], {}, 'Made ahead'],
+    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, 'No cooking'],
     ['regular', [pt('regular')], {}, 'A regular'],
     ['verdict drops the didn’t try tail', [pt('all_liked'), pt('regular')], { verdict: verdict({ m: 'up', s: 'up', d4: 'skip' }) }, 'A regular · Everyone liked it'],
     ['most liked', [pt('most_liked')], { verdict: verdict({ m: 'up', s: 'up', d4: 'down' }) }, '2 of 3 liked it'],
@@ -45,14 +45,15 @@ describe('reasonLine', () => {
     ['favorite', [pt('favorite')], {}, 'A favorite'],
     ['fallback', [], {}, 'A favorite'],
     ['only the first two', [pt('rested', { lastHad: '2026-11-08' }), pt('favorite'), pt('regular'), pt('shares', { foods: ['rice'], day: 'mon' })], {}, 'A regular · Uses Monday’s rice'],
-    ['no swap comes first', [pt('regular'), pt('no_swap', { people: ['m'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Mom has no swap saved · Slow cooker, for a busy night'],
+    ['no swap comes first', [pt('regular'), pt('no_swap', { people: ['m'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Mom has no swap saved · Slow cooker'],
     ['a new recipe never says it was not made yet', [pt('new'), pt('rested', { lastHad: null })], {}, 'New to you'],
-    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, 'Uses up the zucchini'],
-    ['uses up names two foods at most', [pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, 'Uses up the zucchini and brie'],
-    ['uses up comes after new and quick, before a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Slow cooker, for a busy night · Uses up the zucchini'],
-    ['uses up comes before a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] })], {}, 'Uses up the zucchini · A regular'],
-    ['no swap still comes first', [pt('use_up', { foods: ['zucchini'] }), pt('no_swap', { people: ['m'] })], {}, 'Mom has no swap saved · Uses up the zucchini'],
-    ['a new recipe says it is new first', [pt('new'), pt('use_up', { foods: ['zucchini'] })], {}, 'New to you · Uses up the zucchini'],
+    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, 'Uses your zucchini'],
+    ['uses up names two foods at most', [pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, 'Uses your zucchini and brie'],
+    ['uses up comes before quick and a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] }), pt('quick', { quick: 'slow_cooker' })], {}, 'Uses your zucchini · Slow cooker'],
+    ['uses up comes before a regular', [pt('regular'), pt('use_up', { foods: ['zucchini'] })], {}, 'Uses your zucchini · A regular'],
+    ['uses up says neither shares nor favorite after it', [pt('use_up', { foods: ['feta'] }), pt('shares', { foods: ['rice'], day: 'mon' }), pt('favorite')], {}, 'Uses your feta'],
+    ['no swap still comes first', [pt('use_up', { foods: ['zucchini'] }), pt('no_swap', { people: ['m'] })], {}, 'Mom has no swap saved · Uses your zucchini'],
+    ['a new recipe says what it uses first', [pt('new'), pt('use_up', { foods: ['zucchini'] })], { loved: '★ 4.7' }, 'Uses your zucchini · ★ 4.7'],
   ])('%s', (_n, points, o, want) => {
     const got = reasonLine(points, ctx(o));
     expect(got).toBe(want);
@@ -65,8 +66,8 @@ describe('reasonLine', () => {
       [pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] }), pt('all_liked', { points: 30 })],
       ctx({ verdict: verdict({ m: 'up', s: 'up' }) }),
     );
-    expect(got.startsWith('Uses up the zucchini and brie')).toBe(true);
-    expect(got).toBe('Uses up the zucchini and brie · Everyone liked it');
+    expect(got.startsWith('Uses your zucchini and brie')).toBe(true);
+    expect(got).toBe('Uses your zucchini and brie · Everyone liked it');
     seen(got);
   });
 
@@ -82,17 +83,17 @@ describe('reasonLine', () => {
 
 describe('whyLists', () => {
   it.each<[string, Point[], Partial<WordsCtx>, string[], string[]]>([
-    ['uses up comes first', [pt('regular'), pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, ['Uses up the zucchini and brie you said won’t last', 'A regular in your house'], []],
-    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, ['Uses up the zucchini you said won’t last'], []],
+    ['uses up comes first', [pt('regular'), pt('use_up', { points: 16, foods: ['zucchini', 'brie', 'kale'] })], {}, ['Uses the zucchini, brie and kale you have', 'A regular in your house'], []],
+    ['uses up, one food', [pt('use_up', { points: 8, foods: ['zucchini'] })], {}, ['Uses the zucchini you have'], []],
     ['regular', [pt('regular')], {}, ['A regular in your house'], []],
     ['verdict and last had', [pt('all_liked')], { verdict: verdict({ m: 'up', s: 'up' }), lastHad: '2026-11-11' }, ['Everyone liked it · last had Nov 11'], []],
     ['verdict alone', [pt('most_liked')], { verdict: verdict({ m: 'up', s: 'up', d4: 'down' }) }, ['2 of 3 liked it'], []],
     ['favorite', [pt('favorite')], {}, ['A favorite nobody has answered about yet'], []],
     ['shares', [pt('shares', { foods: ['pepper', 'celery'], day: 'sun' })], {}, ['Uses the pepper and celery you’re buying for Sunday'], []],
-    ['quick minutes', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, ['Quick enough for a busy night: 25 min'], []],
-    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, ['Quick enough for a busy night: slow cooker'], []],
-    ['quick made ahead', [pt('quick', { quick: 'make_ahead' })], {}, ['Quick enough for a busy night: made ahead'], []],
-    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, ['Quick enough for a busy night: no cooking'], []],
+    ['quick minutes', [pt('quick', { quick: 'minutes' })], { minutes: 25 }, ['Quick enough for the night: 25 min'], []],
+    ['quick slow cooker', [pt('quick', { quick: 'slow_cooker' })], {}, ['Quick enough for the night: slow cooker'], []],
+    ['quick made ahead', [pt('quick', { quick: 'make_ahead' })], {}, ['Quick enough for the night: made ahead'], []],
+    ['quick no cook', [pt('quick', { quick: 'no_cook' })], {}, ['Quick enough for the night: no cooking'], []],
     ['new with loved', [pt('new')], { loved: '♥ 2,340 likes' }, ['New to you · ♥ 2,340 likes'], []],
     ['new alone', [pt('new')], {}, ['New to you'], []],
     ['rested', [pt('rested', { lastHad: '2026-11-08' })], {}, ['Not had since Nov 8'], []],
@@ -229,13 +230,29 @@ describe('undoFailedLine', () => {
   });
 });
 
+describe('foodsLine', () => {
+  it.each<[string[], string[], string | null]>([
+    [[], [], null],
+    [['feta'], [], 'Uses the feta you have.'],
+    [['feta', 'eggs'], [], 'Uses both foods you have.'],
+    [['feta', 'eggs', 'kale'], [], 'Uses all 3 foods you have.'],
+    [['feta', 'eggs'], ['tofu'], 'Uses 2 of the 3 foods you have. Not used: tofu.'],
+    [['feta'], ['tofu', 'kale', 'rice', 'eggs'], 'Uses 1 of the 5 foods you have. Not used: tofu, kale and 2 more.'],
+    [[], ['tofu', 'kale'], 'Nothing here uses your tofu and kale.'],
+  ])('used %j, left %j', (used, left, want) => {
+    const got = foodsLine({ used, left });
+    expect(got).toBe(want);
+    seen(got);
+  });
+});
+
 describe('PLAN_COPY', () => {
   it('holds every sentence exactly', () => {
     expect(PLAN_COPY).toEqual({
-      draftSub: 'A draft. Nothing is saved until you tap Use this week.',
+      draftTitle: 'Your week',
+      notSavedYet: 'Nothing is saved until you say so.',
       restored: 'Picked earlier today.',
-      startOver: 'Start over',
-      newRecipes: 'New recipes',
+      changeAnswers: 'Change answers',
       noNew: 'No new recipe this time. These are all from your own list.',
       finding: 'Finding something new…',
       nothingHead: 'Nothing to plan from yet.',
@@ -247,7 +264,6 @@ describe('PLAN_COPY', () => {
       saveFailed: 'That didn’t save. Try again.',
       nothingToAdd: 'Nothing to add yet.',
       undoFailed: 'We couldn’t undo that. Try again.',
-      busyNight: 'Busy night',
       draftTag: 'Draft',
       alreadyPlanned: 'Already planned',
       nothingToBuy: 'nothing to buy',
@@ -298,7 +314,7 @@ describe('what’s on sale', () => {
       ctx(),
     );
     expect(forIt).toContain('Chicken thighs are on sale this week');
-    expect(forIt.slice(0, 3)).toEqual(['Uses up the zucchini you said won’t last', 'Chicken thighs are on sale this week', 'A regular in your house']);
+    expect(forIt.slice(0, 3)).toEqual(['Uses the zucchini you have', 'Chicken thighs are on sale this week', 'A regular in your house']);
     seen(...forIt);
   });
 });

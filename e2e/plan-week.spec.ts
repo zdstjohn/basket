@@ -5,9 +5,10 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
+import { answerPlan, countRadio, nextButton, onQuestion, planButton } from "./helpers/plan";
 import { audit } from "./helpers/audit";
 import { signInAs, uniqueEmail } from "./helpers/auth";
-import { addFavoriteToDay, addFromSearch, seedDinnerOnDay } from "./helpers/flows-a";
+import { addFavoriteToDay, seedDinnerOnDay } from "./helpers/flows-a";
 import { chooseStore, inviteLink, listTotal, openList } from "./helpers/flows-b";
 import { dollarsToCents } from "./helpers/fred-meyer";
 import { getMyHousehold } from "../lib/db/queries/household";
@@ -21,6 +22,7 @@ import { addDays, dayName } from "../lib/week/format";
 import {
   almondCurry, chickenBake, eggScramble, falafel, PLAN_MEALS, pilaf, ratatouille, soup,
 } from "../lib/fixtures/plan";
+import { holdRealtime } from "./helpers/realtime";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -56,9 +58,7 @@ const underUse = (page: Page) => page.locator("#plan-use-note");
 const added = (page: Page) => page.getByTestId("plan-added");
 const undo = (page: Page) => added(page).getByRole("button", { name: "Undo" });
 const dayRow = (page: Page, day: Day) => page.getByTestId(`day-row-${day}`);
-const newRadio = (page: Page, label: "None" | "1" | "2" | "3") =>
-  page.getByRole("radiogroup", { name: "New recipes" }).getByRole("radio", { name: label, exact: true });
-const newRows = (page: Page) => nights(page).filter({ hasText: "New to you" });
+const newRows = (page: Page) => nights(page).filter({ hasText: /, new recipe/ }).filter({ has: page.getByTestId("plan-name") });
 const finding = (page: Page) => page.getByText("Finding something new…");
 const whySheet = (page: Page) => page.getByRole("dialog", { name: "Why this dinner" });
 
@@ -76,9 +76,15 @@ async function newCountOff(page: Page) {
 /** Plan my week from This week's entry, with the draft on screen and settled (no new recipe still being found). */
 async function openPlan(page: Page) {
   if (!/\/week$/.test(page.url())) await page.goto("/week");
-  await page.getByTestId("plan-week").click();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await startPlan(page);
   await draftReady(page);
+}
+
+/** This week's entry, then the three questions as they stand: the draft is on its way. */
+async function startPlan(page: Page, o: { count?: "None" | "1" | "2" | "3" } = {}) {
+  await page.getByTestId("plan-week").click();
+  await expect(page).toHaveURL(/\/week\/plan/);
+  await answerPlan(page, o);
 }
 
 /** The × back to This week. */
@@ -102,8 +108,14 @@ async function budgetOf(page: Page, target: number, wiggle: number) {
   }
 }
 
+/** From the first question on, past a draft that is still on its way out. */
+async function answerFromFoods(page: Page) {
+  await expect(onQuestion.foods(page)).toBeVisible();
+  await answerPlan(page);
+}
+
 async function draftReady(page: Page) {
-  await expect(page.getByRole("heading", { name: "Plan my week" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
   await expect(finding(page)).toHaveCount(0, { timeout: 15_000 });
 }
@@ -170,19 +182,6 @@ async function partnerOf(owner: Page, browser: Browser): Promise<{ context: Brow
   await page.goto(url);
   await expect(page).toHaveURL(/\/week$/);
   return { context, page, email };
-}
-
-/** Holds back what the server says over realtime while `hold.on` is set, so this phone goes stale on purpose. */
-async function holdRealtime(page: Page): Promise<{ on: boolean }> {
-  const hold = { on: false };
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
-    const server = ws.connectToServer();
-    ws.onMessage((m) => server.send(m));
-    server.onMessage((m) => {
-      if (!hold.on) ws.send(m);
-    });
-  });
-  return hold;
 }
 
 /** A route that waits until released. */
@@ -289,14 +288,13 @@ test("draft and use, then Undo: nothing is written before Use, and Undo takes of
   const { email } = await nineWithSunday(page);
   await expect(page.getByTestId("plan-week")).toBeVisible();
 
-  await page.getByTestId("plan-week").click();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await startPlan(page);
   await draftReady(page);
-  await expect(page.getByRole("heading", { name: "Plan my week" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
   await expect(page.getByTestId("plan-total")).toBeVisible();
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
+  for (const d of DAYS.slice(1)) await expect(nameOn(page, d)).toBeVisible();
   await expect(planned(page, "sun")).toBeVisible();
-  await expect(night(page, "sun")).not.toContainText(", new");
+  await expect(nameOn(page, "sun")).toHaveCount(0);
   // No store and no estimates saved yet: every dinner says so, and the meter says the total is low; never $0.
   await expect(night(page, "mon")).toContainText("Not priced yet");
   await expect(page.getByText(/foods? (aren’t|isn’t) priced yet, so this is a little low\./)).toBeVisible();
@@ -373,7 +371,7 @@ test("two phones, live: a night the other phone plans shows as already planned w
   const { email } = await nineWithSunday(page);
   const partner = await partnerOf(page, browser);
   await openPlan(page);
-  await expect(night(page, "wed")).toContainText(", new");
+  await expect(nameOn(page, "wed")).toBeVisible();
   await addFavoriteToDay(partner.page, { day: "wed", name: soup.name });
   await expect(planned(page, "wed")).toBeVisible({ timeout: 5000 });
   await expect(night(page, "wed")).toContainText(soup.name);
@@ -389,9 +387,9 @@ test("two phones, stale: Use leaves a night the other phone filled", async ({ pa
   await openPlan(page);
   const names = await draftNames(page);
   expect(names.wed).not.toBe(soup.name);
-  hold.on = true;
+  await hold.start();
   await addFavoriteToDay(partner.page, { day: "wed", name: soup.name });
-  await expect(night(page, "wed")).toContainText(", new");
+  await expect(nameOn(page, "wed")).toBeVisible();
 
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 5 dinners.");
@@ -428,7 +426,7 @@ test("an allergy is never drafted, the rest are left open, and a dinner edited t
   const names = await draftNames(page);
   const savedDay = DAYS.find((d) => names[d] === falafel.name || names[d] === pilaf.name)!;
   const edited = names[savedDay] === falafel.name ? falafel : pilaf;
-  hold.on = true;
+  await hold.start();
   const sb = await db(email);
   const { error } = await sb
     .from("meals")
@@ -452,7 +450,7 @@ test("an allergy given and a meal deleted on the other phone mid-draft: those ni
   const falafelDay = dayOf(names, falafel.name);
   const eggDay = dayOf(names, eggScramble.name);
 
-  hold.on = true;
+  await hold.start();
   const sb = await db(email);
   expect((await sb.from("people").update({ allergies: ["chickpeas"] }).eq("name", "Son")).error).toBeNull();
   expect((await sb.from("meals").delete().eq("id", ids[eggScramble.name])).error).toBeNull();
@@ -471,7 +469,7 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   test.slow();
   const calls = watchCalls(page);
   const { email } = await nineWithSunday(page);
-  await page.getByTestId("plan-week").click();
+  await startPlan(page);
   await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
   await draftReady(page);
   await expect(page.getByText(/Almond crusted cod/i)).toHaveCount(0);
@@ -481,7 +479,7 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   // One search, and its body holds only the cuisines, how many, and what to skip; never a word about the family.
   expect(calls.newRecipes).toHaveLength(1);
   const body = JSON.parse(calls.newRecipes[0].postData() ?? "{}") as Record<string, unknown>;
-  expect(Object.keys(body).every((k) => ["cuisines", "want", "exclude"].includes(k))).toBe(true);
+  expect(Object.keys(body).every((k) => ["cuisines", "want", "exclude", "foods"].includes(k))).toBe(true);
   expect(body.want).toBe(1);
   expect(calls.draftsOk).toBeLessThanOrEqual(1);
 
@@ -505,7 +503,7 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   });
   await tapUse(page);
   await expect(page.getByText("That didn’t save. Try again.")).toBeVisible();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await expect(page).toHaveURL(/\/week\/plan/);
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 6 dinners.");
 
@@ -519,23 +517,23 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   expect(calls.spoonacular).toEqual([]);
 });
 
-test("New recipes None: no new row, and with None set before opening no search is sent", async ({ page }) => {
+test("New recipes None: no new row and no search, and the count is remembered", async ({ page }) => {
   const calls = watchCalls(page);
   await nineWithSunday(page);
-  await openPlan(page);
-  await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
-  await newRadio(page, "None").click();
-  await expect(newRadio(page, "None")).toHaveAttribute("aria-checked", "true");
+  await startPlan(page, { count: "None" });
+  await draftReady(page);
   await expect(newRows(page)).toHaveCount(0);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
+  for (const d of DAYS.slice(1)) await expect(nameOn(page, d)).toBeVisible();
 
-  const before = calls.newRecipes.length;
+  // A reload keeps the draft; the questions still say None.
   await page.reload();
   await draftReady(page);
-  await expect(newRadio(page, "None")).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Change answers" }).click();
+  await nextButton(page).click();
+  await nextButton(page).click();
+  await expect(countRadio(page, "None")).toHaveAttribute("aria-checked", "true");
   await page.waitForTimeout(1000);
-  expect(calls.newRecipes.length).toBe(before);
-  await expect(newRows(page)).toHaveCount(0);
+  expect(calls.newRecipes).toHaveLength(0);
 });
 
 for (const status of [402, 429]) {
@@ -546,7 +544,7 @@ for (const status of [402, 429]) {
     await nineWithSunday(page);
     await openPlan(page);
     await expect(page.getByText("No new recipe this time. These are all from your own list.")).toBeVisible();
-    for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
+    for (const d of DAYS.slice(1)) await expect(nameOn(page, d)).toBeVisible();
     await expect(nights(page).filter({ hasText: "Left open" })).toHaveCount(0);
     await expect(newRows(page)).toHaveCount(0);
     await expect(theUseButton(page)).toBeEnabled();
@@ -559,9 +557,9 @@ test("a busy night gets a quick dinner, said as such", async ({ page }) => {
   const { sb, household, week } = await thisWeek(email);
   await setBusyChoice(sb, household.id, week.id, "thu", "week");
   await openPlan(page);
-  await expect(night(page, "thu")).toContainText("busy night");
+  await expect(night(page, "thu")).toContainText("Thursday, quick");
   await expect(nameOn(page, "thu")).toHaveText(new RegExp(`^(${pilaf.name}|Slow cooker three-bean chili)$`));
-  await expect(night(page, "thu")).toContainText(/(25 min|Slow cooker), for a busy night/);
+  await expect(night(page, "thu")).toContainText(/25 min|Slow cooker/);
 });
 
 test("a leftovers night is taken: nothing to buy, and it is not drafted", async ({ page }) => {
@@ -572,7 +570,7 @@ test("a leftovers night is taken: nothing to buy, and it is not drafted", async 
   await openPlan(page);
   await expect(night(page, "tue")).toContainText("Leftovers");
   await expect(night(page, "tue")).toContainText(/ · nothing to buy/);
-  await expect(night(page, "tue")).not.toContainText(", new");
+  await expect(nameOn(page, "tue")).toHaveCount(0);
   await expect(planned(page, "sun")).toBeVisible();
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 5 dinners.");
@@ -640,7 +638,7 @@ test("money with a store: the budget pass swaps Monday once, said in words, and 
     await route.continue().catch(() => undefined);
   });
   await page.goto("/week");
-  await page.getByTestId("plan-week").click();
+  await startPlan(page);
   await expect(nameOn(page, "mon")).toHaveText(chickenBake.name);
   seenBake = true;
   held.open();
@@ -680,7 +678,7 @@ test("money with a store: Try another before prices land means no budget swap", 
     await route.continue().catch(() => undefined);
   });
   await page.goto("/week");
-  await page.getByTestId("plan-week").click();
+  await startPlan(page);
   await expect(nameOn(page, "mon")).toHaveText(chickenBake.name);
   await tryAnother(page, "mon").click();
   await expect(nameOn(page, "mon")).toHaveText(eggScramble.name);
@@ -756,7 +754,7 @@ test("opened offline: a tap never reaches the screen; the offline line shows whe
   await page.getByTestId("plan-week").click();
   await page.waitForTimeout(2000);
   if (browserName === "webkit") await expect(page).toHaveURL(/\/week$/);
-  else expect(page.url()).not.toMatch(/\/week\/plan$/);
+  else expect(page.url()).not.toMatch(/\/week\/plan/);
   await expect(page.getByText("You’re offline. Plan my week needs a connection.")).toHaveCount(0);
 
   // Where the sentence is reached: the page has loaded, then the signal drops before the week comes back.
@@ -770,10 +768,11 @@ test("opened offline: a tap never reaches the screen; the offline line shows whe
   // Back online: the week is read again on its own, or Try again reads it.
   await page.unroute("**/rest/v1/**");
   await context.setOffline(false);
-  await expect(nameOn(page, "mon").or(retry).first()).toBeVisible({ timeout: 10_000 });
+  await expect(nextButton(page).or(retry).first()).toBeVisible({ timeout: 10_000 });
   if (await retry.isVisible()) await retry.click();
+  await answerPlan(page);
   await draftReady(page);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
+  for (const d of DAYS.slice(1)) await expect(nameOn(page, d)).toBeVisible();
 });
 
 test("slow phone: with nine favorites, the first draft row shows within 3 s at 6x CPU throttling", async ({ page, browserName }, testInfo) => {
@@ -784,8 +783,12 @@ test("slow phone: with nine favorites, the first draft row shows within 3 s at 6
   await page.waitForLoadState("networkidle");
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
-  const t0 = Date.now();
   await page.goto("/week/plan", { waitUntil: "commit" });
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
+  await nextButton(page).click();
+  const t0 = Date.now();
+  await planButton(page).click();
   await expect(nameOn(page, "mon")).toBeVisible({ timeout: 10_000 });
   const ms = Date.now() - t0;
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -805,9 +808,7 @@ for (const look of ["light", "dark"] as const) {
     await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
     await expect(page.getByText("Getting Fred Meyer prices…")).toHaveCount(0);
 
-    const radios = await page.getByRole("radiogroup", { name: "New recipes" }).getByRole("radio").all();
-    expect(radios).toHaveLength(4);
-    await expectBig([tryAnother(page, "mon"), ...radios, theUseButton(page)]);
+    await expectBig([tryAnother(page, "mon"), page.getByRole("button", { name: "Change answers" }), theUseButton(page)]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.screenshot({ path: `${shots}/plan-draft-${look}.png`, fullPage: true });
 
@@ -863,7 +864,7 @@ test("the Why sheet: words only, Try another and Leave this night open, and it n
   expect(await rowCount(email)).toBe(1);
 });
 
-test("a restored draft: no write on leave open, new recipes or Start over; an allergy given since drops its dinner; yesterday's draft is gone", async ({ page }) => {
+test("a restored draft: no write on leave open, or new answers; an allergy given since drops its dinner; yesterday's draft is gone", async ({ page }) => {
   test.slow();
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
@@ -874,10 +875,6 @@ test("a restored draft: no write on leave open, new recipes or Start over; an al
   await whyButton(page, "mon").click();
   await whySheet(page).getByRole("button", { name: "Leave this night open" }).click();
   await expect(night(page, "mon")).toContainText("Left open");
-  await newRadio(page, "1").click();
-  await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
-  await newRadio(page, "None").click();
-  await expect(newRows(page)).toHaveCount(0);
   expect(await rowCount(email)).toBe(1);
 
   await closePlan(page);
@@ -886,8 +883,11 @@ test("a restored draft: no write on leave open, new recipes or Start over; an al
   await openPlan(page);
   await expect(page.getByText("Picked earlier today.")).toBeVisible();
   await expect(page.getByText(falafel.name)).toHaveCount(0);
-  await page.getByRole("button", { name: "Start over" }).click();
-  await expect(night(page, "mon")).toContainText(", new");
+  // New answers make a new draft: Monday, left open in the old one, has a dinner again.
+  await page.getByRole("button", { name: "Change answers" }).click();
+  await answerFromFoods(page);
+  await expect(page.getByText("Picked earlier today.")).toHaveCount(0);
+  await expect(nameOn(page, "mon")).toBeVisible();
   await expect(page.getByText(falafel.name)).toHaveCount(0);
   expect(await rowCount(email)).toBe(1);
 
@@ -922,7 +922,7 @@ test("a lost answer: the retry adds nothing twice, says the nights already had t
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
   await openPlan(page);
-  hold.on = true;
+  await hold.start();
   let lost = false;
   await page.route("**/rest/v1/week_meals*", async (route) => {
     if (!lost && route.request().method() === "POST") {
@@ -980,7 +980,7 @@ test("a new recipe that does not save: the others go in and are said, the night 
   await tapUse(page);
   await expect(page.getByTestId("plan-added-so-far")).toContainText("Added 5 dinners.");
   await expect(page.getByText(`${dayName(newDay)} didn’t save. Try again.`)).toBeVisible();
-  await expect(page).toHaveURL(/\/week\/plan$/);
+  await expect(page).toHaveURL(/\/week\/plan/);
   await expect.poll(() => rowCount(email)).toBe(6);
   for (const d of DAYS.slice(1).filter((x) => x !== newDay)) await expect(planned(page, d)).toBeVisible();
   await expect(underUse(page)).toHaveText("Adds 1 dinner. You can change it after.");
@@ -1033,7 +1033,7 @@ test("a failed save with only skipped nights: they show as planned, and the use 
   const savedDay = DAYS.find((d) => d !== newDay && (names[d] === falafel.name || names[d] === pilaf.name))!;
   expect(savedDay).toBeTruthy();
 
-  hold.on = true;
+  await hold.start();
   const { sb, week } = await thisWeek(email);
   const other = names[savedDay] === falafel.name ? ids[pilaf.name] : ids[falafel.name];
   await setWeekMeal(sb, week.id, savedDay, "dinner", other);
@@ -1045,7 +1045,7 @@ test("a failed save with only skipped nights: they show as planned, and the use 
   await tapUse(page);
   await expect(page.getByText("That didn’t save. Try again.")).toBeVisible();
   await expect(planned(page, savedDay)).toBeVisible();
-  await expect(night(page, newDay)).toContainText(", new");
+  await expect(nameOn(page, newDay)).toBeVisible();
   await expect(underUse(page)).toHaveText("Adds 1 dinner. You can change it after.");
   expect(await rowCount(email)).toBe(6);
 });
@@ -1060,7 +1060,7 @@ test("same dinner on another night, and on the same night: Use leaves them, and 
   const curryDay = dayOf(names, almondCurry.name);
   const otherDay = DAYS.slice(1).find((d) => d !== eggDay && d !== curryDay)!;
 
-  hold.on = true;
+  await hold.start();
   const { sb, week } = await thisWeek(email);
   await setWeekMeal(sb, week.id, curryDay, "dinner", ids[almondCurry.name]); // the same dinner on its own night
   await setWeekMeal(sb, week.id, otherDay, "dinner", ids[eggScramble.name]); // a drafted dinner on another night
@@ -1126,7 +1126,7 @@ test("past midnight with the draft open: Use writes nothing for the night gone b
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto("/week");
   await openPlan(page);
-  await expect(night(page, "sun")).toContainText(", new");
+  await expect(nameOn(page, "sun")).toBeVisible();
   await page.clock.setFixedTime(noonOn("mon"));
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 6 dinners.");
@@ -1185,7 +1185,7 @@ test("planned on a Thursday: the nights gone by are never drafted or written, an
   for (const d of ["sun", "mon", "tue", "wed"] as Day[]) {
     await expect(night(page, d)).toHaveCount(0);
   }
-  for (const d of ["thu", "fri", "sat"] as Day[]) await expect(night(page, d)).toContainText(", new");
+  for (const d of ["thu", "fri", "sat"] as Day[]) await expect(nameOn(page, d)).toBeVisible();
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 3 dinners.");
   expect(await rowDays(email)).toEqual(["thu", "fri", "sat"]);
@@ -1233,7 +1233,7 @@ test("finding something new: Use waits, after 12 s the saved picks stand, and th
     await held.opened;
     await route.continue().catch(() => undefined);
   });
-  await page.getByTestId("plan-week").click();
+  await startPlan(page);
   await expect(finding(page).first()).toBeVisible();
   await expect(theUseButton(page)).toBeDisabled();
   await expect(underUse(page)).toHaveText("Finding something new…");
@@ -1256,7 +1256,6 @@ test("finding something new: Use waits, after 12 s the saved picks stand, and th
 test("sign out removes the draft and the new-recipes count from this phone", async ({ page }) => {
   await nineWithSunday(page);
   await openPlan(page);
-  await newRadio(page, "None").click();
   const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("plan:") || k.startsWith("basket:plan-")));
   await expect.poll(keys).toHaveLength(2);
   await openHousehold(page);
@@ -1275,39 +1274,12 @@ test("a list that fails to load with nothing saved shows the error with Try agai
     for (const k of Object.keys(localStorage)) if (!k.startsWith("sb-") && k !== "basket:plan-new-count") localStorage.removeItem(k);
   });
   await page.goto("/week/plan");
+  await answerPlan(page); // the questions need no list; the draft does
   await expect(page.getByText("Couldn’t load this week.")).toBeVisible({ timeout: 15_000 });
   await page.unroute("**/rest/v1/staples*");
   await page.getByRole("button", { name: "Try again" }).click();
   await draftReady(page);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
-});
-
-test("Start over while finding: the old answer is dropped and drafts nothing", async ({ page }) => {
-  await newCountOff(page);
-  await nineWithSunday(page);
-  const calls = watchCalls(page);
-  await openPlan(page);
-  await closePlan(page);
-  await openPlan(page); // a restored draft offers Start over
-
-  const first = gate();
-  let n = 0;
-  await page.route("**/api/plan/new-recipes", async (route) => {
-    n++;
-    if (n === 1) await first.opened;
-    await route.continue().catch(() => undefined);
-  });
-  await newRadio(page, "1").click();
-  await expect(finding(page).first()).toBeVisible();
-  await expect.poll(() => calls.newRecipes.length).toBe(1);
-  await page.clock.setFixedTime(noonOn("sun", 61_000)); // past the one-minute gap between asks
-  await page.getByRole("button", { name: "Start over" }).click();
-  first.open();
-  await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
-  await expect.poll(() => calls.newRecipes.length).toBe(2);
-  await page.waitForTimeout(1000);
-  // Only the second ask was drafted.
-  expect(calls.drafts).toBe(1);
+  for (const d of DAYS.slice(1)) await expect(nameOn(page, d)).toBeVisible();
 });
 
 test("a realtime reload while finding: the night planned elsewhere shows, and the new recipe still lands", async ({ page }) => {
@@ -1317,7 +1289,7 @@ test("a realtime reload while finding: the night planned elsewhere shows, and th
     await held.opened;
     await route.continue().catch(() => undefined);
   });
-  await page.getByTestId("plan-week").click();
+  await startPlan(page);
   await expect(finding(page).first()).toBeVisible();
   const { sb, week } = await thisWeek(email);
   await setWeekMeal(sb, week.id, "sat", "dinner", ids[soup.name]);
@@ -1343,114 +1315,195 @@ test("a failed price lookup: asked once, the draft still stands, and Use works",
   await expect(page.getByText("Getting Fred Meyer prices…")).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(1500);
   expect(calls.kroger).toBe(1);
-  await expect(nights(page).filter({ hasText: ", new" }).first()).toBeVisible();
+  await expect(page.getByTestId("plan-name").first()).toBeVisible();
   await tapUseAndLand(page);
   await expect(added(page)).toContainText(/Added \d dinners?\./);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// A new recipe traded away by the budget pass. The AI fake reads every new recipe as chicken tacos, so its foods are
-// priced once a tacos dinner has been on the list (no store: estimates). With three cheap favourites, two open nights
-// and a $5 budget, Start over (prices known) places the new recipe and then trades it for a cheaper favourite.
+// The three questions
 
-const cheap = (id: string, name: string, onions: number, tortillas: number): Meal => ({
-  id, name, baseServings: 4, vegSwap: null, everyoneVegetarian: false, isFavorite: true,
-  ingredients: [
-    { canonical: "yellow onion", amount: onions, unit: "each", role: "produce" },
-    { canonical: "corn tortillas", amount: tortillas, unit: "each", role: "bakery" },
-  ],
-});
+const foodBox = (page: Page) => page.getByRole("textbox", { name: "Add foods" });
+const chips = (page: Page) => page.getByRole("list", { name: "What you have" }).getByRole("listitem");
+const askNight = (page: Page, day: Day, label: "Cook" | "Quick" | "Off") =>
+  page.getByRole("radiogroup", { name: dayName(day) }).getByRole("radio", { name: label });
 
-async function tradeSetup(page: Page, count: 1 | 2) {
-  const email = await createHousehold(page, "plan-trade");
-  await addFromSearch(page, { day: "sun", query: "tacos", pick: "Chicken tacos · Allrecipes" });
-  await listPriced(page);
-  const { sb, week } = await thisWeek(email);
-  await setWeekMeal(sb, week.id, "sun", "dinner", null);
-  await seedFavorites(email, [cheap("a", "Onion bake", 2, 2), cheap("b", "Onion quesadillas", 1, 4), cheap("c", "Tortilla soup", 1, 3)].map((meal) => ({ meal })));
-  for (const d of ["tue", "wed", "thu", "fri", "sat"] as Day[]) await seedDinnerOnDay(email, d, { name: `Planned by hand ${d}` });
-  await budgetOf(page, 5, 0);
-  await page.goto("/week");
-  await page.evaluate((n) => localStorage.setItem("basket:plan-new-count", String(n)), count);
-  return email;
-}
-
-/**
- * Opens the draft with the new-recipe search held until the first prices have landed (no store: at once), so the one
- * budget pass (P4) runs on the saved picks before the new recipes arrive, on every browser.
- */
-async function openTradeDraft(page: Page, count: 1 | 2) {
-  const held = gate();
-  await page.route("**/api/plan/new-recipes", async (route) => {
-    await held.opened;
-    await route.continue().catch(() => undefined);
-  });
+test("the questions: foods, nights and the kind of week shape the draft, and what is there stays off the list", async ({ page }) => {
+  test.slow();
+  await newCountOff(page);
+  const { email } = await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
-  await expect(page.getByTestId("plan-total")).toBeVisible();
-  await expect(finding(page).first()).toBeVisible();
-  await page.waitForTimeout(1000);
-  held.open();
-  await expect(newRows(page)).toHaveCount(count, { timeout: 10_000 });
-  await draftReady(page);
-  await page.unroute("**/api/plan/new-recipes");
-}
+  await expect(onQuestion.foods(page)).toBeVisible();
+  await expect(page.getByText("Question 1 of 3")).toBeVisible();
 
-/** Close and come back (a restored draft offers Start over), then Start over with prices known. */
-async function startOverAfterPrices(page: Page) {
-  await closePlan(page);
+  // Several at once; the last ones, typed and not added, go in with Next.
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await foodBox(page).fill("kidney beans, quinoa and eggs");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(chips(page)).toHaveCount(3);
+  await expect(foodBox(page)).toHaveValue("");
+  await expect(page.getByText(/^\d of your dinners use these$/)).toBeVisible();
+  await foodBox(page).fill("dragonfruit");
+  await nextButton(page).click();
+
+  await expect(onQuestion.nights(page)).toBeVisible();
+  await expect(page.getByTestId("plan-ask-sun")).toHaveCount(0);
+  await expect(page.getByText(/^Sunday already has a dinner\./)).toBeVisible();
+  for (const d of DAYS.slice(1)) await expect(askNight(page, d, "Cook")).toHaveAttribute("aria-checked", "true");
+  await askNight(page, "tue", "Quick").click();
+  await askNight(page, "fri", "Off").click();
+  await nextButton(page).click();
+
+  await expect(onQuestion.week(page)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "As little as possible" })).toBeChecked();
+  await expect(page.getByText("5 dinners, around the 4 foods you have")).toBeVisible();
+  await planButton(page).click();
+
+  await draftReady(page);
+  await expect(page.getByText("Uses 3 of the 4 foods you have. Not used: dragonfruit.")).toBeVisible();
+  await expect(night(page, "tue")).toContainText("Tuesday, quick");
+  await expect(night(page, "fri")).toContainText("Left open · You left this night open.");
+  await expect(nights(page).filter({ hasText: /Uses your/ }).first()).toBeVisible();
+  expect(await rowCount(email)).toBe(1);
+
+  await tapUseAndLand(page);
+  await expect(added(page)).toContainText("Added 5 dinners.");
+  expect(await rowDays(email)).not.toContain("fri");
+  // The busy nights the household saved are not touched by an answer.
+  const { sb, week } = await thisWeek(email);
+  const { data } = await sb.from("week_use_up").select("food").eq("week_id", week.id);
+  expect((data ?? []).map((r) => r.food).sort()).toEqual(["dragonfruit", "eggs", "kidney beans", "quinoa"]);
+});
+
+test("the phone's back goes one question back, answers kept; every night off cannot be planned", async ({ page }) => {
+  await newCountOff(page);
+  await nineWithSunday(page);
+  await page.getByTestId("plan-week").click();
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
+  await expect(onQuestion.nights(page)).toBeVisible();
+  await askNight(page, "wed", "Off").click();
+  await nextButton(page).click();
+  await expect(onQuestion.week(page)).toBeVisible();
+  await expect(page.getByText("5 dinners", { exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expect(onQuestion.nights(page)).toBeVisible();
+  await expect(askNight(page, "wed", "Off")).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(onQuestion.foods(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/week$/);
+
+  await page.getByTestId("plan-week").click();
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
+  for (const d of DAYS.slice(1)) await askNight(page, d, "Off").click();
+  await expect(page.getByText("Every night is off. Pick one to cook.")).toBeVisible();
+  await expect(nextButton(page)).toBeDisabled();
+  await askNight(page, "sat", "Cook").click();
+  await expect(nextButton(page)).toBeEnabled();
+});
+
+test("Change answers: the answers are as given, back keeps the draft, and new ones make a new draft", async ({ page }) => {
+  await newCountOff(page);
+  await nineWithSunday(page);
   await openPlan(page);
-  await expect(page.getByText("Picked earlier today.")).toBeVisible();
-  await page.getByRole("button", { name: "Start over" }).click();
-  await expect(newRows(page)).toHaveCount(0);
+  await tryAnother(page, "mon").click();
+  const swapped = await draftNames(page);
+  await page.getByRole("button", { name: "Change answers" }).click();
+  await expect(onQuestion.foods(page)).toBeVisible();
+  await page.goBack();
+  await draftReady(page);
+  expect(await draftNames(page)).toEqual(swapped);
+
+  await page.getByRole("button", { name: "Change answers" }).click();
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
+  await askNight(page, "mon", "Off").click();
+  await nextButton(page).click();
+  await planButton(page).click();
+  await draftReady(page);
+  await expect(night(page, "mon")).toContainText("Left open");
+  await expect(underUse(page)).toHaveText("Adds 5 dinners. You can change any of them after.");
+});
+
+test("a food that does not save stays typed and is said, and Next waits for it", async ({ page }) => {
+  await nineWithSunday(page);
+  await page.getByTestId("plan-week").click();
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await page.route("**/rest/v1/week_use_up*", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) })
+      : route.fallback(),
+  );
+  await foodBox(page).fill("eggs, feta");
+  await nextButton(page).click();
+  await expect(page.getByText("That didn’t save. Try again.")).toBeVisible();
+  await expect(foodBox(page)).toHaveValue("eggs, feta");
+  await expect(onQuestion.foods(page)).toBeVisible();
+});
+
+for (const look of ["light", "dark"] as const) {
+  test(`the questions at 360 px (${look}): big enough controls, nothing sideways, screenshots`, async ({ page }, testInfo) => {
+    test.slow();
+    await newCountOff(page);
+    const shots = `e2e/screenshots/${testInfo.project.name}`;
+    await setLook(page, look);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 360, height: 780 });
+    await nineWithSunday(page);
+    await page.getByTestId("plan-week").click();
+    await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+    await foodBox(page).fill("kidney beans, quinoa, eggs");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(chips(page)).toHaveCount(3);
+    const check = async (name: string) => {
+      await settled(page);
+      expect((await audit(page)).map((p) => `${name} ${p.what}: ${p.detail}`)).toEqual([]);
+      await page.screenshot({ path: `${shots}/plan-ask-${name}-${look}.png`, fullPage: true });
+    };
+    await check("foods");
+    await nextButton(page).click();
+    await expect(onQuestion.nights(page)).toBeVisible();
+    await check("nights");
+    await nextButton(page).click();
+    await expect(onQuestion.week(page)).toBeVisible();
+    await check("week");
+  });
 }
 
-test("a budget trade: lower then raise asks for nothing, Start over trades the new recipes away with no ask and no line, and a raise skips them", async ({ page }) => {
-  test.slow();
-  const calls = watchCalls(page);
-  await tradeSetup(page, 2);
-  await openTradeDraft(page, 2);
-  const found = (await Promise.all((await newRows(page).all()).map((r) => r.getByTestId("plan-name").innerText()))).sort();
-  expect(calls.newRecipes).toHaveLength(1);
-
-  // Lower to 1, raise to 2: both recipes are still held, so nothing is asked.
-  await newRadio(page, "1").click();
-  await expect(newRows(page)).toHaveCount(1);
-  await newRadio(page, "2").click();
-  await expect(newRows(page)).toHaveCount(2);
-  await page.waitForTimeout(1000);
-  expect(calls.newRecipes).toHaveLength(1);
-
-  // Start over with prices known: the new recipes go for cheaper favourites. No ask of its own, and no "No new recipe" line.
-  await startOverAfterPrices(page);
-  await page.waitForTimeout(1500);
-  expect(calls.newRecipes).toHaveLength(1);
-  await expect(page.getByText("No new recipe this time. These are all from your own list.")).toHaveCount(0);
-  await expect(finding(page)).toHaveCount(0);
-
-  // A raise asks once, skipping the recipes traded away; whatever comes back is a different recipe, or the plain line.
-  await newRadio(page, "3").click();
-  await expect.poll(() => calls.newRecipes.length).toBe(2);
-  const body = JSON.parse(calls.newRecipes[1].postData() ?? "{}") as { exclude?: string[] };
-  expect(body.exclude?.length ?? 0).toBeGreaterThanOrEqual(1);
-  await draftReady(page);
-  const now = await Promise.all((await newRows(page).all()).map((r) => r.getByTestId("plan-name").innerText()));
-  const line = await page.getByText("No new recipe this time. These are all from your own list.").count();
-  expect(now.length > 0 || line === 1).toBe(true);
-  for (const name of now) expect(found).not.toContain(name);
-});
-
-test("a budget trade, then a raise that finds nothing: No new recipe this time", async ({ page }) => {
-  test.slow();
-  const calls = watchCalls(page);
-  await tradeSetup(page, 1);
-  await openTradeDraft(page, 1);
-  await startOverAfterPrices(page);
-  await expect(page.getByText("No new recipe this time. These are all from your own list.")).toHaveCount(0);
-  await page.route("**/api/plan/new-recipes", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ options: [] }) }),
-  );
-  await newRadio(page, "2").click();
-  await expect.poll(() => calls.newRecipes.length).toBe(2);
-  await expect(page.getByText("No new recipe this time. These are all from your own list.")).toBeVisible();
-  await expect(newRows(page)).toHaveCount(0);
-});
+for (const [device, width, height] of [["laptop", 1280, 800], ["iPad", 820, 1180]] as const) {
+  test(`the questions and the draft on ${device === "iPad" ? "an iPad" : "a laptop"}: nothing sideways, and the photo page where there is room`, async ({ page }) => {
+    test.slow();
+    await newCountOff(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height });
+    const { email } = await nineWithSunday(page);
+    const { error } = await (await db(email)).from("meals").update({ photo_url: "https://images.example.test/dinner.jpg" }).neq("name", "");
+    expect(error).toBeNull();
+    await page.goto("/week");
+    const pane = page.locator("[data-split] img");
+    const check = async (name: string, split: boolean) => {
+      await settled(page);
+      await expect(pane).toBeVisible({ visible: split });
+      expect((await audit(page)).map((p) => `${name} ${p.what}: ${p.detail}`)).toEqual([]);
+    };
+    await page.getByTestId("plan-week").click();
+    await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+    await foodBox(page).fill("kidney beans, quinoa, eggs");
+    await foodBox(page).press("Enter");
+    await expect(chips(page)).toHaveCount(3);
+    await expect(page.getByRole("list", { name: /of your dinners use these/ }).locator("img").first()).toBeVisible();
+    await check("foods", device === "laptop");
+    await nextButton(page).click();
+    await expect(onQuestion.nights(page)).toBeVisible();
+    await check("nights", device === "laptop");
+    await nextButton(page).click();
+    await expect(onQuestion.week(page)).toBeVisible();
+    await check("week", device === "laptop");
+    await planButton(page).click();
+    await draftReady(page);
+    await check("draft", false);
+  });
+}

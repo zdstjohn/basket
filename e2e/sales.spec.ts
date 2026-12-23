@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { answerPlan } from "./helpers/plan";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
@@ -222,6 +223,7 @@ test("Plan my week favours a dinner that uses what is on sale, and says so", asy
   await pinToday(page, "sun");
   await setup(page, request, "sales-plan", FAMILY, [falafel]);
   await page.goto("/week/plan");
+  await answerPlan(page);
   const night = page.locator('[data-testid^="plan-night-"]').filter({ hasText: "Chicken sausage jambalaya" });
   await expect(night).toHaveCount(1);
   await expect(night).toContainText(/are on sale/);

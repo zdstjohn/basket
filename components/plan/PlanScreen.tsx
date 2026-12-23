@@ -12,19 +12,18 @@ import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
 import {
-  budgetSwapLine, draftLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+  budgetSwapLine, foodsLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
 } from "@/lib/domain/plan-words";
 import { householdServings } from "@/lib/domain/portions";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
 import { dinnerDate, type Day } from "@/lib/domain/weeks";
-import { barBottom, screenEnd } from "@/lib/ui";
+import { barBottom, screenEnd, textAction } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { noNewLine } from "@/lib/plan/session";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
-import { NewRecipesControl } from "./NewRecipesControl";
 import { PlanNight, type PlanNightProps } from "./PlanNight";
-import { usePlanDraft, type PlanMeal } from "./usePlanDraft";
+import { usePlanDraft, type Asked, type PlanMeal } from "./usePlanDraft";
 import { WhySheet } from "./WhySheet";
 
 type Plan = ReturnType<typeof usePlanDraft>;
@@ -101,6 +100,7 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     busy,
     name: pm.meal.name,
     photo: pm.photo,
+    isNew: night.isNew,
     reason: reasonLine(night.points, wordsCtx(plan, day, night, pm)),
     note: [unusual(dayNote(pm.meal, people, null, pm.sourceUrl)), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
@@ -117,9 +117,19 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
 /** "with these two": the total counts the drafted dinners, which are not on the week yet. */
 const withThese = (n: number): string => ` with ${n === 1 ? "this one" : `these ${["two", "three", "four", "five", "six", "seven"][n - 2] ?? n}`}`;
 
-/** Plan my week: a draft of the open nights, nothing saved until "Use this week". */
-export function PlanScreen({ household }: { household: Household }) {
-  const plan = usePlanDraft(household);
+/** Your week: a draft of the open nights, nothing saved until "Use this week". */
+export function PlanScreen({
+  household,
+  asked,
+  onChangeAnswers,
+}: {
+  household: Household;
+  /** The answers just given; null for a draft kept from earlier today. */
+  asked: Asked | null;
+  /** Back to the questions; null when there is no night to ask about. */
+  onChangeAnswers: (() => void) | null;
+}) {
+  const plan = usePlanDraft(household, asked);
   const { cartChains } = useStoreSetup();
   const { state, session, cost } = plan;
   const drafted = session ? session.nights.filter((n) => n.kind === "draft").length : 0;
@@ -131,6 +141,8 @@ export function PlanScreen({ household }: { household: Household }) {
   // After a try that failed: what went in (above the bar) and the error (in it). R1, R4.
   const { summary: partial, error: saveLine } = plan.saveNotice;
   const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : drafted === 0 ? PLAN_COPY.nothingToAdd : null;
+  // Said once the draft has settled: a food can look unused while its new recipe is still being found.
+  const uses = drafted > 0 && session?.newState !== "finding" ? foodsLine(plan.foodUse) : null;
   // The nights this is about come first; what is already on the week follows, and a night gone by with nothing is left out.
   const nights = plan.days.map((d) => nightProps(plan, d, setWhyDay));
   const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
@@ -139,19 +151,22 @@ export function PlanScreen({ household }: { household: Household }) {
   return (
     <div className="flex flex-1 flex-col">
       <ScreenHeader
-        title="Plan my week"
+        title={PLAN_COPY.draftTitle}
         back={{ href: "/week", label: "Close", icon: "close" }}
         below={
           state === "ready" || state === "loading" ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-small text-ink-soft">{state === "ready" && drafted > 0 ? draftLine(drafted) : PLAN_COPY.draftSub}</p>
-              {session?.restored && (
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-small text-ink-soft">{PLAN_COPY.restored}</p>
-                  <Button variant="ghost" onClick={plan.startOver}>
-                    {PLAN_COPY.startOver}
-                  </Button>
-                </div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 pt-1">
+                {uses && <p className="text-small font-semibold text-ink">{uses}</p>}
+                <p className="text-small text-ink-soft">
+                  {session?.restored && `${PLAN_COPY.restored} `}
+                  {PLAN_COPY.notSavedYet}
+                </p>
+              </div>
+              {onChangeAnswers && (
+                <button type="button" onClick={onChangeAnswers} className={`${textAction} -mt-1 shrink-0`}>
+                  {PLAN_COPY.changeAnswers}
+                </button>
               )}
             </div>
           ) : undefined
@@ -190,16 +205,15 @@ export function PlanScreen({ household }: { household: Household }) {
         {state === "ready" && session && (
           <>
             {newNights.length > 0 && (
-              <ol aria-label="New dinners" className="divide-y divide-line border-b border-line">
+              <ol aria-label="New dinners" className="wide:grid wide:grid-cols-2 wide:gap-x-12">
                 {newNights.map((n) => (
                   <PlanNight key={n.day} {...n} />
                 ))}
               </ol>
             )}
 
-            <NewRecipesControl count={session.newCount} none={noNewLine(session)} onChange={plan.setNewCount} />
-
             <div className="flex flex-col gap-1">
+              {noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
               {meterNote({ drafted: 0, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}
@@ -215,7 +229,7 @@ export function PlanScreen({ household }: { household: Household }) {
                 <h2 id="plan-already" className="font-display text-title text-ink">
                   {PLAN_COPY.alreadyPlanned}
                 </h2>
-                <ol className="divide-y divide-line border-b border-line">
+                <ol className="wide:grid wide:grid-cols-2 wide:gap-x-12">
                   {planned.map((n) => (
                     <PlanNight key={n.day} {...n} />
                   ))}

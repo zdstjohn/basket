@@ -31,8 +31,9 @@ for (const variant of VARIANTS) {
     page,
     context,
   }, testInfo) => {
-    // One test audits every screen in turn: 18-24 s in Chromium and 29-31 s on iphone-17, on every runner.
-    test.slow();
+    // One test audits every screen in turn. On iphone-17 a phone size takes about 50 s, an iPad 80 s and a laptop 90 s or
+    // more (GitHub's runners draw the big photos in software), so the limit leaves room for a slow runner.
+    test.setTimeout(180_000);
     const shots = `e2e/screenshots/${testInfo.project.name}`;
     const tag = variant.name.replace(/[^a-z0-9]+/gi, "-");
     if ("viewport" in variant) await page.setViewportSize(variant.viewport);

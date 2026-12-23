@@ -33,7 +33,7 @@ export interface Session {
 }
 
 export type SessionEvent =
-  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number }
+  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number; /** Nights answered "Off". */ off?: Day[] }
   | { type: 'reloaded'; base: PlanBase }
   | { type: 'pricesLanded'; base: PlanBase }
   | { type: 'newAsked'; base: PlanBase; epoch: number; now: number }
@@ -175,7 +175,7 @@ function loaded(e: Extract<SessionEvent, { type: 'loaded' }>): Session {
     epoch: 0,
     nights: [],
     rejected: st?.rejected ?? {},
-    leftOpen: st?.leftOpen ?? [],
+    leftOpen: st?.leftOpen ?? e.off ?? [],
     touched: st?.touched ?? [],
     fresh: st?.fresh ?? [],
     newCount: e.newCount,

@@ -15,6 +15,7 @@ import { getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/w
 import { dinnerDate, weekStartFor, type Day } from "../lib/domain/weeks";
 import type { Meal } from "../lib/domain/types";
 import { jambalaya, pilaf, ratatouille } from "../lib/fixtures/plan";
+import { holdRealtime } from "./helpers/realtime";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -183,19 +184,6 @@ async function partnerOf(owner: Page, browser: Browser): Promise<{ context: Brow
   await page.goto(url);
   await expect(page).toHaveURL(/\/week$/);
   return { context, page, email };
-}
-
-/** Holds back what the server says over realtime while `hold.on` is set, so this phone goes stale on purpose. */
-async function holdRealtime(page: Page): Promise<{ on: boolean }> {
-  const hold = { on: false };
-  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
-    const server = ws.connectToServer();
-    ws.onMessage((m) => server.send(m));
-    server.onMessage((m) => {
-      if (!hold.on) ws.send(m);
-    });
-  });
-  return hold;
 }
 
 const withAllergy = (name: string, age: number, allergies: string[]): PersonInput[] =>
@@ -489,7 +477,7 @@ test("allergies: an allergen dinner is listed with its flag, and + asks before a
 
   // A stale phone: the other phone gives Son an allergy this one never hears of. The jambalaya's tile shows no flag,
   // but + reads the people fresh and warns, naming Son, and Monday stays empty.
-  hold.on = true;
+  await hold.start();
   const sb = await db(email);
   expect((await sb.from("people").update({ allergies: ["chicken thighs"] }).eq("name", "Son")).error).toBeNull();
   await expect(dinner(page, "Chicken sausage jambalaya").getByTestId("result-flag")).toHaveCount(0);
@@ -514,7 +502,7 @@ test("allergies: an allergen dinner is listed with its flag, and + asks before a
   expect(await dinnerDays(email)).toEqual(["sun", "mon"]);
   expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
 
-  hold.on = false;
+  hold.stop();
   await page.goto("/week");
   await expect(dayRow(page, "sun")).toContainText("Ratatouille with brie");
   await expect(dayRow(page, "sun")).toContainText("Daughter (4)");
@@ -572,7 +560,7 @@ test("offline: nothing on Use it up can be changed, and it says so", async ({ pa
 // ---------------------------------------------------------------------------------------------------------------
 // The reviews' cases beyond the brief (progress.md)
 
-test("staples, pantry and frozen rows are never covered: milk for the week stays on the list", async ({ page }) => {
+test("a staple and a frozen food also sold fresh are never covered; a pantry food named word for word is", async ({ page }) => {
   const email = await createHousehold(page, "useup-staples");
   const bake: Meal = {
     id: "useup-bake", name: "Green bake", baseServings: 4, vegSwap: null, everyoneVegetarian: false, isFavorite: true,
@@ -592,7 +580,9 @@ test("staples, pantry and frozen rows are never covered: milk for the week stays
   await openList(page);
   await openSkipped(page);
   await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
-  for (const name of ["Milk", "Olive oil", "Spinach"]) {
+  // "Olive oil" can only be the bottle in the cupboard; "spinach" is most likely the fresh kind, so the bag is still bought.
+  await expect(skippedRow(page, "Olive oil")).toContainText("· using it up");
+  for (const name of ["Milk", "Spinach"]) {
     await expect(listRow(page, name)).toBeVisible();
     await expect(skippedRow(page, name)).toHaveCount(0);
     await expect(listRow(page, name)).not.toContainText("using it up");

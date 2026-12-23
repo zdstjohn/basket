@@ -20,14 +20,15 @@ import { urlKey, type Fixed, type PlanBase } from "@/lib/domain/plan";
 import type { Meal, MealFacts, Person } from "@/lib/domain/types";
 import type { Cuisine } from "@/lib/domain/variety";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
-import { daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
+import { daysOfWeek, todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
 import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
 import { safewayCounted } from "@/lib/list/prices";
 import { singleFlight } from "@/lib/list/single-flight";
 import { costFn, foodsToPrice } from "@/lib/plan/cost";
 import { changedWeek, markAdded, mergeAdded, saveNotice, stillToAdd, type AddedSoFar } from "@/lib/plan/added";
-import { clearStored, loadStored, readNewCount, saveStored, writeNewCount } from "@/lib/plan/draft-store";
+import { foodsToFind, foodsUsed, offNights, withAnswers, type PlanAnswers } from "@/lib/plan/answers";
+import { clearStored, loadStored, readNewCount, saveStored } from "@/lib/plan/draft-store";
 import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
 import { SALES_WAIT_MS, salesSettled } from "@/lib/plan/sales-wait";
 import { planSaleFoods } from "@/lib/sales/dinners";
@@ -102,7 +103,10 @@ const unlimited = (base: PlanBase): PlanBase => ({
   budget: { targetCents: Number.MAX_SAFE_INTEGER, cushionCents: 0 },
 });
 
-export function usePlanDraft(household: Household) {
+/** What the questions were just answered with; null for a draft kept from earlier today. */
+export interface Asked { answers: PlanAnswers; foods: string[] }
+
+export function usePlanDraft(household: Household, asked: Asked | null) {
   const { sb, data, error, changes, reload } = useWeekData(household);
   const list = useWeekList(household, data?.week.id ?? null);
   const offline = useOffline();
@@ -113,6 +117,11 @@ export function usePlanDraft(household: Household) {
   const days = useMemo(() => daysOfWeek(household.week_start as Day), [household.week_start]);
   const today = todayIn(household.time_zone);
   const busy = useMemo(() => (data ? busyDays(data.busy.every, data.busy.thisWeek) : []), [data]);
+  // The draft kept on this phone, read once: this screen only ever mounts on the phone (PlanFlow waits for it).
+  const [stored] = useState(() =>
+    loadStored(household.id, weekStartFor(new Date(), household.week_start as Day, household.time_zone), todayIn(household.time_zone)),
+  );
+  const answers = stored?.answers ?? asked?.answers ?? null;
 
   // ---------------------------------------------------------------------------------------------------------------
   // The pool: saved meals that could be planned, with verdicts, dinner dates and photos. A failed or empty read
@@ -180,10 +189,17 @@ export function usePlanDraft(household: Household) {
     );
   }
 
+  // The foods at home. The ones just given stand until the list has read them back, so the first draft never misses one.
+  const listFoods = raw?.useUp;
+  const askedFoods = asked?.foods;
+  const [foodsRead, setFoodsRead] = useState(false);
+  if (!foodsRead && listFoods && (askedFoods ?? []).every((f) => listFoods.includes(f))) setFoodsRead(true);
+  const foods = useMemo(() => (foodsRead ? listFoods : (askedFoods ?? listFoods)) ?? [], [foodsRead, listFoods, askedFoods]);
+
   // The scorer's base, always from the latest data.
   const base = useMemo<PlanBase | null>(() => {
     if (!data || !pool || !cost) return null;
-    return planBase({
+    const plain = planBase({
       days,
       weekStart: data.week.week_start,
       today,
@@ -197,10 +213,11 @@ export function usePlanDraft(household: Household) {
       busy,
       budget: { targetCents: household.budget_cents, cushionCents: household.cushion_cents },
       cost,
-      useUp: raw?.useUp ?? [],
+      useUp: foods,
       saleFoods: saleFoods ?? [],
     });
-  }, [data, pool, cost, raw, saleFoods, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
+    return answers ? withAnswers(plain, answers) : plain;
+  }, [data, pool, cost, foods, answers, saleFoods, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
 
   const empty = pool !== null && !plannable(pool.rows, pool.verdicts);
 
@@ -233,13 +250,14 @@ export function usePlanDraft(household: Household) {
       dispatch({
         type: "loaded",
         base: unlimited(L.base),
-        stored: loadStored(household.id, L.data.week.week_start, todayIn(household.time_zone)),
+        stored: stored && stored.weekStart === L.data.week.week_start ? stored : null,
+        off: answers ? offNights(L.base.open, answers) : [],
         newCount: readNewCount(),
         now: Date.now(),
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [session, ready, household.id, household.time_zone]);
+  }, [session, ready, stored, answers]);
 
   // Re-read on change: the week or the pool came back with something new.
   useEffect(() => {
@@ -253,8 +271,10 @@ export function usePlanDraft(household: Household) {
   const used = useRef(false);
   useEffect(() => {
     const week = latest.current.data?.week.week_start;
-    if (session && week && !used.current) saveStored(household.id, toStored(session, week, todayIn(household.time_zone)));
-  }, [session, household.id, household.time_zone]);
+    if (session && week && !used.current) {
+      saveStored(household.id, { ...toStored(session, week, todayIn(household.time_zone)), ...(answers ? { answers } : {}) });
+    }
+  }, [session, answers, household.id, household.time_zone]);
 
   // ---------------------------------------------------------------------------------------------------------------
   // Meals by id: the week's own, the pool's and the new recipes found.
@@ -276,18 +296,24 @@ export function usePlanDraft(household: Household) {
     [nights, meals],
   );
 
+  // Which of the foods at home the draft uses, and which it leaves.
+  const foodUse = useMemo(
+    () => (nights && base ? foodsUsed(foods, nights, base, (id) => meals.get(id)?.meal ?? null) : { used: [], left: [] }),
+    [nights, base, foods, meals],
+  );
+
   // ---------------------------------------------------------------------------------------------------------------
   // Prices (a chosen store only): the drafted dinners' foods whose search is due, at most 120 a session.
   const [pricing, setPricing] = useState(false);
   const pricingNow = useRef(false);
-  const askedFoods = useRef(new Set<string>());
+  const pricedFoods = useRef(new Set<string>());
   const pricesStopped = useRef(false);
   useEffect(() => {
     if (!hasSession || !raw?.locationId || offline || pricesStopped.current || pricingNow.current) return;
     const { foods, organic } = foodsToPrice(raw, drafted);
-    const ask = foods.filter((f) => !askedFoods.current.has(f)).slice(0, Math.max(0, MAX_FOODS - askedFoods.current.size));
+    const ask = foods.filter((f) => !pricedFoods.current.has(f)).slice(0, Math.max(0, MAX_FOODS - pricedFoods.current.size));
     if (ask.length === 0) return;
-    for (const f of ask) askedFoods.current.add(f);
+    for (const f of ask) pricedFoods.current.add(f);
     pricingNow.current = true;
     setPricing(true);
     void requestMatches(ask, organic)
@@ -321,22 +347,20 @@ export function usePlanDraft(household: Household) {
   }, [hasSession, base, raw, pricing]);
 
   // ---------------------------------------------------------------------------------------------------------------
-  // New recipes. The hook asks on its own once (on load, and after Start over), and again whenever the person changes
-  // the count. It never asks on its own while a recipe has been traded away for money (`spent`): the person can
-  // raise the count instead.
+  // New recipes. The hook asks once, on load, and never while a recipe has been traded away for money (`spent`). The
+  // count is one of the questions, so changing it makes a new draft.
   const autoAsk = useRef(true);
-  const personAsked = useRef(false);
   const asking = useRef(false);
   const lastAsk = useRef(-Infinity);
   const [wake, setWake] = useState(0);
 
-  const find = useCallback(async (want: Count, epoch: number, cuisines: Cuisine[], exclude: string[]) => {
+  const find = useCallback(async (want: Count, epoch: number, cuisines: Cuisine[], exclude: string[], withFoods: string[]) => {
     const failed = () => dispatch({ type: "newFailed", epoch });
-    // Past the 12 s limit, or after Start over, nothing more is drafted: the answer would be dropped (I3).
+    // Past the 12 s limit nothing more is drafted: the answer would be dropped (I3).
     const wanted = () => stillWanted(latest.current.session, epoch);
     try {
       if (want === 0 || latest.current.offline) return failed();
-      const { options } = await newRecipes(cuisines, want, exclude);
+      const { options } = await newRecipes(cuisines, want, exclude, withFoods);
       const entries: FreshEntry[] = [];
       for (const option of options) {
         if (entries.length >= want || !wanted()) break; // the spare is never drafted unless one above fell through
@@ -362,7 +386,7 @@ export function usePlanDraft(household: Household) {
       failed();
     } finally {
       asking.current = false;
-      // Look again: an ask held back while this one was out (a raise, or the one after Start over) goes now.
+      // Look again: an ask held back while this one was out goes now.
       setWake((n) => n + 1);
     }
   }, []);
@@ -372,24 +396,19 @@ export function usePlanDraft(household: Household) {
     void wake;
     const d = decideAsk({
       session, base, offline, empty, asking: asking.current,
-      personAsked: personAsked.current, autoAsk: autoAsk.current, lastAsk: lastAsk.current, now: Date.now(),
+      personAsked: false, autoAsk: autoAsk.current, lastAsk: lastAsk.current, now: Date.now(),
     });
     if (d.kind === "wait") {
       const t = setTimeout(() => setWake((n) => n + 1), d.ms);
       return () => clearTimeout(t);
     }
-    if (d.kind === "skip") {
-      if (d.settled) personAsked.current = false;
-      return;
-    }
-    if (!session || !base) return;
+    if (d.kind === "skip" || !session || !base) return;
     autoAsk.current = false;
-    personAsked.current = false;
     lastAsk.current = d.event.now;
     asking.current = true;
     dispatch(d.event);
-    void find(d.want, session.epoch, topCuisines(base.pool), excludeKeys(session));
-  }, [session, base, offline, empty, wake, find]);
+    void find(d.want, session.epoch, topCuisines(base.pool), excludeKeys(session), foodsToFind(foodUse));
+  }, [session, base, offline, empty, wake, find, foodUse]);
 
   // "Finding something new…" gives up after 12 s; the saved picks under it stand.
   const finding = session?.newState === "finding";
@@ -407,21 +426,6 @@ export function usePlanDraft(household: Household) {
   }, []);
   const tryAnother = useCallback((day: Day) => withBase((base) => ({ type: "tryAnother", base, day })), [withBase]);
   const leaveOpen = useCallback((day: Day) => withBase((base) => ({ type: "leaveOpen", base, day })), [withBase]);
-  const setNewCount = useCallback(
-    (n: Count) => {
-      writeNewCount(n);
-      // Only a raise asks; lowering the count forgets an earlier raise (I1).
-      personAsked.current = n > (latest.current.session?.newCount ?? 0);
-      withBase((base) => ({ type: "setCount", base, n }));
-    },
-    [withBase],
-  );
-  const startOver = useCallback(() => {
-    autoAsk.current = true;
-    // Before the first prices land, Start over plans as the first draft does: P4's one pass is still to come (M1).
-    const priced = latest.current.session?.priced === true;
-    withBase((base) => ({ type: "startOver", base: priced ? base : unlimited(base) }));
-  }, [withBase]);
   const listReload = list.reload;
   const retry = useCallback(() => {
     setWaitedOut(false);
@@ -531,7 +535,9 @@ export function usePlanDraft(household: Household) {
   return {
     state,
     days,
-    busy,
+    /** The nights this draft keeps quick: as answered, else the busy ones. */
+    busy: base?.busy ?? busy,
+    foodUse,
     slot,
     fixed,
     weekMeals,
@@ -555,8 +561,6 @@ export function usePlanDraft(household: Household) {
     saveNotice: saveNotice({ error: saveError, failed: failedDays, nights: session?.nights ?? [], soFar: addedSoFar }),
     tryAnother,
     leaveOpen,
-    setNewCount,
-    startOver,
     retry,
   };
 }
