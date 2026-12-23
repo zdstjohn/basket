@@ -126,7 +126,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   const { toBuy, gotIt } = useMemo(() => splitGotIt(toBuyHere, settled), [toBuyHere, settled]);
   useFlipList(listRef, `${store}|${toBuy.map((g) => g.items.map((i) => i.key).join(",")).join(";")}|${gotIt.map((i) => i.key).join(",")}`);
   const skipped = useMemo(() => here.filter((i) => i.haveIt), [here]);
-  const reviewable = useMemo(() => reviewLines(items, products).lines.length, [items, products]);
+  const reviewable = useMemo(() => reviewLines(items, products, checked).lines.length, [items, products, checked]);
   const toCheck = useMemo(() => keysToCheck(items, store, checked), [items, store, checked]);
   const [undo, setUndo] = useState<{ keys: string[]; id: number } | null>(null);
   const undoId = useRef(0);

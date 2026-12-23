@@ -361,3 +361,15 @@ test("every warning from the cart plan is still present", async ({ page }) => {
   await expect(page.getByText("Basket never places an order. You check out at Fred Meyer.")).toBeVisible();
   await expect(page.getByText("A new week starts a new list, so Basket may add items again that you didn’t buy last week.")).toBeVisible();
 });
+
+test("a ticked item is left out of the order", async ({ page }) => {
+  await readyToSend(page, "cartticked");
+  const beans = page.getByTestId("review-line").filter({ hasText: "Simple Truth Organic Black Beans" });
+  await expect(beans).toHaveCount(1);
+  await page.goto("/list");
+  await page.getByRole("checkbox", { name: "Got Black beans" }).check();
+  await page.goto("/list/review");
+  await expect(page.getByTestId("got-note")).toHaveText("1 item you’ve checked off isn’t in this order.");
+  await expect(beans).toHaveCount(0);
+  await expect(page.getByTestId("not-in-order").getByText("Black beans")).toHaveCount(0);
+});

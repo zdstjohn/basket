@@ -204,7 +204,7 @@ describe('TalkSheet', () => {
     expect(stop.getAttribute('aria-pressed')).toBeNull();
     expect(document.querySelector('[role="status"]')?.textContent).toBe('Listening…');
     // Same height and width as at rest: nothing jumps when it starts.
-    expect(stop.className).toContain('min-h-11');
+    expect(stop.className).toContain('min-h-[46px]');
     expect(stop.className).not.toMatch(/w-full|min-h-13/);
     act(() => opts!.onText('something quick'));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('something quick');
