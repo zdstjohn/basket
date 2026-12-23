@@ -4,6 +4,7 @@ import type { MealRow } from '@/lib/db/rows';
 import { planWeek } from '@/lib/domain/plan';
 import { daysOfWeek } from '@/lib/domain/weeks';
 import type { Meal } from '@/lib/domain/types';
+import type { Dinner } from '@/lib/domain/verdicts';
 import { jambalaya } from '@/lib/fixtures/plan';
 import { tacos } from '@/lib/fixtures/tacos';
 import { draftMeal, fixedNights, freshFoods, newCandidate, openNights, planBase, rowCandidate } from '@/lib/plan/inputs';
@@ -144,6 +145,19 @@ describe('planBase', () => {
     expect(base.open).toEqual(['sun', 'wed', 'thu', 'fri', 'sat']);
     expect(base.busy).toEqual(['wed']);
     expect(base.cost).toBe(cost);
+  });
+
+  it('dinner dates read before the week itself never reshuffle the draft: this week comes from the week alone', () => {
+    const o = {
+      days: SUN, weekStart: '2026-11-29', today: '2026-11-29', slot: 'dinner', weekMeals: [], weekMealRows: rows,
+      pool: [tacosRow, soupRow], people: [], verdicts: [], busy: [],
+      budget: { targetCents: 15000, cushionCents: 2000 }, cost: () => ({ cents: 0, unpriced: new Set<string>() }),
+    };
+    const plan = (b: ReturnType<typeof planBase>) => planWeek({ ...b, fresh: [], newCount: 0, rejected: {}, leftOpen: [] });
+    const before = { mealId: tacosRow.id, date: '2026-11-20' } as Dinner;
+    const early = planBase({ ...o, dinners: [before, { mealId: tacosRow.id, date: '2026-11-29' } as Dinner, { mealId: soupRow.id, date: '2026-12-05' } as Dinner] });
+    expect(early.dinners).toEqual([before]);
+    expect(plan(early)).toEqual(plan(planBase({ ...o, dinners: [before] })));
   });
 });
 

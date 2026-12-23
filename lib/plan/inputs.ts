@@ -107,6 +107,9 @@ export function planBase(o: {
   const useUp = o.useUp ?? [];
   const saleFoods = o.saleFoods ?? [];
   const onFixed = new Set(o.weekMeals.filter((r) => r.slot === o.slot && isDay(r.day) && o.days.includes(r.day)).map((r) => r.meal_id));
+  // This week's dinners come from the week alone. The two are read separately: with the dates back first, a dinner just
+  // added would leave the draft as "had lately" while its night still looked open, and the draft would reshuffle.
+  const weekDates = new Set(o.days.map((d) => dinnerDate(o.weekStart, d)));
   return {
     days: o.days,
     open: openNights(o),
@@ -115,7 +118,7 @@ export function planBase(o: {
     pool: o.pool.filter((r) => !onFixed.has(r.id)).map(rowCandidate),
     people: o.people,
     verdicts: o.verdicts,
-    dinners: o.dinners,
+    dinners: o.dinners.filter((d) => !weekDates.has(d.date)),
     today: o.today,
     budget: o.budget,
     cost: o.cost,
