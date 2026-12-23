@@ -211,6 +211,20 @@
   --text-display--line-height: 2.875rem;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 500;
+  --text-masthead: 3.5rem; /* "This week" on a laptop */
+  --text-masthead--line-height: 1;
+  --text-masthead--letter-spacing: -0.01em;
+  --text-masthead--font-weight: 500;
+  --text-numeral: 5.25rem; /* the step number while cooking */
+  --text-numeral--line-height: 0.86;
+  --text-numeral--font-weight: 500;
+  --text-lead: 2rem; /* the dish that leads Favorites */
+  --text-lead--line-height: 2.25rem;
+  --text-lead--letter-spacing: -0.008em;
+  --text-lead--font-weight: 500;
+  --text-step: 1.875rem; /* a cooking step, read from arm's length */
+  --text-step--line-height: 2.375rem;
+  --text-step--font-weight: 500;
   --text-title: 1.6875rem;
   --text-title--line-height: 2rem;
   --text-title--letter-spacing: -0.005em;
@@ -298,6 +312,7 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
 /* A dinner with no photo is a plum cover with its name set as large as it fits (the size follows the longest word). */
 .bk-cover { font-family: var(--bk-font-display); font-weight: 500; line-height: 0.98; letter-spacing: -0.012em; text-wrap: balance; overflow-wrap: break-word; }
 ::placeholder { color: var(--bk-ink-soft); opacity: 1; }
+.bk-underline { box-shadow: inset 0 -1px 0 var(--bk-line); }
 /* A row that scrolls sideways without a bar (store tabs, filters). */
 .bk-scroll-x { overflow-x: auto; scrollbar-width: none; }
 .bk-scroll-x::-webkit-scrollbar { display: none; }

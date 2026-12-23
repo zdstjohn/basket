@@ -273,7 +273,7 @@ export function HouseholdScreen({
           <p role="status" className={removedElsewhere ? "text-small font-semibold text-ink" : "sr-only"}>
             {removedElsewhere ? "Removed on the other phone." : ""}
           </p>
-          <div className="flex items-center justify-between gap-3 border-b border-line py-1.5">
+          <div className="flex items-center justify-between gap-3 border-b border-line py-2">
             <p className="min-w-0 text-small text-ink-soft">{servingsText(servings)} at dinner</p>
             <button
               type="button"
@@ -321,7 +321,7 @@ export function HouseholdScreen({
 
         <section aria-label="Shopping" className="flex flex-col">
           <h2 className={title}>Shopping</h2>
-          <Disclosure title="Weekly budget" detail={`${formatDollars(saved.budget)}, plus ${formatExtra(saved.cushion)} wiggle room`}>
+          <Disclosure title="Weekly budget" detail={`${formatDollars(saved.budget)}, plus ${formatDollars(saved.cushion)} wiggle room`}>
           <div className="grid grid-cols-2 items-start gap-3">
             <TextField
               className="[&_input]:tabular-nums"

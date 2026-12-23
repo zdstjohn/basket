@@ -45,7 +45,7 @@ async function search(useUp: string[], ingredients: string[]) {
       />,
     ),
   );
-  const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search")!;
+  const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search recipes")!;
   await act(async () => submit.click());
   return host.querySelector<HTMLElement>("[data-testid=result-card]")!;
 }
@@ -84,7 +84,7 @@ describe("search card: On sale line", () => {
         />,
       ),
     );
-    const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search")!;
+    const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search recipes")!;
     await act(async () => submit.click());
     return host.querySelector<HTMLElement>("[data-testid=result-card]")!;
   }

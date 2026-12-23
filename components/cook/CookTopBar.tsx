@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
-import { photoButton, screenTop } from "@/lib/ui";
+import { photoButton, photoTop, screenTop } from "@/lib/ui";
 
 /**
  * The top of the cook screen: stop, and (on a step) Ingredients. It stays in reach while the page scrolls. Over the dish's
@@ -21,11 +21,11 @@ export function CookTopBar({
 }): ReactElement {
   return (
     <header className={`sticky top-0 z-10 ${onPhoto ? "h-0" : "bg-ground"}`}>
-      <div className={`bk-gutter flex items-center justify-between gap-2 pb-2 ${onPhoto ? "pt-[calc(var(--bk-safe-top)+0.5rem)]" : screenTop}`}>
+      <div className={`bk-gutter flex items-center justify-between gap-2 pb-2 ${onPhoto ? photoTop : screenTop}`}>
         <IconButton onPhoto={onPhoto} size={onPhoto ? 22 : 24} icon={ChevronLeft} label="Stop cooking" onClick={onStop} className={onPhoto ? "" : "-ml-2.5"} />
         {onIngredients &&
           (onPhoto ? (
-            <button type="button" onClick={onIngredients} className={`${photoButton} w-auto! px-5 text-small font-semibold`}>
+            <button type="button" onClick={onIngredients} className={`${photoButton} w-auto! px-4 text-small font-semibold`}>
               Ingredients
             </button>
           ) : (

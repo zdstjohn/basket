@@ -37,7 +37,7 @@ export function TimerButton({
       <div className="flex items-center justify-between gap-3 rounded-md bg-surface p-4 text-ink">
         <div className="min-w-0">
           <p className="break-words text-small text-ink-soft">{finished ? `${name} done` : `${name} timer`}</p>
-          <p className="font-display text-[2.75rem] font-medium leading-none tabular-nums">
+          <p className="font-display text-display tabular-nums">
             <span className="sr-only">{finished ? "" : `${name} `}</span>
             {finished ? "0:00" : clock(secondsLeft(running, timers.now))}
             <span className="sr-only">{finished ? "" : " left"}</span>

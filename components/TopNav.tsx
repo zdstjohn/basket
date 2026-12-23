@@ -10,7 +10,7 @@ export function TopNav() {
   const { chosen, choose } = useChosenTab(pathname);
   if (isOwnScreen(pathname)) return null;
   return (
-    <nav aria-label="Main" className="hidden items-center justify-between gap-6 bk-gutter pt-5 wide:flex">
+    <nav aria-label="Main" className="hidden items-center justify-between gap-6 bk-gutter pt-4 wide:flex">
       <span className="font-display text-title text-ink">Basket</span>
       <div className="flex gap-6">
         {NAV_ITEMS.map(({ href, label }, i) => {

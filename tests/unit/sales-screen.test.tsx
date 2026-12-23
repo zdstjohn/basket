@@ -132,7 +132,7 @@ describe("SalesScreen states", () => {
     expect(host.textContent).toContain(SALES_COPY.noStoreTitle);
     expect(host.textContent).toContain(SALES_COPY.noStoreBody);
     const link = all("a").find((a) => a.textContent === SALES_COPY.openHousehold);
-    expect(link?.getAttribute("href")).toBe("/household");
+    expect(link?.getAttribute("href")).toBe("/household#stores");
     expect(all("[data-testid=sale-row]")).toHaveLength(0);
   });
 

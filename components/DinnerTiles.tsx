@@ -1,5 +1,6 @@
 "use client";
 
+import { roundButton } from "@/lib/ui";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { MadeLine } from "@/components/FavoritesBrowser";
@@ -81,7 +82,7 @@ export function DinnerTiles({
   return (
     <>
       {dinners.length > 0 && (
-        <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-5 md:grid-cols-3 wide:grid-cols-4">
+        <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
           {dinners.map(({ row, line: own }) => {
             const meal = toMeal(row);
             const line = mealLine({
@@ -113,7 +114,7 @@ export function DinnerTiles({
                         label={label}
                         disabled={nextNight === null || offline || busy}
                         onClick={() => void run(row)}
-                        className="rounded-full! border-[1.5px] border-ink"
+                        className={roundButton}
                       />
                     </span>
                   }

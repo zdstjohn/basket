@@ -289,7 +289,7 @@ export function MealSheet({
   return (
     <Sheet label={meal.name} enter={enter} full onClose={onClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} />}>
       <div className="relative">
-        <div data-sheet-photo className={asTile ? "mx-4 mt-[calc(var(--bk-safe-top)+4rem)] overflow-hidden rounded-md md:mt-16" : "overflow-hidden"}>
+        <div data-sheet-photo className={asTile ? "mx-4 mt-[calc(var(--bk-safe-top)+64px)] overflow-hidden rounded-md md:mt-16" : "overflow-hidden"}>
           <Photo
             src={photo}
             name={meal.name}
@@ -383,7 +383,7 @@ export function MealSheet({
 
         <section aria-label="About this dinner" className="flex flex-col">
           <h3 className="font-display text-title text-ink">About this dinner</h3>
-          <div className="mt-1 divide-y divide-line [&>*]:min-h-13 [&>*]:py-1.5">
+          <div className="mt-1 divide-y divide-line [&>*]:min-h-13 [&>*]:py-2">
             <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
             <AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />
             {last && lastWords && (

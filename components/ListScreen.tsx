@@ -38,7 +38,7 @@ import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 const PANEL = "list-panel";
 /** How long the strike has to draw before the row leaves for "Got it". */
 const MOVE_DELAY_MS = 300;
-const heading = "mt-5 font-display text-title text-ink";
+const heading = "mt-6 font-display text-title text-ink";
 
 /** What the Instacart route's `ic` means. Each says only what Basket knows: nothing was sent, or try later. */
 const IC_COPY: Record<string, string> = {
@@ -394,7 +394,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         />
         {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
         {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1">
             <ButtonLink variant="main" href="/list/review" aria-label={`Review and send to ${kroger.name}`}>
               Review and send
             </ButtonLink>

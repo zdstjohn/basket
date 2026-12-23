@@ -31,9 +31,9 @@ describe("contrast of the design values", () => {
           expect(contrastRatio(t[look][fg], t[look][bg]), `${look} ${fg} on ${bg}`).toBeGreaterThanOrEqual(3);
   });
 
-  it("ink on ground is 13.67 in Butter and 15.44 in Cast Iron", () => {
+  it("ink on ground is 13.67 in Butter and 14.31 in plum", () => {
     expect(contrastRatio(t.light.ink, t.light.ground)).toBeCloseTo(13.67, 1);
-    expect(contrastRatio(t.dark.ink, t.dark.ground)).toBeCloseTo(15.44, 1);
+    expect(contrastRatio(t.dark.ink, t.dark.ground)).toBeCloseTo(14.31, 1);
   });
 
   it("contrastRatio reads hex and rgb()", () => {
@@ -61,8 +61,8 @@ describe("globals.css structure", () => {
   });
 
   it("names the fonts through next/font variables and keeps the legacy aliases marked", () => {
-    expect(css).toContain("var(--font-gloock)");
-    expect(css).toContain("var(--font-figtree)");
+    expect(css).toContain("var(--font-caslon)");
+    expect(css).toContain("var(--font-schibsted)");
     expect(css).toMatch(/--bk-nav-h:\s*calc\(3\.75rem \+ var\(--bk-safe-bottom\)\)/);
   });
 });

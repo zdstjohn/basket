@@ -52,7 +52,7 @@ export function Disclosure({
         </button>
       </h3>
       {/* Kept in the page while closed, so what it loads can be said in the line above. */}
-      <div id={id} hidden={!open} className="pb-5">
+      <div id={id} hidden={!open} className="pb-6">
         <div className="flex flex-col gap-3">{children}</div>
       </div>
     </section>

@@ -30,7 +30,7 @@ export function CookStep({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-4">
-        <span aria-hidden="true" className="font-display text-[5.25rem] font-medium leading-[0.86] text-accent">
+        <span aria-hidden="true" className="font-display text-numeral text-accent">
           {index + 1}
         </span>
         <h1 className="min-w-0 text-small font-normal text-ink-soft">
@@ -43,7 +43,7 @@ export function CookStep({
           <span className="block break-words">{meal.name}</span>
         </h1>
       </div>
-      <p data-testid="cook-step" className="font-display text-[1.875rem] leading-[2.375rem] text-pretty text-ink wide:text-[2.5rem] wide:leading-[3rem]">
+      <p data-testid="cook-step" className="font-display text-step text-pretty text-ink wide:text-display">
         {text}
       </p>
       {timers}

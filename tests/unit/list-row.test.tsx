@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ListRow } from "@/components/ListRow";
 import type { ListItem } from "@/lib/domain/list";
 import type { Offer, Recommendation } from "@/lib/domain/packages";
@@ -88,13 +88,6 @@ describe("ListRow", () => {
     expect(q('[data-testid="row-total"]')?.parentElement?.className).toContain("shrink-0");
   });
 
-  it("puts the product picture on a packshot tile only when there is a photo", () => {
-    row({ product: rec(offer()) });
-    expect(q(".bk-packshot")).toBeNull();
-    row({ product: rec(offer({}, { imageUrl: "https://www.kroger.com/product/images/small/front/1" })) });
-    expect(q(".bk-packshot img")?.getAttribute("alt")).toBe("Simple Truth Organic Black Beans");
-  });
-
   it("marks a sale in words with a tag, not a pill", () => {
     row({ product: rec(offer({ onSale: true })) });
     expect(host.textContent).toContain("on sale");
@@ -111,18 +104,13 @@ describe("ListRow", () => {
     expect(host.textContent).toContain("your price");
   });
 
-  it("has no Swap on the row; a food with no match gets Find a product beside the row button", () => {
-    const onFind = vi.fn();
-    row({ product: rec(offer()), onFind });
+  it("has no Swap or Find a product on the row; a food with no match says so, with no price", () => {
+    row({ product: rec(offer()) });
     expect(host.querySelector('[aria-label="Swap Black beans product"]')).toBeNull();
-    row({ product: rec(null), onFind, item: item({ estimateCents: null }) });
+    row({ product: rec(null), item: item({ estimateCents: null }) });
     expect(host.textContent).toContain("No Fred Meyer match yet");
-    expect(q('[data-testid="row-total"]')?.textContent).toBe("—");
-    const find = host.querySelector<HTMLButtonElement>('button[aria-label="Find a product for Black beans"]')!;
-    expect(find.textContent).toBe("Find a product");
-    expect(find.parentElement?.tagName).toBe("LI");
-    act(() => find.click());
-    expect(onFind).toHaveBeenCalledOnce();
+    expect(q('[data-testid="row-total"]')?.textContent).toBe("no price");
+    expect(host.querySelectorAll("button")).toHaveLength(1);
   });
 
   it("stands a store search in for the price at Amazon and Costco", () => {

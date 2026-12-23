@@ -51,7 +51,7 @@ export function TonightPhoto({
       ) : cover ? (
         <div
           data-photo-state="fallback"
-          className={`absolute inset-0 flex items-end px-4 pb-5 wide:px-10 wide:pb-10 ${name ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
+          className={`absolute inset-0 flex items-end px-4 pb-4 wide:px-8 wide:pb-8 ${name ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
         >
           <Words
             aria-hidden={coverIsHeading ? undefined : true}

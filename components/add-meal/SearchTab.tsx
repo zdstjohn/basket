@@ -294,7 +294,7 @@ export function SearchTab({
       {!hideResults && (
         <div className="bk-gutter mt-3" aria-live="polite">
           {loading && dish?.phase !== "looking" && (
-            <ul aria-label="Searching" className="grid grid-cols-2 items-start gap-x-3 gap-y-5 md:grid-cols-3 wide:grid-cols-4">
+            <ul aria-label="Searching" className="grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <li key={i}>
                   <SkeletonTile crop="tile" />
@@ -337,7 +337,7 @@ export function SearchTab({
                   {shown.length === 0 && hiddenWords ? (
                     <HiddenLine words={hiddenWords} onShowAll={onShowAll} boxed />
                   ) : (
-                    <ul className="mt-3 grid grid-cols-2 items-start gap-x-3 gap-y-5 md:grid-cols-3 wide:grid-cols-4">
+                    <ul className="mt-3 grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
                       {shown.map(({ option: o, shared, usesUp }) => {
                         // The badge stays with the most-loved pick, wherever the sort puts it (and only if it is shown).
                         const m = metaParts(o, o === found[0]);

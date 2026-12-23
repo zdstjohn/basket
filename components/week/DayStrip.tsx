@@ -36,7 +36,7 @@ export function DayStrip({
             {dayShort(day)}
           </span>
         );
-        const cell = "flex w-full min-w-0 flex-col items-center gap-1.5 px-[3px] text-center no-underline bk-press";
+        const cell = "flex w-full min-w-0 flex-col items-center gap-1 px-0.5 text-center no-underline bk-press";
         return (
           <li key={day} className="min-w-0">
             {dinner ? (

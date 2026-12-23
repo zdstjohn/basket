@@ -55,7 +55,7 @@ export function FindMyDishButton({ busy, onFile }: { busy: boolean; onFile: (fil
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" disabled={busy} onClick={() => input.current?.click()} aria-label="Find my dish" title="Find my dish from a photo" className={`${ghostButton} size-12 shrink-0 px-0!`}>
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} aria-label="Find my dish" title="Find my dish from a photo" className={`${ghostButton} min-h-12! min-w-12 shrink-0 px-0!`}>
         <Icon icon={Camera} size={22} />
       </button>
       <input

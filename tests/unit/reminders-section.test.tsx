@@ -72,7 +72,8 @@ afterEach(() => {
 describe("the five states", () => {
   it("off: the pitch and one button", async () => {
     await show({});
-    expect(host.querySelector("section")?.getAttribute("aria-labelledby")).toBe("household-reminders");
+    expect(host.querySelector("section")?.getAttribute("aria-label")).toBe("Reminders");
+    expect(text()).toContain("Off on this phone");
     expect(text()).toContain("Get a heads-up when a dinner needs a head start");
     expect(text()).toContain("Each of you turns it on on your own phone.");
     expect(text()).toContain("Either way, things to do ahead show on This week for everyone.");
@@ -82,12 +83,12 @@ describe("the five states", () => {
     await show({ isIos: true });
     expect(text()).toContain("On iPhone, reminders need the Home Screen icon");
     expect(text()).toContain("Add to Home Screen");
-    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector("button:not([aria-expanded])")).toBeNull();
   });
   it("blocked", async () => {
     await show({ permission: "denied" });
     expect(text()).toContain("Notifications are blocked for Basket on this phone");
-    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector("button:not([aria-expanded])")).toBeNull();
   });
   it("unsupported", async () => {
     await show({ hasPush: false });
@@ -223,7 +224,7 @@ describe("offline", () => {
     offline.value = true;
     await show(ON);
     expect(text()).toContain("You’re offline. Reminders can be changed when you’re back.");
-    const controls = [...host.querySelectorAll("button, select, input")] as HTMLButtonElement[];
+    const controls = [...host.querySelectorAll("button:not([aria-expanded]), select, input")] as HTMLButtonElement[];
     expect(controls.length).toBeGreaterThan(5);
     expect(controls.every((c) => c.disabled)).toBe(true);
   });

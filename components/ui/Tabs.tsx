@@ -26,7 +26,7 @@ export function Tabs<T extends string>({
 
   return (
     <div className="bk-scroll-x -mx-4 px-4" data-scroll-x>
-      <div role="tablist" aria-label={label} className="flex w-max min-w-full gap-5 shadow-[inset_0_-1px_0_var(--bk-line)]">
+      <div role="tablist" aria-label={label} className="flex w-max min-w-full gap-4 bk-underline">
       {items.map((it, i) => {
         const on = it.id === active;
         return (

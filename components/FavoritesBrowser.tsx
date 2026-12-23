@@ -1,5 +1,6 @@
 "use client";
 
+import { roundButton, roundButtonSolid } from "@/lib/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
@@ -213,7 +214,7 @@ export function FavoritesBrowser({
     return (
       <>
         <ScreenHeader title={title} />
-        <div className="bk-gutter mt-3 flex flex-col gap-5">
+        <div className="bk-gutter mt-3 flex flex-col gap-6">
           <Loading label="Loading favorites…" />
           {[0, 1, 2, 3].map((i) => (
             <SkeletonLines key={i} lines={2} size="body" />
@@ -247,7 +248,7 @@ export function FavoritesBrowser({
       size={22}
       label={`${addLabel(m)}${cardFlagText(toMeal(m), people)}`}
       onClick={() => add(m)}
-      className={`shrink-0 rounded-full! ${solid ? "size-12 bg-accent text-on-accent!" : "size-11 border-[1.5px] border-ink"}`}
+      className={solid ? roundButtonSolid : roundButton}
     />
   );
 
@@ -273,7 +274,7 @@ export function FavoritesBrowser({
           <div data-testid="favorite-lead" className="bk-gutter flex items-center gap-3 pt-4">
             <div className="min-w-0 flex-1">
               <p className="text-small text-ink-soft">Your most made dinner</p>
-              <h2 className="break-words font-display text-[2rem] leading-9 text-ink">{lead.name}</h2>
+              <h2 className="break-words font-display text-lead text-ink">{lead.name}</h2>
               <FlagLines flags={flagsById.get(lead.id) ?? []} people={people} />
             </div>
             {addButton(lead, true)}
@@ -284,7 +285,7 @@ export function FavoritesBrowser({
       )}
 
       <div className="bk-gutter mt-3 bk-scroll-x" data-scroll-x>
-        <div role="group" aria-label="Filter" className="flex w-max min-w-full gap-5 shadow-[inset_0_-1px_0_var(--bk-line)]">
+        <div role="group" aria-label="Filter" className="flex w-max min-w-full gap-4 bk-underline">
           {chips.map((c) => (
             <button
               key={c.id}
@@ -342,7 +343,7 @@ export function FavoritesBrowser({
             const tag = mealTag(toMeal(m), m.source_url);
             const line = lineOf(m);
             return (
-              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-3.5 border-b border-line py-3">
+              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-3 border-b border-line py-3">
                 <Photo
                   src={photos[m.id] ?? null}
                   name={m.name}

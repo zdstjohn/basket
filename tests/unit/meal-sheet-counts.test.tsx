@@ -59,11 +59,11 @@ describe("MealSheet ingredients", () => {
           busyDays={[]} dinnerTime="6:00 pm" onClose={() => {}} onChanged={async () => {}} />,
       );
     });
-    const rows = [...document.querySelectorAll('section[aria-label="Ingredients"] li')].map((li) => li.textContent ?? "");
+    const rows = [...document.querySelectorAll('section[aria-label="What you need"] li')].map((li) => li.textContent ?? "");
     const tortillas = rows.find((r) => r.includes("corn tortillas"));
     const onion = rows.find((r) => r.includes("yellow onion"));
     const rice = rows.find((r) => r.includes("rice"));
-    expect(tortillas).toMatch(/corn tortillas\s*\d+(?!\.|\d)/);
+    expect(tortillas).toMatch(/^\d+\s*corn tortillas/);
     expect(tortillas).not.toMatch(/\d\.\d/);
     expect(onion).not.toMatch(/\d\.\d|0/);
     expect(rice).toMatch(/lb/);

@@ -47,7 +47,7 @@ export function BottomNav() {
     // Flat and full width, with a hairline over it: the page's words end above it.
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-20 mt-auto wide:hidden border-t border-line bg-ground px-2 pt-1.5 pb-[var(--bk-safe-bottom)]"
+      className="sticky bottom-0 z-20 mt-auto wide:hidden border-t border-line bg-ground px-2 pt-2 pb-[var(--bk-safe-bottom)]"
     >
       <div className="flex w-full">
         {NAV_ITEMS.map(({ href, label, icon }, i) => {
@@ -63,7 +63,7 @@ export function BottomNav() {
                 else if (!active) choose(href);
               }}
               className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-label no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
-                lit ? "font-bold text-accent" : "font-medium text-ink-soft"
+                lit ? "font-bold text-accent" : "font-normal text-ink-soft"
               }`}
             >
               <Icon icon={icon} size={22} />

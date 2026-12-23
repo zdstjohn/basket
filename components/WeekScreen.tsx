@@ -455,7 +455,7 @@ export function WeekScreen({ household }: { household: Household }) {
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href="/list" className="wide:w-auto! wide:shrink-0 wide:px-10">
+      <ButtonLink variant="main" href="/list" className="wide:w-auto! wide:shrink-0 wide:px-12">
         Build shopping list
       </ButtonLink>
     </>
@@ -513,7 +513,7 @@ export function WeekScreen({ household }: { household: Household }) {
       <div className="flex flex-col gap-3 pt-3 wide:gap-4 wide:pt-4">
         <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:items-end wide:gap-y-3 wide:border-b wide:border-ink wide:pb-4">
           <div className="min-w-0">
-            <h1 className="inline text-small font-bold wide:block wide:font-display wide:text-[3.5rem] wide:leading-none wide:font-medium wide:tracking-[-0.01em]">
+            <h1 className="inline text-small font-bold wide:block wide:font-display wide:text-masthead">
               This week
             </h1>
             <span className="text-small font-bold wide:font-normal wide:text-ink-soft">

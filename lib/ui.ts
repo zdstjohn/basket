@@ -30,7 +30,13 @@ export const textAction =
 
 /** A round button that sits on a photo: solid, so its icon never fights the food. */
 export const photoButton =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-ground text-ink no-underline bk-press bk-press-icon";
+  "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-ground text-ink no-underline bk-press bk-press-icon";
+
+/** Added to an IconButton in a row: the round outlined "+". */
+export const roundButton = "shrink-0 rounded-full! border-[1.5px] border-ink";
+
+/** The one filled "+" on a screen. */
+export const roundButtonSolid = "min-h-12! min-w-12! shrink-0 rounded-full! bg-accent text-on-accent!";
 
 /** A way out: ink, semibold, a chevron after it. */
 export const quietLink =
@@ -41,6 +47,9 @@ export const textInput =
 
 /** The top of a full screen that has its own sticky bar: clears the status bar and notch. */
 export const screenTop = "pt-[var(--bk-safe-top)]";
+
+/** The same inset for round buttons over a photo that runs up under the status bar. */
+export const photoTop = "pt-[calc(var(--bk-safe-top)+8px)]";
 
 /** The class both pinned bars carry, so a toast can find the bar and rise above it. */
 export const BAR_CLASS = "bk-bar";

@@ -84,7 +84,7 @@ describe("BudgetSentence", () => {
   it("reads as one sentence under budget", () => {
     render(16800, false);
     const s = host.querySelector('section[aria-label="Budget"]')!;
-    expect(s.textContent).toContain("In the basket so far: ");
+    expect(s.textContent).toContain("of $200 so far.");
     expect(s.textContent).toContain("$168.00");
     expect(s.textContent).toContain("$32 left, plus $25 wiggle room if you need it.");
     expect(s.textContent).toContain("Estimated total, for the amounts you’ll use");

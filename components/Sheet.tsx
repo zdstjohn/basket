@@ -415,7 +415,7 @@ export function Sheet({
             {children}
           </div>
           {footer && (
-            <div data-testid="sheet-footer" className="shrink-0 border-t border-line px-4 pt-3 pb-[max(0.75rem,var(--bk-safe-bottom))]">
+            <div data-testid="sheet-footer" className="shrink-0 border-t border-line px-4 pt-3 pb-[calc(var(--bk-safe-bottom)+12px)]">
               {footer}
             </div>
           )}

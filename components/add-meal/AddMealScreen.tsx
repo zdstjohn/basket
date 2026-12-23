@@ -554,7 +554,7 @@ export function AddMealScreen({
 
       <div className="mt-auto" />
       {!showPage && (
-        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 flex justify-around gap-4 pb-[max(0.5rem,var(--bk-safe-bottom))]!`}>
+        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 flex justify-around gap-4`}>
           {tab !== "search" && (
             <button type="button" className={textAction} onClick={() => show("search")}>
               Search recipes
