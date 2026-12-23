@@ -24,15 +24,15 @@ export function ScreenHeader({
   stacked?: boolean;
 }) {
   const heading = (
-    <h1 className={`min-w-0 flex-1 font-display text-ink ${size === "title" ? "text-title" : "text-display"}`}>{title}</h1>
+    <h1 className={`min-w-0 flex-1 font-display text-ink ${size === "title" ? "text-title" : stacked ? "text-question text-balance" : "text-display"}`}>{title}</h1>
   );
   return (
-    <header data-bk-header className="bk-gutter pt-[var(--bk-safe-top)] pb-2">
+    <header data-bk-header className="bk-gutter pt-[var(--bk-title-top)] pb-2 wide:pt-[var(--bk-safe-top)]">
       <div className="flex min-h-11 items-center gap-2">
-        {back && back.icon !== "close" && <IconButton icon={ChevronLeft} label={back.label} href={back.href} className="-ml-2.5" />}
+        {back && back.icon !== "close" && <IconButton icon={ChevronLeft} size={26} label={back.label} href={back.href} className="-ml-2.5" />}
         {stacked ? <span className="flex-1" /> : heading}
         {action}
-        {back?.icon === "close" && <IconButton icon={X} label={back.label} href={back.href} className="-mr-2.5" />}
+        {back?.icon === "close" && <IconButton icon={X} label={back.label} href={back.href} />}
       </div>
       {stacked && heading}
       {below}

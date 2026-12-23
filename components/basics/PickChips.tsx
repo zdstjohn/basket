@@ -69,8 +69,8 @@ export function PickChips({
               aria-label={flag ? `${p.name}, allergy warning` : undefined}
               disabled={disabled}
               onClick={() => toggle(p)}
-              className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-left text-small ${
-                on ? "border border-ink bg-ink font-semibold text-ground" : (flag ? ghostButton.replace("border-ink", "border-error") : ghostButton)
+              className={`inline-flex min-h-[46px] items-center gap-2 rounded-md px-3 py-2 text-left text-body ${
+                on ? "border border-ink bg-ink font-semibold text-ground" : (flag ? ghostButton.replace("ring-ink", "ring-error") : ghostButton)
               }`}
             >
               {flag && <Icon icon={TriangleAlert} size={18} />}

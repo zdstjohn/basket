@@ -15,13 +15,15 @@ type Props = {
   totalTestId?: string;
   /** A line under the lead, before the usual note (the Safeway note: those rows count at Basket's estimate). */
   extraNote?: string | null;
+  /** Words in place of " so far", as Plan my week's " with these two". */
+  tail?: string;
 };
 
 /**
  * How the week sits against the budget, in words: "$168 of $200 so far. $32 left, plus $25 wiggle room." While some things
  * have no price yet the total is only a floor, so it says how many instead of how much is left.
  */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0 }: Props) {
+export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail = " so far" }: Props) {
   const [last, setLast] = useState({
     cents: totalCents,
     dir: "up" as "up" | "down",
@@ -42,12 +44,12 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
   const under = p.state === "under";
   return (
     <section aria-label="Budget" className="bk-price min-w-0 text-small">
-      <p>
+      <p className="text-pretty">
         <strong className="font-bold">
           <RollingNumber value={p.total} direction={last.dir} testId={totalTestId} />
           {p.of.replace(/\.$/, "")}
         </strong>
-        {" so far"}
+        {tail}
         {missing > 0 ? `, with ${items}.` : "."}
         {p.note && !(under && missing > 0) && (
           <span key={p.note} className="bk-fade-in" style={{ animationDelay: "120ms" }}>

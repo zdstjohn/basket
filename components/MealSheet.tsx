@@ -298,7 +298,7 @@ export function MealSheet({
             width={meal.photo_width}
             priority
             onDemote={() => setDemoted(true)}
-            className={asTile ? "rounded-md" : ""}
+            className={asTile ? "rounded-md" : "max-md:aspect-auto! max-md:h-[33.2svh] max-md:min-h-52"}
           />
         </div>
         <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+0.5rem)] flex justify-between md:top-3">
@@ -347,7 +347,7 @@ export function MealSheet({
         ))}
 
         <div className="flex flex-col gap-2">
-          <div className="flex gap-2 [&>*]:flex-1 [&>*]:px-2!">
+          <div className="flex gap-2 [&>*]:flex-1 [&>*]:px-1! max-[389px]:[&>*]:text-small">
             <button ref={mover} type="button" disabled={busy || !online} onClick={() => setView("move")} className={ghostButton}>
               Move night
             </button>
@@ -368,9 +368,9 @@ export function MealSheet({
           <section aria-label="What you need" className="flex flex-col">
             <h3 className="font-display text-title text-ink">What you need</h3>
             <p className="text-small text-ink-soft">Scaled to {servingsText(target)}</p>
-            <ul className="mt-1 divide-y divide-line border-b border-line">
+            <ul className="mt-1 grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] gap-x-3 divide-y divide-line border-b border-line">
               {scaled.map((line, i) => (
-                <li key={`${line.canonical}|${i}`} className="grid min-h-11 grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] items-baseline gap-3 py-2.5 text-body text-ink">
+                <li key={`${line.canonical}|${i}`} className="col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">
                   <span className="bk-price max-w-32 font-bold">
                     <Qty q={roundUpCount(line.qty)} />
                   </span>

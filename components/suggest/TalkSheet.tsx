@@ -35,7 +35,7 @@ export const TALK_COPY = {
 
 /** The mic while it listens: the resting button's size, filled. */
 const micOn =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border border-accent bg-accent px-4 py-2 text-small font-bold text-on-accent bk-press";
+  "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-pill border border-accent bg-accent px-4 py-2 text-body font-bold text-on-accent bk-press";
 
 type Status = "idle" | "asking" | "done" | "refused" | "offline" | "failed";
 

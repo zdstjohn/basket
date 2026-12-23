@@ -83,7 +83,7 @@ export function mealLine(a: {
   if (words) return { strong: words, rest };
   const times = a.lastHad ? Math.max(a.timesPlanned, 1) : a.timesPlanned;
   if (times === 0) return { strong: 'Not made yet', rest };
-  return { strong: times === 1 ? 'Made 1 time' : `Made ${times} times`, rest };
+  return { strong: times === 1 ? 'Made once' : times === 2 ? 'Made twice' : `Made ${times} times`, rest };
 }
 
 export function searchLine(a: { verdict: Verdict | null; lastHad: string | null }): string {

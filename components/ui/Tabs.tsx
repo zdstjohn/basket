@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { tabWord } from "@/lib/ui";
 
 /** The tab bar of a screen: words on a hairline, the chosen one underlined. It scrolls sideways when the words do not fit. Arrow keys move and select; only the selected tab is a tab stop. The caller renders the role="tabpanel" with id={panelId}. */
 export function Tabs<T extends string>({
@@ -26,7 +27,7 @@ export function Tabs<T extends string>({
 
   return (
     <div className="bk-scroll-x -mx-4 px-4" data-scroll-x>
-      <div role="tablist" aria-label={label} className="flex w-max min-w-full gap-4 bk-underline">
+      <div role="tablist" aria-label={label} className="flex w-max min-w-full gap-[var(--bk-tab-gap)] pb-px bk-underline">
       {items.map((it, i) => {
         const on = it.id === active;
         return (
@@ -57,8 +58,8 @@ export function Tabs<T extends string>({
                 go(items.length - 1);
               }
             }}
-            className={`flex min-h-12 min-w-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap border-b-[3px] text-small font-semibold transition-colors duration-[var(--bk-dur-fast)] ease-out ${
-              on ? "border-accent text-ink" : "border-transparent text-ink-soft"
+            className={`${tabWord} transition-colors duration-[var(--bk-dur-fast)] ease-out ${
+              on ? "border-b-accent text-ink" : "border-b-transparent text-ink-soft"
             }`}
           >
             {it.detail ? `${it.label}, ${it.detail}` : it.label}

@@ -101,20 +101,20 @@ export function ListRow({
       data-testid="list-row"
       data-checked={checked ? "true" : undefined}
       data-flip-key={item.key}
-      className="flex min-h-13 items-center gap-2 border-b border-line md:min-h-14"
+      className="flex min-h-[54px] items-center gap-0.5 border-b border-line"
     >
-      <span className="-ml-3 shrink-0">
+      <span className="-ml-[var(--bk-check-hang)] shrink-0">
         <Check label={`Got ${name}`} checked={checked} onChange={onToggle} />
       </span>
       <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 text-left">
         <span className="min-w-0 flex-1">
-          <span className="relative inline-block max-w-full align-top text-body font-semibold">
+          <span className="relative inline-block max-w-full align-top text-item">
             <span className={`line-clamp-2 block transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>{name}</span>
             <span aria-hidden="true" data-testid="strike" data-on={checked ? "" : undefined} className="bk-strike line-clamp-2">
               {name}
             </span>
           </span>{" "}
-          <span data-testid="row-need" className="ml-1 text-small text-ink-soft">
+          <span data-testid="row-need" className="ml-1 text-body text-ink-soft">
             <Need parts={item.parts} />
             {item.alwaysHave ? " · always have" : ""}
             {item.usingUp ? " · using it up" : ""}
@@ -138,7 +138,7 @@ export function ListRow({
         </span>
         {!skipped && !searchLink && (
           <span className="shrink-0 whitespace-nowrap text-right">
-            <span data-testid="row-total" className={`bk-price block text-body ${item.estimateCents === null ? "font-normal text-ink-soft" : "font-semibold"} transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>
+            <span data-testid="row-total" className={`bk-price block ${item.estimateCents === null ? "text-small text-ink-soft" : "text-body font-semibold"} transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>
               {item.estimateCents === null ? "no price" : `${offer?.approx ? "about " : ""}${formatMoney(item.estimateCents)}`}
             </span>
             {countLine && (

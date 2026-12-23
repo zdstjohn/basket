@@ -15,7 +15,7 @@ export type FactsPatch = Partial<{ totalMinutes: number | null; method: CookMeth
 
 const METHODS = Object.entries(METHOD_LABEL) as [CookMethod, string][];
 const chosenChip =
-  "inline-flex min-h-11 items-center justify-center rounded-md border border-ink bg-ink px-3 py-2 text-small font-semibold text-ground bk-press";
+  "inline-flex min-h-[46px] items-center justify-center rounded-md border border-ink bg-ink px-3 py-2 text-body font-semibold text-ground bk-press";
 
 /** Time and how it’s cooked: the parts of a meal's facts the household can set by hand. */
 export function MealFactsSheet({

@@ -33,25 +33,25 @@ export type PlanNightProps =
       onWhy?: () => void;
     }
   // `meal` and `people` are for the allergy line: a dinner already planned warns here as it does everywhere else.
-  | { kind: "fixed"; day: Day; name: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
-  | { kind: "leftovers"; day: Day; mealName: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
+  | { kind: "fixed"; day: Day; tonight?: boolean; name: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
+  | { kind: "leftovers"; day: Day; tonight?: boolean; mealName: string; photo: string | null; note: string; meal?: Meal; people?: Person[] }
   | { kind: "open"; day: Day; busy: boolean; why: OpenWhy; slot: string }
   | { kind: "finding"; day: Day; busy: boolean }
   | { kind: "past"; day: Day };
 
 /** "Thursday, new" and, on a busy one, "busy night". */
-function DayLabel({ day, busy, isNew = false }: { day: Day; busy?: boolean; isNew?: boolean }) {
+function DayLabel({ day, busy, isNew = false, tonight = false }: { day: Day; busy?: boolean; isNew?: boolean; tonight?: boolean }) {
   return (
-    <span className={`block text-small ${isNew ? "font-semibold text-ink" : "text-ink-soft"}`}>
-      {dayName(day)}
+    <span className={`block text-small font-semibold ${isNew ? "text-accent" : "text-ink-soft"}`}>
+      {tonight ? "Tonight" : dayName(day)}
       {isNew && ", new"}
       {busy && <span className="font-normal text-ink-soft">, {PLAN_COPY.busyNight.toLowerCase()}</span>}
     </span>
   );
 }
 
-const ROW = "flex items-center gap-3 py-3";
-const THUMB = "w-[104px] shrink-0 aspect-[4/3]! rounded-md";
+const ROW = "flex items-center gap-[var(--bk-photo-gap)] py-2.5";
+const THUMB = "w-[118px] max-[389px]:w-24 shrink-0 aspect-[118/88]! rounded-md";
 
 function SearchLink({ day, slot }: { day: Day; slot: string }) {
   return (
@@ -63,16 +63,16 @@ function SearchLink({ day, slot }: { day: Day; slot: string }) {
 
 /** A quiet row: a night already planned, a leftovers night, or a night already gone by. */
 function QuietRow({
-  day, photo, name, title, note, meal, people = [],
-}: { day: Day; photo?: string | null; name?: string; title: string; note?: string; meal?: Meal; people?: Person[] }) {
+  day, tonight, photo, name, title, note, meal, people = [],
+}: { day: Day; tonight?: boolean; photo?: string | null; name?: string; title: string; note?: string; meal?: Meal; people?: Person[] }) {
   const allergies = meal ? flagsOf(meal, people).filter((f) => f.kind === "allergy") : [];
   return (
     <li data-testid={`plan-night-${day}`} className={ROW}>
       {name !== undefined && <Photo src={photo ?? null} name={name} crop="thumb" className={THUMB} />}
       <span className="min-w-0 flex-1">
-        <DayLabel day={day} />
-        <span className="block break-words font-display text-dish text-ink">{title}</span>
-        {note && <span className="block break-words text-label text-ink-soft">{note}</span>}
+        <DayLabel day={day} tonight={tonight} />
+        <span className="block break-words font-display text-dish-plan text-ink">{title}</span>
+        {note && <span className="mt-0.5 block break-words text-meta text-ink-soft">{note}</span>}
         <FlagLines flags={allergies} people={people} />
       </span>
     </li>
@@ -84,10 +84,10 @@ export function PlanNight(props: PlanNightProps) {
   const { day } = props;
 
   if (props.kind === "fixed") {
-    return <QuietRow day={day} photo={props.photo} name={props.name} title={props.name} note={props.note} meal={props.meal} people={props.people} />;
+    return <QuietRow day={day} tonight={props.tonight} photo={props.photo} name={props.name} title={props.name} note={props.note} meal={props.meal} people={props.people} />;
   }
   if (props.kind === "leftovers") {
-    return <QuietRow day={day} photo={props.photo} name={props.mealName} title={LEFTOVERS} note={props.note} meal={props.meal} people={props.people} />;
+    return <QuietRow day={day} tonight={props.tonight} photo={props.photo} name={props.mealName} title={LEFTOVERS} note={props.note} meal={props.meal} people={props.people} />;
   }
   if (props.kind === "past") {
     return <QuietRow day={day} title={PLAN_COPY.nothingPlanned} />;
@@ -126,17 +126,17 @@ export function PlanNight(props: PlanNightProps) {
   // A drafted dinner.
   const adds = props.pricing && props.addsCents === null ? null : addsLine(props.addsCents);
   return (
-    <li data-testid={`plan-night-${day}`} className="py-3">
-      <span className="flex items-center gap-3">
+    <li data-testid={`plan-night-${day}`} className="py-2.5">
+      <span className="flex items-center gap-[var(--bk-photo-gap)]">
         {/* No aria-label: it would hide the reason and the swap line from screen readers (M12). */}
-        <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left bk-press">
+        <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 flex-1 items-center gap-[var(--bk-photo-gap)] text-left bk-press">
           <Photo src={props.photo} name={props.name} crop="thumb" className={THUMB} />
           <span className="min-w-0 flex-1">
             <DayLabel day={day} busy={props.busy} isNew />
-            <span data-testid="plan-name" className="block break-words font-display text-dish text-ink">{props.name}</span>
-            <span className="block break-words text-label text-ink">{props.reason}</span>
+            <span data-testid="plan-name" className="block break-words font-display text-dish-plan text-ink">{props.name}</span>
+            <span className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>
             {(props.note || adds) && (
-              <span className="block break-words text-label text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>
+              <span className="block break-words text-meta text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>
             )}
           </span>
           <span className="sr-only">. Why this dinner</span>

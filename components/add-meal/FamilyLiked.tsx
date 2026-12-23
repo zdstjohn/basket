@@ -106,7 +106,7 @@ export function FamilyLiked({
       </div>
     );
   }
-  const grid = "mt-2 grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4";
+  const grid = "mt-2 grid grid-cols-2 items-start gap-x-[var(--bk-photo-gap)] gap-y-[var(--bk-card-gap)] md:grid-cols-3 wide:grid-cols-4";
   if (!rows || people === null) {
     return (
       <div className="bk-gutter mt-4">
@@ -127,7 +127,7 @@ export function FamilyLiked({
   if (shown.length === 0 && !hiddenWords) return null;
 
   return (
-    <section aria-label="Your family liked" className="bk-gutter mt-6">
+    <section aria-label="Your family liked" className="bk-gutter mt-4">
       <h2 className="font-display text-title text-ink">{q ? "From your favorites" : "Your family liked"}</h2>
       {hiddenWords && <HiddenLine words={hiddenWords} onShowAll={onShowAll} />}
       <ul className={grid}>
@@ -148,8 +148,8 @@ export function FamilyLiked({
                 onClick={() => (flags.some((f) => f.kind === "allergy") ? setWarning({ meal: m, flags }) : void add(m))}
                 className="block w-full text-left text-ink bk-press"
               >
-                <Photo src={photos[m.id] ?? null} name={m.name} crop="tile" preview={m.photo_preview} width={m.photo_width} hint={false} className="rounded-md" />
-                <span className="mt-2 block break-words font-display text-dish">{m.name}</span>
+                <Photo src={photos[m.id] ?? null} name={m.name} crop="tile" preview={m.photo_preview} width={m.photo_width} hint={false} className="rounded-md aspect-[178/118]!" />
+                <span className="mt-2 mb-1 block break-words font-display text-dish-card">{m.name}</span>
                 <MadeLine minutes={m.total_minutes} strong={line.strong} rest={line.rest} />
                 <FlagLines flags={flags} people={people} />
               </button>

@@ -1,4 +1,4 @@
-# Basket design values: Full Page (0.15.0)
+# Basket design values: Full Page (0.15.0, matched to the approved screens in 0.15.2)
 
 The live values are in `app/globals.css`: raw values are `--bk-*`, and the `@theme inline` block turns them into Tailwind utilities. Components use the utilities and never a hex value. `tests/unit/design-guard.test.ts` enforces the scales. `tokens.css` beside this file is the round 2 original, kept for its notes on motion.
 
@@ -91,13 +91,23 @@ Libre Caslon Condensed 500 (`font-display`) for dish names, headings and the big
 
 | Token | Size / line | Use |
 |---|---|---|
-| `text-masthead` | 56 / 56 | "This week" on a laptop |
-| `text-numeral` | 84 / 72 | the step number while cooking |
-| `text-display` | 44 / 46 | tonight's dinner, a screen's own title |
-| `text-lead` | 32 / 36 | the dish that leads Favorites |
-| `text-step` | 30 / 38 | a cooking step |
+| `text-masthead` | 56 / 58 | "This week" on a laptop |
+| `text-numeral` | 84 / 76 | the step number while cooking |
+| `text-tonight` | 47 / 50 | tonight's dinner, under its photo |
+| `text-display` | 44 / 48 | a dinner's own page, a screen's own title |
+| `text-question` | 42 / 44 | a title that is a sentence, its lines balanced |
+| `text-clock` | 46 / 48 | a running timer |
+| `text-lead` | 36 / 39 | the dish that leads Favorites |
+| `text-step` | 35 / 42 | a cooking step |
 | `text-title` | 27 / 32 | section headings, sheet titles |
-| `text-dish` | 22 / 25 | a dish in a row |
+| `text-dish-plan` | 24 / 26 | a dish in Plan my week |
+| `text-dish-row` | 23 / 25 | a dish in a Favorites row |
+| `text-dish` | 22 / 25 | a dish in the week's list, a search result |
+| `text-dish-card` | 21 / 23 | a dish under its photo |
+| `text-item` | 17 / 24, 600 | the main action, a thing to buy, a line on Household |
+| `text-day` | 16 / 22, 500 | the day column on a laptop |
+| `text-meta` | 14 / 20 | the line under a dish |
+| `text-nav` | 12 / 17, 600 | the bottom bar |
 | `text-heading`, `text-body`, `text-small`, `text-label` | see `globals.css` | reading text, buttons, notes |
 
 - Sentence case everywhere. Inputs are `text-body` (16 px) so iOS does not zoom on focus.
@@ -105,10 +115,11 @@ Libre Caslon Condensed 500 (`font-display`) for dish names, headings and the big
 - Curly quotes and apostrophes in all copy; en dash in ranges.
 
 ## Spacing
-- One scale: 2, 4, 8, 12, 16, 24, 32, 48, 64 px (Tailwind `0.5, 1, 2, 3, 4, 6, 8, 12, 16`). No other values.
-- Screen gutter 16. 
+- One scale: 2, 4, 8, 12, 16, 24, 32, 48, 64 px (Tailwind `0.5, 1, 2, 3, 4, 6, 8, 12, 16`). No other values in components.
+- The approved screens use a few distances between two steps. Each has a name in `globals.css` and is used through it: `--bk-tab-gap` 20, `--bk-card-gap` 18, `--bk-photo-gap` 14, `--bk-strip-gap` 7, `--bk-strip-label` 5, `--bk-check-hang` 9.
+- Screen gutter 16, and 40 on a laptop. 
 - Between sections 24 or 32; a section title sits 8 above its content.
-- Touch targets 44 minimum (`--bk-tap`), 52 for the main action (`--bk-tap-main`), 8 between neighbors.
+- Touch targets 44 minimum (`--bk-tap`), 46 for an outlined button, 52 for the main action (`--bk-tap-main`), 8 between neighbors.
 - Align to what the eye sees: text edges line up with photo edges at the gutter; a trailing chevron hangs 4 px into the gutter so its stroke, not its box, meets the edge.
 
 ## Corners
@@ -138,7 +149,7 @@ A full-bleed photo has no radius. Nested corners: inner radius = outer radius âˆ
 
 ## Icons
 - **Lucide** (`lucide-react`), and nothing else. Stroke 1.75, round caps and joins, `currentColor`.
-- Sizes: 18 inside buttons and rows, 22 in the tab bar, 24 standalone.
+- Sizes: 18 inside buttons and rows, 22 in the tab bar, 24 standalone. 16 after a text link, 20 in the week strip and Household, 26 for Back. Warnings use stroke 2, a check mark 2.5.
 - Tabs: `calendar` (This week), `bookmark` (Favorites), `list-checks` (List), `users` (Household). Others in use: `history` (repeat a past week), `plus`, `chevron-right`, `search`, `x`, `check`, `tag` (sale), `wifi-off`, `triangle-alert`.
 - No filled icons. A saved favorite is shown by the `bookmark` in `accent`, not by a fill. No emoji.
 

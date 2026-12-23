@@ -37,11 +37,11 @@ export function krogerImageUrl(url: string | null | undefined): string | null {
 export type PriceMap = Map<string, PriceRow>;
 
 /** Every store a saved row may name. What is shown on screen is `shownStores`. */
-export const STORES: Store[] = ['fred_meyer', 'amazon', 'costco', 'safeway'];
+export const STORES: Store[] = ['fred_meyer', 'costco', 'amazon', 'safeway'];
 export const STORE_NAMES: Record<Store, string> = {
   fred_meyer: 'Fred Meyer',
-  amazon: 'Amazon',
   costco: 'Costco',
+  amazon: 'Amazon',
   safeway: 'Safeway',
 };
 

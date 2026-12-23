@@ -6,7 +6,7 @@ import type { KrogerStore } from "@/lib/kroger/banner";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { shownStores, storeLabel } from "@/lib/list/prices";
 
-/** The household's Kroger store, Amazon, Costco and (with Instacart set up) Safeway, each with how many things to get there. The rows below are its tab panel (id `panelId`). */
+/** The household's Kroger store, Costco, Amazon and (with Instacart set up) Safeway, each with how many things to get there. The rows below are its tab panel (id `panelId`). */
 export function StoreTabs({
   active,
   onChange,

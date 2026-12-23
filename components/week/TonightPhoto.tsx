@@ -44,7 +44,7 @@ export function TonightPhoto({
   return (
     <div
       data-testid="tonight-photo"
-      className="relative h-[calc(100svh-28.75rem-var(--bk-safe-bottom))] max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]"
+      className={`relative ${cover && name && !loading ? "h-[calc(100svh-25.875rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-29.125rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
     >
       {loading ? (
         <div aria-hidden="true" className="bk-skeleton absolute inset-0" />
@@ -82,7 +82,7 @@ export function TonightPhoto({
           Photo: {credit}
         </p>
       )}
-      {children && <div className="absolute right-4 top-[calc(var(--bk-safe-top)+0.25rem)] flex gap-2">{children}</div>}
+      {children && <div className="absolute right-4 top-[calc(var(--bk-safe-top)+0.5rem)] flex gap-2">{children}</div>}
     </div>
   );
 }

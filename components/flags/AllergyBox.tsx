@@ -42,15 +42,13 @@ export function AllergyBox({
       role="alert"
       aria-label="Allergy"
       data-testid="allergy-box"
-      className={`${className} flex items-start gap-2 rounded-md bg-accent p-3 text-on-accent`}
+      className={`${className} flex items-start gap-2.5 rounded-md bg-accent p-3 text-on-accent`}
     >
-      <span className="flex pt-0.5">
-        <Icon icon={TriangleAlert} size={18} />
-      </span>
+      <Icon icon={TriangleAlert} size={22} stroke={2} />
       <div className="min-w-0 flex-1">
-        <p className="break-words text-small font-bold">{copy.head}</p>
-        <p className="mt-0.5 break-words text-small">
-          <Body text={copy.body} found={allergies.flatMap((f) => f.found)} />
+        <p className="break-words text-small">
+          <strong className="font-bold">{copy.head}</strong>
+          <strong className="font-bold">.</strong> <Body text={copy.body} found={allergies.flatMap((f) => f.found)} />
         </p>
       </div>
     </section>
