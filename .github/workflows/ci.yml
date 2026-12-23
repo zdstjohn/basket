@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Supabase's ports sit in the range Linux hands to outgoing connections, so a download could hold 54322 when the database starts. Keep them free.
+      - name: Reserve the local Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -33,6 +36,9 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
+      # Supabase's ports sit in the range Linux hands to outgoing connections, so a download could hold 54322 when the database starts. Keep them free.
+      - name: Reserve the local Supabase ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
