@@ -173,7 +173,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
 
         <section aria-label="Who’s eating" className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-heading text-ink">Who’s eating</h2>
+            <h2 className="font-display text-title text-ink">Who’s eating</h2>
             <span className="text-small text-ink-soft">{servingsText(servings)}</span>
             <span aria-live="polite" className="sr-only">
               {servingsText(announced)}

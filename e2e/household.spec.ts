@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 
 // Daughter appears twice in the family (6 and 4); the four-year-old is the last row.
@@ -6,7 +7,7 @@ const youngest = (page: Page) => page.getByTestId("person-row").last();
 
 test("won't-eat and allergies are saved for a person and seen from a second phone", async ({ page, browser }) => {
   await createHousehold(page, "household-lists");
-  await page.goto("/household");
+  await openHousehold(page);
 
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
@@ -45,11 +46,12 @@ test("won't-eat and allergies are saved for a person and seen from a second phon
   await expect(youngest(page)).toContainText("Allergy: tree nuts");
 
   await page.reload();
+  await unfold(page);
   await expect(youngest(page)).toContainText("Won’t eat mushrooms");
   await expect(youngest(page)).toContainText("Allergy: tree nuts");
 
   const { context, page: other } = await joinAsPartner(page, browser);
-  await other.goto("/household");
+  await openHousehold(other);
   await expect(youngest(other)).toContainText("Won’t eat mushrooms");
   await expect(youngest(other)).toContainText("Allergy: tree nuts");
   await context.close();
@@ -57,7 +59,7 @@ test("won't-eat and allergies are saved for a person and seen from a second phon
 
 test("deleting a person takes a second, explicit step", async ({ page }) => {
   await createHousehold(page, "household-delete");
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.getByTestId("person-row")).toHaveCount(5);
 
   await youngest(page).click();
@@ -77,7 +79,7 @@ test("deleting a person takes a second, explicit step", async ({ page }) => {
 
 test("text left in a box is added on Save, or Save stops and says why", async ({ page }) => {
   await createHousehold(page, "household-pending");
-  await page.goto("/household");
+  await openHousehold(page);
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
 
@@ -97,7 +99,7 @@ test("text left in a box is added on Save, or Save stops and says why", async ({
 
 test("a typo is called out, the suggestions stay, and each allergy says what it covers", async ({ page }) => {
   await createHousehold(page, "household-typo");
-  await page.goto("/household");
+  await openHousehold(page);
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
   const exact = "Basket can’t check penuts for you. Check every label.";
@@ -127,7 +129,7 @@ test("a typo is called out, the suggestions stay, and each allergy says what it 
 
 test("a delete confirm puts focus on Cancel", async ({ page }) => {
   await createHousehold(page, "household-focus");
-  await page.goto("/household");
+  await openHousehold(page);
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
   await form.getByRole("button", { name: "Delete" }).click();
@@ -137,12 +139,12 @@ test("a delete confirm puts focus on Cancel", async ({ page }) => {
 test("an allergy added on another phone shows up here and is not wiped by a save", async ({ page, browser }) => {
   await createHousehold(page, "household-stale");
   const { context, page: other } = await joinAsPartner(page, browser); // leaves phone 1 on /household
-  await page.goto("/household");
+  await openHousehold(page);
   await youngest(page).click();
   const mine = page.getByRole("form", { name: "Edit Daughter" }).last();
   await expect(mine).toBeVisible();
 
-  await other.goto("/household");
+  await openHousehold(other);
   await youngest(other).click();
   const theirs = other.getByRole("form", { name: "Edit Daughter" }).last();
   await theirs.getByRole("button", { name: "+ sesame" }).click();
@@ -158,6 +160,7 @@ test("an allergy added on another phone shows up here and is not wiped by a save
   await mine.getByRole("button", { name: "Save" }).click();
   await expect(youngest(page)).toContainText("Allergy: sesame");
   await page.reload();
+  await unfold(page);
   await expect(youngest(page)).toContainText("Allergy: sesame");
   await youngest(page).click();
   await expect(page.getByRole("form", { name: "Edit Daughter" }).last().getByLabel("Appetite")).toHaveValue("1.25");
@@ -175,12 +178,12 @@ test.describe("a near-simultaneous save", () => {
     await page.route("**/rest/v1/people?*", (route) =>
       route.request().method() === "GET" && route.request().url().includes("household_id=eq.") ? route.abort() : route.fallback(),
     );
-    await page.goto("/household");
+    await openHousehold(page);
     await youngest(page).click();
     const mine = page.getByRole("form", { name: "Edit Daughter" }).last();
     await mine.getByLabel("Appetite").selectOption({ label: "Big appetite" });
 
-    await other.goto("/household");
+    await openHousehold(other);
     await youngest(other).click();
     const theirs = other.getByRole("form", { name: "Edit Daughter" }).last();
     await theirs.getByRole("button", { name: "+ sesame" }).click();
@@ -201,6 +204,7 @@ test.describe("a near-simultaneous save", () => {
     await expect(mine).toHaveCount(0);
     await page.unroute("**/rest/v1/people?*");
     await page.reload();
+    await unfold(page);
     await expect(youngest(page)).toContainText("Allergy: sesame");
     await youngest(page).click();
     await expect(page.getByRole("form", { name: "Edit Daughter" }).last().getByLabel("Appetite")).toHaveValue("1.25");
@@ -213,13 +217,13 @@ test.describe("a near-simultaneous save", () => {
     await page.route("**/rest/v1/people?*", (route) =>
       route.request().method() === "GET" && route.request().url().includes("household_id=eq.") ? route.abort() : route.fallback(),
     );
-    await page.goto("/household");
+    await openHousehold(page);
     await expect(page.getByTestId("person-row")).toHaveCount(5);
     await youngest(page).click();
     const mine = page.getByRole("form", { name: "Edit Daughter" }).last();
     await mine.getByLabel("Appetite").selectOption({ label: "Big appetite" });
 
-    await other.goto("/household");
+    await openHousehold(other);
     await youngest(other).click();
     const theirs = other.getByRole("form", { name: "Edit Daughter" }).last();
     await theirs.getByRole("button", { name: "Delete" }).click();
@@ -236,7 +240,7 @@ test.describe("a near-simultaneous save", () => {
 
 test("Prefer organic: off at first, turned on, and still on after a reload", async ({ page }) => {
   await createHousehold(page, "household-organic");
-  await page.goto("/household");
+  await openHousehold(page);
   const section = page.getByRole("region", { name: "Where things come from" });
   const organic = section.getByRole("switch", { name: "Prefer organic" });
   await expect(organic).not.toBeChecked();
@@ -248,6 +252,7 @@ test("Prefer organic: off at first, turned on, and still on after a reload", asy
   await expect(organic).toBeChecked();
   expect((await saved).ok()).toBe(true);
   await page.reload();
+  await unfold(page);
   await expect(organic).toBeChecked();
   await expect(section.getByText("That didn’t save. Try again.")).toHaveCount(0);
 });

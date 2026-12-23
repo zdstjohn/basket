@@ -16,7 +16,7 @@ export function ReadyList({ snap, lines }: { snap: CookSnapshot; lines: CookLine
   const why = scaleLine(meal, people, servingsOverride);
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">{factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled}</h2>
+      <h2 className="font-display text-title text-ink">{factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled}</h2>
       {why && <p className="text-small text-ink-soft">{why}</p>}
       <IngredientList lines={lines} />
     </section>
@@ -56,7 +56,8 @@ export function GetReady({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-title text-ink">{meal.name}</h1>
+        <p className="text-small font-semibold text-accent">Get ready</p>
+        <h1 className="break-words font-display text-display text-ink">{meal.name}</h1>
         {bits.length > 0 && (
           <p className="text-small text-ink-soft">
             {bits.map((b, i) => (

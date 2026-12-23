@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Clock, Info, Search } from "lucide-react";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
-import { EmptyState, ErrorBanner, Loading, SkeletonLines, SkeletonTile } from "@/components/ui/states";
+import { ErrorBanner, Loading, SkeletonLines, SkeletonTile } from "@/components/ui/states";
 import { cardFlagText, cardLines, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import type { Flag } from "@/lib/domain/flags";
 import type { Person } from "@/lib/domain/types";
@@ -86,7 +86,6 @@ function MetaLine({
   );
 }
 
-/** The two sources as rows; choosing one closes the sheet. */
 /** Search the one pool (the recipe sites and Spoonacular, ranked together), then pick a card. */
 export function SearchTab({
   query,
@@ -105,6 +104,7 @@ export function SearchTab({
   quickOnly = false,
   onShowAll,
   autoRun = 0,
+  idle,
 }: {
   query: string;
   onQuery: (q: string) => void;
@@ -135,6 +135,8 @@ export function SearchTab({
   onShowAll?: () => void;
   /** Each new value above 0 searches the box's words once, without a tap on Search. */
   autoRun?: number;
+  /** What shows under the box until something is searched: the family's own dinners. */
+  idle?: ReactNode;
 }) {
   const [result, setResult] = useState<SearchResult | null>(null);
   // "Show more": the query and page the cards on screen came from, and whether the next page is loading.
@@ -251,27 +253,35 @@ export function SearchTab({
   return (
     <div>
       <form
-        className="bk-gutter mt-3 flex flex-col gap-2"
+        className="group bk-gutter mt-3 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(query);
+          // The words on screen, which on a slow start can be ahead of `query`.
+          const words = e.currentTarget.querySelector<HTMLInputElement>("#meal")?.value ?? query;
+          if (words !== query) onQuery(words);
+          void run(words);
         }}
       >
+        <div className="flex items-start gap-2">
         <TextField
           id="meal"
           label="What’s for dinner?"
+          hideLabel
+          placeholder="A dish or an ingredient"
+          className="min-w-0 flex-1"
           icon={Search}
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           enterKeyHint="search"
           autoComplete="off"
         />
-        <div className="grid grid-cols-2 gap-2">
-          <button type="submit" disabled={loading || !query.trim()} className={ghostButton}>
-            Search
-          </button>
           <FindMyDishButton busy={loading} onFile={(f) => void findDish(f)} />
         </div>
+        {/* Always in the page, so the keyboard's Go works; it takes its room once the box has words. CSS reads the box
+            itself, so words typed before the page woke up show the button too. */}
+        <button type="submit" disabled={loading} className={`${ghostButton} group-has-[#meal:placeholder-shown]:hidden`}>
+          Search recipes
+        </button>
       </form>
 
       {!hideResults && dish && (
@@ -288,11 +298,11 @@ export function SearchTab({
       {!hideResults && (
         <div className="bk-gutter mt-3" aria-live="polite">
           {loading && dish?.phase !== "looking" && (
-            <ul aria-label="Searching" className="grid grid-cols-2 items-start gap-2">
+            <ul aria-label="Searching" className="grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
               {[0, 1, 2, 3, 4, 5].map((i) => (
-                <li key={i} className="rounded-md bg-surface">
+                <li key={i}>
                   <SkeletonTile crop="tile" />
-                  <div className="px-2.5 py-2">
+                  <div className="pt-2">
                     <SkeletonLines lines={2} size="small" />
                   </div>
                 </li>
@@ -310,9 +320,6 @@ export function SearchTab({
             ) : (
               <ErrorBanner message={error.message} actionLabel="Try again" onAction={() => void run(query)} />
             ))}
-          {!loading && !result && !error && !dish && !query.trim() && (
-            <EmptyState sentence="Search for a dinner, paste a recipe, or pick a favorite." />
-          )}
           {!loading && result && (
             <>
               {options.length === 0 ? (
@@ -334,7 +341,7 @@ export function SearchTab({
                   {shown.length === 0 && hiddenWords ? (
                     <HiddenLine words={hiddenWords} onShowAll={onShowAll} boxed />
                   ) : (
-                    <ul className="mt-3 grid grid-cols-2 items-start gap-2">
+                    <ul className="mt-3 grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
                       {shown.map(({ option: o, shared, usesUp }) => {
                         // The badge stays with the most-loved pick, wherever the sort puts it (and only if it is shown).
                         const m = metaParts(o, o === found[0]);
@@ -364,20 +371,20 @@ export function SearchTab({
                               aria-label={`${o.title} · ${o.site}${m.loved ? ", Most loved" : ""}${m.line ? `, ${m.line}` : ""}${quick ? `, ${quick}` : ""}${usesUpWords ? `, ${usesUpWords.strong} ${usesUpWords.rest}` : ""}${onSaleWords ? `, ${onSaleWords.strong} ${onSaleWords.rest}` : ""}${shares ? `, ${shares}` : ""}${madeLine ? `, ${madeLine}` : ""}${people ? cardFlagText(o, people) : ""}`}
                               disabled={picking}
                               onClick={(e) => onPick(o, e.currentTarget.querySelector("img"))}
-                              className="block w-full rounded-md bg-surface text-left text-ink bk-press"
+                              className="block w-full text-left text-ink bk-press"
                             >
                               <Photo
                                 src={o.image}
                                 name={o.title}
                                 crop="tile"
                                 hint={false}
-                                className="rounded-t-md"
+                                className="rounded-md"
                                 imgRef={(img) => {
                                   if (img) img.dataset.optionUrl = o.url;
                                 }}
                               />
-                              <span className="block px-2.5 py-2">
-                                <span data-testid="result-title" className="line-clamp-2 break-words text-small font-semibold">
+                              <span className="block pt-2">
+                                <span data-testid="result-title" className="block break-words font-display text-dish">
                                   {o.title}
                                 </span>
                                 <span data-testid="result-site" className="mt-0.5 block break-words text-label text-ink-soft">
@@ -420,6 +427,7 @@ export function SearchTab({
           )}
         </div>
       )}
+      {!hideResults && !loading && !result && !error && !dish && idle}
     </div>
   );
 }

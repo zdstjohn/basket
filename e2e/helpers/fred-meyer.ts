@@ -1,14 +1,15 @@
 import { expect, type Page } from "@playwright/test";
+import { openHousehold } from "./open-household";
 
 /** Picks the Tacoma Fred Meyer from the fixtures (KROGER_FAKE=1) in Household. */
 export async function chooseStore(page: Page): Promise<void> {
-  await page.goto("/household");
-  const stores = page.getByRole("region", { name: "Stores and settings" });
+  await openHousehold(page);
+  const stores = page.getByRole("region", { name: "Stores" });
   await stores.getByRole("button", { name: "Choose store" }).click();
   await stores.getByLabel("ZIP code").fill("98402");
   await stores.getByRole("button", { name: "Search" }).click();
   await stores.getByRole("button", { name: /Fred Meyer - Tacoma-Stevens/ }).click();
-  await expect(stores.getByText("Your Fred Meyer")).toBeVisible();
+  await expect(stores.getByText("Your Fred Meyer").last()).toBeVisible();
   await expect(stores.getByRole("button", { name: "Choose store" })).toHaveCount(0);
 }
 

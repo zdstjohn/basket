@@ -31,11 +31,11 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative grid auto-cols-fr grid-flow-col rounded-pill bg-sunk p-1"
+      className="relative grid auto-cols-fr grid-flow-col rounded-pill bg-surface p-1"
     >
       <span
         aria-hidden="true"
-        className="bk-pill-slide absolute top-1 bottom-1 left-1 rounded-pill bg-accent"
+        className="bk-pill-slide absolute top-1 bottom-1 left-1 rounded-sm bg-accent"
         style={pillSlot(
           options.findIndex((o) => o.id === value),
           options.length,
@@ -67,7 +67,7 @@ export function Segmented<T extends string>({
               }
             }}
             className={`relative min-h-11 rounded-pill px-3 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
-              on ? "font-bold text-on-accent" : "text-ink"
+              on ? "font-semibold text-on-accent" : "text-ink"
             }`}
           >
             {o.label}

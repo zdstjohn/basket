@@ -25,43 +25,38 @@ export function budgetSentence(
   totalCents: number,
   targetCents: number,
   cushionCents: number,
-  /** missing: things to buy that have no price yet, so the total is only a floor and nothing says how much is left. */
-  opts: { exact: boolean; missing?: number },
+  opts: { exact: boolean },
 ): BudgetSentenceParts {
   const t = Number.isFinite(totalCents) ? Math.round(totalCents) : 0;
   const s = budgetState(t, targetCents, cushionCents);
   const total = formatMoney(t);
-  const missing = opts.missing ?? 0;
-  const unpriced = missing > 0 ? `${missing} ${missing === 1 ? 'item isn’t' : 'items aren’t'} priced yet, so the real total is higher.` : null;
-  const lead = `${opts.exact ? 'This week’s total: ' : 'In the basket so far: '}${unpriced ? 'at least ' : ''}`;
-  const more = unpriced ? ` ${unpriced}` : '';
   const caveat = opts.exact ? null : 'Estimated total, for the amounts you’ll use';
   if (!(targetCents > 0)) {
-    return { state: 'under', lead, total, of: '', note: unpriced ?? '', noteAmount: null, caveat };
+    return { state: 'under', lead: opts.exact ? 'This week’s total: ' : 'In the basket so far: ', total, of: '', note: '', noteAmount: null, caveat };
   }
   if (s === 'green') {
     const left = typed(targetCents - t);
     return {
       state: 'under',
-      lead,
+      lead: opts.exact ? 'This week’s total: ' : 'In the basket so far: ',
       total,
       of: ` of ${typed(targetCents)}`,
-      note: unpriced ?? (cushionCents > 0 ? `${left} left, plus ${typed(cushionCents)} wiggle room if you need it.` : `${left} left.`),
+      note: cushionCents > 0 ? `${left} left, plus ${typed(cushionCents)} wiggle room if you need it.` : `${left} left.`,
       noteAmount: null,
       caveat,
     };
   }
   const of = ` of ${typed(targetCents)}.`;
   if (s === 'amber') {
-    return { state: 'wiggle', lead: unpriced ? 'At least ' : '', total, of, note: `${typed(t - targetCents)} into the wiggle room.${more}`, noteAmount: null, caveat };
+    return { state: 'wiggle', lead: '', total, of, note: `${typed(t - targetCents)} into the wiggle room.`, noteAmount: null, caveat };
   }
   const past = typed(t - targetCents - cushionCents);
   return {
     state: 'past',
-    lead: unpriced ? 'At least ' : '',
+    lead: '',
     total,
     of,
-    note: `${cushionCents > 0 ? `${past} past the wiggle room.` : `${past} over.`}${more}`,
+    note: cushionCents > 0 ? `${past} past the wiggle room.` : `${past} over.`,
     noteAmount: past,
     caveat,
   };

@@ -37,7 +37,7 @@ export function InstacartSend({ items, checked }: { items: ListItem[]; checked: 
       target="_blank"
       rel="noopener"
       onSubmit={() => setOpened(true)}
-      className="mb-2 flex flex-col items-start gap-2"
+      className="flex flex-col items-start gap-2 wide:row-span-2"
     >
       <p role="status" className="text-small text-ink-soft">
         {opened ? AFTER : ABOVE}

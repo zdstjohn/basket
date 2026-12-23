@@ -45,7 +45,7 @@ async function search(useUp: string[], ingredients: string[]) {
       />,
     ),
   );
-  const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search")!;
+  const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search recipes")!;
   await act(async () => submit.click());
   return host.querySelector<HTMLElement>("[data-testid=result-card]")!;
 }
@@ -84,7 +84,7 @@ describe("search card: On sale line", () => {
         />,
       ),
     );
-    const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search")!;
+    const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search recipes")!;
     await act(async () => submit.click());
     return host.querySelector<HTMLElement>("[data-testid=result-card]")!;
   }
@@ -112,5 +112,29 @@ describe("search card: On sale line", () => {
     const card = await searchWith([sale("chicken thighs", 100)], ["2 lb chicken thighs", "1/2 cup peanuts"], [daughter]);
     expect(card.querySelector("[data-testid=result-flag][data-kind=allergy]")).not.toBeNull();
     expect(card.querySelector("[data-testid=result-on-sale]")?.textContent).toBe("On sale: chicken thighs");
+  });
+});
+
+describe("the search box on a slow start", () => {
+  it("searches the words on screen even when the page has not caught up with them", async () => {
+    searchRecipes.mockResolvedValue({ options: [] });
+    const onQuery = vi.fn();
+    await act(async () =>
+      root.render(
+        <SearchTab
+          query="" onQuery={onQuery} hideResults={false} week={null} people={[]}
+          made={new Map()} useUp={[]} onNeedWeek={() => {}} picking={false} onPick={() => {}} onSearchStart={() => {}}
+          onDishPhoto={() => {}}
+        />,
+      ),
+    );
+    const box = host.querySelector<HTMLInputElement>("#meal")!;
+    // Straight on the element, with no event: React still holds "".
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "tacos");
+    const submit = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Search recipes")!;
+    expect(submit.disabled).toBe(false);
+    await act(async () => submit.click());
+    expect(onQuery).toHaveBeenCalledWith("tacos");
+    expect(searchRecipes).toHaveBeenCalledWith("tacos");
   });
 });

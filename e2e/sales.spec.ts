@@ -95,7 +95,7 @@ test("no store: the screen says to pick one, and This week has no sales line", a
   await createHousehold(page, "sales-nostore");
   await openSales(page);
   await expect(page.getByText("Pick your store first.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Household" })).toHaveAttribute("href", "/household");
+  await expect(page.getByRole("link", { name: "Open Household" })).toHaveAttribute("href", "/household#stores");
   await page.goto("/week");
   await expect(dayRow(page, "sun")).toBeVisible();
   await expect(salesLine(page)).toHaveCount(0);
@@ -212,7 +212,7 @@ test("a search card says what is on sale, and only what was really found", async
   await setup(page, request, "sales-card");
   await page.goto("/week/add?day=thu&slot=dinner");
   await page.getByLabel(/What.s for dinner\?/).fill("tacos");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   const card = page.getByTestId("result-card").filter({ has: page.getByTestId("result-title").getByText("Chicken tacos", { exact: true }) });
   await expect(card.getByTestId("result-on-sale")).toHaveText("On sale: chicken thighs");
   await expect(card).not.toContainText(/milk/i);

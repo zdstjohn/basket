@@ -14,13 +14,12 @@ test.beforeEach(async ({ page }) => {
   await pinToday(page, "wed");
 });
 
-test("a photo that fails to load shows Add a photo and no image in the tile", async ({ page }) => {
+test("a photo that fails to load shows the first letter and no image in the row", async ({ page }) => {
   const email = await createHousehold(page);
   await seedDinnerOnDay(email, "thu", { name: "Soup without a photo", photoUrl: "https://images.example.test/gone.jpg" });
   await page.reload();
   const tile = page.getByTestId("day-row-thu");
   await expect(tile).toContainText("Soup without a photo");
-  await expect(tile.getByText("Add a photo")).toBeVisible();
   await expect(tile.locator("img")).toHaveCount(0);
   await expect(tile.locator("[data-photo-state='fallback']")).toBeVisible();
 });

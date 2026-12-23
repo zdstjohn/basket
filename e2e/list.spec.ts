@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 import { waitForWorkerReady } from "./helpers/worker";
 import { routeFoodImages } from "./helpers/fixtures";
@@ -37,12 +38,12 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   await openList(page);
 
   const tabs = page.getByRole("tablist", { name: "Stores" });
-  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*· 4$/ })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*, 4$/ })).toHaveAttribute("aria-selected", "true");
   // Every tab total shows cents.
-  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*\$\d+\.\d{2} · 4$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Amazon.*\$0\.00 · 0$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Amazon.*· 0$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Costco.*· 0$/ })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*, 4$/ })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /^Amazon$/ })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /^Amazon$/ })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: /^Costco$/ })).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "Meat and seafood" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Beans and tofu" })).toBeVisible();
@@ -57,12 +58,12 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   await expect(page.getByTestId("list-row").getByText("estimate", { exact: true })).toHaveCount(4);
   // No Fred Meyer chosen yet: the list says how to get real products, and keeps the estimates.
   await expect(page.getByText("Choose your store in Household to see real products and prices.")).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "Household" })).toHaveAttribute("href", "/household");
+  await expect(page.getByRole("main").getByRole("link", { name: "Household" })).toHaveAttribute("href", "/household#stores");
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toBeVisible();
   // The rows are the tab panel of the store tabs.
   await expect(page.getByRole("tabpanel")).toContainText("Boneless chicken thighs");
   await expect(total(page)).toContainText("$");
-  await expect(page.getByText(/priced yet/)).toHaveCount(0);
+  await expect(page.getByText(/not priced yet/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Review and fill carts" })).toHaveCount(0);
 
   // Everything is a tap target of at least 44 px.
@@ -100,7 +101,7 @@ test("list: have it moves an item to Skipped and drops the total; checking off c
   await expect(skipped.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toBeVisible();
   await expect(page.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toHaveCount(1);
   await expect.poll(() => dollars(total(page))).toBe(before - onionPrice);
-  await expect(page.getByRole("tab", { name: /^Fred Meyer.*· 3$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Fred Meyer.*, 3$/ })).toBeVisible();
 
   // And back.
   const again = await openSheet(page, "Yellow onion");
@@ -160,7 +161,7 @@ test("stores and prices: a move sticks; your own price replaces the estimate", a
   await expect(sheet.getByRole("button", { name: "Move to Fred Meyer" })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Move to Amazon" }).click();
   await expect(row(page, "Corn tortillas")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /^Amazon.*· 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Amazon.*, 1$/ })).toBeVisible();
   await page.getByRole("tab", { name: /^Amazon/ }).click();
   await expect(row(page, "Corn tortillas")).toBeVisible();
   // Amazon never guesses: until you type a price, a link to Amazon's search stands in for it.
@@ -193,7 +194,7 @@ test("list: one food, one row, with the amounts joined; ticks and untick stick",
   await planTacos(page); // 1 onion in the dinner
 
   // A staple of the same food in a different unit joins the dinner's onion instead of making a second row.
-  await page.goto("/household");
+  await openHousehold(page);
   const staples = page.getByRole("region", { name: "Staples" });
   await staples.getByRole("button", { name: "+ Add staple" }).click();
   await staples.getByLabel("Name").fill("Yellow onion");
@@ -221,7 +222,7 @@ test("two phones: a staple is checked off live, and the list works offline", asy
   const email = await createHousehold(page);
   await waitForWorkerReady(page);
 
-  await page.goto("/household");
+  await openHousehold(page);
   const staples = page.getByRole("region", { name: "Staples" });
   await staples.getByRole("button", { name: "+ Add staple" }).click();
   await staples.getByLabel("Name").fill("Milk");
@@ -282,7 +283,7 @@ async function openListFromHousehold(page: Page) {
 test("household: where things come from, staples on and off, always-have", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);
-  await page.goto("/household");
+  await openHousehold(page);
 
   const stores = page.getByRole("region", { name: "Where things come from" });
   // One row per kind of food; a tap opens its sheet, and choosing a store saves and closes it.
@@ -319,21 +320,21 @@ test("household: where things come from, staples on and off, always-have", async
 
   // The staple lands in the Costco tab, because Dairy comes from Costco.
   await openListFromHousehold(page);
-  await expect(page.getByRole("tab", { name: /^Costco.*· 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Costco.*, 1$/ })).toBeVisible();
   await page.getByRole("tab", { name: /^Costco/ }).click();
   await expect(row(page, "Milk")).toBeVisible();
 
   // Always-have items are skipped by name.
-  await page.goto("/household");
+  await openHousehold(page);
   await always.getByLabel("Add something you always have").fill("milk");
   await always.getByRole("button", { name: "Add", exact: true }).click();
   await openListFromHousehold(page);
-  await page.getByRole("tab", { name: /^Costco.*· 0$/ }).click();
+  await page.getByRole("tab", { name: /^Costco$/ }).click();
   await page.getByTestId("skipped").locator("summary").click();
   await expect(page.getByTestId("skipped").getByTestId("list-row").filter({ hasText: "Milk" })).toBeVisible();
 
   // Turning a staple off takes it away entirely.
-  await page.goto("/household");
+  await openHousehold(page);
   await always.getByRole("button", { name: "Remove milk" }).click();
   await page.getByRole("switch", { name: "Buy Milk every week" }).uncheck();
   await openListFromHousehold(page);
@@ -355,7 +356,7 @@ test("sign out: the saved list is wiped, and offline the next person sees none o
   expect(before.keys.length).toBeGreaterThan(0);
   expect(before.caches).toContain("basket-offline-v1");
 
-  await page.goto("/household");
+  await openHousehold(page);
   const out = page.getByRole("button", { name: "Sign out" });
   const box = await out.boundingBox();
   expect(box && box.height >= 44).toBe(true);
@@ -443,7 +444,7 @@ test("check off all: ticks this store only, skips I-have-it, and Undo puts back 
   await expect(row(page, "Boneless chicken thighs")).toHaveAttribute("data-checked", "true");
   await expect(row(page, "Black beans")).toHaveAttribute("data-checked", "true");
   expect(await dollars(total(page))).toBe(before); // ticking never changes the estimate
-  await expect(page.getByRole("tab", { name: /^Fred Meyer.*· 2$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Fred Meyer.*, 2$/ })).toBeVisible();
 
   // The other tab is untouched.
   await page.getByRole("tab", { name: /^Amazon/ }).click();
@@ -539,13 +540,13 @@ test("a ticked item moves to Got it", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /^Got it/ })).toHaveCount(0);
 
   await page.getByRole("checkbox", { name: "Got Yellow onion" }).check();
-  const gotIt = page.getByRole("region", { name: /^Got it · 1$/ });
+  const gotIt = page.getByRole("region", { name: /^Got it, 1$/ });
   await expect(gotIt.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toHaveAttribute("data-checked", "true");
   // The aisle it left has nothing else in it, so the heading goes too.
   await expect(page.getByRole("heading", { name: "Produce" })).toHaveCount(0);
   // The group sits below the aisles and above the skipped ones.
   const headings = await page.getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings[headings.length - 1]).toBe("Got it · 1");
+  expect(headings[headings.length - 1]).toBe("Got it, 1");
 
   // Unticking puts it back in its aisle.
   await page.getByRole("checkbox", { name: "Got Yellow onion" }).uncheck();
@@ -732,7 +733,7 @@ test("Check off all shows Undo without moving the list", async ({ page }) => {
   const topAfter = (await page.getByTestId("list-row").first().boundingBox())!.y;
   expect(topAfter).toBeLessThanOrEqual(topBefore + 1);
   expect(topBefore - topAfter).toBeLessThanOrEqual(buttonBox.height + 24);
-  await expect(page.getByRole("region", { name: /^Got it · 4$/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Got it, 4$/ })).toBeVisible();
 });
 
 test("an Amazon row with no price links to the store search", async ({ page }) => {

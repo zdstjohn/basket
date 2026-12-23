@@ -13,12 +13,13 @@ import { SwapSheet } from "@/components/SwapSheet";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { useOfflineShell } from "@/components/useOfflineShell";
 import { Banner, OfflineStrip } from "@/components/ui/Banner";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading } from "@/components/ui/states";
 import { Toast } from "@/components/ui/Toast";
 import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
+import { formatMoney } from "@/lib/domain/money-input";
 import { checkedOffMessage, keysToCheck, keysToUntick } from "@/lib/list/check-all";
 import { splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
@@ -29,7 +30,7 @@ import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
 import { prefersReducedMotion } from "@/lib/motion/motion";
-import { barAboveNav } from "@/lib/ui";
+import { barAboveNav, textAction } from "@/lib/ui";
 import { OfflineError } from "@/lib/use-up/put-back";
 import { backOnLine, USE_UP_COPY } from "@/lib/use-up/words";
 import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
@@ -37,7 +38,7 @@ import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 const PANEL = "list-panel";
 /** How long the strike has to draw before the row leaves for "Got it". */
 const MOVE_DELAY_MS = 300;
-const heading = "mb-2 mt-6 text-heading";
+const heading = "mt-6 font-display text-title text-ink";
 
 /** What the Instacart route's `ic` means. Each says only what Basket knows: nothing was sent, or try later. */
 const IC_COPY: Record<string, string> = {
@@ -234,10 +235,11 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         void run(() => list.update(i.key, { checked: c }), true);
       }}
       onOpen={() => setOpenKey(i.key)}
-      onFind={() => setSwapKey(i.key)}
     />
   );
 
+  // Rows with no product yet: said once, over the list, with one way to fix them.
+  const unmatched = productMode && store === "fred_meyer" ? toBuyHere.filter((i) => products[i.key] && !products[i.key].pick && i.estimateCents === null && !checked.has(i.key)) : [];
   const showChooseStore = view === "list" && store === "fred_meyer" && !productMode;
   const nothingHere = toBuy.length === 0 && gotIt.length === 0;
 
@@ -273,7 +275,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           <div className="pt-2">
             <Banner icon={MapPin}>
               Choose your store in{" "}
-              <Link href="/household" className="inline-flex min-h-11 items-center font-semibold text-ink underline">
+              <Link href="/household#stores" className="inline-flex min-h-11 items-center font-semibold text-ink underline">
                 Household
               </Link>{" "}
               to see real products and prices.
@@ -324,27 +326,45 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           </div>
         ) : (
           <>
-            {toCheck.length > 0 && (
-              <div className="pt-4">
-                <Button variant="ghost" onClick={checkOffAll}>
-                  Check off all ({toCheck.length})
-                </Button>
+            {unmatched.length > 0 && (
+              <div data-testid="need-product" className="mt-4 flex items-center justify-between gap-3 rounded-md bg-surface py-2 pl-4 pr-3">
+                <p className="min-w-0 text-small text-ink">
+                  <strong className="block font-bold">
+                    {unmatched.length} {unmatched.length === 1 ? "item needs" : "items need"} a product
+                  </strong>
+                  {unmatched.length === 1 ? "It isn’t in the total yet." : "They aren’t in the total yet."}
+                </p>
+                <button type="button" className={`${textAction} shrink-0`} onClick={() => setSwapKey(unmatched[0].key)}>
+                  {unmatched.length === 1 ? "Match it" : "Match them"}
+                </button>
               </div>
             )}
             {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} this week.</p>}
-            {/* A tablet or laptop: aisles side by side, each on its own card. A phone: one column, as before. */}
-            <div className="md:mt-4 md:grid md:grid-cols-2 md:items-start md:gap-4">
+            {/* A laptop: aisles side by side. A phone or a tablet held upright: one column. */}
+            <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-12">
               {toBuy.map((g) => (
-                <div key={g.id} data-testid="list-group" className="md:rounded-lg md:bg-surface md:px-4 md:pb-2">
-                  <h2 className={`${heading} md:mt-4`}>{g.title}</h2>
+                <div key={g.id} data-testid="list-group">
+                  <h2 className={heading}>{g.title}</h2>
                   <ul>{g.items.map(row)}</ul>
                 </div>
               ))}
             </div>
+            {toBuyHere.length > 0 && (
+              <div className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+                <p data-testid="store-total" className="bk-price text-small text-ink-soft">
+                  {storeLabel(store, kroger)}: {formatMoney(totals.byStore[store].cents)}
+                </p>
+                {toCheck.length > 0 && (
+                  <button type="button" className={textAction} onClick={checkOffAll}>
+                    Check off all ({toCheck.length})
+                  </button>
+                )}
+              </div>
+            )}
             {gotIt.length > 0 && (
               <section aria-labelledby={`${PANEL}-got-it`}>
                 <h2 id={`${PANEL}-got-it`} className={heading}>
-                  Got it · {gotIt.length}
+                  Got it, {gotIt.length}
                 </h2>
                 <ul>{gotIt.map(row)}</ul>
               </section>
@@ -352,7 +372,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
             {skipped.length > 0 && (
               <details data-testid="skipped" className="mt-6">
                 <summary className="flex min-h-11 cursor-pointer items-center text-small font-semibold text-ink-soft">
-                  Skipped, you have them · {skipped.length}
+                  Skipped, you have them ({skipped.length})
                 </summary>
                 <ul>{skipped.map(row)}</ul>
               </details>
@@ -361,19 +381,9 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         )}
       </div>
 
-      <div className="mt-auto" />
-      <div data-testid="list-bar" className={barAboveNav}>
-        {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
-        {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
-          <ButtonLink variant="main" href="/list/review" className="mb-2">
-            Review and send to {kroger.name}
-          </ButtonLink>
-        )}
-        {store === "fred_meyer" && productMode && reviewable > 0 && !kroger.canSendCart && (
-          <p className="mb-2 text-small text-ink-soft">
-            Basket can’t send to a {kroger.name} cart yet. Shop this list in the {kroger.name} app or at the store.
-          </p>
-        )}
+      {/* Room under the last row for the Undo message, so it never covers a row that can't scroll clear of it. */}
+      <div className={`mt-auto ${undo ? "pt-16" : ""}`} />
+      <div data-testid="list-bar" className={`${barAboveNav} flex flex-col gap-2 pt-3! wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
         <BudgetSentence
           totalCents={totals.totalCents}
           targetCents={household.budget_cents}
@@ -383,6 +393,20 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           extraNote={safewayNote(list.safewayCounted)}
           totalTestId="list-total"
         />
+        {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
+        {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
+          <div className="flex flex-col gap-1">
+            <ButtonLink variant="main" href="/list/review" aria-label={`Review and send to ${kroger.name}`}>
+              Review and send
+            </ButtonLink>
+            <p className="text-center text-small text-ink-soft">Basket never places an order.</p>
+          </div>
+        )}
+        {store === "fred_meyer" && productMode && reviewable > 0 && !kroger.canSendCart && (
+          <p className="text-small text-ink-soft">
+            Basket can’t send to a {kroger.name} cart yet. Shop this list in the {kroger.name} app or at the store.
+          </p>
+        )}
       </div>
 
       {undo && (

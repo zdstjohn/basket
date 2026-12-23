@@ -3,7 +3,7 @@ export type Crop = "hero" | "tile" | "thumb";
 
 /** Source pixels wide a photo needs. These match --bk-photo-min-tile and --bk-photo-min-hero in globals.css. */
 const MIN_TILE = 300;
-const MIN_HERO = 600;
+const MIN_HERO = 480;
 
 /**
  * What to do with a photo of a given width in a given crop.

@@ -11,18 +11,22 @@ export function TimerStrip({
   timers,
   mealId,
   stepCount,
+  shownStep = null,
   onStep,
 }: {
   timers: Timers;
   mealId: string;
   /** How many steps this recipe has, so a pill only jumps to a step that exists. */
   stepCount: number;
+  /** The step on screen: it shows its own timers large, so they are left out here. */
+  shownStep?: number | null;
   onStep: (index: number) => void;
 }): ReactElement | null {
-  if (timers.timers.length === 0) return null;
+  const list = timers.timers.filter((t) => !(shownStep !== null && t.mealId === mealId && t.stepIndex === shownStep));
+  if (list.length === 0) return null;
   return (
-    <ul className="flex flex-wrap gap-2 bk-gutter pb-2">
-      {timers.timers.map((t) => (
+    <ul className="flex flex-wrap gap-2 bk-gutter pt-2 pb-2">
+      {list.map((t) => (
         <li key={t.id} className="min-w-0">
           <Pill t={t} now={timers.now} mine={t.mealId === mealId} stepCount={stepCount} onStep={onStep} />
         </li>

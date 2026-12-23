@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { audit } from "./helpers/audit";
 import { openBasic, seedLunchbox } from "./helpers/basics";
@@ -71,7 +72,7 @@ for (const look of ["light", "dark"] as const) {
       for (const p of await audit(page)) if (!(sheet && p.what === "content under the nav or bottom edge")) found.push(`${where}: ${p.what}: ${p.detail}`);
     };
 
-    await page.goto("/household");
+    await openHousehold(page);
     await expect(page.getByTestId("basics-row").filter({ hasText: "Son’s lunchbox" })).toContainText("Mon to Fri");
     await check("section");
     await openBasic(page, "Son’s lunchbox");

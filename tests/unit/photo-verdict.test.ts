@@ -17,12 +17,12 @@ describe("photoVerdict", () => {
     expect(photoVerdict("tile", 299)).toBe("fallback");
     expect(photoVerdict("tile", 300)).toBe("ok");
   });
-  it("hero: under 300 is the fallback, under 600 is demoted to a tile, 600 is fine", () => {
+  it("hero: under 300 is the fallback, under 480 is demoted to a tile, 480 is fine", () => {
     expect(photoVerdict("hero", 250)).toBe("fallback");
     expect(photoVerdict("hero", 299)).toBe("fallback");
     expect(photoVerdict("hero", 300)).toBe("demote");
-    expect(photoVerdict("hero", 599)).toBe("demote");
-    expect(photoVerdict("hero", 600)).toBe("ok");
+    expect(photoVerdict("hero", 479)).toBe("demote");
+    expect(photoVerdict("hero", 480)).toBe("ok");
   });
   it("thumb: any readable photo is fine", () => {
     expect(photoVerdict("thumb", 120)).toBe("ok");

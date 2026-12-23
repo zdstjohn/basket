@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./open-household";
 import { clientFor } from "./db";
 import { getMyHousehold } from "../../lib/db/queries/household";
 import { saveBasic } from "../../lib/db/queries/basics";
@@ -9,7 +10,7 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Opens a row of Household's "Breakfasts and lunches" section (by the words in its title) and returns its editor sheet. */
 export async function openBasic(page: Page, rowName: string): Promise<Locator> {
-  if (!/\/household$/.test(page.url())) await page.goto("/household");
+  if (!/\/household$/.test(page.url())) await openHousehold(page);
   const section = page.getByTestId("basics-section");
   await section.getByTestId("basics-row").filter({ hasText: rowName }).click();
   const sheet = page.getByRole("dialog", { name: rowName });
@@ -29,11 +30,11 @@ export async function pick(page: Page, group: string, name: string): Promise<voi
   await pickChip(page, group, name).click();
 }
 
-/** The words of one shopping-list row, as the list shows them ("Apples 5 $1.99 estimate"). Reads the list's row the way e2e/list.spec.ts does. */
+/** How much of a food one shopping-list row asks for, as the list shows it ("6 oz"). */
 export async function listAmount(page: Page, food: string): Promise<string> {
   const row = page.getByTestId("list-row").filter({ hasText: food }).first();
   await expect(row).toBeVisible();
-  return row.innerText();
+  return row.getByTestId("row-need").innerText();
 }
 
 export const listRow = (page: Page, food: string): Locator => page.getByTestId("list-row").filter({ hasText: food });

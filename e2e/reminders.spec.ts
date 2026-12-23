@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 import { signInAs } from "./helpers/auth";
 import { setLook } from "./helpers/look";
@@ -46,7 +47,7 @@ async function choose(page: Page, select: Locator, label: string): Promise<void>
 
 /** Turns reminders on for this phone on the Household screen and waits for the test message. */
 async function turnOnHere(page: Page): Promise<void> {
-  await page.goto("/household");
+  await openHousehold(page);
   await reminders(page).getByRole("button", { name: "Turn on reminders on this phone" }).click();
   await expect(reminders(page).getByText("On for this phone")).toBeVisible();
 }
@@ -57,7 +58,7 @@ test("prep is found, shown and editable on the dinner's sheet", async ({ page })
   const day = dayOf(today);
 
   await page.goto(`/week/add?day=${day}&slot=dinner`);
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await page.getByRole("button", { name: "Type it myself" }).click();
   await page.getByLabel("What’s it called?").fill("Slow cooker chili");
   await page.getByRole("button", { name: "Start" }).click();
@@ -159,7 +160,7 @@ test.describe("on a phone with push", () => {
     const email = await createHousehold(page, "push-on");
     const { timeZone, today } = await householdToday(email);
 
-    await page.goto("/household");
+    await openHousehold(page);
     const section = reminders(page);
     await expect(section.getByRole("button", { name: "Turn on reminders on this phone" })).toBeVisible();
     expect(await fakeSends(request, endpoint)).toHaveLength(0);
@@ -172,6 +173,7 @@ test.describe("on a phone with push", () => {
     // The evening time is kept.
     await choose(page, section.getByLabel("At", { exact: true }), "8:15 pm");
     await page.reload();
+    await unfold(page);
     await expect(section.getByLabel("At", { exact: true })).toHaveValue("20:15");
     await expect(section.getByLabel("At", { exact: true }).locator("option:checked")).toHaveText("8:15 pm");
 
@@ -196,10 +198,11 @@ test.describe("on a phone with push", () => {
     expect((await runReminders(request, localAt(timeZone, 0, "09:30"))).sent).toBe(0);
 
     // Turning off, and it stays off.
-    await page.goto("/household");
+    await openHousehold(page);
     await section.getByRole("button", { name: "Turn off on this phone" }).click();
     await expect(section.getByRole("button", { name: "Turn on reminders on this phone" })).toBeVisible();
     await page.reload();
+    await unfold(page);
     await expect(section.getByRole("button", { name: "Turn on reminders on this phone" })).toBeVisible();
   });
 
@@ -248,7 +251,7 @@ test.describe("on a phone with push", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);
     await signInAs(page, email);
-    await page.goto("/household");
+    await openHousehold(page);
     await expect(reminders(page).getByRole("button", { name: "Turn on reminders on this phone" })).toBeVisible();
   });
 });
@@ -259,14 +262,14 @@ test("blocked notifications are explained", async ({ page, context }, info) => {
     Object.defineProperty(Notification, "permission", { get: () => "denied" });
   });
   await createHousehold(page, "push-blocked");
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(reminders(page).getByText("Notifications are blocked for Basket on this phone")).toBeVisible();
 });
 
 test("Safari in a tab asks for the Home Screen icon", async ({ page }, info) => {
   test.skip(info.project.name !== "iphone-17", "the iPhone");
   await createHousehold(page, "push-safari");
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(reminders(page).getByText("On iPhone, reminders need the Home Screen icon")).toBeVisible();
   await expect(reminders(page).getByRole("button", { name: "Turn on reminders on this phone" })).toHaveCount(0);
 });
@@ -308,7 +311,7 @@ test("sizes at 360 px: the card, the Reminders section and the sheet, in both lo
 
   for (const look of ["light", "dark"] as const) {
     await setLook(page, look);
-    await page.goto("/household");
+    await openHousehold(page);
     if (browserName === "chromium") {
       await expect(reminders(page).getByRole("button", { name: "Turn on reminders on this phone" })).toBeVisible();
       await sizes(page, reminders(page), `${look}: reminders off`);

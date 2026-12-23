@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { chooseStore, listTotal, openList } from "./helpers/flows-b";
 import { dollarsToCents } from "./helpers/fred-meyer";
@@ -24,7 +25,7 @@ async function addStaple(page: Page, name: string, unit: string, type: string): 
 }
 
 async function setOrganic(page: Page, on: boolean): Promise<void> {
-  await page.goto("/household");
+  await openHousehold(page);
   const organic = page.getByRole("region", { name: "Where things come from" }).getByRole("switch", { name: "Prefer organic" });
   await expect(organic).toBeChecked({ checked: !on });
   const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");

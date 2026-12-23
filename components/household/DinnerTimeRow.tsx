@@ -1,5 +1,6 @@
 "use client";
 
+import { Disclosure } from "@/components/household/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { quarters } from "@/components/household/RemindersSection";
 import { SelectField } from "@/components/ui/Field";
@@ -8,7 +9,7 @@ import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { createBrowserClient } from "@/lib/db/client";
 import { updateHousehold } from "@/lib/db/queries/household";
 import type { Household } from "@/lib/db/rows";
-import { dinnerClock } from "@/lib/domain/prep";
+import { clockWords, dinnerClock } from "@/lib/domain/prep";
 
 const SAVE_FAILED = "That didn’t save. Try again.";
 
@@ -44,11 +45,8 @@ export function DinnerTimeRow({ household }: { household: Household }) {
   }
 
   return (
-    <section aria-label="Dinner time" className="flex flex-col gap-2">
-      <div className="min-w-0">
-        <p className="text-body text-ink">Dinner is usually at</p>
-        <p className="text-small text-ink-soft">For everyone in the household</p>
-      </div>
+    <Disclosure title="Dinner time" detail={`Usually at ${clockWords(dinner)}`}>
+      <p className="text-small text-ink-soft">For everyone in the household. Things to do ahead count back from it.</p>
       <SelectField
         label="Dinner is usually at"
         hideLabel
@@ -63,6 +61,6 @@ export function DinnerTimeRow({ household }: { household: Household }) {
         ))}
       </SelectField>
       {failed && <ErrorBanner message={SAVE_FAILED} />}
-    </section>
+    </Disclosure>
   );
 }

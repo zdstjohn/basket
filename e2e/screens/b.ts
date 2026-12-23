@@ -1,15 +1,16 @@
 import { expect, type Page } from "@playwright/test";
+import { openHousehold } from "../helpers/open-household";
 import { FAMILY, setFoods } from "../helpers/household";
 import type { Screen } from "./shared";
 
 /** The household as the audit should see it: one person with an allergy and the editor open, so the allergy line, the chips and the editor's fields are all on screen. */
 async function householdWithAllergyAndEditor(page: Page): Promise<void> {
-  await page.goto("/household");
+  await openHousehold(page);
   const rows = page.getByTestId("person-row");
   await expect(rows.last()).toBeVisible();
   if (!(await rows.last().innerText()).includes("tree nuts")) {
     await setFoods(page, FAMILY.map((p) => (p.name === "Daughter" && p.age === 4 ? { ...p, wontEat: ["mushrooms"], allergies: ["tree nuts"] } : p)));
-    await page.goto("/household");
+    await openHousehold(page);
   }
   await rows.last().click();
   await expect(page.getByRole("form", { name: "Edit Daughter" })).toBeVisible();

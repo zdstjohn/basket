@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { unfold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch, readWeekBudget, weekBudget } from "./helpers/flows-a";
@@ -18,6 +19,7 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
 
   // The choice is saved for the household.
   await page.reload();
+  await unfold(page);
   await expect(page.getByText("Tacoma-Stevens", { exact: true })).toBeVisible();
 
   await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
@@ -28,26 +30,19 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
   // Sold by the pound: the whole pound is what you buy, so $3.99, not the 11.2 oz used.
   await expect(chicken.getByTestId("row-total")).toHaveText("about $3.99");
   await expect(chicken.getByTestId("row-count")).toHaveText("1 lb");
-  // The photo may not load where www.kroger.com is blocked, so check it is on the row rather than painted.
-  // It sits on its own packshot tile.
-  const photo = chicken.locator(".bk-packshot img");
-  await expect(photo).toBeAttached();
-  await expect(photo).toHaveAttribute("src", /^https:\/\/www\.kroger\.com\/product\/images\/small\/front\//);
-  await expect(photo).toHaveAttribute("alt", "Heritage Farm Boneless Skinless Chicken Thighs");
-  await expect(photo).toHaveAttribute("loading", "lazy");
-  await expect(photo).toHaveAttribute("referrerpolicy", "no-referrer");
+  // The row is words and a price; store product pictures are on the swap sheet.
+  await expect(chicken.locator("img")).toHaveCount(0);
 
   const beans = row(page, "Black beans");
   await expect(beans.getByTestId("row-count")).toBeVisible();
   await expect(beans.getByTestId("row-total")).toContainText("$");
   await expect(beans.getByText("Simple Truth Organic Black Beans")).toBeVisible();
-  await expect(beans.locator("img")).toHaveCount(0); // the fixture product has no photo
   // Foods with no Fred Meyer product say so, and never guess.
   await expect(row(page, "Corn tortillas")).toContainText("No Fred Meyer match yet");
-  await expect(row(page, "Corn tortillas").getByTestId("row-total")).toHaveText("—");
+  await expect(row(page, "Corn tortillas").getByTestId("row-total")).toHaveText("no price");
   await expect(page.getByTestId("list-row").getByText("estimate")).toHaveCount(0);
   await expect(page.getByText("Choose your store")).toHaveCount(0);
-  await expect(page.getByTestId("list-bar").getByText("This week’s total")).toBeVisible();
+  await expect(page.getByTestId("list-bar").getByText(/so far/)).toBeVisible();
   // Real products make the total exact: the estimate caveat is gone.
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toHaveCount(0);
 

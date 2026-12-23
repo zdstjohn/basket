@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openHousehold } from "../helpers/open-household";
 import { createHousehold } from "../helpers/household";
 import { routeFoodImages } from "../helpers/fixtures";
 import { planTacos } from "../helpers/fred-meyer";
@@ -30,7 +31,7 @@ test("no Instacart key: Safeway is nowhere, in the screens or the server HTML", 
   await expect(page.getByRole("button", { name: "Shop on Instacart" })).toHaveCount(0);
 
   // The Household "Where things come from" sheet offers three stores only.
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByRole("region", { name: "Where things come from" }).getByRole("button", { name: /^Produce/ }).click();
   await expect(page.getByRole("dialog", { name: "Produce" }).getByRole("radio")).toHaveCount(3);
   await page.goto("/list");

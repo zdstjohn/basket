@@ -49,7 +49,7 @@ describe("FavoritesBrowser: one load at a time", () => {
     let release!: () => void;
     listFavorites.mockImplementationOnce(() => new Promise((r) => (release = () => r([])))).mockResolvedValue([]);
     await act(async () => {
-      root.render(<FavoritesBrowser household={household} showChips={false} addLabel={() => "Add"} onAdd={() => {}} />);
+      root.render(<FavoritesBrowser household={household} title="Favorites" addLabel={() => "Add"} onAdd={() => {}} />);
     });
     expect(listFavorites).toHaveBeenCalledTimes(1);
 

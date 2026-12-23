@@ -68,7 +68,8 @@ describe("BasicsSection", () => {
       expect.stringContaining("Daughter (6)’s lunchbox"),
       expect.stringContaining("Daughter (4)’s lunchbox"),
     ]);
-    expect(text().match(/Not set up yet/g)).toHaveLength(4);
+    // Once a row, and once in the line that opens the section.
+    expect(text().match(/Not set up yet/g)).toHaveLength(5);
     expect(text().match(/Set up(?! yet)/g)).toHaveLength(4);
     expect(rows().every((r) => !r.disabled)).toBe(true);
   });

@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { setLook } from "./helpers/look";
 import { noonLosAngeles } from "./helpers/clock";
@@ -75,7 +76,7 @@ for (const [look, suffix] of [["light", ""], ["dark", "-castiron"]] as const) {
     const { today } = await householdToday(email);
 
     // Reminders section, off then on (before any dinner exists, so the reminders job has nothing to send here).
-    await page.goto("/household");
+    await openHousehold(page);
     const section = reminders(page);
     const turnOn = section.getByRole("button", { name: "Turn on reminders on this phone" });
     await expect(turnOn).toBeVisible();

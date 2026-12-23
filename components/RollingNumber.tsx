@@ -40,7 +40,7 @@ export function RollingNumber({ value, direction, testId }: { value: string; dir
       </span>
       <span
         aria-hidden="true"
-        className={`inline-flex whitespace-nowrap tabular-nums ${shown.fade ? "bk-fade-in" : ""}`}
+        className={`inline-flex whitespace-nowrap ${shown.fade ? "bk-fade-in" : ""}`}
         style={shown.fade ? { animationDuration: "var(--bk-dur-fast)" } : undefined}
         key={shown.fade ? shown.value : "row"}
       >

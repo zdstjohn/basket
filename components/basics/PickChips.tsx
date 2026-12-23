@@ -70,7 +70,7 @@ export function PickChips({
               disabled={disabled}
               onClick={() => toggle(p)}
               className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-left text-small ${
-                on ? "border border-ink bg-ink font-semibold text-ground" : (flag ? ghostButton.replace("border-line-strong", "border-error") : ghostButton)
+                on ? "border border-ink bg-ink font-semibold text-ground" : (flag ? ghostButton.replace("border-ink", "border-error") : ghostButton)
               }`}
             >
               {flag && <Icon icon={TriangleAlert} size={18} />}

@@ -1,4 +1,4 @@
-import type { CookState, NightChoice } from '@/lib/domain/leftovers';
+import type { CookState, MoveChoice, NightChoice } from '@/lib/domain/leftovers';
 import { laterWords } from '@/lib/domain/leftovers';
 import type { Meal, Person } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
@@ -22,6 +22,15 @@ export function choiceSub(c: NightChoice, takenName: string | null): string {
   if (c.taken === 'dinner') return `${takenName ?? 'A dinner'} is planned`;
   if (c.taken === 'leftovers') return 'Leftovers are planned';
   return `${laterWords(c.daysLater)}${c.busy ? ' · busy night' : ''}${c.current ? ' · where they are now' : ''}`;
+}
+
+/** Under a night in Move night: what is in the way, or "Open". */
+export function moveSub(c: MoveChoice, takenName: string | null): string {
+  if (c.why === 'dinner') return `${takenName ?? 'A dinner'} is planned`;
+  if (c.why === 'leftovers') return 'Leftovers are planned';
+  if (c.why === 'after_leftovers') return 'Its leftovers come before this';
+  if (c.why === 'too_early') return 'Too long before its leftovers';
+  return c.busy ? 'Open, a busy night' : 'Open';
 }
 
 export function tintLines(day: Day | null, swapLine: string | null): string[] {

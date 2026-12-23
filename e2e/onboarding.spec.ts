@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { signInAs, uniqueEmail } from "./helpers/auth";
 import { FAMILY, onboard } from "./helpers/household";
 
@@ -21,7 +22,7 @@ test("a new family signs in, sets up the household and sees it", async ({
   await page.getByRole("link", { name: "Household" }).click();
   await expect(page).toHaveURL(/\/household$/);
   await expect(
-    page.getByRole("heading", { name: "Who’s eating · 3.8 servings" }),
+    page.getByRole("heading", { name: "At the table" }),
   ).toBeVisible();
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(FAMILY.length);
@@ -53,7 +54,7 @@ test("Start planning keeps the person still being edited", async ({ page }) => {
   await page.getByRole("button", { name: "Start planning" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  await page.goto("/household");
+  await openHousehold(page);
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Mom" })).toBeVisible();
@@ -76,7 +77,7 @@ test("an owner invites a partner who joins the same household", async ({
   await page.getByRole("button", { name: "Start planning" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByRole("button", { name: "Invite" }).click();
   const link = page.getByLabel("Invite link");
   await expect(link).toHaveValue(/\/invite\/[0-9a-f]{64}$/);
@@ -89,9 +90,9 @@ test("an owner invites a partner who joins the same household", async ({
   await signInAs(partnerPage, uniqueEmail("partner"));
   await partnerPage.goto(url);
   await expect(partnerPage).toHaveURL(/\/week$/);
-  await partnerPage.goto("/household");
+  await openHousehold(partnerPage);
   await expect(
-    partnerPage.getByRole("heading", { name: "Who’s eating · 3.8 servings" }),
+    partnerPage.getByRole("heading", { name: "At the table" }),
   ).toBeVisible();
   await expect(partnerPage.getByTestId("person-row")).toHaveCount(FAMILY.length);
   await expect(partnerPage.getByRole("button", { name: "Invite" })).toHaveCount(0);

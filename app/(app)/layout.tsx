@@ -3,7 +3,7 @@ import { StoreSetupProvider } from "@/components/StoreSetup";
 import { cartChains } from "@/lib/kroger/cart-chains";
 import { isInstacartConfigured } from "@/lib/instacart/config";
 import { BottomNav } from "@/components/BottomNav";
-import { SideNav } from "@/components/SideNav";
+import { TopNav } from "@/components/TopNav";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
 import { currentUserId } from "@/lib/db/auth";
 import { createServerClient } from "@/lib/db/server";
@@ -19,10 +19,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <StoreSetupProvider cartChains={cartChains()} safeway={isInstacartConfigured()}>
-      {/* Phones: one column. iPad portrait (md): a wider column. iPad landscape and laptops (wide): side menu + content. */}
-      <div className="mx-auto flex w-full max-w-md flex-1 flex-col md:max-w-[720px] wide:max-w-none wide:flex-row">
-        <SideNav />
-        <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1200px] wide:pb-[var(--bk-safe-bottom)]">
+      {/* Phones: one column. iPad portrait (md): a wider column. iPad landscape and laptops (wide): a menu across the top,
+          and on a page with a photo pane (data-split) everything else sits on the right-hand page (.bk-shell in globals.css). */}
+      <div className="bk-shell flex w-full flex-1 flex-col">
+        <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1160px] wide:pb-[var(--bk-safe-bottom)]">
+          <TopNav />
           <main className="flex flex-1 flex-col">{children}</main>
           <BottomNav />
         </div>

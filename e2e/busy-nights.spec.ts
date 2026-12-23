@@ -150,9 +150,9 @@ test("adding on a busy night shows quick dinners first, and Show all brings back
   expect(searches).toBe(1);
 
   // Paste ignores the switch, so it has no banner; it comes back with Search.
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await expect(banner(page)).toHaveCount(0);
-  await page.getByRole("tab", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   await expect(banner(page)).toContainText("Showing quick dinners only.");
 });
 
@@ -175,12 +175,11 @@ test("favorites on a busy night: only the quick one, and the Favorites screen sh
   await markBusy(email, [["thu", "week"]]);
 
   await page.goto("/week/add?day=thu&slot=dinner");
-  await page.getByRole("tab", { name: "Favorites" }).click();
-  await expect(page.getByTestId("favorite-row")).toHaveCount(1);
-  await expect(page.getByTestId("favorite-row")).toContainText("Weeknight bean chili");
+  await expect(page.getByTestId("liked-dinner")).toHaveCount(1);
+  await expect(page.getByTestId("liked-dinner")).toContainText("Weeknight bean chili");
   await expect(hiddenLine(page)).toContainText("1 of your 2 favorites are quick.");
   await hiddenLine(page).getByRole("button", { name: "Show all 2" }).click();
-  await expect(page.getByTestId("favorite-row")).toHaveCount(2);
+  await expect(page.getByTestId("liked-dinner")).toHaveCount(2);
 
   await page.goto("/favorites");
   await expect(page.getByTestId("favorite-row")).toHaveCount(2);
@@ -218,7 +217,7 @@ test("leftovers meet busy nights: the picker marks Tuesday and chooses it", asyn
   await addFromSearch(page, { day: "mon", query: "chili", pick: "Weeknight bean chili · Budget Bytes" });
   await dayRow(page, "mon").getByRole("button").click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
   const picker = page.getByTestId("night-picker");
   await expect(picker).toBeVisible();
   await expect(picker.locator("label", { hasText: "Tuesday" })).toContainText("The next night · busy night");

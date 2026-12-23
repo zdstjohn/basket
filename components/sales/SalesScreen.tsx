@@ -79,7 +79,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
           <div className="flex flex-col items-start gap-3 rounded-md bg-surface shadow-card p-4">
             <p className="text-body font-semibold text-ink">{SALES_COPY.noStoreTitle}</p>
             <p className="text-small text-ink-soft">{SALES_COPY.noStoreBody}</p>
-            <ButtonLink variant="ghost" href="/household">
+            <ButtonLink variant="ghost" href="/household#stores">
               {SALES_COPY.openHousehold}
             </ButtonLink>
           </div>
@@ -105,11 +105,11 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
           <>
             <Loading label="Loading sales" />
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{SALES_COPY.dinners}</h2>
+              <h2 className="font-display text-title text-ink">{SALES_COPY.dinners}</h2>
               <SkeletonLines lines={3} size="small" />
             </div>
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{SALES_COPY.foods}</h2>
+              <h2 className="font-display text-title text-ink">{SALES_COPY.foods}</h2>
               <SkeletonLines lines={3} size="small" />
             </div>
           </>
@@ -118,7 +118,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
         {state === "ready" && (
           <>
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{SALES_COPY.dinners}</h2>
+              <h2 className="font-display text-title text-ink">{SALES_COPY.dinners}</h2>
               {s.dinners === null ? (
                 s.dinnersFailed ? (
                   view.offline ? null : (
@@ -179,7 +179,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
 
             <div className="flex flex-col gap-3">
               <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-heading text-ink">{SALES_COPY.foods}</h2>
+                <h2 className="font-display text-title text-ink">{SALES_COPY.foods}</h2>
                 <span className="text-small text-ink-soft">{foodsCount(headline.length)}</span>
               </div>
               {runs(headline, allergicTo(s.people)).map((group) => (

@@ -73,7 +73,7 @@ export function AddedLine({
   }
 
   return (
-    <div className="bk-gutter mt-2">
+    <div className="bk-gutter">
       <div data-testid="plan-added" className="flex flex-col gap-1 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 py-2">

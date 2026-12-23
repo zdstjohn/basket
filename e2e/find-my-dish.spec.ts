@@ -25,7 +25,7 @@ test("find my dish: photo to recipe cards, then use my photo for the meal", asyn
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   await createHousehold(page);
   await page.goto("/week/add?day=thu&slot=dinner");
-  await expect(page.getByRole("heading", { name: "Thursday dinner" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What sounds good Thursday?" })).toBeVisible();
 
   await choosePhoto(page);
   await expect(page.getByText("Looks like: Chicken tacos")).toBeVisible();

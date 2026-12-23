@@ -67,17 +67,16 @@ describe("MealSheet: A regular", () => {
     expect(note?.textContent).toBe("Fine to plan every week.");
   });
 
-  it("sits after Open the full recipe and before Ingredients", async () => {
+  it("sits after What you need, before Open the full recipe", async () => {
     await open(false);
     const text = document.body.textContent ?? "";
     const link = text.indexOf("Open the full recipe");
     const row = text.indexOf("A regular");
-    const ingredients = text.indexOf("Ingredients");
-    expect(link).toBeGreaterThan(-1);
-    expect(row).toBeGreaterThan(link);
-    expect(ingredients).toBeGreaterThan(row);
+    const need = text.indexOf("What you need");
+    expect(need).toBeGreaterThan(-1);
+    expect(row).toBeGreaterThan(need);
+    expect(link).toBeGreaterThan(row);
   });
-
   it("a tap saves it", async () => {
     vi.mocked(updateMeal).mockResolvedValue(mealOf(true));
     await open(false);

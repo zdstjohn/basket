@@ -8,12 +8,13 @@ import { BasicsSection } from "@/components/basics/BasicsSection";
 import { AlwaysHaveSection } from "@/components/household/AlwaysHaveSection";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { SignOutButton } from "@/components/household/SignOutButton";
+import { Disclosure } from "@/components/household/Disclosure";
 import { DinnerTimeRow } from "@/components/household/DinnerTimeRow";
 import { RemindersSection } from "@/components/household/RemindersSection";
 import { StaplesSection } from "@/components/household/StaplesSection";
 import { StoresSection } from "@/components/household/StoresSection";
 import { personLabel } from "@/lib/domain/flags";
-import { LookPicker } from "@/components/LookPicker";
+import { LookPicker, useLookWords } from "@/components/LookPicker";
 import { PersonRow } from "@/components/PersonRow";
 import { StorePicker, type StoreChoice } from "@/components/StorePicker";
 import { Banner } from "@/components/ui/Banner";
@@ -39,7 +40,7 @@ import { connectedDetail, krogerStore } from "@/lib/kroger/banner";
 import { fmNotices } from "@/lib/list/fm-notices";
 import { subscribeHousehold } from "@/lib/realtime";
 import { servingsText } from "@/lib/text/typography";
-import { ghostButton } from "@/lib/ui";
+import { ghostButton, textAction } from "@/lib/ui";
 import { PersonEditor, type PersonDraft } from "./PersonEditor";
 
 const NEW_PERSON: PersonDraft = { name: "", age: 0, diet: "none", appetite: 1, dislikes: [], allergies: [] };
@@ -79,7 +80,7 @@ export function HouseholdScreen({
   const [removedElsewhere, setRemovedElsewhere] = useState(false);
   const [budget, setBudget] = useState(formatDollars(household.budget_cents));
   const [cushion, setCushion] = useState(formatExtra(household.cushion_cents));
-  const saved = useRef({ budget: household.budget_cents, cushion: household.cushion_cents });
+  const [saved, setSaved] = useState({ budget: household.budget_cents, cushion: household.cushion_cents });
   const [fieldError, setFieldError] = useState<{ field: "budget" | "cushion"; message: string } | null>(null);
   const [saveFailed, setSaveFailed] = useState<"budget" | "cushion" | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -183,20 +184,20 @@ export function HouseholdScreen({
     setSaveFailed(null);
     setJustSaved(false);
     if (cents === null) {
-      show(format(saved.current[field]));
+      show(format(saved[field]));
       setFieldError({ field, message: "Enter an amount like $200." });
       return;
     }
     setFieldError(null);
     show(format(cents));
-    if (cents === saved.current[field]) return;
+    if (cents === saved[field]) return;
     try {
       await updateHousehold(
         sb,
         household.id,
         field === "budget" ? { budget_cents: cents } : { cushion_cents: cents },
       );
-      saved.current[field] = cents;
+      setSaved((was) => ({ ...was, [field]: cents }));
       setJustSaved(true);
     } catch {
       // What was typed stays in the box, so Retry sends the same amount.
@@ -227,16 +228,17 @@ export function HouseholdScreen({
 
   const servings = householdServings(people);
   const rowBase = "flex min-h-13 items-center gap-3 py-2";
-  const title = "text-heading text-ink";
+  const title = "font-display text-title text-ink";
+  const lookWords = useLookWords();
   const failure = fmNotice === "failed" || fmNotice === "disconnectFailed";
 
   return (
     <div className="flex flex-col">
       <ScreenHeader title="Household" />
-      <div className="bk-gutter flex flex-col gap-8 pt-4 pb-8">
-        <section aria-label="Who’s eating" className="flex flex-col gap-2">
-          <h2 className={title}>Who’s eating · {servingsText(servings)}</h2>
-          <ul className="divide-y divide-line">
+      <div className="bk-gutter flex flex-col gap-8 pt-3 pb-8">
+        <section aria-label="At the table" className="flex flex-col">
+          <h2 className={title}>At the table</h2>
+          <ul className="divide-y divide-line border-b border-line">
             {people.map((p) => (
               <li key={p.id}>
                 <PersonRow
@@ -271,22 +273,55 @@ export function HouseholdScreen({
           <p role="status" className={removedElsewhere ? "text-small font-semibold text-ink" : "sr-only"}>
             {removedElsewhere ? "Removed on the other phone." : ""}
           </p>
-          <p className="text-small text-ink-soft">
-            Tap a person to change what they won’t eat or are allergic to.
-          </p>
-          <Button
-            variant="ghost"
-            className="self-start"
-            onClick={() => {
-              setRemovedElsewhere(false);
-              setEditing("new");
-            }}
-          >
-            + Add person
-          </Button>
+          <div className="flex items-center justify-between gap-3 border-b border-line py-2">
+            <p className="min-w-0 text-small text-ink-soft">{servingsText(servings)} at dinner</p>
+            <button
+              type="button"
+              className={`${textAction} shrink-0`}
+              onClick={() => {
+                setRemovedElsewhere(false);
+                setEditing("new");
+              }}
+            >
+              Add person
+            </button>
+          </div>
+          <DinnerTimeRow household={household} />
+          <BasicsSection household={household} people={people} />
+          <Disclosure title="Shared with" detail={memberCount === 1 ? "Just you so far" : `${memberCount} people`}>
+            {isOwner ? (
+              <Button variant="ghost" className="self-start" onClick={invite} busy={inviteState === "working"}>
+                Invite
+              </Button>
+            ) : (
+              <p className="text-small text-ink-soft">Whoever set up this household can invite someone.</p>
+            )}
+              {inviteState === "error" && (
+                <div className="pb-3">
+                  <ErrorBanner message="We couldn’t make an invite just now. Try again." />
+                </div>
+              )}
+              {inviteLink && (
+                <div className="grid gap-2 pb-3">
+                  <div ref={linkField}>
+                    <TextField label="Invite link" readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} />
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Button variant="ghost" onClick={copyLink}>
+                      Copy
+                    </Button>
+                    <span aria-live="polite" className="text-small text-ink-soft">
+                      {copied ? "Copied. The link works once and lasts a week." : ""}
+                    </span>
+                  </div>
+                </div>
+              )}
+          </Disclosure>
         </section>
 
-        <section aria-label="Budget" className="flex flex-col gap-2">
+        <section aria-label="Shopping" className="flex flex-col">
+          <h2 className={title}>Shopping</h2>
+          <Disclosure title="Weekly budget" detail={`${formatDollars(saved.budget)}, plus ${formatDollars(saved.cushion)} wiggle room`}>
           <div className="grid grid-cols-2 items-start gap-3">
             <TextField
               className="[&_input]:tabular-nums"
@@ -316,19 +351,13 @@ export function HouseholdScreen({
           </div>
           {saveFailed && <ErrorBanner message="That didn’t save." actionLabel="Retry" onAction={() => void saveBudget(saveFailed)} />}
           <div role="status">{justSaved && <Banner role={null}>Saved.</Banner>}</div>
-        </section>
-
-        <DinnerTimeRow household={household} />
-
-        {pushConfigured() && <RemindersSection />}
-
-        <StoresSection household={household} kroger={kroger} />
-        <BasicsSection household={household} people={people} />
-        <StaplesSection household={household} />
-        <AlwaysHaveSection household={household} />
-
-        <section aria-label="Stores and settings" className="flex flex-col gap-2">
-          <h2 className={title}>Stores and sharing</h2>
+          </Disclosure>
+          <Disclosure
+            title="Stores"
+            anchor="stores"
+            startOpen={fredMeyerNotice !== null}
+            detail={krogerName ? `Your ${kroger.name}${connected ? ", connected" : ""}` : "Pick your store for real shelf prices"}
+          >
           <ul className="divide-y divide-line">
             {STORES.map((s) => {
               const shelf = krogerEnabled && s.label === "Fred Meyer";
@@ -345,11 +374,7 @@ export function HouseholdScreen({
                           {krogerName ? "Change" : "Choose store"}
                         </Button>
                       )
-                    ) : (
-                      <Button variant="ghost" disabled className="disabled:border-transparent disabled:text-ink-soft">
-                        Coming soon
-                      </Button>
-                    )}
+                    ) : null}
                   </Row>
                   {shelf && picking && <StorePicker onChoose={chooseKrogerStore} onCancel={() => setPicking(false)} />}
                 </li>
@@ -393,51 +418,24 @@ export function HouseholdScreen({
                 )}
               </li>
             )}
-            <li>
-              <Row
-                title="Shared with"
-                detail={memberCount === 1 ? "Just you so far" : `${memberCount} people`}
-                base={rowBase}
-              >
-                {isOwner && (
-                  <Button variant="ghost" onClick={invite} busy={inviteState === "working"}>
-                    Invite
-                  </Button>
-                )}
-              </Row>
-              {inviteState === "error" && (
-                <div className="pb-3">
-                  <ErrorBanner message="We couldn’t make an invite just now. Try again." />
-                </div>
-              )}
-              {inviteLink && (
-                <div className="grid gap-2 pb-3">
-                  <div ref={linkField}>
-                    <TextField label="Invite link" readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Button variant="ghost" onClick={copyLink}>
-                      Copy
-                    </Button>
-                    <span aria-live="polite" className="text-small text-ink-soft">
-                      {copied ? "Copied. The link works once and lasts a week." : ""}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </li>
           </ul>
+          </Disclosure>
+          <StoresSection household={household} kroger={kroger} />
+          <StaplesSection household={household} />
+          <AlwaysHaveSection household={household} />
         </section>
 
-        <section aria-labelledby="household-look" className="flex flex-col gap-2">
-          <h2 id="household-look" className={title}>
-            Look
-          </h2>
-          <LookPicker labelledBy="household-look" />
+        <section aria-label="This phone" className="flex flex-col">
+          <h2 className={title}>This phone</h2>
+          {pushConfigured() && <RemindersSection />}
+          <Disclosure title="Light or dark" detail={lookWords}>
+            <LookPicker />
+          </Disclosure>
+          <div className="flex flex-col gap-4 pt-4">
+            <OfflineSavedLine />
+            <SignOutButton />
+          </div>
         </section>
-
-        <OfflineSavedLine />
-        <SignOutButton />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { clientFor } from "./helpers/db";
 import { setLook } from "./helpers/look";
 import { routeFoodImages } from "./helpers/fixtures";
@@ -111,7 +112,7 @@ test("review and fill the Fred Meyer cart, then send only what is new", async ({
   await page.screenshot({ path: `${shots}/review-sent.png`, fullPage: true });
 
   // 5. A new staple shows up as the only new line.
-  await page.goto("/household");
+  await openHousehold(page);
   const staples = page.getByRole("region", { name: "Staples" });
   await staples.getByRole("button", { name: "+ Add staple" }).click();
   await staples.getByLabel("Name").fill("Milk");
@@ -169,7 +170,7 @@ test("a partner sees what the other phone sent, once connected", async ({ page, 
 
 test("over budget: the family is asked first, and Go back sends nothing", async ({ page }) => {
   const email = await readyToSend(page, "cartbudget");
-  await page.goto("/household");
+  await openHousehold(page);
   const budget = page.getByRole("region", { name: "Budget" });
   await budget.getByLabel("Target").fill("1");
   await budget.getByLabel("Wiggle room").fill("0");

@@ -260,9 +260,9 @@ const servingsIn = async (sheet: ReturnType<Page["getByRole"]>) => {
 
 test("the dinner sheet lists ingredients scaled for the household", async ({ page }) => {
   const sheet = await openTacos(page);
-  await expect(sheet.getByRole("heading", { name: "Ingredients" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "What you need" })).toBeVisible();
   await expect(sheet.getByText(/^Scaled to [\d.]+ servings?$/)).toBeVisible();
-  const rows = sheet.getByRole("region", { name: "Ingredients" }).getByRole("listitem");
+  const rows = sheet.getByRole("region", { name: "What you need" }).getByRole("listitem");
   expect(await rows.count()).toBeGreaterThan(0);
   await expect(rows.first()).not.toBeEmpty();
   // The name is the dinner's, in the display face, and the sheet has a named Close.
@@ -274,14 +274,14 @@ test("cooking double, the sheet scales to the override", async ({ page }) => {
   // Phase (b) replaced the leftovers stepper with Cook double: the doubled amount is the override the sheet scales to.
   const sheet = await openTacos(page);
   const base = await servingsIn(sheet);
-  await sheet.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await sheet.getByRole("button", { name: "Cook double" }).click();
   await sheet.getByTestId("night-picker").locator("label", { hasText: "No set night" }).click();
   await sheet.getByTestId("night-picker").getByRole("button", { name: "Cook double", exact: true }).click();
   await expect(sheet.getByTestId("cook-double")).toContainText("Cooking double");
   await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base * 2, 0);
   await sheet.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
   await sheet.getByRole("button", { name: "Back to the usual amount" }).click();
-  await expect(sheet.getByTestId("cook-double")).toContainText("Leftovers night");
+  await expect(sheet.getByRole("button", { name: "Cook double" })).toBeVisible();
   await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base, 0);
 });
 

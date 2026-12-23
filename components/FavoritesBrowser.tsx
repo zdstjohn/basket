@@ -1,16 +1,19 @@
 "use client";
 
+import { roundButton, roundButtonSolid } from "@/lib/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
-import { MealTile } from "@/components/MealTile";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { fillPrep } from "@/lib/list/prep-client";
+import { photoVerdict } from "@/lib/photos/verdict";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { ButtonLink, IconButton } from "@/components/ui/Button";
+import { Photo } from "@/components/ui/Photo";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TextField } from "@/components/ui/Field";
-import { EmptyState, ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
+import { EmptyState, ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
 import { listPeople } from "@/lib/db/queries/household";
 import { listItemStores, listPrices } from "@/lib/db/queries/list";
@@ -27,10 +30,8 @@ import { useStoreSetup } from "@/components/StoreSetup";
 import { singleFlight } from "@/lib/list/single-flight";
 import { subscribeHousehold } from "@/lib/realtime";
 import type { Flag } from "@/lib/domain/flags";
-import { ghostButton } from "@/lib/ui";
+import { formatMinutes } from "@/lib/week/format";
 import { mealTag } from "@/lib/week/note";
-import { hiddenLine, mealQuick, quickSplit } from "@/lib/recipes/search/quick";
-import { HiddenLine } from "@/components/busy/HiddenLine";
 
 type Chip = "all" | FavoriteFilter;
 
@@ -47,12 +48,13 @@ interface History {
 }
 
 /** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
-export function MadeLine({ strong, rest }: { strong: string; rest: string | null }) {
+export function MadeLine({ strong, rest, minutes = null }: { strong: string; rest: string | null; minutes?: number | null }) {
   return (
     // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" can wrap past two lines on a narrow tile, and the
     // date must stay in view.
     <span data-testid="favorite-made" className="block text-label text-ink-soft">
-      <strong className="font-semibold text-ink">{strong}</strong>
+      {minutes !== null && minutes > 0 && `${formatMinutes(minutes)}, `}
+      <strong className="font-semibold text-ink">{minutes !== null && minutes > 0 ? strong.replace(/^[A-Z]/, (c) => c.toLowerCase()) : strong}</strong>
       {rest && (
         <span className="font-normal">
           {" · "}
@@ -63,29 +65,24 @@ export function MadeLine({ strong, rest }: { strong: string; rest: string | null
   );
 }
 
-/** The household's saved meals: search, filter chips and a "+" on every row. Used on Favorites and in Add a meal. */
+/** The household's saved meals: search, filter chips and a "+" on every row. The most made one leads the page with its photo. */
 export function FavoritesBrowser({
   household,
-  showChips,
   addLabel,
   anywayLabel = "Add to this week anyway",
   onAdd,
   emptyAction,
-  quickOnly = false,
-  onShowAll,
+  title,
 }: {
   household: Household;
-  showChips: boolean;
   addLabel: (meal: MealRow) => string;
   /** The text of the second button when a recipe lists an allergy. */
   anywayLabel?: string;
   onAdd: (meal: MealRow) => void | Promise<void>;
   /** A way on from the empty list (Favorites passes "Find a dinner"; the Add a meal tab does not). */
   emptyAction?: { label: string; href: string };
-  /** A busy night in Add a meal with the switch on: only quick favorites show. The Favorites screen never passes it. */
-  quickOnly?: boolean;
-  /** "Show all": turns the switch off. */
-  onShowAll?: () => void;
+  /** The screen's name: a heading over the list, or for a screen reader only once a photo leads the page. */
+  title: string;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [rows, setRows] = useState<MealRow[] | null>(null);
@@ -135,17 +132,12 @@ export function FavoritesBrowser({
         setTimeout(() => ensurePreviews(all), 0); // never throws, never awaited
         shown = all;
         setError(false);
-        if (showChips) {
-          // Only the "Under $15" chip needs these; the list still works without them.
-          try {
-            const [itemStores, prices] = await Promise.all([
-              listItemStores(sb, household.id),
-              listPrices(sb, household.id),
-            ]);
-            if (mine === run) setPricing({ itemStores, prices });
-          } catch {
-            // Without prices the chip simply finds nothing.
-          }
+        // Only the "Under $15" chip needs these; the list still works without them.
+        try {
+          const [itemStores, prices] = await Promise.all([listItemStores(sb, household.id), listPrices(sb, household.id)]);
+          if (mine === run) setPricing({ itemStores, prices });
+        } catch {
+          // Without prices the chip simply finds nothing.
         }
       } catch {
         if (mine === run) setError(true);
@@ -161,7 +153,7 @@ export function FavoritesBrowser({
       run++;
       stop();
     };
-  }, [sb, household.id, showChips, attempt, flight]);
+  }, [sb, household.id, attempt, flight]);
 
   const { safeway } = useStoreSetup();
   const storeOf = useMemo(
@@ -186,8 +178,13 @@ export function FavoritesBrowser({
     // Liked first and retired last, only on the plain list: a search or another chip keeps its own order.
     return history && chip === "all" && !q.trim() ? orderFavorites(narrowed, history.verdicts) : narrowed;
   }, [rows, q, chip, costs, history]);
-  const { shown, hidden } = useMemo(() => quickSplit(narrowedRows, mealQuick, quickOnly), [narrowedRows, quickOnly]);
-  const hiddenWords = hiddenLine("favorites", shown.length, hidden);
+  // The dinner made most often leads the page, when it has a photo big enough to.
+  const [tooSmall, setTooSmall] = useState<ReadonlySet<string>>(new Set());
+  const lead = useMemo(() => {
+    const top = (rows ?? []).reduce<MealRow | null>((best, m) => (m.times_planned > (best?.times_planned ?? 0) ? m : best), null);
+    return top && photos[top.id] && !tooSmall.has(top.id) && photoVerdict("hero", top.photo_width) === "ok" ? top : null;
+  }, [rows, photos, tooSmall]);
+  const shown = lead && chip === "all" && !q.trim() ? narrowedRows.filter((m) => m.id !== lead.id) : narrowedRows;
 
   const today = useMemo(() => todayIn(household.time_zone), [household.time_zone]);
 
@@ -198,6 +195,8 @@ export function FavoritesBrowser({
 
   if (error && !rows) {
     return (
+      <>
+      <ScreenHeader title={title} />
       <div className="bk-gutter mt-3">
         <ErrorBanner
           message="Couldn’t load your favorites."
@@ -208,18 +207,20 @@ export function FavoritesBrowser({
           }}
         />
       </div>
+      </>
     );
   }
   if (!rows) {
     return (
-      <div className="bk-gutter mt-3">
-        <Loading label="Loading favorites…" />
-        <div className="grid grid-cols-2 items-start gap-2">
-          {Array.from({ length: 6 }, (_, i) => (
-            <SkeletonTile key={i} crop="tile" />
+      <>
+        <ScreenHeader title={title} />
+        <div className="bk-gutter mt-3 flex flex-col gap-6">
+          <Loading label="Loading favorites…" />
+          {[0, 1, 2, 3].map((i) => (
+            <SkeletonLines key={i} lines={2} size="body" />
           ))}
         </div>
-      </div>
+      </>
     );
   }
 
@@ -230,11 +231,78 @@ export function FavoritesBrowser({
     { id: "most", label: "Most made" },
   ];
 
-  const chipBase = "inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md px-3 py-2 text-small bk-press";
+  const lineOf = (m: MealRow) =>
+    mealLine({
+      verdict: history ? latestAnswer(history.verdicts, m.id) : null,
+      lastHad: history ? lastHad(history.dinners, m.id, today) : null,
+      timesPlanned: m.times_planned,
+    });
+  const add = (m: MealRow) => {
+    const flags = flagsById.get(m.id) ?? [];
+    if (flags.some((f) => f.kind === "allergy")) setWarning({ meal: m, flags });
+    else void onAdd(m);
+  };
+  const addButton = (m: MealRow, solid: boolean) => (
+    <IconButton
+      icon={Plus}
+      size={22}
+      label={`${addLabel(m)}${cardFlagText(toMeal(m), people)}`}
+      onClick={() => add(m)}
+      className={solid ? roundButtonSolid : roundButton}
+    />
+  );
 
   return (
-    <div>
-      <div className="bk-gutter">
+    <div data-split={lead ? "" : undefined}>
+      {lead ? (
+        <>
+          <h1 className="sr-only">{title}</h1>
+          <div className="relative h-[34svh] min-h-52 w-full overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:w-[47vw]">
+            <Photo
+              src={photos[lead.id] ?? null}
+              name={lead.name}
+              crop="hero"
+              preview={lead.photo_preview}
+              width={lead.photo_width}
+              priority
+              hint={false}
+              onDemote={() => setTooSmall((prev) => new Set(prev).add(lead.id))}
+              onFallback={() => setTooSmall((prev) => new Set(prev).add(lead.id))}
+              className="absolute! inset-0 aspect-auto!"
+            />
+          </div>
+          <div data-testid="favorite-lead" className="bk-gutter flex items-center gap-3 pt-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-small text-ink-soft">Your most made dinner</p>
+              <h2 className="break-words font-display text-lead text-ink">{lead.name}</h2>
+              <FlagLines flags={flagsById.get(lead.id) ?? []} people={people} />
+            </div>
+            {addButton(lead, true)}
+          </div>
+        </>
+      ) : (
+        <ScreenHeader title={title} />
+      )}
+
+      <div className="bk-gutter mt-3 bk-scroll-x" data-scroll-x>
+        <div role="group" aria-label="Filter" className="flex w-max min-w-full gap-4 bk-underline">
+          {chips.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={chip === c.id}
+              onClick={() => setChip(c.id)}
+              className={`flex min-h-12 min-w-11 shrink-0 items-center justify-center whitespace-nowrap border-b-[3px] text-small font-semibold ${
+                chip === c.id ? "border-accent text-ink" : "border-transparent text-ink-soft"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="bk-gutter mt-3">
         <TextField
           label="Search favorites"
           hideLabel
@@ -246,36 +314,13 @@ export function FavoritesBrowser({
         />
       </div>
 
-      {showChips && (
-        <div
-          role="group"
-          aria-label="Filter"
-          data-scroll-x
-          className="bk-gutter mt-3 flex gap-2 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {chips.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={chip === c.id}
-              onClick={() => setChip(c.id)}
-              className={chip === c.id ? `${chipBase} border border-ink bg-ink font-semibold text-ground` : `${ghostButton} shrink-0 whitespace-nowrap`}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {showChips && chip === "under15" && priced && priced.notPriced > 0 && (
+      {chip === "under15" && priced && priced.notPriced > 0 && (
         <p data-testid="not-priced-yet" className="bk-gutter mt-3 text-small text-ink-soft">
           {priced.notPriced} not priced yet
         </p>
       )}
 
-      {hiddenWords && <HiddenLine words={hiddenWords} onShowAll={onShowAll} className="bk-gutter" />}
-
-      {shown.length === 0 && hiddenWords ? null : shown.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="bk-gutter">
           {rows.length === 0 ? (
             <>
@@ -289,46 +334,31 @@ export function FavoritesBrowser({
               )}
             </>
           ) : (
-            <p className="py-8 text-body text-ink">No favorites match that.</p>
+            (narrowedRows.length === 0 || !lead) && <p className="py-8 text-body text-ink">No favorites match that.</p>
           )}
         </div>
       ) : (
-        <ul className="bk-gutter mt-3 grid grid-cols-2 items-start gap-2">
+        <ul className="bk-gutter mt-1">
           {shown.map((m) => {
             const tag = mealTag(toMeal(m), m.source_url);
-            const flags = flagsById.get(m.id) ?? [];
-            const line = mealLine({
-              verdict: history ? latestAnswer(history.verdicts, m.id) : null,
-              lastHad: history ? lastHad(history.dinners, m.id, today) : null,
-              timesPlanned: m.times_planned,
-            });
+            const line = lineOf(m);
             return (
-              <li key={m.id} data-testid="favorite-row">
-                <MealTile
+              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-3 border-b border-line py-3">
+                <Photo
+                  src={photos[m.id] ?? null}
                   name={m.name}
-                  photo={photos[m.id] ?? null}
+                  crop="thumb"
                   preview={m.photo_preview}
                   width={m.photo_width}
-                  hint={false}
-                  lines={
-                    <>
-                      <MadeLine strong={line.strong} rest={line.rest} />
-                      {tag && <span className="block text-label text-ink-soft">{TAGS[tag]}</span>}
-                      <FlagLines flags={flags} people={people} />
-                    </>
-                  }
-                  trailing={
-                    <span className="mt-1 flex justify-end">
-                      <IconButton
-                        icon={Plus}
-                        size={18}
-                        label={`${addLabel(m)}${cardFlagText(toMeal(m), people)}`}
-                        onClick={() => (flags.some((f) => f.kind === "allergy") ? setWarning({ meal: m, flags }) : void onAdd(m))}
-                        className="bg-sunk"
-                      />
-                    </span>
-                  }
+                  className="w-26 shrink-0 aspect-[4/3]! rounded-md"
                 />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words font-display text-dish text-ink">{m.name}</span>
+                  <MadeLine strong={line.strong} rest={line.rest} />
+                  {tag && <span className="block text-label text-ink-soft">{TAGS[tag]}</span>}
+                  <FlagLines flags={flagsById.get(m.id) ?? []} people={people} />
+                </span>
+                {addButton(m, false)}
               </li>
             );
           })}

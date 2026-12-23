@@ -1,22 +1,23 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Gloock } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 import { ClientBoot } from "@/components/ClientBoot";
 import { EARLY_TYPING_SCRIPT } from "@/lib/early-typing";
 import { LOOK_BOOT_SCRIPT, THEME_COLOR } from "@/lib/look";
 import { startupImage } from "@/lib/splash";
 import "./globals.css";
 
-const display = Gloock({
-  weight: "400",
-  subsets: ["latin"],
-  variable: "--font-gloock",
+// Libre Caslon Condensed (OFL, app/fonts): not in next/font/google's list yet, so it is served from the repo.
+const display = localFont({
+  src: "./fonts/libre-caslon-condensed-latin-wght-normal.woff2",
+  weight: "400 700",
+  variable: "--font-caslon",
   display: "swap",
 });
 
-const sans = Figtree({
-  weight: ["400", "600", "700"],
+const sans = Schibsted_Grotesk({
   subsets: ["latin"],
-  variable: "--font-figtree",
+  variable: "--font-schibsted",
   display: "swap",
 });
 
