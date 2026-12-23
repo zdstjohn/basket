@@ -240,7 +240,7 @@ export function RecipePage({
             ) : (
               <>
                 <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-heading">Ingredients</h3>
+                  <h3 className="font-display text-title">Ingredients</h3>
                   {servings > 0 && <span className="text-small text-ink-soft">Scaled to {servingsText(servings)}</span>}
                 </div>
                 <ul className="mt-2 flex flex-col divide-y divide-line">

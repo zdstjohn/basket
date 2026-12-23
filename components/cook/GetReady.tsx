@@ -16,7 +16,7 @@ export function ReadyList({ snap, lines }: { snap: CookSnapshot; lines: CookLine
   const why = scaleLine(meal, people, servingsOverride);
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">{factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled}</h2>
+      <h2 className="font-display text-title text-ink">{factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled}</h2>
       {why && <p className="text-small text-ink-soft">{why}</p>}
       <IngredientList lines={lines} />
     </section>

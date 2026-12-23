@@ -326,7 +326,7 @@ export function MealSheet({
 
         {scaled.length > 0 && (
           <section aria-label="Ingredients" className="flex flex-col gap-1">
-            <h3 className="text-heading text-ink">Ingredients</h3>
+            <h3 className="font-display text-title text-ink">Ingredients</h3>
             <p className="text-small text-ink-soft">Scaled to {servingsText(target)}</p>
             <ul className="divide-y divide-line">
               {scaled.map((line, i) => (

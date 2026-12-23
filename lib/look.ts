@@ -1,10 +1,10 @@
-/** The Look setting: Light (Butter), Dark (Cast Iron) or Match my phone. Stored per device, never per person. */
+/** The Look setting: Light (Butter), Dark (Plum night) or Match my phone. Stored per device, never per person. */
 export type Look = "light" | "dark" | "auto";
 
 export const LOOK_KEY = "basket:look";
 
 /** The status-bar colors. The only place these two values are written outside globals.css. */
-export const THEME_COLOR = { light: "#F5E6A6", dark: "#191614" } as const;
+export const THEME_COLOR = { light: "#F5E6A6", dark: "#221A1E" } as const;
 
 export function parseLook(v: unknown): Look {
   return v === "light" || v === "dark" ? v : "auto";

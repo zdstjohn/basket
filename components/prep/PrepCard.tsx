@@ -15,9 +15,9 @@ export function PrepCard({ household, sb, changes }: { household: Household; sb:
   if (list.length === 0) return null;
 
   return (
-    <section aria-label="To do ahead" className="bk-gutter mt-2">
+    <section aria-label="To do ahead" className="bk-gutter">
       <div className="rounded-md bg-surface shadow-card px-3 pt-2 pb-1">
-        <h2 className="text-heading text-ink">To do ahead</h2>
+        <h2 className="font-display text-title text-ink">To do ahead</h2>
         <ul>
           {list.map(({ row, done }, i) => (
             <li key={row.key} className={`flex items-center gap-3 py-2 ${i > 0 ? "border-t border-line" : ""}`}>

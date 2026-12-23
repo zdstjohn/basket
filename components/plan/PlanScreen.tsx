@@ -147,7 +147,7 @@ export function PlanScreen({ household }: { household: Household }) {
 
         {state === "empty" && (
           <section className="flex flex-col items-start gap-2 py-4">
-            <h2 className="text-heading text-ink">{PLAN_COPY.nothingHead}</h2>
+            <h2 className="font-display text-title text-ink">{PLAN_COPY.nothingHead}</h2>
             <p className="text-small text-ink-soft">{PLAN_COPY.nothingBody}</p>
             <ButtonLink
               variant="ghost"

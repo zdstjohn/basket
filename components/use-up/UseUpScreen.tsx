@@ -45,11 +45,11 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
           <>
             <Loading label="Loading Use it up" />
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{USE_UP_COPY.heading}</h2>
+              <h2 className="font-display text-title text-ink">{USE_UP_COPY.heading}</h2>
               <SkeletonLines lines={3} size="small" />
             </div>
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{USE_UP_COPY.dinners}</h2>
+              <h2 className="font-display text-title text-ink">{USE_UP_COPY.dinners}</h2>
               <SkeletonLines lines={3} size="small" />
             </div>
           </>
@@ -58,7 +58,7 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
         {(u.state === "ready" || cached) && (
           <>
             <div className="flex flex-col gap-3">
-              <h2 className="text-heading text-ink">{USE_UP_COPY.heading}</h2>
+              <h2 className="font-display text-title text-ink">{USE_UP_COPY.heading}</h2>
               {u.foods.length > 0 && (
                 <ul aria-label="Using up" className="flex flex-wrap gap-2">
                   {u.foods.map((food) => (
@@ -131,7 +131,7 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
                 <p className="text-small text-ink-soft">{USE_UP_COPY.haveNote}</p>
                 {!cached && (
                   <div className="flex flex-col gap-3">
-                    <h2 className="text-heading text-ink">{USE_UP_COPY.dinners}</h2>
+                    <h2 className="font-display text-title text-ink">{USE_UP_COPY.dinners}</h2>
                     <UseUpDinners
                       dinners={u.dinners}
                       photos={u.photos}

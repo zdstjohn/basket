@@ -3,27 +3,26 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChevronRight, History, Mic, X } from "lucide-react";
+import { CalendarPlus, ChevronRight, History, Mic, X } from "lucide-react";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { BasicsCard } from "@/components/basics/BasicsCard";
 import { SchoolDaysSheet } from "@/components/basics/SchoolDaysSheet";
 import { BusyLine } from "@/components/busy/BusyLine";
 import { BusyNightsSheet } from "@/components/busy/BusyNightsSheet";
+import { AllergyBox } from "@/components/flags/AllergyBox";
 import { FlagLines } from "@/components/flags/FlagLines";
 import { LeftoverSheet } from "@/components/leftovers/LeftoverSheet";
 import { MealSheet } from "@/components/MealSheet";
-import { MealTile } from "@/components/MealTile";
 import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TalkSheet } from "@/components/suggest/TalkSheet";
-import { ErrorBanner, Loading, SkeletonTile } from "@/components/ui/states";
-import { OpenDay } from "@/components/week/OpenDay";
+import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
+import { DayRow } from "@/components/week/DayRow";
+import { DayStrip } from "@/components/week/DayStrip";
+import { TonightPhoto } from "@/components/week/TonightPhoto";
 import { AddedLine } from "@/components/plan/AddedLine";
-import { PlanEntry } from "@/components/plan/PlanEntry";
-import { TonightHero } from "@/components/week/TonightHero";
 import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { SalesLine } from "@/components/sales/SalesLine";
 import { useWeekData } from "@/components/useWeekData";
@@ -33,7 +32,7 @@ import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useD
 import { useWeekList } from "@/lib/useWeekList";
 import { addWeekMeals } from "@/lib/db/queries/plan";
 import { copyWeek } from "@/lib/db/queries/weeks";
-import { toMeal, updateMeal } from "@/lib/db/queries/meals";
+import { setMealPhoto, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
@@ -47,13 +46,14 @@ import { tick } from "@/lib/motion/haptics";
 import { DUR, prefersReducedMotion } from "@/lib/motion/motion";
 import { newlyFilled, takeSettle } from "@/lib/motion/settle";
 import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
+import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { photoVerdict } from "@/lib/photos/verdict";
-import { quietLink, shelfAboveNav } from "@/lib/ui";
-import { boardOrder } from "@/lib/week/board-order";
+import { ghostButton, quietLink } from "@/lib/ui";
+import { planOpenLine, tonightLine } from "@/lib/week/cover";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
-import { dayShort, formatWeekRange } from "@/lib/week/format";
+import { formatMinutes, formatWeekRange } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { slowNote } from "@/lib/recipes/search/quick";
@@ -63,11 +63,10 @@ import { openNights } from "@/lib/plan/inputs";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
-const HERO = "hero";
 
-/** The photo box of a day's tile (or of tonight's hero), the thing that grows into the sheet. */
-const photoBoxOf = (d: Day): HTMLElement | null =>
-  document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] [data-photo-state]`);
+/** The photo box in what was tapped (a row, a day in the strip) or in a day's row: the thing that grows into the dinner's page. */
+const photoBoxOf = (d: Day, from?: HTMLElement | null): HTMLElement | null =>
+  (from?.isConnected ? from : document.querySelector(`[data-testid="day-row-${d}"]`))?.querySelector<HTMLElement>("[data-photo-state]") ?? null;
 
 /** No element keeps a view-transition-name once a morph is over, whatever happened in the middle of it. */
 const clearPhotoNames = () =>
@@ -93,7 +92,8 @@ export function WeekScreen({ household }: { household: Household }) {
   const pending = useRef(false); // a tap is waiting for its transition to swap the page
   const opening = useRef(false); // the open transition is still playing
   const flight = useRef(0); // which transition is the latest
-  // Keys (the hero, or a day) that play the open reveal, with their place in the stagger; emptied as each finishes.
+  const openedFrom = useRef<HTMLElement | null>(null); // what was tapped, so Close shrinks back into it and focus returns there
+  // Days that play the open reveal, with their place in the stagger; emptied as each finishes.
   const [reveal, setReveal] = useState<ReadonlyMap<string, number>>(new Map());
   // Days whose tile is settling into place right now.
   const [settling, setSettling] = useState<ReadonlySet<string>>(new Set());
@@ -117,6 +117,7 @@ export function WeekScreen({ household }: { household: Household }) {
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
   const boardRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE_QUERY);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [store] = useState(() => ({
     wrote: new Set<string>(),
     meals: new Map<string, MealRow>(),
@@ -206,21 +207,23 @@ export function WeekScreen({ household }: { household: Household }) {
       const cook = cookNightOf(data.weekMeals, wm);
       // With its cooking night missing from the week, the note is the meal's name alone.
       const note = cook ? leftoverRowNote(meal.name, cook.day as Day) : meal.name;
-      return { meal, name: "Leftovers", favorite: false, leftover: true, photo, note, tileNote: note, lines, flags };
+      return { meal, name: "Leftovers", favorite: false, leftover: true, photo, who: note, minutes: null, tileNote: note, lines, flags };
     }
     const servingsOverride = wm.servings_override === null ? null : Number(wm.servings_override);
     const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
     // A slow dinner on a busy night says how long it takes. No warning (no nagging): just the time.
     const slow = slowNote(meal, busyDays.includes(d));
-    const note = [dayNote(domain, data.people, servingsOverride, meal.source_url, double), slow].filter(Boolean).join(" · ");
+    const who = dayNote(domain, data.people, servingsOverride, meal.source_url, double);
+    const note = [who, slow].filter(Boolean).join(" · ");
     return {
       meal,
       name: meal.name,
       favorite: meal.is_favorite,
       leftover: false,
       photo,
-      note,
-      // A tile keeps what is different about the night (leftovers, a person's change), not the "everyone" default.
+      who,
+      minutes: meal.total_minutes,
+      // A row keeps what is different about the night (leftovers, a person's change), not the "everyone" default.
       tileNote: note
         .split(" · ")
         .filter((part) => part !== "Everyone vegetarian" && part !== "Everyone eats this")
@@ -232,24 +235,16 @@ export function WeekScreen({ household }: { household: Household }) {
   const tonightInfo = tonight ? dayInfo(tonight) : null;
   const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
   const openCount = openDays.length;
-  // A hero needs a photo whose width is known and big enough: with an unknown width the dinner starts as a tile.
-  const heroOk =
-    !!tonightInfo &&
-    !!tonightInfo.photo &&
-    tonightInfo.meal.photo_width !== null &&
-    tonightInfo.meal.photo_width > 0 &&
-    photoVerdict("hero", tonightInfo.meal.photo_width) === "ok" &&
-    !demoted.has(tonightInfo.meal.id);
-  // A laptop or iPad landscape shows the whole week in one row (no hero); a phone puts tonight first.
-  const board = boardOrder(days, tonight, heroOk ? tonight : null, wide);
-  const heroDay = board.hero;
-  const cells = data ? board.cells : [];
-  const flipKey = data ? `${heroDay ?? "-"}|${cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",")}` : "";
+  // Tonight fills the page only with a photo big enough for it; an unknown width is trusted until the photo loads.
+  const cover =
+    !tonightInfo?.photo || demoted.has(tonightInfo.meal.id) || photoVerdict("hero", tonightInfo.meal.photo_width) !== "ok";
+  const cells = data ? days : [];
+  const flipKey = data ? cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",") : "";
   // Moved tiles are picked up and set down (a 4% lift), so a swap reads as two meals trading places.
   useFlipList(boardRef, flipKey, { lift: 0.04 });
 
-  // The order the open reveal plays in: the hero first, then the pinboard in week order.
-  const orderKey = data ? [...(heroDay ? [HERO] : []), ...cells].join(",") : "";
+  // The order the open reveal plays in: week order.
+  const orderKey = cells.join(",");
   const hasData = !!data;
   const filledKey = data ? data.weekMeals.filter((m) => m.slot === slot).map((m) => m.day).join(",") : "";
 
@@ -260,7 +255,6 @@ export function WeekScreen({ household }: { household: Household }) {
     const filled = filledKey === "" ? [] : filledKey.split(",");
     const marked = takeSettle();
     const order = orderKey.split(",").filter((k) => k !== "");
-    // Only a day with its own tile settles (a hero has none, and its photo never moves).
     const arrived = [...new Set([...(marked ? [marked] : []), ...newlyFilled(filledBefore.current, filled)])].filter(
       (d) => filled.includes(d) && order.includes(d),
     );
@@ -303,13 +297,14 @@ export function WeekScreen({ household }: { household: Household }) {
   };
 
   /** Opens a dinner: its photo grows into the sheet where the browser can do that, otherwise the sheet slides up. */
-  async function openDinner(d: Day) {
+  async function openDinner(d: Day, tapped?: HTMLElement | null) {
     // A second tap before the sheet is there (a double tap) does nothing; a tap while a transition plays is still a tap.
     if (open || pending.current) return;
     setNotice(null);
+    openedFrom.current = tapped ?? null;
     // A leftovers night opens its own sheet, which has no photo to grow into: it just slides up.
     const leftoverNight = forDay(d);
-    const from = leftoverNight && isLeftover(leftoverNight) ? null : photoBoxOf(d);
+    const from = leftoverNight && isLeftover(leftoverNight) ? null : photoBoxOf(d, tapped);
     if (!from || prefersReducedMotion() || !supportsViewTransitions()) {
       setGrown(false);
       setOpenDay(d);
@@ -354,7 +349,7 @@ export function WeekScreen({ household }: { household: Household }) {
     try {
       await morph({
         from: document.querySelector<HTMLElement>("[data-sheet-photo]"),
-        to: () => photoBoxOf(d),
+        to: () => photoBoxOf(d, openedFrom.current),
         update: () => {
           flushSync(() => {
             setOpenDay(null);
@@ -367,37 +362,72 @@ export function WeekScreen({ household }: { household: Household }) {
       pending.current = false;
       if (flight.current === id) {
         clearPhotoNames();
-        document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`)?.focus({ preventScroll: true });
+        const back = openedFrom.current?.isConnected ? openedFrom.current : document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`);
+        back?.focus({ preventScroll: true });
       }
     }
   }
 
   const demote = (id: string) => setDemoted((prev) => new Set(prev).add(id));
 
-  const tile = (d: Day) => {
+  const row = (d: Day) => {
     const info = dayInfo(d);
-    const busy = busyDays.includes(d);
-    if (!info || !data) return <OpenDay day={d} slot={slot} tonight={d === tonight} wide={d === tonight} busy={busy} />;
-    const { meal } = info;
-    const isTonight = d === tonight;
     return (
-      <MealTile
-        name={info.name}
-        photo={info.photo}
-        preview={meal.photo_preview}
-        width={meal.photo_width}
-        stamp={isTonight ? "Tonight" : dayShort(d)}
-        stampTone={isTonight ? "tonight" : "day"}
-        note={info.tileNote}
-        lines={info.lines}
-        favorite={info.favorite}
-        busy={busy}
-        noteLines={info.leftover ? 3 : 2}
-        onOpen={() => void openDinner(d).catch(() => {})}
-        imgRef={widthRef(meal.id)}
+      <DayRow
+        day={d}
+        tonight={d === tonight}
+        busy={busyDays.includes(d)}
+        slot={slot}
+        dinner={
+          info && {
+            name: info.name,
+            photo: info.photo,
+            preview: info.meal.photo_preview,
+            width: info.meal.photo_width,
+            note: info.tileNote,
+            lines: info.lines,
+            minutes: info.minutes ? formatMinutes(info.minutes) : null,
+          }
+        }
+        onOpen={() => void openDinner(d, document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`)).catch(() => {})}
+        imgRef={info ? widthRef(info.meal.id) : undefined}
       />
     );
   };
+
+  /** A photo for tonight's dinner, from the page itself (its own page has Change photo too). */
+  async function addTonightPhoto(file: File | undefined) {
+    if (!file || !tonightInfo) return;
+    const id = tonightInfo.meal.id;
+    setSavingPhoto(true);
+    setNotice(null);
+    try {
+      const path = await uploadMealPhoto(sb, household.id, id, await resizeForUpload(file));
+      await setMealPhoto(sb, id, { path });
+      setDemoted((prev) => new Set([...prev].filter((x) => x !== id)));
+      await reload();
+    } catch {
+      setNotice("We couldn’t save that photo. Try again.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  }
+
+  const verdict = data && card && data.people.length > 0 && (
+          <VerdictCard
+            key={`${card.dinner.mealId}|${card.dinner.date}`}
+            ask={card}
+            dayName={weekdayOf(card.dinner.date)}
+            people={data.people}
+            offline={offline}
+            sb={sb}
+            householdId={household.id}
+            onHold={setHeld}
+            onDone={reloadAsk}
+          />
+        );
+
+  const canRepeat = !!data?.lastWeek && data.lastWeek.count > 0;
 
   async function repeat() {
     if (!data?.lastWeek) return;
@@ -421,10 +451,11 @@ export function WeekScreen({ household }: { household: Household }) {
         targetCents={household.budget_cents}
         cushionCents={household.cushion_cents}
         exact={!!household.kroger_location_id && list.safewayCounted === 0}
+        missing={list.totals.missingEstimates}
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href="/list">
+      <ButtonLink variant="main" href="/list" className="wide:w-auto! wide:shrink-0 wide:px-10">
         Build shopping list
       </ButtonLink>
     </>
@@ -438,19 +469,26 @@ export function WeekScreen({ household }: { household: Household }) {
   );
 
   return (
-    <section data-live={live ? "on" : undefined} className="flex flex-1 flex-col">
-      <ScreenHeader
-        title="This week"
-        action={
-          <div className="flex items-center gap-1">
-            <IconButton icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
-            <Button variant="ghost" className="disabled:opacity-60" aria-label="Repeat last week" disabled={!data?.lastWeek || data.lastWeek.count === 0} onClick={() => setConfirming(true)}>
-              <Icon icon={History} size={18} />
-              Repeat
-            </Button>
-          </div>
-        }
-      />
+    <section data-live={live ? "on" : undefined} data-split className="flex flex-1 flex-col">
+      <TonightPhoto
+        name={tonightInfo ? (tonightInfo.leftover ? `Leftovers: ${tonightInfo.meal.name}` : tonightInfo.name) : null}
+        loading={!data && !error}
+        photo={tonightInfo?.photo ?? null}
+        preview={tonightInfo?.meal.photo_preview}
+        width={tonightInfo?.meal.photo_width}
+        credit={tonightInfo && !tonightInfo.meal.photo_path ? tonightInfo.meal.photo_credit : null}
+        cover={cover}
+        coverIsHeading={!wide}
+        onDemote={() => tonightInfo && demote(tonightInfo.meal.id)}
+        imgRef={tonightInfo ? widthRef(tonightInfo.meal.id) : undefined}
+      >
+        {!wide && (
+          <>
+            <IconButton onPhoto size={22} icon={History} label="Repeat last week" disabled={!canRepeat} onClick={() => setConfirming(true)} />
+            <IconButton onPhoto size={22} icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
+          </>
+        )}
+      </TonightPhoto>
       {talking && data && (
         <TalkSheet
           people={data.people}
@@ -472,37 +510,47 @@ export function WeekScreen({ household }: { household: Household }) {
         />
       )}
 
-      <div>
-        {data && heroDay && tonightInfo && (
-          <TonightHero
-            day={heroDay}
-            name={tonightInfo.name}
-            photo={tonightInfo.photo}
-            preview={tonightInfo.meal.photo_preview}
-            width={tonightInfo.meal.photo_width}
-            credit={tonightInfo.meal.photo_credit}
-            note={tonightInfo.note}
-            lines={tonightInfo.flags.length > 0 ? <FlagLines flags={tonightInfo.flags} people={data.people} onPhoto /> : null}
-            favorite={tonightInfo.favorite}
-            busy={busyDays.includes(heroDay)}
-            onOpen={() => void openDinner(heroDay).catch(() => {})}
-            reveal={revealProps(HERO)}
-            onDemote={() => demote(tonightInfo.meal.id)}
-            imgRef={widthRef(tonightInfo.meal.id)}
-          />
-        )}
-        {!data && !error && <SkeletonTile crop="hero" />}
-
-        <div className="bk-gutter flex items-center justify-between gap-2 text-small">
-          <p className="min-h-5 min-w-0">
-            <span data-testid="week-range">{data ? formatWeekRange(data.week.week_start) : ""}</span>
-            {servings !== null && <span className="text-ink-soft"> · feeds about {servings}</span>}
-          </p>
-          <Link href="/household" className={`${quietLink} -mr-1 shrink-0`}>
-            Who’s eating
-            <Icon icon={ChevronRight} size={18} />
-          </Link>
-        </div>
+      <div className="flex flex-col gap-3 pt-3 wide:gap-4 wide:pt-4">
+        <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:items-end wide:gap-y-3 wide:border-b wide:border-ink wide:pb-4">
+          <div className="min-w-0">
+            <h1 className="inline text-small font-bold wide:block wide:font-display wide:text-[3.5rem] wide:leading-none wide:font-medium wide:tracking-[-0.01em]">
+              This week
+            </h1>
+            <span className="text-small font-bold wide:font-normal wide:text-ink-soft">
+              <span className="wide:hidden">{data ? ", " : ""}</span>
+              <span data-testid="week-range">{data ? formatWeekRange(data.week.week_start) : ""}</span>
+            </span>
+            {wide && servings !== null && <span className="text-small text-ink-soft">, feeds about {servings}</span>}
+          </div>
+          {wide ? (
+            <div className="flex flex-wrap gap-2 [&>*]:px-3">
+              <Button variant="soft" aria-label="Repeat last week" disabled={!canRepeat} onClick={() => setConfirming(true)}>
+                <Icon icon={History} size={18} />
+                Repeat
+              </Button>
+              <Button variant="soft" aria-label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)}>
+                <Icon icon={Mic} size={18} />
+                Talk
+              </Button>
+              {openCount > 0 && (
+                <ButtonLink variant="soft" href="/week/plan" data-testid="plan-week" aria-label={planOpenLine(openCount)}>
+                  <Icon icon={CalendarPlus} size={18} />
+                  Plan {openCount} {openCount === 1 ? "night" : "nights"}
+                </ButtonLink>
+              )}
+            </div>
+          ) : (
+            openCount > 0 && (
+              <Link href="/week/plan" data-testid="plan-week" className={`${quietLink} -my-2.5 text-accent!`} aria-label={planOpenLine(openCount)}>
+                <span>
+                  Plan <span className="max-[389px]:hidden">the </span>
+                  {openCount === 1 ? "open night" : `${openCount} open nights`}
+                </span>
+                <Icon icon={ChevronRight} size={18} className="max-[389px]:hidden" />
+              </Link>
+            )
+          )}
+        </header>
 
         {/* The live region stays mounted, so a notice put into it is read out. */}
         <div role="status" data-testid="week-status">
@@ -518,7 +566,7 @@ export function WeekScreen({ household }: { household: Household }) {
             />
           )}
           {notice && (
-            <div className="bk-gutter mt-2">
+            <div className="bk-gutter">
               <div data-testid="week-notice" className="flex items-center gap-2 rounded-md bg-sunk py-1 pl-3 pr-1 text-small text-ink">
                 <p className="min-w-0 flex-1">{notice}</p>
                 <IconButton icon={X} size={18} label="Dismiss" onClick={() => setNotice(null)} />
@@ -527,63 +575,132 @@ export function WeekScreen({ household }: { household: Household }) {
           )}
         </div>
 
-        {!wide && <PrepCard household={household} sb={sb} changes={changes} />}
-        {data && card && data.people.length > 0 && (
-          <VerdictCard
-            key={`${card.dinner.mealId}|${card.dinner.date}`}
-            ask={card}
-            dayName={weekdayOf(card.dinner.date)}
-            people={data.people}
-            offline={offline}
-            sb={sb}
-            householdId={household.id}
-            onHold={setHeld}
-            onDone={reloadAsk}
-          />
+        {!wide && data && (
+          <div className="bk-gutter">
+            <DayStrip
+              days={days.map((day) => {
+                const info = dayInfo(day);
+                return {
+                  day,
+                  dinner: info && { name: info.meal.name, photo: info.photo, preview: info.meal.photo_preview, width: info.meal.photo_width },
+                };
+              })}
+              tonight={tonight}
+              slot={slot}
+              onOpen={(d, from) => void openDinner(d, from).catch(() => {})}
+            />
+          </div>
         )}
 
-        <section aria-label="Dinners" className="bk-gutter mt-2">
-          {data && openCount > 0 && <PlanEntry open={openCount} />}
+        {!wide && data && tonight && (
+          <section aria-label="Tonight" data-testid="tonight" className="bk-gutter flex flex-col gap-3">
+            {tonightInfo ? (
+              <>
+                <div>
+                  <p className="text-small text-ink-soft">
+                    {tonightLine({ minutes: tonightInfo.minutes, note: tonightInfo.who, busy: busyDays.includes(tonight) })}
+                  </p>
+                  {!cover && (
+                    <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-display text-ink">
+                      {tonightInfo.name}
+                    </h2>
+                  )}
+                </div>
+                <AllergyBox flags={tonightInfo.flags} people={data.people} className="" />
+                <div className="flex gap-2">
+                  <Button
+                    variant="ghost"
+                    className="min-h-12! flex-[2]"
+                    onClick={() => void openDinner(tonight, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
+                  >
+                    {tonightInfo.leftover ? "See the leftovers" : "Open the recipe"}
+                  </Button>
+                  {!tonightInfo.leftover &&
+                    (cover ? (
+                      <label className={`${ghostButton} bk-focus-within min-h-12! flex-[2] cursor-pointer`}>
+                        {savingPhoto ? "Saving…" : "Add a photo"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          aria-label="Add a photo"
+                          disabled={savingPhoto}
+                          onChange={(e) => {
+                            void addTonightPhoto(e.target.files?.[0]);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    ) : (
+                      <ButtonLink variant="soft" className="min-h-12! flex-1" href={`/week/add?day=${tonight}&slot=${slot}`} aria-label="Swap tonight’s dinner">
+                        Swap
+                      </ButtonLink>
+                    ))}
+                </div>
+              </>
+            ) : (
+              <ButtonLink variant="ghost" className="min-h-12!" href={`/week/add?day=${tonight}&slot=${slot}`}>
+                {busyDays.includes(tonight) ? "Find something quick for tonight" : "Find something for tonight"}
+              </ButtonLink>
+            )}
+          </section>
+        )}
+
+        <PrepCard household={household} sb={sb} changes={changes} />
+        {!wide && data && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-3 border-t border-line pt-3">{budget}</div></div>}
+
+        {!wide && verdict}
+
+        <section aria-label="Dinners" className="bk-gutter wide:-mt-4">
           {error && !data ? (
             <ErrorBanner message="Couldn’t load this week." actionLabel="Try again" onAction={() => void reload()} />
           ) : !data ? (
-            <div className="grid grid-cols-2 items-start gap-2">
+            <div className="flex flex-col gap-6 pt-4">
               {[0, 1, 2, 3].map((i) => (
-                <SkeletonTile key={i} crop="tile" />
+                <SkeletonLines key={i} lines={2} size="body" />
               ))}
               <Loading label="Loading this week" />
             </div>
           ) : (
-            // A two-column grid in week order, row by row (tonight first when it is a tile or an open row). Cells
-            // stretch to the tallest in their row, so a short tile or an Add row never leaves a hole beside a tall one.
-            <div ref={boardRef} className="grid grid-cols-2 items-stretch gap-2 wide:grid-cols-7 wide:gap-3">
-              {cells.map((d) => {
-                const { className, ...rest } = revealProps(d);
-                return (
-                  <div
-                    key={d}
-                    data-testid={`day-row-${d}`}
-                    data-flip-key={d}
-                    {...rest}
-                    data-tonight={wide && d === tonight ? "on" : undefined}
-                    className={`flex rounded-md ${d === board.fullWidth && !forDay(d) ? "col-span-2" : ""} ${wide && d === tonight ? "-translate-y-2.5 shadow-accent" : ""} ${className} ${settling.has(d) ? "bk-settle" : ""}`}
-                  >
-                    {tile(d)}
-                  </div>
-                );
-              })}
+            <>
+              {!wide && <h2 className="font-display text-title text-ink">All seven nights</h2>}
+              <div ref={boardRef} className="divide-y divide-line">
+                {cells.map((d) => {
+                  const { className, ...rest } = revealProps(d);
+                  return (
+                    <div
+                      key={d}
+                      data-testid={`day-row-${d}`}
+                      data-flip-key={d}
+                      {...rest}
+                      data-tonight={d === tonight ? "on" : undefined}
+                      className={`bg-ground ${className} ${settling.has(d) ? "bk-settle" : ""}`}
+                    >
+                      {row(d)}
+                    </div>
+                  );
+                })}
+              </div>
+              {wide && (
+                <div data-testid="week-budget" className="flex items-center justify-between gap-6 border-t border-line py-4">
+                  {budget}
+                </div>
+              )}
+            </>
+          )}
+          {data && (
+            <div className={`${wide ? "" : "mt-2"} border-t border-line pt-2`}>
+              {nightLines}
+              <div className="flex min-h-11 items-center justify-between gap-2 text-small">
+                <p className="min-w-0 text-ink-soft">{servings !== null && `Feeds about ${servings}`}</p>
+                <Link href="/household" className={`${quietLink} shrink-0 px-2`}>
+                  Who’s eating
+                </Link>
+              </div>
             </div>
           )}
-          {!wide && nightLines}
         </section>
-        {wide && data && (
-          // Under the week on a big screen: prep ahead, this week's nights, and the budget, side by side.
-          <div data-testid="week-wide-cards" className="bk-gutter mt-4 grid grid-cols-3 items-start gap-4">
-            <PrepCard household={household} sb={sb} changes={changes} />
-            <div className="flex flex-col gap-2 rounded-lg bg-surface p-4 shadow-card">{nightLines}</div>
-            <div className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-card">{budget}</div>
-          </div>
-        )}
+        {wide && verdict}
         {data && (
           <BasicsCard
             planned={basicsPlanned}
@@ -596,14 +713,7 @@ export function WeekScreen({ household }: { household: Household }) {
         )}
       </div>
 
-      <div className="mt-auto" />
-      {!wide && (
-        <div className={shelfAboveNav}>
-          <div data-testid="week-budget-card" className="flex flex-col gap-2 rounded-lg bg-surface p-3 shadow-card">
-            {budget}
-          </div>
-        </div>
-      )}
+      <div className="mt-auto pb-6" />
       {data && openDay && open && openMeal && isLeftover(open) && (
         <LeftoverSheet
           sb={sb}

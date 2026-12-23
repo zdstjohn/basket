@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHousehold } from "./helpers/household";
 
-const DARK = "#191614";
+const DARK = "#221A1E";
 const LIGHT = "#F5E6A6";
 
 const themeColors = (page: Page) =>

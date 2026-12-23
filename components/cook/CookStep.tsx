@@ -36,7 +36,7 @@ export function CookStep({
       <NoteBoxes notes={notesFor({ steps, index }, meal, people, lines)} />
       {named.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-heading text-ink">{scaled ? COOK_COPY.stepLinesScaled : COOK_COPY.stepLines}</h2>
+          <h2 className="font-display text-title text-ink">{scaled ? COOK_COPY.stepLinesScaled : COOK_COPY.stepLines}</h2>
           <IngredientList lines={named} inAll={usedInSeveralSteps(steps, lines)} />
         </section>
       )}

@@ -2,7 +2,7 @@
 
 /** The screen's one main action: 52 px tall, filled accent. */
 export const mainAction =
-  "flex min-h-13 w-full items-center justify-center rounded-pill bg-accent px-6 text-center text-body font-bold text-on-accent no-underline active:bg-accent-press bk-press";
+  "flex min-h-13 w-full items-center justify-center rounded-pill bg-accent px-6 text-center text-body font-semibold text-on-accent no-underline active:bg-accent-press bk-press";
 
 /** Cook mode's main action: as mainAction, but 64 px tall and heading-size words, for floury hands. */
 export const cookAction =
@@ -10,22 +10,34 @@ export const cookAction =
 
 /** Cook mode's Back: as ghostButton, but 64 px tall and heading-size words. */
 export const cookBack =
-  "inline-flex min-h-16 items-center justify-center gap-2 rounded-pill border border-line-strong bg-transparent px-3 py-2 text-center text-heading font-semibold text-ink no-underline bk-press";
+  "inline-flex min-h-16 items-center justify-center gap-2 rounded-pill border-[1.5px] border-ink bg-transparent px-3 py-2 text-center text-heading font-semibold text-ink no-underline bk-press";
 
 /** A quieter action beside or under the main one. Wraps rather than clips. */
 export const ghostButton =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border border-line-strong bg-surface px-4 py-2 text-center text-small font-bold text-ink no-underline bk-press";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border-[1.5px] border-ink bg-transparent px-4 py-2 text-center text-small font-semibold text-ink no-underline bk-press";
 
 /** A ghost button whose words are in the error color: a destructive step. */
 export const dangerGhost =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border border-line-strong bg-surface px-4 py-2 text-center text-small font-bold text-error no-underline bk-press";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border-[1.5px] border-ink bg-transparent px-4 py-2 text-center text-small font-semibold text-error no-underline bk-press";
+
+/** A minor action beside a ghost one: the same shape with a hairline edge. */
+export const softButton =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-pill border-[1.5px] border-line bg-transparent px-4 py-2 text-center text-small font-semibold text-ink no-underline bk-press";
+
+/** An action written as underlined words: Swap, Match them, Paste a recipe. */
+export const textAction =
+  "inline-flex min-h-11 min-w-11 items-center justify-center text-small font-semibold text-accent underline decoration-[1.5px] underline-offset-4 bk-press";
+
+/** A round button that sits on a photo: solid, so its icon never fights the food. */
+export const photoButton =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-ground text-ink no-underline bk-press bk-press-icon";
 
 /** A way out: ink, semibold, a chevron after it. */
 export const quietLink =
   "inline-flex min-h-11 items-center gap-0.5 text-small font-semibold text-ink no-underline";
 
 export const textInput =
-  "min-h-11 w-full rounded-sm border border-line-strong bg-surface px-4 text-body text-ink";
+  "min-h-12 w-full rounded-md border border-line-strong bg-surface px-4 text-body text-ink";
 
 /** The top of a full screen that has its own sticky bar: clears the status bar and notch. */
 export const screenTop = "pt-[var(--bk-safe-top)]";
@@ -43,9 +55,6 @@ export function barLift(height: number | null | undefined): string {
 }
 
 /** A bar pinned just above the bottom nav. */
-/** The week's pinned budget: no hairline, because the budget rides on its own floating card inside it. */
-export const shelfAboveNav = "bk-bar sticky bottom-[var(--bk-nav-h)] z-10 bg-ground bk-gutter pt-2 pb-2";
-
 export const barAboveNav =
   "bk-bar sticky bottom-[var(--bk-nav-h)] z-10 bg-ground bk-gutter pt-2 pb-2 shadow-[inset_0_1px_0_var(--bk-line)]";
 

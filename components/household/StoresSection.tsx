@@ -84,7 +84,7 @@ export function StoresSection({ household, kroger }: { household: Household; kro
 
   return (
     <section aria-label="Where things come from" className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">Where things come from</h2>
+      <h2 className="font-display text-title text-ink">Where things come from</h2>
       <p className="text-small text-ink-soft">The shopping list sorts each kind of food to this store.</p>
       <ul className="divide-y divide-line">
         {GROUPS.map((g) => {

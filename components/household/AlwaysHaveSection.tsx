@@ -81,7 +81,7 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
 
   return (
     <section aria-label="Always have" className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">Always have</h2>
+      <h2 className="font-display text-title text-ink">Always have</h2>
       <p className="text-small text-ink-soft">Never on your shopping list, even when a meal needs them.</p>
       {names === null && !loadFailed && (
         <>

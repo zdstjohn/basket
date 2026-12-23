@@ -99,7 +99,7 @@ export function StaplesSection({ household }: { household: Household }) {
 
   return (
     <section aria-label="Staples" className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">Staples</h2>
+      <h2 className="font-display text-title text-ink">Staples</h2>
       <p className="text-small text-ink-soft">Bought every week, on top of the dinners.</p>
       {staples === null && !loadFailed && (
         <>

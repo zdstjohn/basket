@@ -88,7 +88,7 @@ export function BasicsSection({
 
   return (
     <section aria-label={SECTION_TITLE} data-testid="basics-section" className="flex flex-col gap-2">
-      <h2 className="text-heading text-ink">{SECTION_TITLE}</h2>
+      <h2 className="font-display text-title text-ink">{SECTION_TITLE}</h2>
       <p className="text-small text-ink-soft">{SECTION_SUB}</p>
       {failed && <ErrorBanner message={LOAD_FAILED} actionLabel={TRY_AGAIN} onAction={() => void load()} />}
       {!ready && !failed && <Loading label="Loading your breakfasts and lunchboxes" />}

@@ -171,7 +171,7 @@ export function RemindersSection() {
 
   return (
     <section aria-labelledby="household-reminders" className="flex flex-col gap-2">
-      <h2 id="household-reminders" className="text-heading text-ink">
+      <h2 id="household-reminders" className="font-display text-title text-ink">
         Reminders
       </h2>
       {offline && <Banner>You’re offline. Reminders can be changed when you’re back.</Banner>}
