@@ -9,20 +9,29 @@ export const sentCheckAdvice = (name: string) =>
 
 /**
  * The week's Fred Meyer items as cart lines. To-buy Fred Meyer items with a product pick become lines; those without one
- * are `unmatched`. Two foods that picked the same product become one line (quantities and cents added, first key kept).
+ * are `unmatched`. Ticked items are already bought, so they are left out of both and counted in `got` by product, with
+ * `gotCount` for how many foods that is. Two foods that picked the same product become one line (quantities and cents added, first key kept).
  */
 export const MAX_PER_PRODUCT = 99;
 
 export function reviewLines(
   items: ListItem[],
   products: Record<string, Recommendation>,
-): { lines: CartLine[]; unmatched: ListItem[]; capped: string[] } {
+  checked: ReadonlySet<string> = new Set(),
+): { lines: CartLine[]; unmatched: ListItem[]; capped: string[]; got: Map<string, number>; gotCount: number } {
   const lines: CartLine[] = [];
   const byUpc = new Map<string, CartLine>();
   const unmatched: ListItem[] = [];
+  const got = new Map<string, number>();
+  let gotCount = 0;
   for (const i of items) {
     if (i.store !== 'fred_meyer' || i.haveIt) continue;
     const pick = products[i.key]?.pick;
+    if (checked.has(i.key)) {
+      gotCount += 1;
+      if (pick) got.set(pick.candidate.upc, (got.get(pick.candidate.upc) ?? 0) + pick.count);
+      continue;
+    }
     if (!pick) {
       unmatched.push(i);
       continue;
@@ -53,7 +62,7 @@ export function reviewLines(
     l.quantity = MAX_PER_PRODUCT;
     capped.push(l.name);
   }
-  return { lines, unmatched, capped };
+  return { lines, unmatched, capped, got, gotCount };
 }
 
 /** "3:05 pm on Thursday", in the household's time zone (UTC when the zone is not one the phone knows). */
@@ -104,15 +113,16 @@ export interface PlanLine {
  * Without `again`, the body carries the wanted totals (the server takes off what earlier sends covered) while
  * `actual` carries the differences, which is what a retry after an unsure send must be built from. With `again`
  * the server sends exactly what it is given, so both are the same: differences for new lines, totals for the rest.
+ * `gotSent` (see gotInCart) goes back into the totals, because the server compares them with everything ever sent.
  */
-export function sendPlan(lines: CartLine[], diff: CartDiff, again: boolean): { body: PlanLine[]; actual: PlanLine[]; resend: boolean } {
+export function sendPlan(lines: CartLine[], diff: CartDiff, again: boolean, gotSent: ReadonlyMap<string, number> = new Map()): { body: PlanLine[]; actual: PlanLine[]; resend: boolean } {
   const plain = (l: CartLine): PlanLine => ({ key: l.key, upc: l.upc, quantity: l.quantity });
   if (again) {
     const all = [...diff.toSend, ...diff.alreadySent].map(plain);
     return { body: all, actual: all, resend: true };
   }
   const wanted = new Set(diff.toSend.map((l) => l.key));
-  return { body: lines.filter((l) => wanted.has(l.key)).map(plain), actual: diff.toSend.map(plain), resend: false };
+  return { body: lines.filter((l) => wanted.has(l.key)).map((l) => ({ ...plain(l), quantity: Math.min(MAX_PER_PRODUCT, l.quantity + (gotSent.get(l.upc) ?? 0)) })), actual: diff.toSend.map(plain), resend: false };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ListItem } from '@/lib/domain/list';
-import { cartDiff, type CartSend } from '@/lib/domain/cart';
+import { cartDiff, gotInCart, type CartSend } from '@/lib/domain/cart';
 import type { Offer, Recommendation } from '@/lib/domain/packages';
 import {
   lastSendNote,
@@ -191,5 +191,42 @@ describe('otherCartNote', () => {
       send({ id: 'b', userId: 'o2', profileId: 'p2', sentAt: '2026-11-27T23:05:00.000Z', status: 'failed' }),
     ];
     expect(otherCartNote(sends, me, 'UTC', 'Fred Meyer')).toBe('Someone else in your family sent this list to their Fred Meyer cart at 11:05 pm on Wednesday.');
+  });
+});
+
+describe('ticked items', () => {
+  const me = { userId: 'me', profileId: null };
+  const inCart = (quantity: number) => send({ items: [{ key: 'milk', canonical: 'milk', upc: '9', name: 'Milk', quantity, cents: 100 * quantity }] });
+
+  it('are left out of the lines and the unmatched, and counted', () => {
+    const out = reviewLines([item('beans'), item('milk'), item('lime')], { beans: rec(offer('1', 1, 199)), milk: rec(offer('9', 2, 698)) }, new Set(['milk', 'lime']));
+    expect(out.lines.map((l) => l.key)).toEqual(['beans']);
+    expect(out.unmatched).toEqual([]);
+    expect(out.gotCount).toBe(2);
+    expect([...out.got]).toEqual([['9', 2]]);
+  });
+
+  it('ticked after it was sent: it is not something to take out of the cart', () => {
+    const out = reviewLines([item('milk')], { milk: rec(offer('9', 1, 349)) }, new Set(['milk']));
+    const sends = [inCart(1)];
+    expect(cartDiff(out.lines, sends, me, gotInCart(out.got, sends, me)).toRemove).toEqual([]);
+  });
+
+  it('another food that needs the same product is still sent, and the server is told the full total', () => {
+    const products = { milk: rec(offer('9', 1, 349)), 'whole milk': rec(offer('9', 1, 349)) };
+    const out = reviewLines([item('milk'), item('whole milk')], products, new Set(['milk']));
+    const sends = [inCart(1)];
+    const gotSent = gotInCart(out.got, sends, me);
+    const diff = cartDiff(out.lines, sends, me, gotSent);
+    expect(diff.toSend.map((l) => [l.key, l.quantity])).toEqual([['whole milk', 1]]);
+    const plan = sendPlan(out.lines, diff, false, gotSent);
+    expect(plan.actual).toEqual([{ key: 'whole milk', upc: '9', quantity: 1 }]);
+    // What the server works out from the body, with the same record of sends, is the same one package.
+    const body = plan.body.map((b) => ({ ...out.lines[0], ...b }));
+    expect(cartDiff(body, sends, me).toSend.map((l) => l.quantity)).toEqual([1]);
+  });
+
+  it('ticked but never sent takes nothing off what the others need', () => {
+    expect(gotInCart(new Map([['9', 2]]), [], me).size).toBe(0);
   });
 });

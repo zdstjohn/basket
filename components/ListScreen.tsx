@@ -125,7 +125,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   const { toBuy, gotIt } = useMemo(() => splitGotIt(toBuyHere, settled), [toBuyHere, settled]);
   useFlipList(listRef, `${store}|${toBuy.map((g) => g.items.map((i) => i.key).join(",")).join(";")}|${gotIt.map((i) => i.key).join(",")}`);
   const skipped = useMemo(() => here.filter((i) => i.haveIt), [here]);
-  const reviewable = useMemo(() => reviewLines(items, products).lines.length, [items, products]);
+  const reviewable = useMemo(() => reviewLines(items, products, checked).lines.length, [items, products, checked]);
   const buyCount = items.filter((i) => !i.haveIt).length;
   const toCheck = useMemo(() => keysToCheck(items, store, checked), [items, store, checked]);
   const [undo, setUndo] = useState<{ keys: string[]; id: number } | null>(null);
@@ -379,14 +379,10 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           targetCents={household.budget_cents}
           cushionCents={household.cushion_cents}
           exact={productMode && list.safewayCounted === 0}
+          missing={totals.missingEstimates}
           extraNote={safewayNote(list.safewayCounted)}
           totalTestId="list-total"
         />
-        {totals.missingEstimates > 0 && (
-          <p className="text-label text-ink-soft">
-            {totals.missingEstimates} {totals.missingEstimates === 1 ? "item" : "items"} without a price
-          </p>
-        )}
       </div>
 
       {undo && (

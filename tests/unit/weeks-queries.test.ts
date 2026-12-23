@@ -9,6 +9,7 @@ import {
   moveLeftover,
   removeLeftover,
   setWeekMeal,
+  undoCopy,
   usualAmount,
 } from '@/lib/db/queries/weeks';
 import { stub, type Op } from '../helpers/sb-stub';
@@ -225,69 +226,94 @@ describe('setWeekMeal', () => {
 });
 
 describe('copyWeek', () => {
+  const ALL = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const srcWed = row('s-wed', 'wed', { week_id: 'src', meal_id: 'mA', servings_override: 7.6 });
   const srcFri = row('s-fri', 'fri', { week_id: 'src', meal_id: 'mA', servings_override: 0, leftover_of: 's-wed' });
   const srcMon = row('s-mon', 'mon', { week_id: 'src', meal_id: 'mB' });
   const dstMon = row('d-mon', 'mon', { week_id: 'dst', meal_id: 'mOther' });
-  const dstTue = row('d-tue', 'tue', { week_id: 'dst', meal_id: 'mOther', leftover_of: 'd-mon', servings_override: 0 });
-  const dstSat = row('d-sat', 'sat', { week_id: 'dst', meal_id: 'mC' });
+  const dstFri = row('d-fri', 'fri', { week_id: 'dst', meal_id: 'mC' });
 
-  function run(source: WeekMeal[], target: WeekMeal[]) {
+  type Row = { day: string; slot: string; meal_id: string; servings_override: number | null; leftover_of: string | null };
+  /** `lost`: nights the other phone filled between the read and the write. */
+  function run(source: WeekMeal[], target: WeekMeal[], o: { lost?: string[]; linkFails?: boolean } = {}) {
     return stub((op) => {
       const wk = op.filters.find(([f, c]) => f === 'eq' && c === 'week_id')?.[2];
       if (op.table === 'week_meals' && op.verb === 'select') return { data: wk === 'src' ? source : target };
-      if (op.table === 'week_meals' && op.verb === 'upsert' && op.filters.some(([f]) => f === 'select')) {
-        return { data: (op.payload as { day: string; slot: string }[]).map((r) => ({ id: 'new-' + r.day, day: r.day, slot: r.slot })) };
+      if (op.table === 'week_meals' && op.verb === 'upsert') {
+        const rows = op.payload as Row[];
+        if (rows[0].leftover_of) return o.linkFails ? err('nope') : undefined;
+        return { data: rows.filter((r) => !o.lost?.includes(r.day)).map((r) => ({ id: 'new-' + r.day, day: r.day, slot: r.slot, meal_id: r.meal_id })) };
       }
       if (op.table === 'meals' && op.verb === 'select') return { data: [{ id: 'mA', times_planned: 1 }, { id: 'mB', times_planned: 1 }] };
       return undefined;
     });
   }
+  const upserts = (ops: Op[]) => ops.filter((o) => o.table === 'week_meals' && o.verb === 'upsert').map((o) => o.payload as Row[]);
+  const deletes = (ops: Op[]) => ops.filter((o) => o.verb === 'delete');
 
-  it('keeps the link: clears target leftovers, upserts cooked rows, then relinks leftovers', async () => {
-    const { sb, ops } = run([srcWed, srcFri, srcMon], [dstMon, dstTue, dstSat]);
-    await copyWeek(sb, 'src', 'dst');
-    const writes = ops.filter((o) => o.table === 'week_meals' && o.verb !== 'select');
-    expect(writes[0].verb).toBe('delete');
-    expect(writes[0].filters).toEqual([['eq', 'week_id', 'dst'], ['not', 'leftover_of', 'is', null]]);
+  it('fills open nights only: a planned dinner stays and nothing is deleted', async () => {
+    const { sb, ops } = run([srcWed, srcFri, srcMon], [dstMon]);
+    const added = await copyWeek(sb, 'src', 'dst', ALL);
+    expect(added).toEqual([{ id: 'new-wed', mealId: 'mA' }]);
+    expect(upserts(ops)[0].map((r) => r.day)).toEqual(['wed']);
+    expect(deletes(ops)).toEqual([]);
+  });
 
-    const cooked = writes[1].payload as Record<string, unknown>[];
-    expect(writes[1].verb).toBe('upsert');
-    expect(cooked).toHaveLength(2);
-    expect(cooked.every((r) => r.leftover_of === null)).toBe(true);
-    expect(cooked.find((r) => r.day === 'wed')?.servings_override).toBe(7.6);
-
-    expect(writes[2].verb).toBe('upsert');
-    expect(writes[2].payload).toEqual([
+  it('keeps a doubled dinner and links its leftovers night to the new row', async () => {
+    const { sb, ops } = run([srcWed, srcFri], []);
+    await copyWeek(sb, 'src', 'dst', ALL);
+    const [cooked, linked] = upserts(ops);
+    expect(cooked[0]).toMatchObject({ day: 'wed', servings_override: 7.6, leftover_of: null });
+    expect(linked).toEqual([
       { household_id: 'h1', week_id: 'dst', day: 'fri', slot: 'dinner', meal_id: 'mA', servings_override: 0, leftover_of: 'new-wed' },
     ]);
-
-    expect(writes[3].verb).toBe('delete');
-    expect(writes[3].filters).toEqual([['in', 'id', ['d-sat']]]);
-
-    const bumped = ops.filter((o) => o.table === 'meals' && o.verb === 'update').length;
-    expect(bumped).toBe(2); // Mon's changed meal and Wed's, never the leftovers row's
-    const meals = ops.find((o) => o.table === 'meals' && o.verb === 'select')!;
-    expect(meals.filters.find(([f]) => f === 'in')?.[2]).toEqual(['mA', 'mB']);
   });
 
-  it('skips a leftovers row whose cooking row is not doubled', async () => {
-    const { sb, ops } = run([{ ...srcWed, servings_override: null }, srcFri], [dstSat]);
-    await copyWeek(sb, 'src', 'dst');
-    expect(ops.filter((o) => o.verb === 'upsert')).toHaveLength(1);
+  it('skips nights that have passed', async () => {
+    const { sb, ops } = run([srcMon, srcWed], []);
+    await copyWeek(sb, 'src', 'dst', ['wed', 'thu', 'fri', 'sat']);
+    expect(upserts(ops)[0].map((r) => r.day)).toEqual(['wed']);
   });
 
-  it('skips a leftovers row whose cooking row is missing', async () => {
-    const { sb, ops } = run([srcFri, srcMon], [dstSat]);
-    await expect(copyWeek(sb, 'src', 'dst')).resolves.toBeUndefined();
-    const upserts = ops.filter((o) => o.verb === 'upsert');
-    expect(upserts).toHaveLength(1);
-    expect((upserts[0].payload as unknown[]).length).toBe(1);
+  it('cooks the usual amount when the leftovers night is taken', async () => {
+    const { sb, ops } = run([srcWed, srcFri], [dstFri]);
+    await copyWeek(sb, 'src', 'dst', ALL);
+    expect(upserts(ops)).toHaveLength(1);
+    expect(upserts(ops)[0][0]).toMatchObject({ day: 'wed', servings_override: null });
+  });
+
+  it('leaves a leftovers night out when its cooking night has passed or is gone', async () => {
+    const passed = run([srcWed, srcFri], []);
+    expect(await copyWeek(passed.sb, 'src', 'dst', ['thu', 'fri', 'sat'])).toEqual([]);
+    expect(upserts(passed.ops)).toEqual([]);
+    const gone = run([srcFri, srcMon], []);
+    await copyWeek(gone.sb, 'src', 'dst', ALL);
+    expect(upserts(gone.ops)).toHaveLength(1);
+  });
+
+  it('reports only what it added when the other phone fills a night first', async () => {
+    const { sb, ops } = run([srcMon, srcWed, srcFri], [], { lost: ['wed'] });
+    expect(await copyWeek(sb, 'src', 'dst', ALL)).toEqual([{ id: 'new-mon', mealId: 'mB' }]);
+    expect(upserts(ops)).toHaveLength(1); // no leftovers of a dinner that was not copied
+  });
+
+  it('takes its own dinners off again when the leftovers night fails', async () => {
+    const { sb, ops } = run([srcWed, srcFri], [], { linkFails: true });
+    await expect(copyWeek(sb, 'src', 'dst', ALL)).rejects.toThrow('nope');
+    expect(deletes(ops).map((o) => o.filters)).toEqual([[['in', 'id', ['new-wed']]]]);
   });
 
   it('does nothing for an empty source', async () => {
     const { sb, ops } = run([], [dstMon]);
-    await copyWeek(sb, 'src', 'dst');
+    expect(await copyWeek(sb, 'src', 'dst', ALL)).toEqual([]);
     expect(ops.every((o) => o.verb === 'select')).toBe(true);
+  });
+});
+
+describe('undoCopy', () => {
+  it('takes off only the rows it added, and only while they still hold the same meal', async () => {
+    const { sb, ops } = stub();
+    await undoCopy(sb, [{ id: 'new-wed', mealId: 'mA' }]);
+    expect(ops.map((o) => [o.verb, o.filters])).toEqual([['delete', [['eq', 'id', 'new-wed'], ['eq', 'meal_id', 'mA']]]]);
   });
 });

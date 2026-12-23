@@ -1,5 +1,5 @@
 import { Check, TriangleAlert } from "lucide-react";
-import { displayName } from "@/components/ListRow";
+import { displayName, Need } from "@/components/ListRow";
 import { Icon } from "@/components/ui/Icon";
 import { OrganicTag } from "@/components/ui/OrganicTag";
 import { Packshot } from "@/components/ui/Packshot";
@@ -64,6 +64,11 @@ export function ReviewLine({
             </p>
           )}
           <p className="text-label text-ink-soft">For {food}</p>
+          {pick.unsure && (
+            <p className="text-label font-semibold text-ink">
+              Check the amount: you need <Need parts={item.parts} />
+            </p>
+          )}
           {chip === "sent" && (
             <p className="mt-1 flex items-center gap-1 text-label font-semibold text-ink">
               <Icon icon={Check} size={18} />

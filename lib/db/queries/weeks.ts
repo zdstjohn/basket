@@ -299,78 +299,74 @@ export async function usualAmount(sb: Sb, cook: WeekMeal): Promise<void> {
   await clearDouble(sb, cook.id);
 }
 
+/** A dinner that copyWeek added, enough to take it off again. */
+export interface CopiedDinner {
+  id: string;
+  mealId: string;
+}
+
 /**
- * Copies one week's dinners into another, replacing what the target had (copies first, then removes the rest).
- * A doubled dinner keeps its leftovers night, linked to the new cooking row.
+ * Copies one week's dinners into the open nights of another, on `days` only (the nights still ahead). A dinner already
+ * planned is never replaced: rows are only added, and the database skips a night the other phone filled first.
+ * A doubled dinner keeps its leftovers night, linked to the new cooking row, when both nights are open; without its
+ * leftovers night it goes back to the usual amount. Returns the cooked dinners it added.
  */
-export async function copyWeek(sb: Sb, fromWeekId: string, toWeekId: string): Promise<void> {
+export async function copyWeek(sb: Sb, fromWeekId: string, toWeekId: string, days: readonly string[]): Promise<CopiedDinner[]> {
   const [from, to] = await Promise.all([listWeekMeals(sb, fromWeekId), listWeekMeals(sb, toWeekId)]);
-  if (from.length === 0) return;
-  const householdId = from[0].household_id;
   const key = (m: { day: string; slot: string }): string => `${m.day}/${m.slot}`;
+  const taken = new Set(to.map(key));
+  const free = (m: WeekMeal): boolean => days.includes(m.day) && !taken.has(key(m));
 
-  // The target's leftovers rows are being replaced anyway; clearing them first means no step below
-  // can trip the one-leftovers-night-per-cooking-night rule.
-  const { error: clearErr } = await sb.from('week_meals').delete().eq('week_id', toWeekId).not('leftover_of', 'is', null);
-  if (clearErr) fail(clearErr);
-
-  const cooked = cookedNights(from);
-  const ids = new Map<string, string>();
-  if (cooked.length > 0) {
-    const { data, error } = await sb
-      .from('week_meals')
-      .upsert(
-        cooked.map((m) => ({
-          household_id: householdId,
+  const cooked = cookedNights(from).filter(free);
+  if (cooked.length === 0) return [];
+  const leftovers = from.filter((m) => isLeftover(m) && free(m));
+  const { data, error } = await sb
+    .from('week_meals')
+    .upsert(
+      cooked.map((m) => {
+        const had = from.some((l) => l.leftover_of === m.id);
+        const kept = leftovers.some((l) => l.leftover_of === m.id);
+        return {
+          household_id: m.household_id,
           week_id: toWeekId,
           day: m.day,
           slot: m.slot,
           meal_id: m.meal_id,
-          servings_override: m.servings_override,
+          servings_override: had && !kept ? null : m.servings_override,
           leftover_of: null,
-        })),
-        { onConflict: 'week_id,day,slot' },
-      )
-      .select('id, day, slot');
-    if (error) fail(error);
-    for (const r of data ?? []) ids.set(key(r), r.id);
+        };
+      }),
+      { onConflict: 'week_id,day,slot', ignoreDuplicates: true },
+    )
+    .select('id, day, slot, meal_id');
+  if (error) fail(error);
+  const added = data ?? [];
+  const ids = new Map(added.map((r) => [key(r), r.id]));
+
+  const linked = leftovers.flatMap((l) => {
+    const cook = cookNightOf(from, l);
+    // A leftovers night needs a cooking night that is doubled (the database refuses it otherwise).
+    const cookId = cook && cook.servings_override !== null ? ids.get(key(cook)) : undefined;
+    return cookId
+      ? [{ household_id: l.household_id, week_id: toWeekId, day: l.day, slot: l.slot, meal_id: l.meal_id, servings_override: 0, leftover_of: cookId }]
+      : [];
+  });
+  if (linked.length > 0) {
+    const { error: linkErr } = await sb.from('week_meals').upsert(linked, { onConflict: 'week_id,day,slot', ignoreDuplicates: true });
+    if (linkErr) {
+      // Half a copy is worse than none: take the new dinners off again, so trying once more starts clean.
+      await sb.from('week_meals').delete().in('id', added.map((r) => r.id));
+      fail(linkErr);
+    }
   }
 
-  const leftovers = from
-    .filter(isLeftover)
-    .map((l) => {
-      const cook = cookNightOf(from, l);
-      // A leftovers night needs a cooking night that is doubled (the database refuses it otherwise).
-      const cookId = cook && cook.servings_override !== null ? ids.get(key(cook)) : undefined;
-      return cookId
-        ? {
-            household_id: householdId,
-            week_id: toWeekId,
-            day: l.day,
-            slot: l.slot,
-            meal_id: l.meal_id,
-            servings_override: 0,
-            leftover_of: cookId,
-          }
-        : null;
-    })
-    .filter((r) => r !== null);
-  if (leftovers.length > 0) {
-    const { error } = await sb.from('week_meals').upsert(leftovers, { onConflict: 'week_id,day,slot' });
-    if (error) fail(error);
-  }
+  // A made-count that is slightly off is harmless, and the dinners are already in: never report the copy as failed for it.
+  await bumpTimesPlanned(sb, added.map((r) => r.meal_id)).catch(() => {});
+  return added.map((r) => ({ id: r.id, mealId: r.meal_id }));
+}
 
-  // Only after the copies are in: a failure above leaves the old week's cooked dinners intact.
-  const wanted = new Set(from.map(key));
-  const stale = to.filter((m) => !isLeftover(m) && !wanted.has(key(m))).map((m) => m.id);
-  if (stale.length > 0) {
-    const { error } = await sb.from('week_meals').delete().in('id', stale);
-    if (error) fail(error);
-  }
-
-  const had = new Map(to.map((m) => [key(m), m.meal_id]));
-  await bumpTimesPlanned(
-    sb,
-    cooked.filter((m) => had.get(key(m)) !== m.meal_id).map((m) => m.meal_id),
-  );
+/** Takes off the dinners copyWeek added (leftovers nights go with them), except a night changed to another meal since. */
+export async function undoCopy(sb: Sb, added: readonly CopiedDinner[]): Promise<void> {
+  const done = await Promise.all(added.map((a) => sb.from('week_meals').delete().eq('id', a.id).eq('meal_id', a.mealId)));
+  for (const { error } of done) if (error) fail(error);
 }

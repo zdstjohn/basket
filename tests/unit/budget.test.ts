@@ -47,6 +47,25 @@ describe('budgetSentence', () => {
     expect(JSON.stringify(n)).not.toContain('NaN');
   });
   it('no budget: neutral, total only', () => {
+    expect(budgetSentence(5000, 0, 0, { exact: true, missing: 1 })).toMatchObject({ lead: 'This week’s total: at least ', note: '1 item isn’t priced yet, so the real total is higher.' });
     expect(budgetSentence(5000, 0, 0, { exact: true })).toEqual({ state: 'under', lead: 'This week’s total: ', total: '$50.00', of: '', note: '', noteAmount: null, caveat: null });
+  });
+});
+
+describe('budgetSentence with unpriced things to buy', () => {
+  const say = (cents: number, missing: number) => {
+    const p = budgetSentence(cents, 20000, 2500, { exact: true, missing });
+    return `${p.lead}${p.total}${p.of} ${p.note}`;
+  };
+  it('never says how much is left', () => {
+    expect(say(0, 6)).toBe('This week’s total: at least $0.00 of $200 6 items aren’t priced yet, so the real total is higher.');
+    expect(say(0, 6)).not.toContain('left');
+  });
+  it('keeps what is already known when the priced part is over', () => {
+    expect(say(21000, 2)).toBe('At least $210.00 of $200. $10 into the wiggle room. 2 items aren’t priced yet, so the real total is higher.');
+    expect(say(23500, 1)).toBe('At least $235.00 of $200. $10 past the wiggle room. 1 item isn’t priced yet, so the real total is higher.');
+  });
+  it('says nothing extra when everything has a price', () => {
+    expect(say(5000, 0)).toBe('This week’s total: $50.00 of $200 $150 left, plus $25 wiggle room if you need it.');
   });
 });

@@ -16,6 +16,8 @@ type Props = {
   targetCents: number;
   cushionCents: number;
   exact: boolean;
+  /** Things to buy with no price yet: the total then reads "at least". */
+  missing?: number;
   totalTestId?: string;
   /** A line under the lead, before the usual note (the Safeway note: those rows count at Basket's estimate). */
   extraNote?: string | null;
@@ -25,14 +27,14 @@ type Props = {
  * How the week sits against the budget, as a sentence, with a plum bar under it (Pantry shelf, owner's pick Dec 15).
  * The bar fills to the target and stops; going past it is said in words, never in red. Screen readers get the sentence.
  */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote }: Props) {
+export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, missing = 0, totalTestId, extraNote }: Props) {
   const [last, setLast] = useState({
     cents: totalCents,
     dir: "up" as "up" | "down",
   });
   if (last.cents !== totalCents) setLast({ cents: totalCents, dir: rollDirection(last.cents, totalCents) });
 
-  const p = budgetSentence(totalCents, targetCents, cushionCents, { exact });
+  const p = budgetSentence(totalCents, targetCents, cushionCents, { exact, missing });
   const note =
     p.noteAmount && p.note.startsWith(p.noteAmount) ? (
       <>

@@ -383,11 +383,41 @@ test("favorites: listed with a photo and tag, searchable, adds to the first open
   await expect(repeat).toBeEnabled();
   await repeat.click();
   const confirm = page.getByRole("dialog");
-  await expect(confirm).toContainText("Copy last week’s dinners into this week? This replaces what’s planned.");
+  await expect(confirm).toContainText("Copy last week’s dinners into this week’s open nights? What’s already planned stays.");
   await confirm.getByRole("button", { name: "Copy dinners" }).click();
   await expect(page.getByTestId("day-row-mon")).toContainText("Chicken tacos");
-  await expect(page.getByTestId("day-row-thu")).toContainText("Add dinner");
-  await expect(page.getByTestId("day-row-sun")).toContainText("Add dinner");
+  // What was planned stays.
+  await expect(page.getByTestId("day-row-thu")).toContainText("Chicken tacos");
+  await expect(page.getByTestId("day-row-sun")).toContainText("Chicken tacos");
+
+  const toast = page.getByTestId("repeat-undo");
+  await expect(toast).toContainText("Added 1 dinner from last week");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("day-row-mon")).toContainText("Add dinner");
+  await expect(page.getByTestId("day-row-thu")).toContainText("Chicken tacos");
+});
+
+test("repeat last week leaves nights that have passed alone", async ({ page }) => {
+  const email = await createHousehold(page);
+  await pinToday(page, "wed");
+  await addFromSearch(page, "thu", "tacos", "Chicken tacos · Allrecipes");
+  const sb = await clientFor(email);
+  const household = await getMyHousehold(sb);
+  const [meal] = await listFavorites(sb, household!.id);
+  const prev = await getOrCreateWeek(sb, household!.id, previousWeekStart(thisWeekStart()));
+  await setWeekMeal(sb, prev.id, "mon", "dinner", meal.id);
+
+  await page.goto("/week");
+  await page.getByRole("button", { name: /Repeat/ }).click();
+  await page.getByRole("button", { name: "Copy dinners" }).click();
+  await expect(page.getByTestId("week-notice")).toContainText("Nothing to copy");
+  await expect(page.getByTestId("day-row-mon")).toContainText("Add dinner");
+
+  await setWeekMeal(sb, prev.id, "fri", "dinner", meal.id);
+  await page.getByRole("button", { name: /Repeat/ }).click();
+  await page.getByRole("button", { name: "Copy dinners" }).click();
+  await expect(page.getByTestId("day-row-fri")).toContainText("Chicken tacos");
+  await expect(page.getByTestId("day-row-mon")).toContainText("Add dinner");
 });
 
 test("add a meal: bad links go back to the week; ingredients can be edited before saving", async ({ page }) => {

@@ -326,6 +326,7 @@ test("cook double again after someone leaves the household keeps the leftovers n
 });
 
 test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) => {
+  await pinToday(page, "sun"); // only nights still ahead are filled
   const email = await createHousehold(page);
   await plan(page, "thu"); // gives the household a meal
   const sb = await clientFor(email);
@@ -342,7 +343,7 @@ test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) =
   await expect(dayRow(page, "mon")).toContainText("cooking double");
   await expect(dayRow(page, "wed")).toContainText("Leftovers");
   await expect(dayRow(page, "wed")).toContainText("Chicken tacos, from Monday");
-  await expect(dayRow(page, "thu")).toContainText("Add dinner");
+  await expect(dayRow(page, "thu")).toContainText("Chicken tacos"); // what was planned stays
 });
 
 test("favorites: a leftovers night counts as a planned night", async ({ page }) => {

@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { perBase, offerFor, packagesExact, packagesNeeded, poolOf, POUND, recommend, type Candidate } from '@/lib/domain/packages';
+import { countUnsure, perBase, offerFor, packagesExact, packagesNeeded, poolOf, POUND, recommend, type Candidate } from '@/lib/domain/packages';
 import { quantityOrCount } from '@/lib/domain/units';
 import { parseSize } from '@/lib/kroger/size';
 import type { Quantity } from '@/lib/domain/types';
 
 const q = (amount: number, unit: string): Quantity => quantityOrCount(amount, unit);
 const size = (s: string): Quantity | null => parseSize(s);
+
+describe('countUnsure', () => {
+  const cases: [string, Quantity[], string | null, boolean][] = [
+    ['dragonfruit', [q(3, '')], '1 lb', true],
+    ['dragonfruit', [q(3, '')], null, true],
+    ['dragonfruit', [q(1, '')], '1 lb', false],
+    ['dragonfruit', [q(3, '')], '1 ct', false],
+    ['chicken thighs', [q(12, '')], '1 lb', false],
+    ['black beans', [q(2, 'cans')], '15 oz', false],
+    ['basil', [q(4, 'leaves')], '1 oz', false],
+    ['kosher salt', [q(1, 'to taste')], '3 lb', false],
+  ];
+  for (const [name, parts, sz, want] of cases) {
+    it(`${name} ${parts[0].amount} ${parts[0].countUnit ?? ''} vs ${sz}: ${want}`, () => {
+      expect(countUnsure(name, parts, sz === null ? null : size(sz))).toBe(want);
+    });
+  }
+  it('an offer says so until someone types the count', () => {
+    const c = cand({ upc: '1', sizeText: '1 lb', size: size('1 lb') });
+    expect(offerFor('dragonfruit', [q(3, '')], c).unsure).toBe(true);
+    expect(offerFor('dragonfruit', [q(3, '')], c, 2).unsure).toBeUndefined();
+  });
+});
 
 describe('packagesNeeded', () => {
   const rows: [string, Quantity[], string | null, number][] = [
@@ -34,6 +57,17 @@ describe('packagesNeeded', () => {
     ['shredded cheese', [q(2, 'cups')], '8 oz', 1],
     ['hamburger buns', [q(8, '')], '12 oz', 1],
     ['dragonfruit', [q(3, '')], '1 lb', 1],
+    // Dec 23 audit: foods counted by the piece, which used to come to one package however many were needed
+    ['chicken thighs', [q(12, '')], '1 lb', 4],
+    ['salmon', [q(5, 'fillets')], '1 lb', 2],
+    ['pork chops', [q(6, '')], '1 lb', 3],
+    ['italian sausage', [q(10, 'links')], '19 oz', 2],
+    ['hamburger buns', [q(12, '')], '12 oz', 2],
+    ['mushrooms', [q(24, '')], '8 oz', 2],
+    ['cherry tomatoes', [q(20, '')], '10 oz', 2],
+    ['garlic', [q(30, 'cloves')], '1 ct', 3],
+    ['celery', [q(24, 'stalks')], '1 ct', 3],
+    ['celery', [q(2, 'stalks')], '1 ct', 1],
     // dozens and composite foods
     ['eggs', [q(2, 'dozen')], '12 ct', 2],
     ['pasta sauce', [q(4, 'cups')], '24 oz', 2],
@@ -240,7 +274,10 @@ describe('packagesExact', () => {
     expect(packagesExact('milk', [{ amount: 59, kind: 'volume', base: 'ml' }], halfGallon)).toBeCloseTo(0.031, 3);
   });
   it('is 0 when nothing counts, while packagesNeeded still buys one', () => {
-    expect(packagesExact('garlic', [cloves], oneEach)).toBe(0);
+    const sprigs: Quantity = { ...cloves, countUnit: 'sprigs' };
+    expect(packagesExact('thyme', [sprigs], oneEach)).toBe(0);
+    expect(packagesNeeded('thyme', [sprigs], oneEach)).toBe(1);
+    expect(packagesExact('garlic', [cloves], oneEach)).toBeCloseTo(0.2);
     expect(packagesNeeded('garlic', [cloves], oneEach)).toBe(1);
   });
   it('is exact pounds against POUND', () => {

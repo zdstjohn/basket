@@ -45,6 +45,15 @@ const EACH: Record<string, number> = {
   apple: 180, banana: 120, potato: 213, 'sweet potato': 200, tomato: 150, 'bell pepper': 160, jalapeno: 15,
   carrot: 60, cucumber: 300, zucchini: 200, avocado: 170, garlic: 50, 'chicken breast': 225,
   // packaged foods sold as loose items (h1)
+  // meat, fish and other foods recipes count by the piece (Dec 23 audit): without a weight, 12 thighs bought one pound
+  'chicken thigh': 140, drumstick: 115, 'chicken leg': 250, 'chicken wing': 90, 'chicken tender': 45, 'pork chop': 200,
+  steak: 225, sausage: 85, 'breakfast sausage': 28, bratwurst: 100, 'hot dog': 45, bacon: 28, meatball: 28,
+  'burger patty': 113, 'hamburger patty': 113, 'burger patties': 113, 'hamburger patties': 113,
+  salmon: 170, cod: 170, halibut: 170, tilapia: 115, 'fish fillet': 150, shrimp: 15, scallop: 20,
+  bun: 42, 'slider bun': 28, 'dinner roll': 35, 'english muffin': 57, naan: 90, croissant: 57,
+  mushroom: 18, portobello: 85, 'cherry tomato': 17, 'grape tomato': 10, radish: 15, beet: 110, parsnip: 120,
+  leek: 200, celery: 450, eggplant: 450, broccoli: 350, cauliflower: 800, cabbage: 900, 'brussels sprout': 20,
+  'butternut squash': 1000, 'yellow squash': 200, peach: 150, pear: 180, mango: 330, kiwi: 75,
   bagel: 100, waffle: 35, tortilla: 45, pita: 60, 'string cheese': 28, 'granola bar': 24, 'fruit leather': 14,
 };
 
@@ -75,6 +84,19 @@ export function eachGramsKnown(canonical: string): number | null {
   // "tomato paste" or "orange juice" is a liquid or sauce, not a loose tomato or orange.
   if (!each || (findRule(DENSITY_RULES, name)?.len ?? 0) > each.len) return null;
   return each.value;
+}
+
+/** Parts of an item that recipes count: grams of one garlic clove, celery stalk or bacon slice. */
+const PIECES: { food: RegExp; unit: RegExp; grams: number }[] = [
+  { food: /(?:^|[^a-z])garlic$/, unit: /^cloves?$/, grams: 5 },
+  { food: /(?:^|[^a-z])celery$/, unit: /^(?:stalk|rib)s?$/, grams: 45 },
+  { food: /(?:^|[^a-z])bacon$/, unit: /^(?:slice|strip)s?$/, grams: 28 },
+];
+
+/** Typical grams of one clove, stalk or slice of this food, or null when it is not one we know. */
+export function pieceGrams(canonical: string, unit: string): number | null {
+  const name = canonical.toLowerCase();
+  return PIECES.find((p) => p.unit.test(unit) && p.food.test(name))?.grams ?? null;
 }
 
 /** Typical grams of one loose item of this food; 150 when unknown. */

@@ -139,6 +139,7 @@ export function ListRow({
           ) : (
             shelf?.productName && <span className="line-clamp-1 block text-label text-ink-soft">{shelf.productName}</span>
           )}
+          {offer?.unsure && !checked && <span className="block text-label font-semibold text-ink">Check the amount</span>}
           {real && !skipped && product?.usualMissing && (
             <span className="block text-label text-ink">Your usual isn’t on the shelf today</span>
           )}

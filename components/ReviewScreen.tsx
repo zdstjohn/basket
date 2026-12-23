@@ -18,7 +18,7 @@ import { createBrowserClient } from "@/lib/db/client";
 import { updateHousehold } from "@/lib/db/queries/household";
 import { listCartSends } from "@/lib/db/queries/kroger";
 import type { Household } from "@/lib/db/rows";
-import { cartDiff, type CartLine, type CartSend, type Modality } from "@/lib/domain/cart";
+import { cartDiff, gotInCart, type CartLine, type CartSend, type Modality } from "@/lib/domain/cart";
 import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { sendCart } from "@/lib/list/cart-client";
@@ -95,7 +95,7 @@ export function ReviewScreen({
   const name = kroger.name;
   const checkAdvice = sentCheckAdvice(name);
   const list = useWeekList(household, week.id);
-  const { items, products, totals, state } = list;
+  const { items, products, totals, state, checked } = list;
   const view = listView({ weekFailed: week.failed && week.id === null, error: list.error, loading: list.loading, itemCount: items.length });
 
   const [connected, setConnected] = useState(connectedAtLoad);
@@ -132,10 +132,11 @@ export function ReviewScreen({
   // Sends loaded for another week must not stand in for this one's.
   const sends = sendsFor && sendsFor.weekId === weekId ? sendsFor.sends : null;
 
-  const { lines, unmatched, capped } = useMemo(() => reviewLines(items, products), [items, products]);
+  const { lines, unmatched, capped, got, gotCount } = useMemo(() => reviewLines(items, products, checked), [items, products, checked]);
   const itemOf = useMemo(() => new Map(items.map((i) => [i.key, i])), [items]);
   const me = useMemo(() => ({ userId, profileId }), [userId, profileId]);
-  const diff = useMemo(() => (sends ? cartDiff(lines, sends, me) : null), [lines, sends, me]);
+  const gotSent = useMemo(() => gotInCart(got, sends ?? [], me), [got, sends, me]);
+  const diff = useMemo(() => (sends ? cartDiff(lines, sends, me, gotSent) : null), [lines, sends, me, gotSent]);
   const fmTotal = lines.reduce((n, l) => n + l.cents, 0);
   const lineByKey = useMemo(() => new Map(lines.map((l) => [l.key, l])), [lines]);
 
@@ -194,8 +195,8 @@ export function ReviewScreen({
   const payload = useMemo(() => {
     if (live) return { body: live.lines, actual: live.lines, resend: true, retry: true };
     if (!diff) return { body: [], actual: [], resend: false, retry: false };
-    return { ...sendPlan(lines, diff, again), retry: false };
-  }, [live, diff, again, lines]);
+    return { ...sendPlan(lines, diff, again, gotSent), retry: false };
+  }, [live, diff, again, lines, gotSent]);
   const sendCount = payload.body.length;
   const offline = list.offline || (typeof navigator !== "undefined" && navigator.onLine === false);
   const over = state === "red";
@@ -430,6 +431,12 @@ export function ReviewScreen({
               </div>
             )}
 
+            {gotCount > 0 && (
+              <p data-testid="got-note" className="mt-4 text-small text-ink-soft">
+                {plural(gotCount, "item", "items")} you’ve checked off {gotCount === 1 ? "isn’t" : "aren’t"} in this order.
+              </p>
+            )}
+
             <div className="mt-6 flex items-baseline justify-between gap-3 border-t border-line pt-3">
               <p className="text-body text-ink">{name} total</p>
               <p data-testid="fm-total" className="bk-price whitespace-nowrap text-heading text-ink">
@@ -442,6 +449,7 @@ export function ReviewScreen({
                 targetCents={household.budget_cents}
                 cushionCents={household.cushion_cents}
                 exact={list.safewayCounted === 0}
+                missing={totals.missingEstimates}
                 extraNote={overNote}
                 totalTestId="week-total"
               />

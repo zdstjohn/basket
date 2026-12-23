@@ -42,19 +42,42 @@ export type Me = { userId: string; profileId: string | null };
 export const sameAccount = (s: CartSend, me: Me): boolean =>
   s.profileId !== null && me.profileId !== null ? s.profileId === me.profileId : s.userId === me.userId;
 
+const countedFor = (sends: CartSend[], me: Me): CartSend[] =>
+  sends.filter((s) => (s.status === 'sent' || s.status === 'pending') && sameAccount(s, me));
+
+/**
+ * How many of each ticked ("got it") product came from the cart: what was ticked, up to what was sent. Those are
+ * bought, not extras to take out, and they must not stand in for another food that needs the same product.
+ */
+export function gotInCart(got: ReadonlyMap<string, number>, sends: CartSend[], me: Me): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of countedFor(sends, me)) {
+    for (const i of s.items) {
+      const n = Math.min(got.get(i.upc) ?? 0, (out.get(i.upc) ?? 0) + i.quantity);
+      if (n > 0) out.set(i.upc, n);
+    }
+  }
+  return out;
+}
+
 /**
  * What still has to go to the cart, given what earlier sends put there. Kroger's cart cannot be read back, so
  * the record of sends is the only memory. `lines[].quantity` is the wanted total for that product. Failed sends
- * did not reach the cart; pending ones may have, so they count.
+ * did not reach the cart; pending ones may have, so they count. `gotSent` (see gotInCart) is set aside first.
  */
-export function cartDiff(lines: CartLine[], sends: CartSend[], me: Me): CartDiff {
-  const counted = sends.filter((s) => (s.status === 'sent' || s.status === 'pending') && sameAccount(s, me));
+export function cartDiff(lines: CartLine[], sends: CartSend[], me: Me, gotSent: ReadonlyMap<string, number> = new Map()): CartDiff {
+  const counted = countedFor(sends, me);
   const sent = new Map<string, { quantity: number; name: string }>();
   for (const s of counted) {
     for (const i of s.items) {
       const prev = sent.get(i.upc);
       sent.set(i.upc, { quantity: (prev?.quantity ?? 0) + i.quantity, name: prev?.name ?? i.name });
     }
+  }
+
+  for (const [upc, n] of gotSent) {
+    const have = sent.get(upc);
+    if (have) sent.set(upc, { ...have, quantity: have.quantity - n });
   }
 
   const toSend: CartLine[] = [];

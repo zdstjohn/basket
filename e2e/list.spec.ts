@@ -62,7 +62,7 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   // The rows are the tab panel of the store tabs.
   await expect(page.getByRole("tabpanel")).toContainText("Boneless chicken thighs");
   await expect(total(page)).toContainText("$");
-  await expect(page.getByText(/without a price/)).toHaveCount(0);
+  await expect(page.getByText(/priced yet/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Review and fill carts" })).toHaveCount(0);
 
   // Everything is a tap target of at least 44 px.
