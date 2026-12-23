@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { openHousehold } from "./open-household";
 import { routeFoodImages } from "./fixtures";
 import { signInAs, uniqueEmail } from "./auth";
 import { inviteLink } from "./flows-b";
@@ -42,7 +43,7 @@ export async function onboard(
 export async function setFoods(page: Page, people: PersonInput[]): Promise<void> {
   const wanted = people.flatMap((p, i) => ((p.wontEat?.length ?? 0) > 0 || (p.allergies?.length ?? 0) > 0 ? [{ p, i }] : []));
   if (wanted.length === 0) return;
-  await page.goto("/household");
+  await openHousehold(page);
   for (const { p, i } of wanted) {
     const row = page.getByTestId("person-row").nth(i);
     await row.click();

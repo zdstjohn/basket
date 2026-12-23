@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 
@@ -13,7 +14,7 @@ const SAFE_WORDS = /\bsafe\b|nut-free|allergen-free|free of|no allergens/i;
 
 /** Daughter (4) is the last person row: a tree nut allergy and a dislike of mushrooms. */
 async function listFoods(page: Page) {
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByTestId("person-row").last().click();
   const form = page.getByRole("form", { name: "Edit Daughter" }).last();
   await form.getByRole("button", { name: "+ tree nuts" }).click();
@@ -77,8 +78,8 @@ test("an allergy shows on the card and the draft, and adding takes a clear secon
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 });
 
-test("flags on soup cards, results survive a tab switch, and a Favorites + opens the warning", async ({ page }) => {
-  // Two searches, a tab switch and Favorites: 9.5 s locally, 20.2 s on iphone-17 on a slow CI runner.
+test("flags on soup cards, results survive a trip to Paste, and a Favorites + opens the warning", async ({ page }) => {
+  // Two searches, a trip to Paste and Favorites: 9.5 s locally, 20.2 s on iphone-17 on a slow CI runner.
   test.slow(test.info().project.name === "iphone-17");
   await createHousehold(page, "add-meal-flags-2");
   await listFoods(page);
@@ -98,10 +99,10 @@ test("flags on soup cards, results survive a tab switch, and a Favorites + opens
   await expect(pilaf.getByTestId("result-flag")).toContainText("Lists almonds. Check labels.");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 
-  // Away to Favorites and back: the same cards, and no second search.
-  await page.getByRole("tab", { name: "Favorites" }).click();
+  // Away to Paste and back: the same cards, and no second search.
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await expect(page.getByLabel("What’s for dinner?")).toBeHidden();
-  await page.getByRole("tab", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   await expect(soup).toBeVisible();
   await expect(pilaf).toBeVisible();
   expect(searches).toBe(1);

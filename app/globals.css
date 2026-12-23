@@ -57,7 +57,7 @@
   --bk-safe-left: max(env(safe-area-inset-left), var(--bk-gutter));
   --bk-safe-right: max(env(safe-area-inset-right), var(--bk-gutter));
   /* The bottom bar: a hairline, 6px, 48px tabs, 5px. */
-  --bk-nav-h: calc(3.75rem + var(--bk-safe-bottom));
+  --bk-nav-h: calc(3.5rem + 1px + var(--bk-safe-bottom));
 
   /* ---- Photos ---- */
   --bk-crop-hero: 2 / 1;      /* tonight's dinner, full bleed */

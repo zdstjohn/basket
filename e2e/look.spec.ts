@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 
 const DARK = "#221A1E";
@@ -9,7 +10,7 @@ const themeColors = (page: Page) =>
 
 test("auto follows the phone", async ({ browser }) => {
   for (const [scheme, bg] of [
-    ["dark", "rgb(25, 22, 20)"],
+    ["dark", "rgb(34, 26, 30)"],
     ["light", "rgb(245, 230, 166)"],
   ] as const) {
     const context = await browser.newContext({ colorScheme: scheme });
@@ -33,7 +34,7 @@ test("choosing Dark sticks, sets the status bar color, and does not flash on rel
     watch.observe(document, { childList: true, subtree: true });
   });
   await createHousehold(page, "look-dark");
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByRole("radio", { name: "Dark" }).check();
 
   await expect(page.locator("html")).toHaveAttribute("data-look", "dark");
@@ -42,13 +43,14 @@ test("choosing Dark sticks, sets the status bar color, and does not flash on rel
   expect(new Set(await themeColors(page))).toEqual(new Set([DARK]));
 
   await page.reload();
+  await unfold(page);
   expect(await page.evaluate(() => (window as unknown as { __lookAtBody?: string }).__lookAtBody)).toBe("dark");
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
 });
 
 test("the status bar color survives a tap on the tab bar", async ({ page }) => {
   await createHousehold(page, "look-nav");
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByRole("radio", { name: "Dark" }).check();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/list/);
@@ -59,16 +61,16 @@ test("the status bar color survives a tap on the tab bar", async ({ page }) => {
 test("a junk stored value behaves as Match my phone", async ({ page }) => {
   await createHousehold(page, "look-junk");
   await page.evaluate(() => localStorage.setItem("basket:look", "purple"));
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.locator("html")).toHaveAttribute("data-look", "auto");
   await expect(page.getByRole("radio", { name: "Match my phone" })).toBeChecked();
 });
 
 test("a second tab follows the choice", async ({ page, context }) => {
   await createHousehold(page, "look-tabs");
-  await page.goto("/household");
+  await openHousehold(page);
   const other = await context.newPage();
-  await other.goto("/household");
+  await openHousehold(other);
   await expect(other.locator("html")).toHaveAttribute("data-look", "auto");
 
   await page.getByRole("radio", { name: "Light" }).check();

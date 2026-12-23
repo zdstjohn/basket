@@ -381,7 +381,8 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         )}
       </div>
 
-      <div className="mt-auto" />
+      {/* Room under the last row for the Undo message, so it never covers a row that can't scroll clear of it. */}
+      <div className={`mt-auto ${undo ? "pt-16" : ""}`} />
       <div data-testid="list-bar" className={`${barAboveNav} flex flex-col gap-2 pt-3! wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
         <BudgetSentence
           totalCents={totals.totalCents}

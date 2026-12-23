@@ -413,7 +413,7 @@ test("Search recipes with these fills the box and waits for a tap", async ({ pag
 
   await box.fill("");
   await box.fill("tacos");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   const tacos = page.getByTestId("result-card").filter({ has: page.getByTestId("result-title").getByText("Chicken tacos", { exact: true }) });
   await expect(tacos.getByTestId("result-uses-up")).toHaveText("Uses up: chicken");
   expect(paid.filter((u) => u.includes("/api/recipes/search"))).toHaveLength(1);
@@ -433,7 +433,7 @@ test("search: an allergen card still says what it uses up, but is never moved up
   const order = async () => {
     await page.goto("/week/add?day=sun&slot=dinner");
     await page.getByLabel(/What.s for dinner\?/).fill("tacos");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Search recipes" }).click();
     await expect(page.getByTestId("result-card").filter({ hasText: "Easy taco bowls" })).toBeVisible();
     const fits = page.getByRole("radio", { name: "Fits this week" });
     if (!(await fits.isChecked())) await fits.click();

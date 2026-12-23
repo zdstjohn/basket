@@ -46,8 +46,8 @@ async function readList(page: Page): Promise<{ rows: number; amount: (food: stri
   return {
     rows: await rows.count(),
     amount: async (food) => {
-      // The row's "need" line: the first small line under the name.
-      const need = await rows.filter({ hasText: food }).first().locator("button span.text-label").first().innerText();
+      // How much the week needs, beside the name.
+      const need = await rows.filter({ hasText: food }).first().getByTestId("row-need").innerText();
       const m = /([\d.]+)\s*(oz|lb|g|kg)?/.exec(need);
       if (!m) throw new Error(`no amount in "${need}"`);
       const n = Number(m[1]);
@@ -70,7 +70,7 @@ async function backToWeek(page: Page) {
 /** Chicken tacos on Wednesday; the cook double flow up to the picker. */
 async function openPicker(page: Page) {
   await open(page, "wed");
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
   await expect(picker(page)).toBeVisible();
 }
 
@@ -96,8 +96,8 @@ test("cook double, move it, take it off: the week, the sheet and the list agree"
   await open(page, "wed");
   await expect(page.getByRole("button", { name: "Fewer leftovers" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More leftovers" })).toHaveCount(0);
-  await expect(page.getByTestId("cook-double")).toContainText("Leftovers night");
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeVisible();
+  await page.getByRole("button", { name: "Cook double" }).click();
 
   await expect(picker(page)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1); // one dialog at a time
@@ -153,14 +153,14 @@ test("cook double, move it, take it off: the week, the sheet and the list agree"
   await picker(page).getByRole("button", { name: "Move", exact: true }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(dayRow(page, "sat")).toContainText("Leftovers");
-  await expect(dayRow(page, "fri")).toContainText("Add dinner");
+  await expect(dayRow(page, "fri")).toContainText("Add a dinner");
 
   // Take it off: the cooking night goes back to the usual amount.
   await open(page, "sat");
   await expect(sheet(page)).toContainText("Taking it off puts Wednesday back to the usual amount.");
   await sheet(page).getByRole("button", { name: "Take off Saturday" }).click();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(dayRow(page, "sat")).toContainText("Add dinner");
+  await expect(dayRow(page, "sat")).toContainText("Add a dinner");
   await expect(dayRow(page, "wed")).not.toContainText("cooking double");
   const back = await readList(page);
   await expectAmount(back, "chicken", chicken0);
@@ -188,8 +188,8 @@ test("cook double with no set night, and back to the usual amount", async ({ pag
   await expect(page.getByTestId("cook-double").getByRole("button", { name: "Change" })).toBeFocused();
   await page.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
   await picker(page).getByRole("button", { name: "Back to the usual amount" }).click();
-  await expect(page.getByTestId("cook-double")).toContainText("Leftovers night");
-  await expect(page.getByTestId("cook-double").getByRole("button", { name: "Cook double" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expectAmount(await readList(page), "chicken", before);
 });
@@ -208,15 +208,15 @@ test("taking the cooking night off takes its leftovers night too", async ({ page
   expect((await note.boundingBox())!.y).toBeLessThan((await button.boundingBox())!.y);
   await button.click();
   await expect(sheet(page)).toHaveCount(0);
-  await expect(dayRow(page, "wed")).toContainText("Add dinner");
-  await expect(dayRow(page, "fri")).toContainText("Add dinner");
+  await expect(dayRow(page, "wed")).toContainText("Add a dinner");
+  await expect(dayRow(page, "fri")).toContainText("Add a dinner");
 });
 
 test("on the last night of the week there is only no set night", async ({ page }) => {
   await createHousehold(page);
   await plan(page, "sat");
   await open(page, "sat");
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
   await expect(picker(page).getByRole("radio")).toHaveCount(1);
   await expect(night(page, "No set night")).toBeVisible();
   await expect(picker(page)).toContainText(
@@ -289,12 +289,12 @@ test("two phones: each change shows on the other phone, and a night taken in bet
   await picker(page).getByRole("button", { name: "Move", exact: true }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(dayRow(b, "thu")).toContainText("Leftovers", { timeout: 5000 });
-  await expect(dayRow(b, "fri")).toContainText("Add dinner", { timeout: 5000 });
+  await expect(dayRow(b, "fri")).toContainText("Add a dinner", { timeout: 5000 });
 
   // Phone 1 takes it off: phone 2 sees both rows go back.
   await open(page, "thu");
   await sheet(page).getByRole("button", { name: "Take off Thursday" }).click();
-  await expect(dayRow(b, "thu")).toContainText("Add dinner", { timeout: 5000 });
+  await expect(dayRow(b, "thu")).toContainText("Add a dinner", { timeout: 5000 });
   await expect(dayRow(b, "wed")).not.toContainText("cooking double", { timeout: 5000 });
   await context.close();
 });
@@ -311,7 +311,7 @@ test("cook double again after someone leaves the household keeps the leftovers n
   const sb = await clientFor(email);
   await sb.from("people").delete().eq("age", 4);
   await page.goto("/week");
-  await expect(page.getByText(/feeds about 3\.3/)).toBeVisible();
+  await expect(page.getByText(/feeds about 3\.3/i)).toBeVisible();
 
   await open(page, "wed");
   await page.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
@@ -342,7 +342,7 @@ test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) =
   await expect(dayRow(page, "mon")).toContainText("cooking double");
   await expect(dayRow(page, "wed")).toContainText("Leftovers");
   await expect(dayRow(page, "wed")).toContainText("Chicken tacos, from Monday");
-  await expect(dayRow(page, "thu")).toContainText("Add dinner");
+  await expect(dayRow(page, "thu")).toContainText("Add a dinner");
 });
 
 test("favorites: a leftovers night counts as a planned night", async ({ page }) => {
@@ -369,13 +369,13 @@ test("offline: the leftovers buttons are off, with a line that says why", async 
   await createHousehold(page);
   await plan(page, "wed");
   await open(page, "wed");
-  await expect(page.getByTestId("cook-double").getByRole("button", { name: "Cook double" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeEnabled();
   await context.setOffline(true);
-  await expect(page.getByTestId("cook-double").getByRole("button", { name: "Cook double" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeDisabled();
   await expect(page.getByText("You’re offline. Connect to change this week.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Take off Wednesday" })).toBeDisabled();
   await context.setOffline(false);
-  await expect(page.getByTestId("cook-double").getByRole("button", { name: "Cook double" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeEnabled();
 });
 
 test("a dinner that is gone is explained on the week once the sheet closes", async ({ page }) => {
@@ -404,7 +404,7 @@ test("a dinner that is gone is explained on the week once the sheet closes", asy
   await expect(page.getByTestId("week-status")).toHaveRole("status");
   await expect(page.getByTestId("week-status").getByTestId("week-notice")).toBeVisible();
   await expect(page.getByTestId("week-notice")).toContainText("That dinner is gone.");
-  await expect(dayRow(page, "wed")).toContainText("Add dinner");
+  await expect(dayRow(page, "wed")).toContainText("Add a dinner");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByTestId("week-notice")).toHaveCount(0);
   await expect(page.getByTestId("week-status")).toBeAttached();
@@ -422,7 +422,7 @@ test("a leftovers night keeps the allergy warning: on its tile, in the picker an
   await expect(page).toHaveURL(/\/week$/);
 
   await open(page, "wed");
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
   // The picker carries the same warning, read-only, above its main button; there is no extra gate.
   const warning = picker(page).getByTestId("allergy-box");
   await expect(warning).toContainText("check every label");

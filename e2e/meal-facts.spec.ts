@@ -88,7 +88,7 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   });
 
   await page.goto("/week/add?day=mon&slot=dinner");
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   const typeIt = page.getByRole("button", { name: "Type it myself" });
   await atLeast44(typeIt);
   await typeIt.click();
@@ -96,7 +96,7 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   // The button that was tapped is gone; focus moves to the field in its place, and back again.
   await expect(name).toBeFocused();
   await expect(page.getByLabel("Recipe text or link")).toHaveCount(0);
-  const back = page.getByRole("button", { name: "Paste a recipe instead" });
+  const back = page.getByRole("button", { name: "Paste a recipe" });
   await atLeast44(back);
   await back.click();
   await expect(page.getByLabel("Recipe text or link")).toBeFocused();
@@ -149,7 +149,7 @@ test("a typed-by-hand meal gets the allergy check too, and an empty one says wha
   await createHousehold(page, "type-it-allergy", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
 
   await page.goto("/week/add?day=wed&slot=dinner");
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await page.getByRole("button", { name: "Type it myself" }).click();
   await page.getByLabel("What’s it called?").fill("Satay noodles");
   await page.getByRole("button", { name: "Start" }).click();
@@ -181,7 +181,7 @@ test("rows still in the open ingredient editor can't be skipped by adding: Add w
   await createHousehold(page, "type-it-open-editor", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
 
   await page.goto("/week/add?day=wed&slot=dinner");
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await page.getByRole("button", { name: "Type it myself" }).click();
   await page.getByLabel("What’s it called?").fill("Rice noodle bowl");
   await page.getByRole("button", { name: "Start" }).click();
@@ -228,7 +228,7 @@ test("Type it myself never waits for the household; once it loads, the servings 
 
   await page.goto("/week/add?day=mon&slot=dinner");
   await expect(page.getByText("Couldn’t check allergies. Try again.")).toBeVisible();
-  await page.getByRole("tab", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
   await page.getByRole("button", { name: "Type it myself" }).click();
   await page.getByLabel("What’s it called?").fill("Grilled cheese");
   const start = page.getByRole("button", { name: "Start" });

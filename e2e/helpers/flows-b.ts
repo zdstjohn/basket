@@ -1,23 +1,24 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./open-household";
 
 // Stream B owns the list, review, household and onboarding screens. Specs of other streams drive those screens only through these helpers.
 
 /** Finds a Fred Meyer by ZIP code and chooses it, on the household screen. */
 export async function chooseStore(page: Page, zip = "98402"): Promise<void> {
-  await page.goto("/household");
-  const stores = page.getByRole("region", { name: "Stores and settings" });
+  await openHousehold(page);
+  const stores = page.getByRole("region", { name: "Stores" });
   await stores.getByRole("button", { name: "Choose store" }).click();
   await stores.getByLabel("ZIP code").fill(zip);
   await stores.getByRole("button", { name: "Search" }).click();
   await stores.getByRole("button", { name: /Fred Meyer - Tacoma-Stevens/ }).click();
-  await expect(stores.getByText("Your Fred Meyer")).toBeVisible();
+  await expect(stores.getByText("Your Fred Meyer").last()).toBeVisible();
   await expect(stores.getByText("Tacoma-Stevens", { exact: true })).toBeVisible();
   await expect(stores.getByRole("button", { name: "Choose store" })).toHaveCount(0);
 }
 
 /** Sets the weekly budget target and/or the wiggle room in whole dollars, and waits until each is saved. Each must differ from what is saved now. */
 export async function setBudget(page: Page, { target, wiggle }: { target?: number; wiggle?: number }): Promise<void> {
-  await page.goto("/household");
+  await openHousehold(page);
   const saved = () => page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   for (const [label, value] of [
     ["Target", target],
@@ -53,7 +54,7 @@ export async function openItemSheet(page: Page, name: string): Promise<Locator> 
 
 /** The owner makes an invite and gets its link. */
 export async function inviteLink(owner: Page): Promise<string> {
-  await owner.goto("/household");
+  await openHousehold(owner);
   await owner.getByRole("button", { name: "Invite" }).click();
   const link = owner.getByLabel("Invite link");
   await expect(link).toHaveValue(/\/invite\/[0-9a-f]{64}$/);

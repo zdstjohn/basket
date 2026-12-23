@@ -114,7 +114,7 @@ export function ListRow({
               {name}
             </span>
           </span>
-          <span className="ml-2 text-small text-ink-soft">
+          <span data-testid="row-need" className="ml-2 text-small text-ink-soft">
             <Need parts={item.parts} />
             {item.alwaysHave ? " · always have" : ""}
             {item.usingUp ? " · using it up" : ""}

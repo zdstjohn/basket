@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
@@ -21,7 +22,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.route(/instacart\.com/, (r) => r.abort());
 });
 
-const stores = (page: Page) => page.getByRole("region", { name: "Stores and settings" });
+const stores = (page: Page) => page.getByRole("region", { name: "Stores" });
 const tabs = (page: Page) => page.getByRole("tablist", { name: "Stores" });
 const tab = (page: Page, name: RegExp) => tabs(page).getByRole("tab", { name });
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });
@@ -32,19 +33,19 @@ const CANT_SEND = "Basket can’t send to a QFC cart yet. Shop this list in the 
 /** Picks the Tacoma Proctor QFC (fixture store 01400376) by ZIP, in Household. Works from a fresh household or after another store. */
 async function chooseQfc(page: Page): Promise<void> {
   await page.waitForURL(/\/(household|week|list)/);
-  if (!/\/household$/.test(page.url())) await page.goto("/household");
+  if (!/\/household$/.test(page.url())) await openHousehold(page);
   const s = stores(page);
   await s.getByRole("button", { name: /^(Choose store|Change)$/ }).click();
   await s.getByLabel("ZIP code").fill("98402");
   await s.getByRole("button", { name: "Search" }).click();
   await s.getByRole("button", { name: /QFC - Tacoma Proctor/ }).click();
-  await expect(s.getByText("Your QFC", { exact: true })).toBeVisible();
+  await expect(s.getByText("Your QFC", { exact: true }).last()).toBeVisible();
   await expect(s.getByText("Tacoma Proctor", { exact: true })).toBeVisible();
 }
 
 /** Household → Where things come from → one kind of food → a store. */
 async function moveKind(page: Page, kind: RegExp, dialog: string, store: string): Promise<void> {
-  await page.goto("/household");
+  await openHousehold(page);
   const where = page.getByRole("region", { name: "Where things come from" });
   await where.getByRole("button", { name: kind }).click();
   await page.getByRole("dialog", { name: dialog }).getByRole("radio", { name: store }).click();
@@ -55,13 +56,13 @@ async function moveKind(page: Page, kind: RegExp, dialog: string, store: string)
 /** Picks the Tacoma-Stevens Fred Meyer, from a fresh household or after another store. */
 async function chooseFred(page: Page): Promise<void> {
   await page.waitForURL(/\/household$/);
-  if (!/\/household$/.test(page.url())) await page.goto("/household");
+  if (!/\/household$/.test(page.url())) await openHousehold(page);
   const s = stores(page);
   await s.getByRole("button", { name: /^(Choose store|Change)$/ }).click();
   await s.getByLabel("ZIP code").fill("98402");
   await s.getByRole("button", { name: "Search" }).click();
   await s.getByRole("button", { name: /Fred Meyer - Tacoma-Stevens/ }).click();
-  await expect(s.getByText("Your Fred Meyer", { exact: true })).toBeVisible();
+  await expect(s.getByText("Your Fred Meyer", { exact: true }).last()).toBeVisible();
 }
 
 async function connectKroger(page: Page): Promise<void> {
@@ -85,14 +86,15 @@ test("QFC: picked by ZIP, named everywhere, no cart send", async ({ page }, test
   const email = await createHousehold(page, "qfc");
 
   // Household: the row, with no account row (this household was never connected).
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(stores(page).getByText("Fred Meyer or QFC")).toBeVisible();
   await chooseQfc(page);
   await expect(stores(page).getByText("QFC account")).toHaveCount(0);
   await expect(stores(page).getByText("Fred Meyer account")).toHaveCount(0);
   await expect(page.getByText("Fred Meyer", { exact: false })).toHaveCount(0);
   await page.reload();
-  await expect(stores(page).getByText("Your QFC", { exact: true })).toBeVisible();
+  await unfold(page);
+  await expect(stores(page).getByText("Your QFC", { exact: true }).last()).toBeVisible();
 
   // The list: the first tab, the row's price, the fixed line and no review.
   await planTacos(page);
@@ -148,13 +150,14 @@ test("QFC: connected as Fred Meyer, then switched to QFC, can still disconnect",
   await expect(page).toHaveURL(/\/list$/);
   expect(await sendRows(email)).toHaveLength(0);
 
-  await page.goto("/household");
+  await openHousehold(page);
   await stores(page).getByRole("button", { name: "Disconnect" }).click();
   await expect(stores(page).getByText("QFC account")).toHaveCount(0);
   await expect(stores(page).getByRole("button", { name: "Disconnect" })).toHaveCount(0);
   await page.reload();
+  await unfold(page);
   await expect(stores(page).getByText("QFC account")).toHaveCount(0);
-  await expect(stores(page).getByText("Your QFC", { exact: true })).toBeVisible();
+  await expect(stores(page).getByText("Your QFC", { exact: true }).last()).toBeVisible();
 });
 
 test("QFC: sales and Plan my week say QFC", async ({ page, request }) => {
@@ -218,6 +221,7 @@ test("switching the store while the list is open: the list follows, with no stal
 
   // Switch to QFC inside the same session, then come back to the list through the tab bar (no reload).
   await main.getByRole("link", { name: "Household" }).click();
+  await unfold(page);
   await chooseQfc(page);
   await main.getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/list$/);
@@ -228,6 +232,7 @@ test("switching the store while the list is open: the list follows, with no stal
 
   // And back: Fred Meyer's button returns.
   await main.getByRole("link", { name: "Household" }).click();
+  await unfold(page);
   await chooseFred(page);
   await main.getByRole("link", { name: "List" }).click();
   await expect(page.getByRole("link", { name: "Review and send to Fred Meyer" })).toBeVisible();
@@ -260,7 +265,7 @@ test("Safeway: a food moved there is estimated, marked as a guess, and one tap o
   await planTacos(page);
 
   // Household: the Safeway row, and the choice of Safeway for a kind of food.
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(stores(page).getByText("Safeway", { exact: true })).toBeVisible();
   await expect(stores(page).getByText("Through Instacart. Prices and checkout are in Instacart.")).toBeVisible();
   await moveKind(page, /^Produce/, "Produce", "Safeway");
@@ -268,9 +273,9 @@ test("Safeway: a food moved there is estimated, marked as a guess, and one tap o
   // The list: a fourth tab holding the onion, estimated and marked as a guess.
   await page.goto("/list");
   await expect(tabs(page).getByRole("tab")).toHaveCount(4);
-  await expect(tab(page, /^Safeway.*\$\d+\.\d{2} · 1$/)).toBeVisible();
-  await expect(tab(page, /^Fred Meyer.*· 3$/)).toBeVisible();
-  await expect(bar(page).getByText("In the basket so far:")).toBeVisible();
+  await expect(tab(page, /^Safeway.*, 1$/)).toBeVisible();
+  await expect(tab(page, /^Fred Meyer.*, 3$/)).toBeVisible();
+  await expect(bar(page).getByText(/so far/)).toBeVisible();
   await expect(bar(page).getByText("Includes 0 Safeway")).toHaveCount(0);
   await tab(page, /^Safeway/).click();
   await expect(row(page, "Yellow onion").getByText("estimate", { exact: true })).toBeVisible();
@@ -335,7 +340,7 @@ test("Safeway: Review counts it, and the over-budget question says about", async
   await expect(page.getByTestId("review-line").first()).toBeVisible();
   await expect(page.getByText(SAFEWAY_NOTE).first()).toBeVisible();
 
-  await page.goto("/household");
+  await openHousehold(page);
   const budget = page.getByRole("region", { name: "Budget" });
   await budget.getByLabel("Target").fill("1");
   await budget.getByLabel("Wiggle room").fill("0");
@@ -388,7 +393,7 @@ test("the route: signed out goes to sign-in, a post from another site is refused
 // Four tabs at 360 px
 
 for (const look of ["light", "dark"] as const) {
-  test(`four tabs fit at 360 px in ${look === "light" ? "Butter" : "Cast Iron"}`, async ({ page }, testInfo) => {
+  test(`four tabs can each be reached at 360 px in ${look === "light" ? "Butter" : "Cast Iron"}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "iphone-17", "the 360 px check runs on one engine");
     await page.setViewportSize({ width: 360, height: 800 });
     await setLook(page, look);
@@ -398,27 +403,19 @@ for (const look of ["light", "dark"] as const) {
     await page.goto("/list");
     const list = tabs(page);
     await expect(list.getByRole("tab")).toHaveCount(4);
-    await expect(tab(page, /\$\d+\.\d{2} · \d+$/).first()).toBeVisible();
+    await expect(tab(page, /^Fred Meyer, \d+$/)).toBeVisible();
 
-    const box = await list.boundingBox();
-    expect(box).not.toBeNull();
-    const clip = await list.evaluate((el) => el.scrollWidth <= el.clientWidth);
-    expect(clip, "the tab bar scrolls sideways").toBe(true);
+    // The tabs keep their size and scroll sideways inside their own row; the page itself never does.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     for (const t of await list.getByRole("tab").all()) {
-      const name = (await t.innerText()).replace(/\n/g, " ");
-      const b = await t.boundingBox();
-      expect(b, name).not.toBeNull();
-      expect(b!.x, name).toBeGreaterThanOrEqual(box!.x - 0.5);
-      expect(b!.x + b!.width, name).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
-      // Neither line spills past its tab, and neither is cut off.
-      for (const line of await t.locator("span").all()) {
-        const text = await line.innerText();
-        const fits = await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-        expect(fits, `"${text}" is clipped in ${name}`).toBe(true);
-        const lb = (await line.boundingBox())!;
-        expect(lb.x, text).toBeGreaterThanOrEqual(b!.x - 0.5);
-        expect(lb.x + lb.width, text).toBeLessThanOrEqual(b!.x + b!.width + 0.5);
-      }
+      const name = await t.innerText();
+      await t.scrollIntoViewIfNeeded();
+      const b = (await t.boundingBox())!;
+      expect(b.width, name).toBeGreaterThanOrEqual(44);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+      expect(b.x, name).toBeGreaterThanOrEqual(-0.5);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(360.5);
+      expect(await t.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `"${name}" is clipped`).toBe(true);
     }
     await tab(page, /^Safeway/).click();
     const shop = page.getByRole("button", { name: "Shop on Instacart" });

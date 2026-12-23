@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { openHousehold, unfold } from "./helpers/open-household";
 import { createHousehold, joinAsPartner } from "./helpers/household";
 
 // Runs against the fake sign-in (KROGER_FAKE=1): no call ever leaves the machine.
 test("Fred Meyer account: connect, stays connected, disconnect, and it is per person", async ({ page, browser }, testInfo) => {
   await createHousehold(page);
-  await page.goto("/household");
-  const stores = page.getByRole("region", { name: "Stores and settings" });
+  await openHousehold(page);
+  const stores = page.getByRole("region", { name: "Stores" });
   await expect(stores.getByText("Fred Meyer account")).toBeVisible();
   await expect(stores.getByText("You’ll sign in on Fred Meyer’s own page. Basket never sees your password.")).toBeVisible();
 
@@ -24,20 +25,21 @@ test("Fred Meyer account: connect, stays connected, disconnect, and it is per pe
   // The sign-in cookie is gone after the round trip.
   expect((await page.context().cookies()).some((c) => c.name === "kroger_oauth")).toBe(false);
 
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(stores.getByText("Connected", { exact: true })).toBeVisible();
 
   // A partner in the same household has their own link: still not connected.
   const partner = await joinAsPartner(page, browser);
-  await partner.page.goto("/household");
-  const theirs = partner.page.getByRole("region", { name: "Stores and settings" });
+  await openHousehold(partner.page);
+  const theirs = partner.page.getByRole("region", { name: "Stores" });
   await expect(theirs.getByRole("link", { name: "Connect" })).toBeVisible();
   await partner.context.close();
 
-  await page.goto("/household");
+  await openHousehold(page);
   await stores.getByRole("button", { name: "Disconnect" }).click();
   await expect(stores.getByRole("link", { name: "Connect" })).toBeVisible();
   await page.reload();
+  await unfold(page);
   await expect(stores.getByRole("link", { name: "Connect" })).toBeVisible();
   await expect(stores.getByText("Connected", { exact: true })).toHaveCount(0);
 });
@@ -47,14 +49,14 @@ test("a sign-in that did not start here is refused", async ({ page }) => {
   const res = await page.request.get("/api/kroger/callback?code=fake-code&state=nope", { maxRedirects: 0 });
   expect(res.status()).toBe(302);
   expect(res.headers().location).toContain("/list/review?fm=failed");
-  await page.goto("/household");
-  await expect(page.getByRole("region", { name: "Stores and settings" }).getByRole("link", { name: "Connect" })).toBeVisible();
+  await openHousehold(page);
+  await expect(page.getByRole("region", { name: "Stores" }).getByRole("link", { name: "Connect" })).toBeVisible();
 });
 
 test("Connected is said in words, not by color", async ({ page }) => {
   await createHousehold(page);
-  await page.goto("/household");
-  const stores = page.getByRole("region", { name: "Stores and settings" });
+  await openHousehold(page);
+  const stores = page.getByRole("region", { name: "Stores" });
   await stores.getByRole("link", { name: "Connect" }).click();
   const word = stores.getByText("Connected", { exact: true });
   await expect(word).toBeVisible();

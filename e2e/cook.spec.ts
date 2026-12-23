@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { audit } from "./helpers/audit";
 import { setLook } from "./helpers/look";
@@ -141,7 +142,7 @@ test("cook mode [clock]: a timer runs across steps, rings once, and survives a r
   await expect(page).toHaveURL(/\/week$/);
   await openCook(page, "Simmered beans");
   await expect(page.getByText("Step 1 of 2")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Simmer timer, .* left$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop Simmer timer" })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop cooking" }).click();
   await expect(page.getByRole("dialog", { name: "A timer is still running" })).toBeVisible();
@@ -343,7 +344,7 @@ test.describe("no signal", () => {
     await expect(page.getByRole("heading", { name: "You’re offline, and this recipe isn’t on this phone yet" })).toBeVisible({ timeout: 5_000 });
 
     await context.setOffline(false);
-    await page.goto("/household");
+    await openHousehold(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login/);
     const after = await page.evaluate(async () => ({
@@ -436,7 +437,9 @@ for (const look of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Set a timer" }).click();
     await page.getByLabel("Or type the minutes").fill("1");
     await page.getByRole("button", { name: "Start 1 min timer" }).click();
-    await expect(page.locator('[aria-label$=" left"]')).toHaveCount(6);
+    // Six run: this step's three count down in the step, the other three ride along at the top.
+    await expect(page.locator('[aria-label$=" left"]')).toHaveCount(3);
+    await expect(page.getByRole("button", { name: /^Stop .* timer$/ })).toHaveCount(3);
 
     // The long step, with Back and Next both on the bar.
     await expect(page.getByTestId("cook-step")).toHaveText(BUSY_STEPS[1]);

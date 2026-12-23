@@ -63,6 +63,6 @@ describe("globals.css structure", () => {
   it("names the fonts through next/font variables and keeps the legacy aliases marked", () => {
     expect(css).toContain("var(--font-caslon)");
     expect(css).toContain("var(--font-schibsted)");
-    expect(css).toMatch(/--bk-nav-h:\s*calc\(3\.75rem \+ var\(--bk-safe-bottom\)\)/);
+    expect(css).toMatch(/--bk-nav-h:\s*calc\(3\.5rem \+ 1px \+ var\(--bk-safe-bottom\)\)/);
   });
 });

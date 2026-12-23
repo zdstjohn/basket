@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { setLook } from "./helpers/look";
@@ -27,11 +28,11 @@ const youngest = (page: Page) => page.getByTestId("person-row").last();
 
 test("household: a sixth person can be added and deleted in two taps; won't-eat and allergies fit a phone", async ({ page }) => {
   await createHousehold(page, "family-flags-household");
-  await page.goto("/household");
+  await openHousehold(page);
   await expect(page.getByTestId("person-row")).toHaveCount(5);
 
   // Add a sixth person, open them, and delete them: the first tap only asks.
-  await page.getByRole("region", { name: "Who’s eating" }).getByRole("button", { name: "+ Add person" }).click();
+  await page.getByRole("region", { name: "At the table" }).getByRole("button", { name: "Add person" }).click();
   const added = page.getByRole("form", { name: "Add a person" });
   await added.getByLabel("Name").fill("Grandma");
   await added.getByLabel("Age").fill("70");
@@ -96,9 +97,9 @@ test("cards: a won't-eat and an allergy are flagged in plain words, and results 
   await expect(pilaf.getByTestId("result-flag")).toContainText("Lists almonds. Check labels.");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 
-  // Away to Favorites and back: the same cards, and no second search.
-  await page.getByRole("tab", { name: "Favorites" }).click();
-  await page.getByRole("tab", { name: "Search" }).click();
+  // Away to Paste and back: the same cards, and no second search.
+  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await page.getByRole("button", { name: "Search recipes" }).click();
   await expect(soup).toBeVisible();
   await expect(pilaf).toBeVisible();
   expect(searches).toBe(1);
@@ -122,7 +123,7 @@ test("an allergy stays a warning: on the draft, the week row, the meal sheet and
   await expect(pilaf).toBeVisible();
   const other = await page.context().newPage();
   await other.goto("/week");
-  await expect(other.getByTestId("day-row-thu")).toContainText("Add dinner");
+  await expect(other.getByTestId("day-row-thu")).toContainText("Add a dinner");
   await other.close();
 
   await pilaf.click();
@@ -364,7 +365,7 @@ for (const look of ["light", "dark"] as const) {
     expect(await card.innerText()).not.toMatch(SAFE_WORDS);
   });
 
-  test(`the allergy box has an edge and an icon in both looks (${look})`, async ({ page }) => {
+  test(`the allergy box stands out from the page and has an icon in both looks (${look})`, async ({ page }) => {
     await setLook(page, look);
     await createHousehold(page, `family-flags-edge-${look}`, WITH_LISTS);
     await page.goto("/week/add?day=thu&slot=dinner");
@@ -373,13 +374,11 @@ for (const look of ["light", "dark"] as const) {
     await page.getByRole("button", { name: PILAF }).click();
     const box = page.getByTestId("allergy-box");
     await expect(box).toBeVisible();
-    const edge = await box.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { width: parseFloat(s.borderTopWidth), style: s.borderTopStyle, color: s.borderTopColor, ground: s.backgroundColor };
-    });
-    expect(edge.width).toBeGreaterThanOrEqual(1);
-    expect(edge.style).toBe("solid");
-    expect(edge.color).not.toBe(edge.ground);
+    // A solid block of the accent: its fill is nothing like the page behind it.
+    const [fill, ground] = await box.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(document.documentElement).backgroundColor]);
+    const rgb = (c: string) => c.match(/\d+/g)!.slice(0, 3).map(Number);
+    const apart = rgb(fill).reduce((sum, v, k) => sum + Math.abs(v - rgb(ground)[k]), 0);
+    expect(apart).toBeGreaterThan(250);
     await expect(box.locator("svg.lucide-triangle-alert")).toHaveCount(1);
   });
 }
@@ -414,7 +413,7 @@ test("the swap sheet will not swap in a food someone is allergic to", async ({ p
   await expect(go).toBeEnabled();
 });
 
-test("a dinner added despite an allergy keeps its warning on the tile and on the hero", async ({ page }) => {
+test("a dinner added despite an allergy keeps its warning on its row and at the top of the week", async ({ page }) => {
   // The pilaf's picture is wide enough to lead the week once tonight is its day.
   await routeFoodImages(page, { wide: /quinoa-pilaf/ });
   await pinToday(page, "fri");
@@ -430,13 +429,12 @@ test("a dinner added despite an allergy keeps its warning on the tile and on the
   await expect(tile).toContainText("Tree nut allergy: Daughter (4)");
   await expect(tile).toContainText(/check (every )?labels?/i);
   await expect(tile.locator("svg.lucide-triangle-alert")).toHaveCount(1);
-  await expect(page.locator("[data-tonight]")).toHaveCount(0);
 
   // Tonight is Thursday: the picture is wide, so it is the hero once its width is known, with the warning in full.
   await pinToday(page, "thu");
   await page.reload();
-  const hero = page.locator("[data-tonight]");
-  await expect(hero).toContainText("Tonight · Thursday");
+  const hero = page.getByTestId("tonight");
+  await expect(hero).toContainText("Tonight");
   await expect(hero).toContainText("Tree nut allergy: Daughter (4)");
   await expect(hero).toContainText(/check (every )?labels?/i);
   await expect(hero.locator("svg.lucide-triangle-alert")).toHaveCount(1);
@@ -449,7 +447,7 @@ test("a person’s allergy line shows in full in both looks at 360 px", async ({
   await page.setViewportSize({ width: 360, height: 800 });
   for (const look of ["light", "dark"] as const) {
     await setLook(page, look);
-    await page.goto("/household");
+    await openHousehold(page);
     await expect(page.locator("html")).toHaveAttribute("data-look", look);
     const line = youngest(page).getByText("Allergy: tree nuts");
     await expect(line).toBeVisible();
@@ -460,7 +458,7 @@ test("a person’s allergy line shows in full in both looks at 360 px", async ({
 
 test("the check-labels sentence is always visible in the editor", async ({ page }) => {
   await createHousehold(page, "family-flags-labels");
-  await page.goto("/household");
+  await openHousehold(page);
   await youngest(page).click();
   const form = page.getByRole("form", { name: "Edit Daughter" });
   const sentence = form.getByText("Basket only reads ingredient names, so it can miss things. Always check labels.");

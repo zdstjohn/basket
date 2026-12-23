@@ -73,14 +73,12 @@ for (const variant of VARIANTS) {
       }
       if (shell.h1Top === null) found.push(`${where}: no h1`);
       else if (shell.h1Top < shell.insetTop - 0.5) found.push(`${where}: h1 starts at ${shell.h1Top}, above the top inset ${shell.insetTop}`);
-      if (shell.nav) {
+      if (shell.nav && !shell.nav.top) {
         if (shell.nav.paddingBottom < shell.insetBottom - 0.5) {
           found.push(`${where}: nav bottom padding ${shell.nav.paddingBottom} is under the bottom inset ${shell.insetBottom}`);
         }
-        // The bottom bar runs to the screen's edge; the side menu is a floating card (Pantry shelf) 16px above it.
-        const end = shell.nav.side ? shell.innerHeight - 16 : shell.innerHeight;
-        if (Math.abs(shell.nav.bottom - end) > 1) {
-          found.push(`${where}: nav ends at ${shell.nav.bottom}, not at ${end} (${shell.nav.side ? "16px above " : ""}the screen bottom)`);
+        if (Math.abs(shell.nav.bottom - shell.innerHeight) > 1) {
+          found.push(`${where}: nav ends at ${shell.nav.bottom}, not at ${shell.innerHeight} (the screen bottom)`);
         }
       }
 
@@ -158,9 +156,9 @@ test("layout: the cook double picker and the leftovers sheet fit", async ({ page
 
   await page.getByTestId("day-row-wed").getByRole("button").click();
   // The photo grows into the sheet first, so wait for the dialog before measuring it.
-  await expect(page.getByTestId("cook-double")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cook double" })).toBeVisible();
   expect(await dialogProblems(page), "meal sheet").toEqual([]);
-  await page.getByTestId("cook-double").getByRole("button", { name: "Cook double" }).click();
+  await page.getByRole("button", { name: "Cook double" }).click();
   await expect(page.getByTestId("night-picker")).toBeVisible();
   expect(await dialogProblems(page), "picker").toEqual([]);
   await page.screenshot({ path: `${shots}/layout-leftovers-picker.png` });

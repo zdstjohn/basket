@@ -133,7 +133,7 @@ export function PlanNight(props: PlanNightProps) {
           <Photo src={props.photo} name={props.name} crop="thumb" className={THUMB} />
           <span className="min-w-0 flex-1">
             <DayLabel day={day} busy={props.busy} isNew />
-            <span className="block break-words font-display text-dish text-ink">{props.name}</span>
+            <span data-testid="plan-name" className="block break-words font-display text-dish text-ink">{props.name}</span>
             <span className="block break-words text-label text-ink">{props.reason}</span>
             {(props.note || adds) && (
               <span className="block break-words text-label text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>

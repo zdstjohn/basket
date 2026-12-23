@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { openHousehold } from "./open-household";
 import { clientFor } from "./db";
 import { getMyHousehold } from "../../lib/db/queries/household";
 import { saveBasic } from "../../lib/db/queries/basics";
@@ -9,7 +10,7 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Opens a row of Household's "Breakfasts and lunches" section (by the words in its title) and returns its editor sheet. */
 export async function openBasic(page: Page, rowName: string): Promise<Locator> {
-  if (!/\/household$/.test(page.url())) await page.goto("/household");
+  if (!/\/household$/.test(page.url())) await openHousehold(page);
   const section = page.getByTestId("basics-section");
   await section.getByTestId("basics-row").filter({ hasText: rowName }).click();
   const sheet = page.getByRole("dialog", { name: rowName });

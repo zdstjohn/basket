@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Request } from "@playwright/test";
+import { openHousehold } from "./helpers/open-household";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
@@ -45,9 +46,11 @@ const joinDays = (list: Day[]) =>
 
 const night = (page: Page, day: Day) => page.getByTestId(`plan-night-${day}`);
 const nights = (page: Page) => page.locator('[data-testid^="plan-night-"]');
-const nameOn = (page: Page, day: Day) => night(page, day).locator("span.line-clamp-2");
+const nameOn = (page: Page, day: Day) => night(page, day).getByTestId("plan-name");
+/** A night that already has its dinner, under "Already planned". */
+const planned = (page: Page, day: Day) => page.getByRole("region", { name: "Already planned" }).getByTestId(`plan-night-${day}`);
 const whyButton = (page: Page, day: Day) => night(page, day).getByRole("button", { name: /Why this dinner/ });
-const tryAnother = (page: Page, day: Day) => night(page, day).getByRole("button", { name: "Try another" });
+const tryAnother = (page: Page, day: Day) => night(page, day).getByRole("button", { name: "Swap" });
 const theUseButton = (page: Page) => page.locator('button[aria-describedby="plan-use-note"]');
 const underUse = (page: Page) => page.locator("#plan-use-note");
 const added = (page: Page) => page.getByTestId("plan-added");
@@ -89,7 +92,7 @@ async function closePlan(page: Page) {
  * then no save is sent.
  */
 async function budgetOf(page: Page, target: number, wiggle: number) {
-  await page.goto("/household");
+  await openHousehold(page);
   await page.waitForLoadState("networkidle");
   const saved = () => page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   for (const [label, value] of [["Target", target], ["Wiggle room", wiggle]] as const) {
@@ -284,16 +287,16 @@ function watchCalls(page: Page) {
 test("draft and use, then Undo: nothing is written before Use, and Undo takes off only the six", async ({ page }) => {
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
-  await expect(page.getByText("Fills the 6 open nights. Nothing is saved until you say so.")).toBeVisible();
+  await expect(page.getByTestId("plan-week")).toBeVisible();
 
   await page.getByTestId("plan-week").click();
   await expect(page).toHaveURL(/\/week\/plan$/);
   await draftReady(page);
   await expect(page.getByRole("heading", { name: "Plan my week" })).toBeVisible();
   await expect(page.getByTestId("plan-total")).toBeVisible();
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Draft");
-  await expect(night(page, "sun")).toContainText("Already planned");
-  await expect(night(page, "sun")).not.toContainText("Draft");
+  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
+  await expect(planned(page, "sun")).toBeVisible();
+  await expect(night(page, "sun")).not.toContainText(", new");
   // No store and no estimates saved yet: every dinner says so, and the meter says the total is low; never $0.
   await expect(night(page, "mon")).toContainText("Not priced yet");
   await expect(page.getByText(/foods? (aren’t|isn’t) priced yet, so this is a little low\./)).toBeVisible();
@@ -337,7 +340,7 @@ test("draft and use, then Undo: nothing is written before Use, and Undo takes of
   // Undo: the six go, Sunday stays.
   await undo(page).click();
   await expect(added(page)).toHaveCount(0);
-  for (const d of DAYS.slice(1)) await expect(dayRow(page, d)).toContainText("Add dinner");
+  for (const d of DAYS.slice(1)) await expect(dayRow(page, d)).toContainText("Add a dinner");
   await expect(dayRow(page, "sun")).toContainText(ratatouille.name);
   await expect.poll(() => rowDays(email)).toEqual(["sun"]);
 });
@@ -370,9 +373,9 @@ test("two phones, live: a night the other phone plans shows as already planned w
   const { email } = await nineWithSunday(page);
   const partner = await partnerOf(page, browser);
   await openPlan(page);
-  await expect(night(page, "wed")).toContainText("Draft");
+  await expect(night(page, "wed")).toContainText(", new");
   await addFavoriteToDay(partner.page, { day: "wed", name: soup.name });
-  await expect(night(page, "wed")).toContainText("Already planned", { timeout: 5000 });
+  await expect(planned(page, "wed")).toBeVisible({ timeout: 5000 });
   await expect(night(page, "wed")).toContainText(soup.name);
   expect(await rowCount(email)).toBe(2);
   await partner.context.close();
@@ -388,7 +391,7 @@ test("two phones, stale: Use leaves a night the other phone filled", async ({ pa
   expect(names.wed).not.toBe(soup.name);
   hold.on = true;
   await addFavoriteToDay(partner.page, { day: "wed", name: soup.name });
-  await expect(night(page, "wed")).toContainText("Draft");
+  await expect(night(page, "wed")).toContainText(", new");
 
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 5 dinners.");
@@ -524,7 +527,7 @@ test("New recipes None: no new row, and with None set before opening no search i
   await newRadio(page, "None").click();
   await expect(newRadio(page, "None")).toHaveAttribute("aria-checked", "true");
   await expect(newRows(page)).toHaveCount(0);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Draft");
+  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
 
   const before = calls.newRecipes.length;
   await page.reload();
@@ -543,7 +546,7 @@ for (const status of [402, 429]) {
     await nineWithSunday(page);
     await openPlan(page);
     await expect(page.getByText("No new recipe this time. These are all from your own list.")).toBeVisible();
-    for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Draft");
+    for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
     await expect(nights(page).filter({ hasText: "Left open" })).toHaveCount(0);
     await expect(newRows(page)).toHaveCount(0);
     await expect(theUseButton(page)).toBeEnabled();
@@ -556,7 +559,7 @@ test("a busy night gets a quick dinner, said as such", async ({ page }) => {
   const { sb, household, week } = await thisWeek(email);
   await setBusyChoice(sb, household.id, week.id, "thu", "week");
   await openPlan(page);
-  await expect(night(page, "thu")).toContainText("Busy night");
+  await expect(night(page, "thu")).toContainText("busy night");
   await expect(nameOn(page, "thu")).toHaveText(new RegExp(`^(${pilaf.name}|Slow cooker three-bean chili)$`));
   await expect(night(page, "thu")).toContainText(/(25 min|Slow cooker), for a busy night/);
 });
@@ -569,8 +572,8 @@ test("a leftovers night is taken: nothing to buy, and it is not drafted", async 
   await openPlan(page);
   await expect(night(page, "tue")).toContainText("Leftovers");
   await expect(night(page, "tue")).toContainText(/ · nothing to buy/);
-  await expect(night(page, "tue")).not.toContainText("Draft");
-  await expect(night(page, "sun")).toContainText("Already planned");
+  await expect(night(page, "tue")).not.toContainText(", new");
+  await expect(planned(page, "sun")).toBeVisible();
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 5 dinners.");
   await expect.poll(() => rowCount(email)).toBe(7);
@@ -770,7 +773,7 @@ test("opened offline: a tap never reaches the screen; the offline line shows whe
   await expect(nameOn(page, "mon").or(retry).first()).toBeVisible({ timeout: 10_000 });
   if (await retry.isVisible()) await retry.click();
   await draftReady(page);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Draft");
+  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
 });
 
 test("slow phone: with nine favorites, the first draft row shows within 3 s at 6x CPU throttling", async ({ page, browserName }, testInfo) => {
@@ -884,7 +887,7 @@ test("a restored draft: no write on leave open, new recipes or Start over; an al
   await expect(page.getByText("Picked earlier today.")).toBeVisible();
   await expect(page.getByText(falafel.name)).toHaveCount(0);
   await page.getByRole("button", { name: "Start over" }).click();
-  await expect(night(page, "mon")).toContainText("Draft");
+  await expect(night(page, "mon")).toContainText(", new");
   await expect(page.getByText(falafel.name)).toHaveCount(0);
   expect(await rowCount(email)).toBe(1);
 
@@ -954,7 +957,7 @@ test("a lost answer heard live: every night shows as planned, Use is off, and no
   });
   await tapUse(page);
   await expect.poll(() => rowCount(email)).toBe(7);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Already planned", { timeout: 10_000 });
+  for (const d of DAYS.slice(1)) await expect(planned(page, d)).toBeVisible({ timeout: 10_000 });
   await expect(theUseButton(page)).toBeDisabled();
   await expect(underUse(page)).toHaveText("Nothing to add yet.");
   await expect(page.getByText("That didn’t save. Try again.")).toHaveCount(0);
@@ -979,7 +982,7 @@ test("a new recipe that does not save: the others go in and are said, the night 
   await expect(page.getByText(`${dayName(newDay)} didn’t save. Try again.`)).toBeVisible();
   await expect(page).toHaveURL(/\/week\/plan$/);
   await expect.poll(() => rowCount(email)).toBe(6);
-  for (const d of DAYS.slice(1).filter((x) => x !== newDay)) await expect(night(page, d)).toContainText("Already planned");
+  for (const d of DAYS.slice(1).filter((x) => x !== newDay)) await expect(planned(page, d)).toBeVisible();
   await expect(underUse(page)).toHaveText("Adds 1 dinner. You can change it after.");
 
   await tapUseAndLand(page);
@@ -1041,8 +1044,8 @@ test("a failed save with only skipped nights: they show as planned, and the use 
   );
   await tapUse(page);
   await expect(page.getByText("That didn’t save. Try again.")).toBeVisible();
-  await expect(night(page, savedDay)).toContainText("Already planned");
-  await expect(night(page, newDay)).toContainText("Draft");
+  await expect(planned(page, savedDay)).toBeVisible();
+  await expect(night(page, newDay)).toContainText(", new");
   await expect(underUse(page)).toHaveText("Adds 1 dinner. You can change it after.");
   expect(await rowCount(email)).toBe(6);
 });
@@ -1113,7 +1116,7 @@ test("the Added line: it stays when you come back, an Undo that fails part way k
   await expect(added(page)).toBeVisible();
   await page.clock.setFixedTime(noonOn("sun", 5 * 60_000));
   await page.reload();
-  await expect(dayRow(page, "mon")).not.toContainText("Add dinner");
+  await expect(dayRow(page, "mon")).not.toContainText("Add a dinner");
   await expect(added(page)).toHaveCount(0);
 });
 
@@ -1123,7 +1126,7 @@ test("past midnight with the draft open: Use writes nothing for the night gone b
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto("/week");
   await openPlan(page);
-  await expect(night(page, "sun")).toContainText("Draft");
+  await expect(night(page, "sun")).toContainText(", new");
   await page.clock.setFixedTime(noonOn("mon"));
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 6 dinners.");
@@ -1177,13 +1180,12 @@ test("planned on a Thursday: the nights gone by are never drafted or written, an
   const email = await createHousehold(page, "plan-thursday");
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto("/week");
-  await expect(page.getByText("Fills the 3 open nights. Nothing is saved until you say so.")).toBeVisible();
+  await expect(page.getByTestId("plan-week")).toBeVisible();
   await openPlan(page);
   for (const d of ["sun", "mon", "tue", "wed"] as Day[]) {
-    await expect(night(page, d)).toContainText("Nothing planned");
-    await expect(night(page, d)).not.toContainText("Draft");
+    await expect(night(page, d)).toHaveCount(0);
   }
-  for (const d of ["thu", "fri", "sat"] as Day[]) await expect(night(page, d)).toContainText("Draft");
+  for (const d of ["thu", "fri", "sat"] as Day[]) await expect(night(page, d)).toContainText(", new");
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 3 dinners.");
   expect(await rowDays(email)).toEqual(["thu", "fri", "sat"]);
@@ -1196,7 +1198,7 @@ test("money with a store, Prefer organic on, and a doubled night with its leftov
   await newCountOff(page);
   const email = await createHousehold(page, "plan-organic");
   await chooseStore(page);
-  await page.goto("/household");
+  await openHousehold(page);
   const organic = page.getByRole("region", { name: "Where things come from" }).getByRole("switch", { name: "Prefer organic" });
   const savedOrganic = page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   await organic.setChecked(true);
@@ -1257,7 +1259,7 @@ test("sign out removes the draft and the new-recipes count from this phone", asy
   await newRadio(page, "None").click();
   const keys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("plan:") || k.startsWith("basket:plan-")));
   await expect.poll(keys).toHaveLength(2);
-  await page.goto("/household");
+  await openHousehold(page);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(await keys()).toEqual([]);
@@ -1277,7 +1279,7 @@ test("a list that fails to load with nothing saved shows the error with Try agai
   await page.unroute("**/rest/v1/staples*");
   await page.getByRole("button", { name: "Try again" }).click();
   await draftReady(page);
-  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText("Draft");
+  for (const d of DAYS.slice(1)) await expect(night(page, d)).toContainText(", new");
 });
 
 test("Start over while finding: the old answer is dropped and drafts nothing", async ({ page }) => {
@@ -1319,7 +1321,7 @@ test("a realtime reload while finding: the night planned elsewhere shows, and th
   await expect(finding(page).first()).toBeVisible();
   const { sb, week } = await thisWeek(email);
   await setWeekMeal(sb, week.id, "sat", "dinner", ids[soup.name]);
-  await expect(night(page, "sat")).toContainText("Already planned", { timeout: 5000 });
+  await expect(planned(page, "sat")).toBeVisible({ timeout: 5000 });
   held.open();
   await expect(newRows(page)).toHaveCount(1, { timeout: 10_000 });
   await expect(night(page, "sat")).toContainText(soup.name);
@@ -1341,7 +1343,7 @@ test("a failed price lookup: asked once, the draft still stands, and Use works",
   await expect(page.getByText("Getting Fred Meyer prices…")).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(1500);
   expect(calls.kroger).toBe(1);
-  await expect(nights(page).filter({ hasText: "Draft" }).first()).toBeVisible();
+  await expect(nights(page).filter({ hasText: ", new" }).first()).toBeVisible();
   await tapUseAndLand(page);
   await expect(added(page)).toContainText(/Added \d dinners?\./);
 });
@@ -1407,7 +1409,7 @@ test("a budget trade: lower then raise asks for nothing, Start over trades the n
   const calls = watchCalls(page);
   await tradeSetup(page, 2);
   await openTradeDraft(page, 2);
-  const found = (await Promise.all((await newRows(page).all()).map((r) => r.locator("span.line-clamp-2").innerText()))).sort();
+  const found = (await Promise.all((await newRows(page).all()).map((r) => r.getByTestId("plan-name").innerText()))).sort();
   expect(calls.newRecipes).toHaveLength(1);
 
   // Lower to 1, raise to 2: both recipes are still held, so nothing is asked.
@@ -1431,7 +1433,7 @@ test("a budget trade: lower then raise asks for nothing, Start over trades the n
   const body = JSON.parse(calls.newRecipes[1].postData() ?? "{}") as { exclude?: string[] };
   expect(body.exclude?.length ?? 0).toBeGreaterThanOrEqual(1);
   await draftReady(page);
-  const now = await Promise.all((await newRows(page).all()).map((r) => r.locator("span.line-clamp-2").innerText()));
+  const now = await Promise.all((await newRows(page).all()).map((r) => r.getByTestId("plan-name").innerText()));
   const line = await page.getByText("No new recipe this time. These are all from your own list.").count();
   expect(now.length > 0 || line === 1).toBe(true);
   for (const name of now) expect(found).not.toContain(name);
