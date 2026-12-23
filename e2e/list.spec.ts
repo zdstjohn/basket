@@ -463,8 +463,14 @@ test("check off all: ticks this store only, skips I-have-it, and Undo puts back 
   await page.getByRole("checkbox", { name: "Got Boneless chicken thighs" }).check();
   await expect(row(page, "Boneless chicken thighs")).toHaveAttribute("data-checked", "true");
   await expect(checkAll(page)).toHaveCount(0);
-  await page.getByTestId("skipped").locator("summary").click();
-  await expect(page.getByRole("checkbox", { name: "Got Yellow onion" })).not.toBeChecked();
+  // The tick has just moved the rows above, so on a slow runner a tap can land beside the line: tap again if it stayed shut.
+  const skipped = page.getByTestId("skipped");
+  const onion = page.getByRole("checkbox", { name: "Got Yellow onion" });
+  await expect(async () => {
+    if ((await skipped.getAttribute("open")) === null) await skipped.locator("summary").click();
+    await expect(onion).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await expect(onion).not.toBeChecked();
 
   // It lasts: reload shows the same.
   await page.reload();
