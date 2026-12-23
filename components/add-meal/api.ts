@@ -70,11 +70,12 @@ export const identifyDish = (image: string) =>
 
 /**
  * Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). `exclude` holds the
- * links (urlKey) already found or spent in this draft; `foods` are what the household has. Nothing about people is sent.
+ * links (urlKey) already found or spent in this draft; `foods` are what the household has; `quick` is how many are for
+ * quick nights. Nothing about people is sent.
  */
-export const newRecipes = (cuisines: Cuisine[], want: 1 | 2 | 3, exclude: string[] = [], foods: string[] = []) =>
+export const newRecipes = (cuisines: Cuisine[], want: number, exclude: string[] = [], foods: string[] = [], quick = 0) =>
   post<{ options: RecipeOption[] }>("/api/plan/new-recipes", {
-    cuisines, want, ...(exclude.length > 0 ? { exclude } : {}), ...(foods.length > 0 ? { foods } : {}),
+    cuisines, want, ...(exclude.length > 0 ? { exclude } : {}), ...(foods.length > 0 ? { foods } : {}), ...(quick > 0 ? { quick } : {}),
   });
 
 export const draftFromOption = (option: RecipeOption) =>

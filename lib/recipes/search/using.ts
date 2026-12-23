@@ -10,3 +10,17 @@ export function leadsUsing(leads: Lead[], foods: string[]): Lead[] {
     .sort((a, b) => b.n - a.n)
     .map((x) => x.lead);
 }
+
+/** One from each in turn, the first list first, with what is left of the longer one after. */
+export function alternate(a: Lead[], b: Lead[]): Lead[] {
+  return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter((l): l is Lead => l !== undefined);
+}
+
+const QUICK_MINUTES = 30;
+
+/** The first `n` leads that look quick come first, so quick nights have something to take; the rest keep their order. */
+export function quickFirst(leads: Lead[], n: number): Lead[] {
+  if (n <= 0) return leads;
+  const quick = leads.filter((l) => l.minutes != null && l.minutes <= QUICK_MINUTES).slice(0, n);
+  return [...quick, ...leads.filter((l) => !quick.includes(l))];
+}

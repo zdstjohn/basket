@@ -83,7 +83,7 @@ export interface PlanBase {
 
 export interface PlanInput extends PlanBase {
   fresh: PlanCandidate[]; // new recipes ready to place, best first
-  newCount: number; // 0–3
+  newCount: number; // 0–3: how many to mix in. Above 0, a night with no saved dinner left gets a new one too
   rejected: Partial<Record<Day, string[]>>; // meal ids Try another has passed over, per night
   leftOpen: Day[];
 }
@@ -470,9 +470,33 @@ function finish(ctx: Ctx, s: State, extraRejected: Partial<Record<Day, string[]>
 // ---------------------------------------------------------------------------------------------------------------
 // planWeek and its steps
 
+/**
+ * New recipes on the nights no saved dinner could take, whatever the count: the best pairing of a night and a recipe
+ * first, and quick nights before the rest, so a quick recipe is not spent on a night with time.
+ */
+function fillOpenIn(ctx: Ctx, s: State, kept: ReadonlySet<Day>): void {
+  const { input } = ctx;
+  for (;;) {
+    let best: { day: Day; c: PlanCandidate; busy: boolean; total: number } | null = null;
+    for (const day of s.order) {
+      const why = s.open.get(day);
+      if (!why || why === 'chosen' || kept.has(day)) continue;
+      const list = limitNoSwap(ctx, eligible(ctx, day, s.chosen, rejectedOn(input, day), input.fresh), s.chosen, true);
+      const top = rank(ctx, list, day, s.chosen)[0];
+      if (!top) continue;
+      const busy = input.busy.includes(day);
+      if (!best || (busy && !best.busy) || (busy === best.busy && top.total > best.total)) best = { day, c: top.c, busy, total: top.total };
+    }
+    if (!best) return;
+    s.open.delete(best.day);
+    s.chosen.set(best.day, best.c);
+  }
+}
+
 function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): void {
   const { input } = ctx;
   if (input.newCount <= 0 || input.fresh.length === 0) return;
+  fillOpenIn(ctx, s, kept);
   let count = [...s.chosen.values()].filter((c) => c.isNew).length;
   const used = new Set([...s.chosen.values()].map((c) => c.meal.id));
   for (const f of input.fresh) {
@@ -589,7 +613,7 @@ export function planWeekTraded(input: PlanInput, keep: Night[] = []): { nights: 
   return { nights: finish(ctx, s), traded: before.filter((id) => !after.has(id)) };
 }
 
-/** Places fresh candidates until `newCount` new-recipe nights exist, never on a night in `frozen`; touches no other night. */
+/** Places fresh candidates on the open nights, then until `newCount` new-recipe nights exist, never on a night in `frozen`; touches no other night. */
 export function placeNew(input: PlanInput, nights: Night[], frozen: Day[] = []): Night[] {
   const ctx = context(input);
   const s = stateOf(ctx, nights);

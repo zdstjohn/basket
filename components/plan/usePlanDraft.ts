@@ -35,7 +35,7 @@ import { planSaleFoods } from "@/lib/sales/dinners";
 import {
   decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines, withMatches,
 } from "@/lib/plan/flow";
-import { canUse, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
+import { canUse, nightsToFill, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
 import { addDraftToWeek, SaveFailedError } from "@/lib/plan/use";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { siteName } from "@/lib/recipes/sites";
@@ -62,6 +62,8 @@ interface Pool {
 
 /** At most this many foods are looked up at Fred Meyer in one draft session. */
 const MAX_FOODS = 120;
+/** New recipes turned into dinners at the same time when a whole week needs them. */
+const DRAFTS_AT_ONCE = 3;
 const draftFacts = (d: RecipeDraft): MealFacts => ({
   steps: d.steps,
   totalMinutes: d.totalMinutes,
@@ -219,19 +221,20 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     return answers ? withAnswers(plain, answers) : plain;
   }, [data, pool, cost, foods, answers, saleFoods, days, today, slot, busy, household.budget_cents, household.cushion_cents]);
 
-  const empty = pool !== null && !plannable(pool.rows, pool.verdicts);
+  // None of the family's own to plan from: every night gets a new recipe, even with the count left at None before.
+  const allNew = pool !== null && !plannable(pool.rows, pool.verdicts);
 
   // What every event and late answer reads: the latest of everything, never a value from an older render.
-  const latest = useRef({ session, base, data, pool, raw, offline, empty });
+  const latest = useRef({ session, base, data, pool, raw, offline });
   useLayoutEffect(() => {
-    latest.current = { session, base, data, pool, raw, offline, empty };
+    latest.current = { session, base, data, pool, raw, offline };
   });
 
   // ---------------------------------------------------------------------------------------------------------------
   // Load, after the skeleton has painted. `sent` remembers what the session was last given, so a later read that
   // brings nothing new sends nothing.
   const sent = useRef<{ data: unknown; pool: unknown; raw: unknown }>({ data: null, pool: null, raw: null });
-  const ready = !!base && !!data && !empty && saleFoods !== null;
+  const ready = !!base && !!data && saleFoods !== null;
 
   // The skeleton waits at most 10 s for the week, the pool and the list inputs; then Try again (I2).
   const [waitedOut, setWaitedOut] = useState(false);
@@ -252,12 +255,12 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         base: unlimited(L.base),
         stored: stored && stored.weekStart === L.data.week.week_start ? stored : null,
         off: answers ? offNights(L.base.open, answers) : [],
-        newCount: readNewCount(),
+        newCount: allNew ? (Math.max(1, readNewCount()) as Count) : readNewCount(),
         now: Date.now(),
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [session, ready, stored, answers]);
+  }, [session, ready, stored, answers, allNew]);
 
   // Re-read on change: the week or the pool came back with something new.
   useEffect(() => {
@@ -347,40 +350,56 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
   }, [hasSession, base, raw, pricing]);
 
   // ---------------------------------------------------------------------------------------------------------------
-  // New recipes. The hook asks once, on load, and never while a recipe has been traded away for money (`spent`). The
-  // count is one of the questions, so changing it makes a new draft.
+  // New recipes. The hook asks once, on load, and never while a recipe has been traded away for money (`spent`); after
+  // that only when the person taps Look again. The count is one of the questions, so changing it makes a new draft.
   const autoAsk = useRef(true);
+  const personAsked = useRef(false);
   const asking = useRef(false);
   const lastAsk = useRef(-Infinity);
   const [wake, setWake] = useState(0);
 
-  const find = useCallback(async (want: Count, epoch: number, cuisines: Cuisine[], exclude: string[], withFoods: string[]) => {
+  const find = useCallback(async (want: number, quick: number, fill: boolean, epoch: number, cuisines: Cuisine[], exclude: string[], withFoods: string[]) => {
     const failed = () => dispatch({ type: "newFailed", epoch });
-    // Past the 12 s limit nothing more is drafted: the answer would be dropped (I3).
+    // Past the time limit nothing more is drafted: the answer would be dropped (I3).
     const wanted = () => stillWanted(latest.current.session, epoch);
     try {
       if (want === 0 || latest.current.offline) return failed();
-      const { options } = await newRecipes(cuisines, want, exclude, withFoods);
+      const { options } = await newRecipes(cuisines, want, exclude, withFoods, quick);
       const entries: FreshEntry[] = [];
-      for (const option of options) {
-        if (entries.length >= want || !wanted()) break; // the spare is never drafted unless one above fell through
+      let stopped = false;
+      const queue = [...options];
+      const work = async (): Promise<void> => {
+        for (;;) {
+          // The spare is never drafted unless one above fell through, or there is no dinner of their own to swap to.
+          const option = stopped || (!fill && entries.length >= want) || !wanted() ? undefined : queue.shift();
+          if (!option) return;
+          const entry = await draftOne(option);
+          if (!entry) continue;
+          entries.push(entry);
+          // Nights with nothing under them fill one by one, as each recipe is read.
+          const now = latest.current.base;
+          if (fill && now && wanted()) dispatch({ type: "newArrived", base: now, epoch, entries: [entry], now: Date.now(), more: true });
+        }
+      };
+      const draftOne = async (option: RecipeOption): Promise<FreshEntry | null> => {
         const s = latest.current.session;
         // A recipe already found or spent in this draft is never drafted again.
-        if (s && freshLeads([option], s).length === 0) continue;
+        if (s && freshLeads([option], s).length === 0) return null;
         let draft: RecipeDraft;
         try {
           draft = await draftFromOption(option);
         } catch (e) {
-          if (e instanceof ApiFailure && stopsDrafting(e.kind)) break;
-          continue;
+          if (e instanceof ApiFailure && stopsDrafting(e.kind)) stopped = true;
+          return null;
         }
         const people: Person[] = latest.current.data?.people ?? [];
-        if (mealFlags(draftMeal(draft, `new:${urlKey(option.url)}`), people).some((f) => f.kind === "allergy")) continue;
-        entries.push({ option, draft });
-      }
+        if (mealFlags(draftMeal(draft, `new:${urlKey(option.url)}`), people).some((f) => f.kind === "allergy")) return null;
+        return { option, draft };
+      };
+      await Promise.all(Array.from({ length: fill ? DRAFTS_AT_ONCE : 1 }, work));
       const b = latest.current.base;
       if (!wanted()) return;
-      if (entries.length === 0 || !b) return failed();
+      if (fill || entries.length === 0 || !b) return failed(); // filling: what was found has landed; the search is over
       dispatch({ type: "newArrived", base: b, epoch, entries, now: Date.now() });
     } catch {
       failed();
@@ -395,8 +414,8 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
   useLayoutEffect(() => {
     void wake;
     const d = decideAsk({
-      session, base, offline, empty, asking: asking.current,
-      personAsked: false, autoAsk: autoAsk.current, lastAsk: lastAsk.current, now: Date.now(),
+      session, base, offline, asking: asking.current,
+      personAsked: personAsked.current, autoAsk: autoAsk.current, lastAsk: lastAsk.current, now: Date.now(),
     });
     if (d.kind === "wait") {
       const t = setTimeout(() => setWake((n) => n + 1), d.ms);
@@ -404,13 +423,21 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     }
     if (d.kind === "skip" || !session || !base) return;
     autoAsk.current = false;
+    personAsked.current = false;
     lastAsk.current = d.event.now;
     asking.current = true;
     dispatch(d.event);
-    void find(d.want, session.epoch, topCuisines(base.pool), excludeKeys(session), foodsToFind(foodUse));
-  }, [session, base, offline, empty, wake, find, foodUse]);
+    void find(d.want, d.quick, nightsToFill(session).length > 0, session.epoch, topCuisines(base.pool), excludeKeys(session), foodsToFind(foodUse));
+  }, [session, base, offline, wake, find, foodUse]);
 
-  // "Finding something new…" gives up after 12 s; the saved picks under it stand.
+  /** Look again: the person's own ask, so it goes at once. */
+  const lookAgain = useCallback(() => {
+    personAsked.current = true;
+    lastAsk.current = -Infinity;
+    setWake((n) => n + 1);
+  }, []);
+
+  // "Finding something new…" gives up after 12 s, or 45 s for a night with nothing under it; the saved picks under it stand.
   const finding = session?.newState === "finding";
   useEffect(() => {
     if (!finding) return;
@@ -521,7 +548,6 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     hasData: !!data,
     weekError: error,
     offline,
-    empty,
     inputsFailed: (pool === null && poolFailed) || (listRaw === null && list.error),
     timedOut: waitedOut && !ready,
   });
@@ -561,6 +587,9 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     saveNotice: saveNotice({ error: saveError, failed: failedDays, nights: session?.nights ?? [], soFar: addedSoFar }),
     tryAnother,
     leaveOpen,
+    /** Nights still without a dinner once the search is over. */
+    unfilled: session && session.newState !== "finding" ? nightsToFill(session).length : 0,
+    lookAgain,
     retry,
   };
 }

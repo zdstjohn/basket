@@ -84,8 +84,8 @@ beforeEach(() => {
 });
 
 describe('POST /api/plan/new-recipes', () => {
-  it('allows 30 seconds', () => {
-    expect(maxDuration).toBe(30);
+  it('allows 45 seconds', () => {
+    expect(maxDuration).toBe(45);
   });
 
   it('401 without a user, before anything else', async () => {
@@ -98,7 +98,9 @@ describe('POST /api/plan/new-recipes', () => {
   it.each([
     [{ cuisines: ['french'], want: 2 }],
     [{ cuisines: ['italian', 'mexican', 'indian', 'cajun'], want: 2 }],
-    [{ cuisines: [], want: 4 }],
+    [{ cuisines: [], want: 8 }],
+    [{ cuisines: [], want: 7, quick: 8 }],
+    [{ cuisines: [], want: 1.5 }],
     [{ cuisines: [], want: 0 }],
     [{ cuisines: 'italian', want: 1 }],
     [{ want: 1 }],
@@ -284,6 +286,19 @@ describe('POST /api/plan/new-recipes with foods', () => {
     answers([lead('pop')]);
     const res = await POST(req({ cuisines: [], want: 1, foods: ['kidney beans'] }));
     expect(await urls(res)).toEqual(['https://www.budgetbytes.com/a', 'https://www.budgetbytes.com/pop']);
+  });
+
+  it('a whole week takes turns between the foods and popular ones, so it is not all beans', async () => {
+    mainsUsing.mockResolvedValue(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(beans));
+    answers(['p1', 'p2', 'p3', 'p4'].map((s) => lead(s)));
+    const res = await POST(req({ cuisines: [], want: 7, foods: ['kidney beans'] }));
+    expect((await urls(res)).map((u) => u.split('/').pop())).toEqual(['a', 'p1', 'b', 'p2', 'c', 'p3', 'd', 'p4']);
+  });
+
+  it('quick nights: leads that look quick are read first, with one to spare', async () => {
+    answers([lead('slow1'), lead('slow2'), { ...lead('fast1'), minutes: 20 }, { ...lead('fast2'), minutes: 30 }, { ...lead('fast3'), minutes: 10 }]);
+    const res = await POST(req({ cuisines: [], want: 2, quick: 1 }));
+    expect((await urls(res)).map((u) => u.split('/').pop())).toEqual(['fast1', 'fast2', 'slow1']);
   });
 
   it('refuses more than three foods', async () => {

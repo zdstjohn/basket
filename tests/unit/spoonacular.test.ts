@@ -320,7 +320,7 @@ describe('popularMains', () => {
     expect(meter.spoonacularCalls).toBe(2);
   });
 
-  it('keeps only title, image, the own page and the ingredient strings; drops leads with no own page or a spoonacular.com one', async () => {
+  it('keeps only title, image, the own page, the ingredient strings and the time; drops leads with no own page or a spoonacular.com one', async () => {
     fetchMock.mockResolvedValueOnce(ok([
       lead(),
       lead({ title: 'Only on Spoonacular', sourceUrl: 'https://spoonacular.com/recipes/x-1' }),
@@ -333,8 +333,8 @@ describe('popularMains', () => {
     const leads = await popularMains({ cuisines: [], offset: 0 });
     expect(leads).toEqual([
       { title: 'Lemon orzo', image: 'https://img.spoonacular.com/recipes/1-636x393.jpg', url: 'https://www.budgetbytes.com/lemon-orzo',
-        ingredients: ['1 cup orzo', '1 lemon'] },
-      { title: 'No picture', image: '', url: 'https://pinchofyum.com/gnocchi', ingredients: ['1 cup orzo', '1 lemon'] },
+        ingredients: ['1 cup orzo', '1 lemon'], minutes: 25 },
+      { title: 'No picture', image: '', url: 'https://pinchofyum.com/gnocchi', ingredients: ['1 cup orzo', '1 lemon'], minutes: 25 },
     ]);
   });
 
@@ -343,7 +343,7 @@ describe('popularMains', () => {
     const leads = await popularMains({ cuisines: ['italian'], offset: 0 });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(leads).toEqual(fakeLeads());
-    expect(leads.map((l) => l.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi']);
+    expect(leads.slice(0, 3).map((l) => l.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi']);
   });
 });
 

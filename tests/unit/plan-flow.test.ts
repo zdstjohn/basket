@@ -59,7 +59,7 @@ const load = (n: 0 | 1 | 2 | 3) => run([{ type: 'loaded', base: base(), stored: 
 
 const ask = (session: Session | null, over: Partial<Parameters<typeof decideAsk>[0]> = {}) =>
   decideAsk({
-    session, base: base(), offline: false, empty: false, asking: false, personAsked: false, autoAsk: true,
+    session, base: base(), offline: false, asking: false, personAsked: false, autoAsk: true,
     lastAsk: -Infinity, now: 100_000, ...over,
   });
 
@@ -102,6 +102,20 @@ describe('decideAsk', () => {
     if (d.kind === 'ask') expect(d.want).toBe(2);
   });
 
+  it('nothing of their own: one recipe for every open night, and how many must be quick', () => {
+    const bare: PlanBase = { ...base(), pool: [], busy: ['tue'] };
+    const s = run([{ type: 'loaded', base: bare, stored: null, newCount: 1, now: 0 }]);
+    expect(ask(s, { base: bare })).toMatchObject({ kind: 'ask', want: 4, quick: 1 });
+    // Some already found: the nights still open are asked for all the same.
+    expect(ask({ ...s, fresh: [entry('a')] }, { base: bare })).toMatchObject({ kind: 'ask', want: 4 });
+  });
+
+  it('None never asks, even with nights left open', () => {
+    const bare: PlanBase = { ...base(), pool: [] };
+    const s = run([{ type: 'loaded', base: bare, stored: null, newCount: 0, now: 0 }]);
+    expect(ask(s, { base: bare })).toEqual({ kind: 'skip', settled: true });
+  });
+
   it('never on its own while a recipe is spent', () => {
     expect(ask({ ...load(1), spent: ['new:https://example.com/x'] })).toEqual({ kind: 'skip', settled: false });
   });
@@ -138,7 +152,7 @@ describe('decideAsk', () => {
 
 describe('screenState (I2: error only with no draft on screen)', () => {
   const st = (o: Partial<Parameters<typeof screenState>[0]>) =>
-    screenState({ hasSession: false, hasData: true, weekError: false, offline: false, empty: false, inputsFailed: false, timedOut: false, ...o });
+    screenState({ hasSession: false, hasData: true, weekError: false, offline: false, inputsFailed: false, timedOut: false, ...o });
 
   it('a draft on screen stays, whatever fails', () => {
     expect(st({ hasSession: true, weekError: true, inputsFailed: true, timedOut: true, offline: true })).toBe('ready');
@@ -155,9 +169,6 @@ describe('screenState (I2: error only with no draft on screen)', () => {
   it('after 10 s with no draft: error', () => {
     expect(st({ timedOut: true })).toBe('error');
     expect(st({})).toBe('loading');
-  });
-  it('empty when there is nothing to plan from', () => {
-    expect(st({ empty: true })).toBe('empty');
   });
 });
 

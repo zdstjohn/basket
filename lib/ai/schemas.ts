@@ -134,7 +134,10 @@ export const SearchBodySchema = z.object({
 /** Plan my week's new recipes: up to three kinds of cooking, and how many dinners are wanted. */
 export const NewRecipesBodySchema = z.object({
   cuisines: z.array(z.enum(CUISINES as [Cuisine, ...Cuisine[]])).max(3),
-  want: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  /** Up to a whole week, for a household with few dinners of its own. */
+  want: z.number().int().min(1).max(7),
+  /** How many of them are for quick nights. */
+  quick: z.number().int().min(0).max(7).optional(),
   /** Recipe links (urlKey) the phone already found or spent in this draft: skipped before any page is read. */
   exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
   /** Foods the household has: recipes that use them come first. Older open tabs do not send it. */
