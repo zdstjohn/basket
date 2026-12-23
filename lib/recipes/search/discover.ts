@@ -19,8 +19,10 @@ export interface OwnPage {
 }
 
 const PAGE_TIMEOUT_MS = 5000;
-const MAX_READS = 4;
-const AT_ONCE = 2;
+// Up to three recipes: four reads, two at a time. More (a week with few dinners of its own): four spare reads, four at a time.
+const FEW = 3;
+const maxReads = (want: number): number => (want <= FEW ? 4 : want + 4);
+const atOnce = (want: number): number => (want <= FEW ? 2 : 4);
 const MIN_INGREDIENTS = 3;
 
 /** Reads a recipe from its own page, as a "Big sites" card does; null when it cannot be read or holds no recipe. */
@@ -71,7 +73,7 @@ function toOption(lead: Lead, page: OwnPage): RecipeOption | null {
  * New recipes for Plan my week: Spoonacular's leads, each read from its own page. A lead is dropped when it
  * is already saved, is not http(s), or its Spoonacular strings hold an allergen; a page is dropped when it
  * has no recipe or under three ingredients, ends on spoonacular.com or on a saved recipe, or its own
- * ingredients hold an allergen. Pages are read in order, two at a time, at most four, until `want + 1`
+ * ingredients hold an allergen. Pages are read in order, a few at a time and never many more than wanted, until `want + 1`
  * options (one spare for Try another). Every fact comes from the page; the lead gives only title and image.
  */
 export async function discoverNew(opts: {
@@ -84,6 +86,7 @@ export async function discoverNew(opts: {
   const { people, savedUrls, want } = opts;
   const read = opts.read ?? readOwnPage;
   const goal = want + 1;
+  const most = maxReads(want);
   const seen = new Set(savedUrls);
 
   const queue = opts.leads.filter((lead) => {
@@ -99,8 +102,8 @@ export async function discoverNew(opts: {
   const options: RecipeOption[] = [];
   const offered = new Set<string>();
   let reads = 0;
-  while (options.length < goal && reads < MAX_READS && queue.length > 0) {
-    const batch = queue.splice(0, Math.min(AT_ONCE, MAX_READS - reads));
+  while (options.length < goal && reads < most && queue.length > 0) {
+    const batch = queue.splice(0, Math.min(atOnce(want), most - reads));
     reads += batch.length;
     const pages = await Promise.all(batch.map((lead) => read(lead.url).catch(() => null)));
     batch.forEach((lead, i) => {

@@ -10,7 +10,7 @@ import { chili, eggScramble, falafel, jambalaya, pilaf, PLAN_FACTS, ratatouille,
 import { freshFoods } from '@/lib/plan/inputs';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 import {
-  canUse, FINDING_MS, inputOf, noNewLine, step, toStored, type FreshEntry, type Session, type SessionEvent,
+  canUse, FILLING_MS, FINDING_MS, inputOf, nightsToFill, noNewLine, step, toStored, type FreshEntry, type Session, type SessionEvent,
 } from '@/lib/plan/session';
 
 const WEEK: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -798,5 +798,70 @@ const task10Rows: Row[] = [
 describe('Task 10: why there is no new recipe', () => {
   it.each(task10Rows.map((r) => [r.name, r] as const))('%s', (_name, r) => {
     r.check(trace(r.start(), r.script));
+  });
+});
+
+describe('nights with no dinner of their own to take', () => {
+  const FOODS = ['lentils', 'leeks', 'beets', 'okra', 'fennel'];
+  const entries = FOODS.map((f) => entry(f, f));
+  const find = (s: Session, b: PlanBase): Session => run([{ type: 'newAsked', base: b, epoch: 0, now: 0 }], s);
+  const land = (s: Session, b: PlanBase, list: FreshEntry[], more = true): Session =>
+    run([{ type: 'newArrived', base: b, epoch: 0, entries: list, now: 1, more }], s);
+
+  it('an empty pool: every open night looks for a recipe, and each lands as it is read', () => {
+    const b = base({ pool: [] });
+    let s = find(load(1, b), b);
+    expect(s.findingDays).toEqual(OPEN);
+    expect(s.findingUntil).toBe(FILLING_MS);
+    s = land(s, b, [entries[0]]);
+    expect(newNights(s)).toHaveLength(1);
+    expect(s.newState).toBe('finding');
+    expect(s.findingDays).toHaveLength(OPEN.length - 1);
+    for (const e of entries.slice(1, OPEN.length)) s = land(s, b, [e]);
+    expect(newNights(s)).toEqual(OPEN);
+    expect(s.newState).toBe('placed');
+    expect(nightsToFill(s)).toEqual([]);
+  });
+
+  it('a few of their own: those stay, and the rest of the week is filled past the count', () => {
+    const b = base({ pool: [cand(ratatouille), cand(falafel)] });
+    const before = load(1, b);
+    const own = picks(before.nights).filter(([, id]) => !id.startsWith('open:'));
+    expect(own).toHaveLength(2);
+    let s = find(before, b);
+    expect(s.findingDays).toHaveLength(OPEN.length - 2);
+    for (const e of entries) s = land(s, b, [e]);
+    expect(nightsToFill(s)).toEqual([]);
+    expect(picks(s.nights)).toEqual(expect.arrayContaining(own));
+    // Reopened later: the same week, though it holds more new recipes than the count.
+    const again = run([{ type: 'loaded', base: b, stored: toStored(s, '2026-11-29', TODAY), newCount: 1, now: 0 }]);
+    expect(picks(again.nights)).toEqual(picks(s.nights));
+  });
+
+  it('a quick night takes only a quick recipe, and a night turned off is never filled', () => {
+    const b = base({ pool: [], busy: [OPEN[1]] });
+    const off = OPEN[0];
+    const slow = { ...entries[0], draft: { ...entries[0].draft, totalMinutes: 90 }, option: { ...entries[0].option, totalMinutes: 90 } };
+    let s = run([{ type: 'loaded', base: b, stored: null, newCount: 1, now: 0, off: [off] }]);
+    s = find(s, b);
+    expect(s.findingDays).not.toContain(off);
+    s = land(s, b, [entries[1], slow]);
+    expect(mealOn(s, OPEN[1])).toBe('new:https://example.com/leeks');
+    expect(s.nights.find((n) => n.day === off)).toEqual({ day: off, kind: 'open', why: 'chosen' });
+  });
+
+  it('time runs out: what landed stays, and the nights left say so', () => {
+    const b = base({ pool: [] });
+    let s = land(find(load(1, b), b), b, [entries[0]]);
+    s = run([{ type: 'tick', now: FILLING_MS }], s);
+    expect(newNights(s)).toHaveLength(1);
+    expect(nightsToFill(s)).toHaveLength(OPEN.length - 1);
+    expect(s.newState).toBe('placed');
+  });
+
+  it('None leaves them open', () => {
+    const b = base({ pool: [] });
+    expect(nightsToFill(load(0, b))).toEqual([]);
+    expect(find(load(0, b), b).newState).toBe('off');
   });
 });

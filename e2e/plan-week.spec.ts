@@ -400,6 +400,7 @@ test("two phones, stale: Use leaves a night the other phone filled", async ({ pa
 });
 
 test("an allergy is never drafted, the rest are left open, and a dinner edited to hold an allergen is left out at Use", async ({ page }) => {
+  await newCountOff(page); // None: the nights the family's own cannot fill stay open
   test.slow(); // onboarding with an allergy, a new-recipe search and a write
   const hold = await holdRealtime(page);
   const allergic: PersonInput[] = FAMILY.map((p) => (p.name === "Daughter" && p.age === 4 ? { ...p, allergies: ["tree nuts"] } : p));
@@ -721,12 +722,62 @@ test("A regular: the switch keeps its place across a reload, and a failed save s
   await expect(sw).toBeChecked();
 });
 
-test("a household with nothing to plan from is told so, and Find a dinner opens tonight's search", async ({ page }) => {
-  await createHousehold(page, "plan-empty");
+test("a household with no dinners of its own: a new recipe on every night, and Use this week adds them all", async ({ page }) => {
+  test.slow();
+  const calls = watchCalls(page);
+  const email = await createHousehold(page, "plan-empty");
   await page.goto("/week/plan");
-  await expect(page.getByText("Nothing to plan from yet.")).toBeVisible();
-  await page.getByRole("link", { name: "Find a dinner" }).click();
-  await expect(page).toHaveURL(/\/week\/add\?day=sun&slot=dinner$/);
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
+  await askNight(page, "fri", "Off").click();
+  await nextButton(page).click();
+  await expect(page.getByText(/we’ll suggest a recipe for every night/)).toBeVisible();
+  await expect(countRadio(page, "None")).toHaveCount(0);
+  await planButton(page).click();
+
+  await expect(newRows(page)).toHaveCount(6, { timeout: 30_000 });
+  await draftReady(page);
+  await expect(night(page, "fri")).toContainText("You left this night open.");
+  const names = Object.values(await draftNames(page));
+  expect(new Set(names).size).toBe(6);
+  await expect(page.getByRole("button", { name: "Look again" })).toHaveCount(0);
+  expect(calls.newRecipes).toHaveLength(1);
+  expect(JSON.parse(calls.newRecipes[0].postData() ?? "{}")).toMatchObject({ want: 6 });
+
+  await tapUseAndLand(page);
+  await expect(added(page)).toContainText("Added 6 dinners.");
+  expect(await rowDays(email)).not.toContain("fri");
+});
+
+test("few dinners of its own: those are planned, and new recipes take the other nights", async ({ page }) => {
+  test.slow();
+  const allergic: PersonInput[] = FAMILY.map((p) => (p.name === "Daughter" && p.age === 4 ? { ...p, allergies: ["tree nuts"] } : p));
+  const email = await createHousehold(page, "plan-few", allergic);
+  await seedFavorites(email, [ratatouille, falafel].map((meal) => ({ meal })));
+  await page.goto("/week");
+  await startPlan(page);
+  await expect(newRows(page)).toHaveCount(5, { timeout: 30_000 });
+  await draftReady(page);
+  const names = Object.values(await draftNames(page));
+  expect(names).toEqual(expect.arrayContaining([ratatouille.name, falafel.name]));
+  await expect(page.getByText(/Almond crusted cod/i)).toHaveCount(0);
+  await expect(nights(page).filter({ hasText: "Left open" })).toHaveCount(0);
+});
+
+test("nothing found: it says so, and Look again fills the week", async ({ page }) => {
+  test.slow();
+  await createHousehold(page, "plan-again");
+  await page.route("**/api/plan/new-recipes", (route) =>
+    route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: "search_failed" }) }),
+  );
+  await page.goto("/week/plan");
+  await answerPlan(page);
+  await expect(page.getByText("We couldn’t find dinners for your week just now.")).toBeVisible({ timeout: 15_000 });
+  await expect(theUseButton(page)).toBeDisabled();
+  await page.unroute("**/api/plan/new-recipes");
+  await page.getByRole("button", { name: "Look again" }).click();
+  await expect(newRows(page)).toHaveCount(7, { timeout: 30_000 });
+  await expect(theUseButton(page)).toBeEnabled();
 });
 
 test("offline after opening: Use this week is off, and the draft keeps", async ({ page, context }) => {

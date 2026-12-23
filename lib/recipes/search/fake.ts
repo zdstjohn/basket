@@ -183,6 +183,24 @@ const OWN_PAGES: Record<string, OwnPage['recipe']> = {
   },
 };
 
+// Enough more for a household with no dinners of its own: a whole week of new ones, and one to spare.
+const MORE: { slug: string; name: string; minutes: number; ingredients: string[] }[] = [
+  { slug: 'black-bean-burrito-bowls', name: 'Black bean burrito bowls', minutes: 30, ingredients: ['2 cans black beans', '1 1/2 cups rice', '1 red bell pepper', '1 lime'] },
+  { slug: 'skillet-chicken-and-rice', name: 'Skillet chicken and rice', minutes: 45, ingredients: ['1 1/2 lb chicken thighs', '1 cup rice', '2 cups chicken broth', '1 yellow onion'] },
+  { slug: 'turkey-meatball-subs', name: 'Turkey meatball subs', minutes: 40, ingredients: ['1 lb ground turkey', '4 sub rolls', '1 jar marinara sauce', '4 slices provolone'] },
+  { slug: 'spinach-ricotta-shells', name: 'Spinach and ricotta shells', minutes: 60, ingredients: ['12 oz jumbo shells', '15 oz ricotta', '5 oz baby spinach', '1 jar marinara sauce'] },
+  { slug: 'beef-and-broccoli', name: 'Beef and broccoli', minutes: 25, ingredients: ['1 lb flank steak', '4 cups broccoli florets', '1/4 cup soy sauce', '1 cup rice'] },
+  { slug: 'veggie-fried-rice', name: 'Veggie fried rice', minutes: 20, ingredients: ['4 cups cooked rice', '3 eggs', '1 cup frozen peas and carrots', '2 tbsp soy sauce'] },
+];
+for (const m of MORE) {
+  const url = `https://www.budgetbytes.com/fake-${m.slug}`;
+  LEADS.push({ title: m.name, image: img(m.slug), url, ingredients: m.ingredients });
+  OWN_PAGES[url] = {
+    name: m.name, servings: 4, image: img(m.slug), rating: 4.5, ratingCount: 400, totalMinutes: m.minutes,
+    ingredients: m.ingredients, steps: ['Cook everything until done.', 'Serve warm.'],
+  };
+}
+
 export const fakeLeads = (): Lead[] => LEADS.map((l) => ({ ...l, ingredients: [...l.ingredients] }));
 
 export const fakeOwnPage = (url: string): OwnPage | null => {

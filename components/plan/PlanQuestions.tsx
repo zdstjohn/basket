@@ -93,8 +93,8 @@ export function PlanQuestions({
     if (first) setCover(first);
   }
 
-  // Nothing to ask about: the plan screen says why (no favorites yet, or every night has its dinner).
-  if (ready && (!u.canPlan || u.open.length === 0)) return <PlanScreen household={household} asked={null} onChangeAnswers={null} />;
+  // Nothing to ask about: every night has its dinner, and the plan screen shows them.
+  if (ready && u.open.length === 0) return <PlanScreen household={household} asked={null} onChangeAnswers={null} />;
 
   const cooking = u.open.length - offNights(u.open, answers).length;
   const shopLess = shopLessOf(answers, u.foods);
@@ -163,15 +163,22 @@ export function PlanQuestions({
                 ]}
               />
             </Part>
-            <Part head={ASK_COPY.newHead} id="plan-new">
-              <Segmented
-                label={ASK_COPY.newHead}
-                options={COUNT_OPTIONS}
-                value={`${newCount}`}
-                onChange={(id) => onNewCount(Number(id) as Count)}
-              />
-              <p className="text-small text-ink-soft">{newCount === 0 ? ASK_COPY.noneNote : ASK_COPY.newNote}</p>
-            </Part>
+            {u.canPlan ? (
+              <Part head={ASK_COPY.newHead} id="plan-new">
+                <Segmented
+                  label={ASK_COPY.newHead}
+                  options={COUNT_OPTIONS}
+                  value={`${newCount}`}
+                  onChange={(id) => onNewCount(Number(id) as Count)}
+                />
+                <p className="text-small text-ink-soft">{newCount === 0 ? ASK_COPY.noneNote : ASK_COPY.newNote}</p>
+              </Part>
+            ) : (
+              // None of the family's own to mix them with: every dinner is a new one, so there is no count to ask for.
+              <Part head={ASK_COPY.allNewHead} id="plan-new">
+                <p className="text-small text-ink-soft">{ASK_COPY.allNewNote}</p>
+              </Part>
+            )}
           </>
         )}
       </div>

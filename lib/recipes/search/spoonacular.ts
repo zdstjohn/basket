@@ -135,6 +135,8 @@ export interface Lead {
   image: string;
   url: string;
   ingredients: string[];
+  /** Spoonacular's own time, used only to read likely quick pages first: the page's time is the one kept. */
+  minutes?: number | null;
 }
 
 /** Our kinds of cooking in Spoonacular's cuisine names. */
@@ -170,6 +172,7 @@ function toLead(r: SpoonResult): Lead | null {
     image: image ? bestPhotoUrl(image) : '',
     url,
     ingredients: ings.map((i) => str(i?.original)).filter((s): s is string => s !== null),
+    minutes: posNum(r.readyInMinutes),
   };
 }
 

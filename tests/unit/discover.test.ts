@@ -193,14 +193,24 @@ describe('discoverNew', () => {
     expect(out).toHaveLength(1);
   });
 
+  it('a whole week: eight options for seven, with at most eleven pages read', async () => {
+    const leads = Array.from({ length: 20 }, (_, i) => lead(`w${i}`));
+    const read = reader();
+    expect(await discoverNew({ leads, people, savedUrls: none, want: 7, read })).toHaveLength(8);
+    expect(read).toHaveBeenCalledTimes(8);
+    const bad = vi.fn(async () => null);
+    expect(await discoverNew({ leads, people, savedUrls: none, want: 7, read: bad })).toEqual([]);
+    expect(bad).toHaveBeenCalledTimes(11);
+  });
+
   it('the fake leads give orzo and gnocchi for a tree-nut allergy, and the cod without one', async () => {
     const read = vi.fn(async (url: string) => fakeOwnPage(url));
     const out = await discoverNew({ leads: fakeLeads(), people, savedUrls: none, want: 3, read });
-    expect(out.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Sheet pan gnocchi']);
-    expect(read).toHaveBeenCalledTimes(2);
+    expect(out.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Sheet pan gnocchi', 'Black bean burrito bowls', 'Skillet chicken and rice']);
+    expect(read).toHaveBeenCalledTimes(4);
     expect(out[0]).toMatchObject({ totalMinutes: 25, rating: 4.8, ratingCount: 2140, site: 'Budget Bytes' });
     const all = await discoverNew({ leads: fakeLeads(), people: familyOfFive, savedUrls: none, want: 3, read });
-    expect(all.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi']);
+    expect(all.map((o) => o.title)).toEqual(['Lemon orzo with peas', 'Almond crusted cod', 'Sheet pan gnocchi', 'Black bean burrito bowls']);
     for (const o of all) expect(RecipeOptionSchema.safeParse(o).success).toBe(true);
   });
 });

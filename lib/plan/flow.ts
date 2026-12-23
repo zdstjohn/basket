@@ -7,7 +7,7 @@ import type { MealRow } from '@/lib/db/rows';
 import type { MatchRow } from '@/lib/list/matches';
 import type { ListInputs } from '@/lib/useWeekList';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
-import { step, type Session, type SessionEvent } from './session';
+import { nightsToFill, step, type Session, type SessionEvent } from './session';
 
 /** New recipes are asked for at most once a minute. */
 export const ASK_GAP_MS = 60_000;
@@ -25,7 +25,7 @@ export function withMatches(raw: ListInputs, fetched: ReadonlyMap<string, MatchR
   return { ...raw, matches: [...byKey.values()] };
 }
 
-/** Something to plan from: a favorite, or a meal most of the family liked last time. */
+/** Something of the family's own to plan from: a favorite, or a meal most of the family liked last time. */
 export function plannable(rows: Pick<MealRow, 'id' | 'is_favorite'>[], verdicts: Verdict[]): boolean {
   return rows.some((r) => {
     if (r.is_favorite) return true;
@@ -57,7 +57,7 @@ export type AskDecision =
   /** `settled`: the person's raise, if any, is answered (nothing is wanted, or it cannot be asked): forget it. */
   | { kind: 'skip'; settled: boolean }
   | { kind: 'wait'; ms: number }
-  | { kind: 'ask'; event: Extract<SessionEvent, { type: 'newAsked' }>; want: 1 | 2 | 3 };
+  | { kind: 'ask'; event: Extract<SessionEvent, { type: 'newAsked' }>; want: number; /** How many of them are for quick nights. */ quick: number };
 
 /**
  * Whether to ask for new recipes now. The hook asks on its own once (`autoAsk`: on load and after Start over) and
@@ -65,14 +65,14 @@ export type AskDecision =
  * nothing is settled at once, so it can never turn into an ask of the hook's own later (I1).
  */
 export function decideAsk(o: {
-  session: Session | null; base: PlanBase | null; offline: boolean; empty: boolean; asking: boolean;
+  session: Session | null; base: PlanBase | null; offline: boolean; asking: boolean;
   personAsked: boolean; autoAsk: boolean; lastAsk: number; now: number;
 }): AskDecision {
   const s = o.session;
   if (!s || !o.base) return { kind: 'skip', settled: false };
-  if (s.newCount === 0 || o.offline || o.empty) return { kind: 'skip', settled: true };
+  if (s.newCount === 0 || o.offline) return { kind: 'skip', settled: true };
   // A raise that wants nothing is settled first, even with a request out, so it can never become an ask later.
-  if (s.newCount <= s.fresh.length) return { kind: 'skip', settled: true };
+  if (s.newCount <= s.fresh.length && nightsToFill(s).length === 0) return { kind: 'skip', settled: true };
   // A request is out: a raise made meanwhile waits for it to end.
   if (o.asking) return { kind: 'skip', settled: false };
   if (!o.personAsked && (!o.autoAsk || s.spent.length > 0)) return { kind: 'skip', settled: false };
@@ -82,7 +82,8 @@ export function decideAsk(o: {
   if (next === s || next === null) return { kind: 'skip', settled: true };
   const wait = o.lastAsk + ASK_GAP_MS - o.now;
   if (wait > 0) return { kind: 'wait', ms: wait };
-  return { kind: 'ask', event, want: Math.max(1, Math.min(3, next.findingDays.length)) as 1 | 2 | 3 };
+  const { busy } = o.base;
+  return { kind: 'ask', event, want: next.findingDays.length, quick: next.findingDays.filter((d) => busy.includes(d)).length };
 }
 
 /** The leads worth a draft: never one already found or spent in this draft (its answer would be dropped). */
@@ -100,21 +101,20 @@ export function excludeKeys(s: Pick<Session, 'fresh' | 'spent'>): string[] {
 /** A request's answer can still land: the session is finding, in the epoch it was asked in. */
 export const stillWanted = (s: Session | null, epoch: number): boolean => !!s && s.epoch === epoch && s.newState === 'finding';
 
-export type ScreenState = 'loading' | 'ready' | 'empty' | 'error' | 'offline';
+export type ScreenState = 'loading' | 'ready' | 'error' | 'offline';
 
 /**
  * What the screen shows. The error and offline states show only with no draft on screen (I2): with no week data,
  * or when the pool or the list inputs failed to load, or after 10 s with nothing to draft from.
  */
 export function screenState(o: {
-  hasSession: boolean; hasData: boolean; weekError: boolean; offline: boolean; empty: boolean;
+  hasSession: boolean; hasData: boolean; weekError: boolean; offline: boolean;
   /** The pool read or the list inputs failed, with nothing held. */
   inputsFailed: boolean;
   /** 10 s passed without the week, the pool and the list inputs. */
   timedOut: boolean;
 }): ScreenState {
   if (o.hasSession) return 'ready';
-  if (o.hasData && o.empty) return 'empty';
   const failed = !o.hasData ? o.weekError || o.offline : o.inputsFailed || o.timedOut;
   if (failed || o.timedOut) return o.offline ? 'offline' : 'error';
   return 'loading';

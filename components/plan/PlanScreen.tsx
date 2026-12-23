@@ -5,7 +5,7 @@ import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { krogerStore } from "@/lib/kroger/banner";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import type { Household } from "@/lib/db/rows";
@@ -134,7 +134,6 @@ export function PlanScreen({
   const { state, session, cost } = plan;
   const drafted = session ? session.nights.filter((n) => n.kind === "draft").length : 0;
   const swapLine = session ? budgetSwapLine(session.budgetSwapped) : null;
-  const firstOpen = plan.open[0];
   const [whyDay, setWhyDay] = useState<Day | null>(null);
   const why = whyDay ? draftOn(plan, whyDay) : null;
   const showBar = state === "ready" && session !== null;
@@ -177,20 +176,6 @@ export function PlanScreen({
         {state === "error" && <ErrorBanner message={PLAN_COPY.loadFailed} actionLabel="Try again" onAction={plan.retry} />}
         {state === "offline" && <ErrorBanner message={PLAN_COPY.offlineOpen} actionLabel="Try again" onAction={plan.retry} />}
 
-        {state === "empty" && (
-          <section className="flex flex-col items-start gap-2 py-4">
-            <h2 className="font-display text-title text-ink">{PLAN_COPY.nothingHead}</h2>
-            <p className="text-small text-ink-soft">{PLAN_COPY.nothingBody}</p>
-            <ButtonLink
-              variant="ghost"
-              className="mt-2 w-full"
-              href={firstOpen ? `/week/add?day=${firstOpen}&slot=${plan.slot}` : "/week"}
-            >
-              {PLAN_COPY.findDinner}
-            </ButtonLink>
-          </section>
-        )}
-
         {state === "loading" && (
           <div className="flex flex-col gap-2">
             {plan.days.map((d) => (
@@ -212,8 +197,16 @@ export function PlanScreen({
               </ol>
             )}
 
+            {plan.unfilled > 0 && !plan.offline && (
+              <ErrorBanner
+                message={drafted === 0 ? PLAN_COPY.noneFound : PLAN_COPY.someFound}
+                actionLabel={PLAN_COPY.lookAgain}
+                onAction={plan.lookAgain}
+              />
+            )}
+
             <div className="flex flex-col gap-1">
-              {noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
+              {drafted > 0 && noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
               {meterNote({ drafted: 0, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}
