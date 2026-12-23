@@ -167,6 +167,6 @@ describe("AddedLine", () => {
 
   it("Undo is a real button of at least 44 px", async () => {
     await show(note());
-    expect(undo()!.className).toContain("min-h-11");
+    expect(undo()!.className).toContain("min-h-[46px]");
   });
 });

@@ -122,7 +122,7 @@ export function BasicEditor({
               aria-pressed={on}
               disabled={offline}
               onClick={() => toggleDay(d)}
-              className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-3 py-2 text-small ${
+              className={`inline-flex min-h-[46px] min-w-11 items-center justify-center rounded-md px-3 py-2 text-body ${
                 on ? "border border-ink bg-ink font-semibold text-ground" : ghostButton
               }`}
             >

@@ -27,7 +27,7 @@ test("a new family signs in, sets up the household and sees it", async ({
   const rows = page.getByTestId("person-row");
   await expect(rows).toHaveCount(FAMILY.length);
   await expect(rows.filter({ hasText: "Mom" })).toContainText("Vegetarian");
-  await expect(rows.filter({ hasText: "Dad" })).toContainText("No restrictions");
+  await expect(rows.filter({ hasText: "Dad" })).toContainText("Eats everything");
   await expect(page.getByLabel("Target")).toHaveValue("$200");
   await expect(page.getByLabel("Wiggle room")).toHaveValue("+$25");
   await page.screenshot({ path: `${shots}/household.png`, fullPage: true });

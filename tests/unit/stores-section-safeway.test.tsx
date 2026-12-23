@@ -76,7 +76,7 @@ describe("StoresSection with Safeway", () => {
     expect(button("Produce").getAttribute("aria-label")).toBe("Produce, Safeway");
     act(() => button("Dairy and eggs").click());
     const values = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((i) => i.value);
-    expect(values).toEqual(["fred_meyer", "amazon", "costco", "safeway"]);
+    expect(values).toEqual(["fred_meyer", "costco", "amazon", "safeway"]);
   });
 });
 

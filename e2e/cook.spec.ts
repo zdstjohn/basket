@@ -420,7 +420,7 @@ for (const look of ["light", "dark"] as const) {
     const tall = async (name: string | RegExp) => {
       const box = await page.getByRole("button", { name }).boundingBox();
       expect(box, `${name}`).not.toBeNull();
-      expect(Math.round(box!.height * 100) / 100).toBeGreaterThanOrEqual(64);
+      expect(Math.round(box!.height * 100) / 100).toBeGreaterThanOrEqual(52);
     };
 
     const paid = await openCook(page, LONG_A);

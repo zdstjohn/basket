@@ -548,6 +548,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     verdicts: pool?.verdicts ?? [],
     dinners: pool?.dinners ?? [],
     today,
+    weekStart: data?.week.week_start ?? null,
     cost: { cents: totals.cents, unpriced: totals.unpriced, safeway: totals.safeway, pricing, exact: !!raw?.locationId && totals.safeway === 0 },
     offline,
     /** "Use this week" waits while new recipes are being found (P12). */

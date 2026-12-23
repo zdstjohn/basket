@@ -13,6 +13,9 @@ export interface StripDay {
   dinner: { name: string; photo: string | null; preview: string | null; width: number | null } | null;
 }
 
+/** Tonight's mark: a line around the photo, a hair of the page between them, so the photo keeps its full size. */
+const RING = "ring-2 ring-accent ring-offset-2 ring-offset-ground";
+
 /** The week as seven small photos under tonight's: tap a dinner to open it, or an open night to fill it. */
 export function DayStrip({
   days,
@@ -27,7 +30,7 @@ export function DayStrip({
 }) {
   return (
     // The cells touch, so each is a full-width target even on a 360 px phone; the air between photos is inside them.
-    <ul aria-label="The week at a glance" data-testid="day-strip" className="-mx-1 grid grid-cols-7 items-end">
+    <ul aria-label="The week at a glance" data-testid="day-strip" className="mx-[calc(var(--bk-strip-gap)/-2)] grid grid-cols-7 items-end">
       {days.map(({ day, dinner }) => {
         const on = day === tonight;
         const label = `${dayName(day)}, ${on ? "tonight" : dinner ? "planned" : "open night"}`;
@@ -36,28 +39,28 @@ export function DayStrip({
             {dayShort(day)}
           </span>
         );
-        const cell = "flex w-full min-w-0 flex-col items-center gap-1 px-0.5 text-center no-underline bk-press";
+        const cell = "flex w-full min-w-0 flex-col items-center gap-[var(--bk-strip-label)] px-[calc(var(--bk-strip-gap)/2)] text-center no-underline bk-press";
         return (
           <li key={day} className="min-w-0">
             {dinner ? (
               <button type="button" aria-label={label} className={cell} onClick={(e) => onOpen(day, e.currentTarget)}>
-                <span className={`block w-full rounded-md ${on ? "border-2 border-accent p-0.5" : ""}`}>
+                <span className={`block w-full rounded-sm ${on ? RING : ""}`}>
                   <Photo
                     src={dinner.photo}
                     name={dinner.name}
                     crop="thumb"
                     preview={dinner.preview}
                     width={dinner.width}
-                    className={`rounded-sm ${on ? "aspect-[4/5]!" : ""}`}
+                    className={`rounded-sm ${on ? "aspect-[47/62]!" : "aspect-[47/50]!"}`}
                   />
                 </span>
                 {word}
               </button>
             ) : (
               <Link href={`/week/add?day=${day}&slot=${slot}`} aria-label={label} className={cell}>
-                <span className={`block w-full rounded-md ${on ? "border-2 border-accent p-0.5" : ""}`}>
-                  <span className={`grid place-items-center rounded-sm bg-surface text-ink ${on ? "aspect-[4/5]" : "aspect-thumb"}`}>
-                    <Icon icon={Plus} size={18} />
+                <span className={`block w-full rounded-sm ${on ? RING : ""}`}>
+                  <span className={`grid place-items-center rounded-sm bg-surface text-ink ${on ? "aspect-[47/62]" : "aspect-[47/50]"}`}>
+                    <Icon icon={Plus} size={20} />
                   </span>
                 </span>
                 {word}

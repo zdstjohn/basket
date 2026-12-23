@@ -4,7 +4,7 @@ import { useId, useLayoutEffect, useRef, type InputHTMLAttributes, type RefObjec
 import { ChevronDown, type LucideIcon } from "lucide-react";
 import { earlyTyping, GENERATED_ID } from "@/lib/early-typing";
 import { curly } from "@/lib/text/typography";
-import { textInput } from "@/lib/ui";
+import { searchInput, textInput } from "@/lib/ui";
 import { Icon } from "./Icon";
 
 type Shared = {
@@ -119,9 +119,10 @@ export function TextField({
   hideLabel,
   className,
   icon,
+  lead = false,
   id,
   ...inputProps
-}: Shared & { icon?: LucideIcon } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">) {
+}: Shared & { icon?: LucideIcon; /** The box that leads its screen: taller, with an ink edge. */ lead?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">) {
   const auto = useId();
   const fid = id ?? auto;
   const ref = useRef<HTMLInputElement>(null);
@@ -137,7 +138,7 @@ export function TextField({
         <input
           ref={ref}
           id={fid}
-          className={`${BOX} ${icon ? "pl-12" : ""}`}
+          className={lead ? `${searchInput} placeholder:text-ink-soft` : `${BOX} ${icon ? "pl-12" : ""}`}
           {...inputProps}
           {...aria(fid, error, inputProps)}
         />

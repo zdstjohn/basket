@@ -62,8 +62,8 @@ export function BottomNav() {
                 if (navOffline(href)) e.preventDefault();
                 else if (!active) choose(href);
               }}
-              className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-label no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
-                lit ? "font-bold text-accent" : "font-normal text-ink-soft"
+              className={`flex min-h-[51px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-nav no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
+                lit ? "font-bold text-accent" : "text-ink-soft"
               }`}
             >
               <Icon icon={icon} size={22} />

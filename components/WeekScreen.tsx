@@ -75,6 +75,9 @@ const clearPhotoNames = () =>
     el.style.viewTransitionName = "";
   });
 
+const COUNT_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const countWord = (n: number): string => COUNT_WORDS[n] ?? String(n);
+
 const weekdayOf = (ymd: string): string =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
 
@@ -472,7 +475,7 @@ export function WeekScreen({ household }: { household: Household }) {
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href="/list" className="wide:w-auto! wide:shrink-0 wide:px-12">
+      <ButtonLink variant="main" href="/list" className="wide:w-[270px]! wide:shrink-0">
         Build shopping list
       </ButtonLink>
     </>
@@ -527,20 +530,20 @@ export function WeekScreen({ household }: { household: Household }) {
         />
       )}
 
-      <div className="flex flex-col gap-3 pt-3 wide:gap-4 wide:pt-4">
-        <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:items-end wide:gap-y-3 wide:border-b wide:border-ink wide:pb-4">
+      <div className="flex flex-col gap-3 pt-4 wide:gap-4">
+        <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:gap-y-3 wide:border-b wide:border-ink wide:pb-3">
           <div className="min-w-0">
-            <h1 className="inline text-small font-bold wide:block wide:font-display wide:text-masthead">
+            <h1 className="inline text-small font-semibold wide:block wide:font-[500] wide:font-display wide:text-masthead">
               This week
             </h1>
-            <span className="text-small font-bold wide:font-normal wide:text-ink-soft">
+            <span className="text-small font-semibold wide:text-body wide:font-normal wide:text-ink-soft">
               <span className="wide:hidden">{data ? ", " : ""}</span>
               <span data-testid="week-range">{data ? formatWeekRange(data.week.week_start) : ""}</span>
             </span>
-            {wide && servings !== null && <span className="text-small text-ink-soft">, feeds about {servings}</span>}
+            {wide && !!data?.people.length && <span className="text-body text-ink-soft">, cooking for {countWord(data?.people.length ?? 0)}</span>}
           </div>
           {wide ? (
-            <div className="flex flex-wrap gap-2 [&>*]:px-3">
+            <div className="flex flex-wrap gap-2 [&>*]:min-h-11 [&>*]:px-3 [&>*]:text-small">
               <Button variant="soft" aria-label="Repeat last week" disabled={!canRepeat} onClick={() => setConfirming(true)}>
                 <Icon icon={History} size={18} />
                 Repeat
@@ -563,14 +566,14 @@ export function WeekScreen({ household }: { household: Household }) {
                   Plan <span className="max-[389px]:hidden">the </span>
                   {openCount === 1 ? "open night" : `${openCount} open nights`}
                 </span>
-                <Icon icon={ChevronRight} size={18} className="max-[389px]:hidden" />
+                <Icon icon={ChevronRight} size={16} className="max-[389px]:hidden" />
               </Link>
             )
           )}
         </header>
 
         {/* The live region stays mounted, so a notice put into it is read out. */}
-        <div role="status" data-testid="week-status">
+        <div role="status" data-testid="week-status" className="empty:-mt-2 wide:empty:-mt-4">
           {added && (
             <AddedLine
               sb={sb}
@@ -610,7 +613,7 @@ export function WeekScreen({ household }: { household: Household }) {
         )}
 
         {!wide && data && tonight && (
-          <section aria-label="Tonight" data-testid="tonight" className="bk-gutter flex flex-col gap-3">
+          <section aria-label="Tonight" data-testid="tonight" className="bk-gutter pt-1 flex flex-col gap-3">
             {tonightInfo ? (
               <>
                 <div>
@@ -618,7 +621,7 @@ export function WeekScreen({ household }: { household: Household }) {
                     {tonightLine({ minutes: tonightInfo.minutes, note: tonightInfo.who, busy: busyDays.includes(tonight) })}
                   </p>
                   {!cover && (
-                    <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-display text-ink">
+                    <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
                       {tonightInfo.name}
                     </h2>
                   )}
@@ -627,14 +630,14 @@ export function WeekScreen({ household }: { household: Household }) {
                 <div className="flex gap-2">
                   <Button
                     variant="ghost"
-                    className="min-h-12! flex-[2]"
+                    className="flex-1"
                     onClick={() => void openDinner(tonight, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
                   >
                     {tonightInfo.leftover ? "See the leftovers" : "Open the recipe"}
                   </Button>
                   {!tonightInfo.leftover &&
                     (cover ? (
-                      <label className={`${ghostButton} bk-focus-within min-h-12! flex-[2] cursor-pointer`}>
+                      <label className={`${ghostButton} bk-focus-within flex-1 cursor-pointer`}>
                         {savingPhoto ? "Saving…" : "Add a photo"}
                         <input
                           type="file"
@@ -649,14 +652,14 @@ export function WeekScreen({ household }: { household: Household }) {
                         />
                       </label>
                     ) : (
-                      <ButtonLink variant="soft" className="min-h-12! flex-1" href={`/week/add?day=${tonight}&slot=${slot}`} aria-label="Swap tonight’s dinner">
+                      <ButtonLink variant="soft" className="w-28 shrink-0" href={`/week/add?day=${tonight}&slot=${slot}`} aria-label="Swap tonight’s dinner">
                         Swap
                       </ButtonLink>
                     ))}
                 </div>
               </>
             ) : (
-              <ButtonLink variant="ghost" className="min-h-12!" href={`/week/add?day=${tonight}&slot=${slot}`}>
+              <ButtonLink variant="ghost" href={`/week/add?day=${tonight}&slot=${slot}`}>
                 {busyDays.includes(tonight) ? "Find something quick for tonight" : "Find something for tonight"}
               </ButtonLink>
             )}
@@ -664,7 +667,7 @@ export function WeekScreen({ household }: { household: Household }) {
         )}
 
         <PrepCard household={household} sb={sb} changes={changes} />
-        {!wide && data && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-3 border-t border-line pt-3">{budget}</div></div>}
+        {!wide && data && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-2 border-t border-line pt-3">{budget}</div></div>}
 
         {!wide && verdict}
 

@@ -54,9 +54,9 @@ it('counts stored votes even for people who have since left', () => {
 it('writes the favorites line', () => {
   expect(mealLine({ verdict: v({ a: 'up' }), lastHad: '2026-11-22', timesPlanned: 3 })).toEqual({ strong: 'Everyone liked it', rest: 'last had Nov 22' });
   expect(mealLine({ verdict: v({ a: 'up' }), lastHad: null, timesPlanned: 3 })).toEqual({ strong: 'Everyone liked it', rest: null });
-  expect(mealLine({ verdict: null, lastHad: '2026-11-03', timesPlanned: 2 })).toEqual({ strong: 'Made 2 times', rest: 'last had Nov 3' });
-  expect(mealLine({ verdict: null, lastHad: '2026-11-03', timesPlanned: 0 })).toEqual({ strong: 'Made 1 time', rest: 'last had Nov 3' });
-  expect(mealLine({ verdict: null, lastHad: null, timesPlanned: 1 })).toEqual({ strong: 'Made 1 time', rest: null });
+  expect(mealLine({ verdict: null, lastHad: '2026-11-03', timesPlanned: 2 })).toEqual({ strong: 'Made twice', rest: 'last had Nov 3' });
+  expect(mealLine({ verdict: null, lastHad: '2026-11-03', timesPlanned: 0 })).toEqual({ strong: 'Made once', rest: 'last had Nov 3' });
+  expect(mealLine({ verdict: null, lastHad: null, timesPlanned: 1 })).toEqual({ strong: 'Made once', rest: null });
   expect(mealLine({ verdict: null, lastHad: null, timesPlanned: 0 })).toEqual({ strong: 'Not made yet', rest: null });
   expect(searchLine({ verdict: v({ a: 'up' }), lastHad: '2026-11-22' })).toBe('You’ve made this. Everyone liked it · last had Nov 22');
   expect(searchLine({ verdict: null, lastHad: null })).toBe('You’ve made this.');

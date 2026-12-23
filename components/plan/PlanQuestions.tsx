@@ -125,13 +125,13 @@ export function PlanQuestions({
 
       <header data-bk-header className={`bk-gutter ${screenTop} pb-2`}>
         <div className="flex min-h-11 items-center gap-1">
-          {no > 0 && <IconButton icon={ChevronLeft} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
+          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
             Question {no + 1} of {QUESTIONS.length}
           </p>
-          <IconButton icon={X} label="Close" href="/week" className="-mr-2.5" />
+          <IconButton icon={X} label="Close" href="/week" />
         </div>
-        <h1 ref={title} tabIndex={-1} className="font-display text-display text-ink outline-none">
+        <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
           {TITLE[question]}
         </h1>
         {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}

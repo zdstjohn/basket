@@ -29,11 +29,11 @@ export function CookStep({
   const named = stepLines(text, lines, { steps, index });
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-[var(--bk-photo-gap)]">
         <span aria-hidden="true" className="font-display text-numeral text-accent">
           {index + 1}
         </span>
-        <h1 className="min-w-0 text-small font-normal text-ink-soft">
+        <h1 className="min-w-0 text-body font-normal text-ink-soft">
           <span aria-hidden="true">
             of {steps.length} {steps.length === 1 ? "step" : "steps"}
           </span>

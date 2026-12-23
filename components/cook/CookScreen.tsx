@@ -13,10 +13,8 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from "react";
-import { ChevronLeft } from "lucide-react";
 import { useOfflineShell } from "@/components/useOfflineShell";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
@@ -262,7 +260,7 @@ function CookReady({
           />
         )}
       </CookTopBar>
-      {!wide && picture("aspect-auto! h-[28svh] min-h-44 w-full shrink-0")}
+      {!wide && picture("aspect-auto! h-[28.6svh] min-h-44 w-full shrink-0")}
     </>
   );
   const strip = (
@@ -443,21 +441,20 @@ function CookReady({
             Start with step 1
           </button>
         ) : (
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             {index > 0 && (
               <button
                 type="button"
                 aria-label="Back one step"
-                className={`${cookBack} flex-1`}
+                className={cookBack}
                 onClick={() => go(index - 1)}
               >
-                <Icon icon={ChevronLeft} size={22} />
                 Back
               </button>
             )}
             <button
               type="button"
-              className={`${cookAction} flex-[2]`}
+              className={`${cookAction} flex-1`}
               onClick={() => {
                 unlockSound();
                 if (last) askLeave("done");

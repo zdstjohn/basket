@@ -22,7 +22,7 @@ export interface RowDinner {
 
 // A phone stacks the day over the name; a laptop gives the day its own column.
 const ROW =
-  "flex w-full items-center gap-3 py-3 text-left text-ink no-underline bk-press wide:grid wide:grid-cols-[6.5rem_minmax(0,1fr)_auto_auto] wide:gap-4 wide:py-2.5";
+  "flex w-full items-center gap-3 py-3 text-left text-ink no-underline bk-press wide:grid wide:min-h-[min(calc((100svh-17rem)/7),6rem)] wide:grid-cols-[5.75rem_minmax(0,1fr)_auto_auto] wide:gap-[var(--bk-card-gap)] wide:py-2";
 const THUMB = "w-[66px] shrink-0 aspect-[66/46]! rounded-sm";
 
 /** One night of the week as a line on the page: the day, the dinner in the display face, how long, and its photo. */
@@ -44,7 +44,7 @@ export function DayRow({
   imgRef?: Ref<HTMLImageElement>;
 }) {
   const when = (
-    <span className={`block text-small ${tonight ? "font-bold text-accent" : "text-ink-soft"}`}>
+    <span className={`block text-small wide:text-day ${tonight ? "font-bold text-accent" : "text-ink-soft"}`}>
       {tonight ? "Tonight" : dayName(day)}
       {busy && (
         <span aria-hidden="true" className="font-normal text-ink-soft wide:block">
@@ -67,7 +67,7 @@ export function DayRow({
         </span>
         <span className="hidden wide:block" />
         <span aria-hidden="true" className={`${THUMB} grid place-items-center bg-surface`}>
-          <Icon icon={Plus} size={18} />
+          <Icon icon={Plus} size={22} />
         </span>
       </Link>
     );

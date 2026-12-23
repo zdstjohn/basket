@@ -1,6 +1,6 @@
 "use client";
 
-import { roundButton, roundButtonSolid } from "@/lib/ui";
+import { roundButton, roundButtonSolid, tabWord } from "@/lib/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
@@ -47,19 +47,19 @@ interface History {
   dinners: Dinner[];
 }
 
-/** "Everyone liked it · last had Nov 22": the words in bold, and the date kept on one line. */
+/** "Everyone liked it · last had Nov 22": quiet words, with the date kept on one line. */
 export function MadeLine({ strong, rest, minutes = null }: { strong: string; rest: string | null; minutes?: number | null }) {
   return (
     // Never clamped: "3 of 4 liked it · 1 didn’t try · last had Nov 3" can wrap past two lines on a narrow tile, and the
     // date must stay in view.
-    <span data-testid="favorite-made" className="block text-label text-ink-soft">
+    <span data-testid="favorite-made" className="block text-meta text-ink-soft">
       {minutes !== null && minutes > 0 && `${formatMinutes(minutes)}, `}
-      <strong className="font-semibold text-ink">{minutes !== null && minutes > 0 ? strong.replace(/^[A-Z]/, (c) => c.toLowerCase()) : strong}</strong>
+      {minutes !== null && minutes > 0 ? strong.replace(/^[A-Z]/, (c) => c.toLowerCase()) : strong}
       {rest && (
-        <span className="font-normal">
+        <>
           {" · "}
           <span className="whitespace-nowrap">{rest}</span>
-        </span>
+        </>
       )}
     </span>
   );
@@ -245,7 +245,7 @@ export function FavoritesBrowser({
   const addButton = (m: MealRow, solid: boolean) => (
     <IconButton
       icon={Plus}
-      size={22}
+      size={solid ? 24 : 22}
       label={`${addLabel(m)}${cardFlagText(toMeal(m), people)}`}
       onClick={() => add(m)}
       className={solid ? roundButtonSolid : roundButton}
@@ -257,7 +257,7 @@ export function FavoritesBrowser({
       {lead ? (
         <>
           <h1 className="sr-only">{title}</h1>
-          <div className="relative h-[34svh] min-h-52 w-full overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:w-[47vw]">
+          <div className="relative h-[33.4svh] min-h-52 w-full overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:w-[47vw]">
             <Photo
               src={photos[lead.id] ?? null}
               name={lead.name}
@@ -285,15 +285,15 @@ export function FavoritesBrowser({
       )}
 
       <div className="bk-gutter mt-3 bk-scroll-x" data-scroll-x>
-        <div role="group" aria-label="Filter" className="flex w-max min-w-full gap-4 bk-underline">
+        <div role="group" aria-label="Filter" className="flex w-max min-w-full gap-[var(--bk-tab-gap)] pb-px bk-underline">
           {chips.map((c) => (
             <button
               key={c.id}
               type="button"
               aria-pressed={chip === c.id}
               onClick={() => setChip(c.id)}
-              className={`flex min-h-12 min-w-11 shrink-0 items-center justify-center whitespace-nowrap border-b-[3px] text-small font-semibold ${
-                chip === c.id ? "border-accent text-ink" : "border-transparent text-ink-soft"
+              className={`${tabWord} ${
+                chip === c.id ? "border-b-accent text-ink" : "border-b-transparent text-ink-soft"
               }`}
             >
               {c.label}
@@ -343,7 +343,7 @@ export function FavoritesBrowser({
             const tag = mealTag(toMeal(m), m.source_url);
             const line = lineOf(m);
             return (
-              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-3 border-b border-line py-3">
+              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-[var(--bk-photo-gap)] border-b border-line py-2.5">
                 <Photo
                   src={photos[m.id] ?? null}
                   name={m.name}
@@ -353,9 +353,9 @@ export function FavoritesBrowser({
                   className="w-26 shrink-0 aspect-[4/3]! rounded-md"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-display text-dish text-ink">{m.name}</span>
+                  <span className="block break-words font-display text-dish-row text-ink">{m.name}</span>
                   <MadeLine strong={line.strong} rest={line.rest} />
-                  {tag && <span className="block text-label text-ink-soft">{TAGS[tag]}</span>}
+                  {tag && <span className="block text-meta text-ink-soft">{TAGS[tag]}</span>}
                   <FlagLines flags={flagsById.get(m.id) ?? []} people={people} />
                 </span>
                 {addButton(m, false)}

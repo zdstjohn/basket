@@ -93,7 +93,7 @@ describe("BasicEditor lunchbox", () => {
     await show({ person: people.find((p) => p.id === dau4.id)!, people });
     expect(text()).toContain("Packaged foods vary. Check every label.");
     expect(btn("Trail mix, allergy warning").getAttribute("aria-pressed")).toBe("false");
-    expect(btn("Trail mix, allergy warning").className).toContain("border-error");
+    expect(btn("Trail mix, allergy warning").className).toContain("ring-error");
     expect(text()).not.toContain("Tree nut allergy");
     await tap("Trail mix, allergy warning");
     expect(btn("Trail mix, allergy warning").getAttribute("aria-pressed")).toBe("true");
