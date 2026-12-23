@@ -253,10 +253,13 @@ export function SearchTab({
   return (
     <div>
       <form
-        className="bk-gutter mt-3 flex flex-col gap-2"
+        className="group bk-gutter mt-3 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(query);
+          // The words on screen, which on a slow start can be ahead of `query`.
+          const words = e.currentTarget.querySelector<HTMLInputElement>("#meal")?.value ?? query;
+          if (words !== query) onQuery(words);
+          void run(words);
         }}
       >
         <div className="flex items-start gap-2">
@@ -274,8 +277,9 @@ export function SearchTab({
         />
           <FindMyDishButton busy={loading} onFile={(f) => void findDish(f)} />
         </div>
-        {/* Always in the page, so the keyboard's Go works; it takes its room once there are words to search for. */}
-        <button type="submit" disabled={loading || !query.trim()} className={query.trim() ? ghostButton : "hidden"}>
+        {/* Always in the page, so the keyboard's Go works; it takes its room once the box has words. CSS reads the box
+            itself, so words typed before the page woke up show the button too. */}
+        <button type="submit" disabled={loading} className={`${ghostButton} group-has-[#meal:placeholder-shown]:hidden`}>
           Search recipes
         </button>
       </form>

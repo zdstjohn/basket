@@ -30,11 +30,11 @@ export async function pick(page: Page, group: string, name: string): Promise<voi
   await pickChip(page, group, name).click();
 }
 
-/** The words of one shopping-list row, as the list shows them ("Apples 5 $1.99 estimate"). Reads the list's row the way e2e/list.spec.ts does. */
+/** How much of a food one shopping-list row asks for, as the list shows it ("6 oz"). */
 export async function listAmount(page: Page, food: string): Promise<string> {
   const row = page.getByTestId("list-row").filter({ hasText: food }).first();
   await expect(row).toBeVisible();
-  return row.innerText();
+  return row.getByTestId("row-need").innerText();
 }
 
 export const listRow = (page: Page, food: string): Locator => page.getByTestId("list-row").filter({ hasText: food });

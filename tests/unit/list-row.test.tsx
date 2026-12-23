@@ -64,6 +64,13 @@ describe("ListRow", () => {
     expect(amount?.textContent).toBe(formatNeed(parts));
   });
 
+  it("keeps a space between the name and the amount, so a reader never runs them together", () => {
+    row({ item: item({ parts: [grams(200)] }), product: rec(offer()) });
+    const name = q('[data-testid="strike"]')!.parentElement!;
+    expect(name.nextSibling?.textContent).toBe(" ");
+    expect(name.nextSibling?.nextSibling).toBe(q('[data-testid="row-need"]'));
+  });
+
   it("keeps the test ids, the flip key and the check's name", () => {
     row({ product: rec(offer()) });
     expect(q('li[data-testid="list-row"]')?.getAttribute("data-flip-key")).toBe("black beans");

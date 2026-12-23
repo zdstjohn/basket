@@ -113,8 +113,8 @@ export function ListRow({
             <span aria-hidden="true" data-testid="strike" data-on={checked ? "" : undefined} className="bk-strike line-clamp-2">
               {name}
             </span>
-          </span>
-          <span data-testid="row-need" className="ml-2 text-small text-ink-soft">
+          </span>{" "}
+          <span data-testid="row-need" className="ml-1 text-small text-ink-soft">
             <Need parts={item.parts} />
             {item.alwaysHave ? " · always have" : ""}
             {item.usingUp ? " · using it up" : ""}
