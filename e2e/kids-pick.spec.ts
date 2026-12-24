@@ -189,7 +189,8 @@ test("a household with no kids is never asked", async ({ page }) => {
 
 for (const look of ["light", "dark"] as const) {
   test(`the kids' screens at every size (${look}): big enough controls, nothing sideways`, async ({ page }, testInfo) => {
-    test.slow();
+    // Four screens at six sizes, each audited and photographed: about two minutes in WebKit on GitHub.
+    test.setTimeout(180_000);
     const shots = `e2e/screenshots/${testInfo.project.name}`;
     await setLook(page, look);
     await page.emulateMedia({ reducedMotion: "reduce" });
