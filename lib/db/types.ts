@@ -513,6 +513,7 @@ export type Database = {
           ingredients: Json
           is_favorite: boolean
           is_regular: boolean
+          is_side: boolean
           likes: number | null
           make_ahead: boolean
           method: string | null
@@ -528,6 +529,7 @@ export type Database = {
           prep_by_hand: boolean
           rating: number | null
           rating_count: number | null
+          side_key: string | null
           source_url: string | null
           steps: Json | null
           times_planned: number
@@ -544,6 +546,7 @@ export type Database = {
           ingredients?: Json
           is_favorite?: boolean
           is_regular?: boolean
+          is_side?: boolean
           likes?: number | null
           make_ahead?: boolean
           method?: string | null
@@ -559,6 +562,7 @@ export type Database = {
           prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
+          side_key?: string | null
           source_url?: string | null
           steps?: Json | null
           times_planned?: number
@@ -575,6 +579,7 @@ export type Database = {
           ingredients?: Json
           is_favorite?: boolean
           is_regular?: boolean
+          is_side?: boolean
           likes?: number | null
           make_ahead?: boolean
           method?: string | null
@@ -590,6 +595,7 @@ export type Database = {
           prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
+          side_key?: string | null
           source_url?: string | null
           steps?: Json | null
           times_planned?: number
@@ -1142,6 +1148,52 @@ export type Database = {
             columns: ["week_id", "household_id"]
             isOneToOne: false
             referencedRelation: "weeks"
+            referencedColumns: ["id", "household_id"]
+          },
+        ]
+      }
+      week_sides: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          meal_id: string
+          week_meal_id: string
+        }
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          meal_id: string
+          week_meal_id: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          meal_id?: string
+          week_meal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "week_sides_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "week_sides_meal_id_household_id_fkey"
+            columns: ["meal_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "meals"
+            referencedColumns: ["id", "household_id"]
+          },
+          {
+            foreignKeyName: "week_sides_week_meal_id_household_id_fkey"
+            columns: ["week_meal_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "week_meals"
             referencedColumns: ["id", "household_id"]
           },
         ]
