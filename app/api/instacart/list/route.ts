@@ -5,6 +5,7 @@ import { getMyHousehold } from '@/lib/db/queries/household';
 import { instacartEnv, isInstacartConfigured } from '@/lib/instacart/config';
 import { createShoppingListLink, InstacartError, isInstacartLink } from '@/lib/instacart/link';
 import type { SendItem } from '@/lib/instacart/line-items';
+import { parsePick, withWeek } from '@/lib/week/pick';
 
 /**
  * The Safeway tab's "Shop on Instacart" form posts here (in a new tab). It answers with a redirect: to a fresh
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
   const household = await getMyHousehold(sb);
   if (!household) return see(new URL('/onboarding', origin));
 
-  const back = new URL(BACK, origin);
+  let back = new URL(BACK, origin);
   const answer = (ic: string) => see(`${back.href}&ic=${ic}`);
 
   let form: FormData;
@@ -97,6 +98,7 @@ export async function POST(req: Request) {
   } catch {
     return answer('empty');
   }
+  back = new URL(withWeek(BACK, parsePick(form.get('week'))), origin);
   const items = readItems(form.get('items'));
   if (items.length === 0) return answer('empty');
   if (tooSoon(household.id, Date.now())) return answer('slow');

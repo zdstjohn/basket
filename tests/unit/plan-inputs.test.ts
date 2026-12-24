@@ -159,6 +159,21 @@ describe('planBase', () => {
     expect(early.dinners).toEqual([before]);
     expect(plan(early)).toEqual(plan(planBase({ ...o, dinners: [before] })));
   });
+
+  it('next week is judged from its own first day: every night is open, and a dinner still to come this week counts as had', () => {
+    const o = {
+      days: SUN, weekStart: '2026-12-06', today: '2026-12-02', slot: 'dinner', weekMeals: [], weekMealRows: rows,
+      pool: [tacosRow, soupRow], people: [], verdicts: [], busy: [],
+      budget: { targetCents: 15000, cushionCents: 2000 }, cost: () => ({ cents: 0, unpriced: new Set<string>() }),
+      dinners: [{ mealId: tacosRow.id, date: '2026-12-04' } as Dinner],
+    };
+    const base = planBase(o);
+    expect(base.open).toEqual(SUN);
+    expect(base.today).toBe('2026-12-06');
+    const plan = planWeek({ ...base, fresh: [], newCount: 0, rejected: {}, leftOpen: [] });
+    expect(JSON.stringify(plan)).not.toContain(tacosRow.id);
+    expect(planBase({ ...o, weekStart: '2026-11-29' }).today).toBe('2026-12-02');
+  });
 });
 
 describe('planBase and use it up', () => {

@@ -5,7 +5,7 @@ import { Photo } from "@/components/ui/Photo";
 import { coverSize } from "@/lib/week/cover";
 
 /**
- * Tonight, filling the top of a phone from edge to edge, or the whole left page of a laptop: its photo, or a plum
+ * Tonight (or next week's first dinner), filling the top of a phone from edge to edge, or the whole left page of a laptop: its photo, or a plum
  * cover with the dinner's name when there is no photo (or only one too small to fill it). With no photo at all it is
  * taller, since less stands below it. A photo that turns out too small keeps its size, so nothing moves.
  */
@@ -21,6 +21,7 @@ export function TonightPhoto({
   onDemote,
   imgRef,
   children,
+  open = null,
 }: {
   /** The dinner, or null on a night with nothing planned. */
   name: string | null;
@@ -37,22 +38,24 @@ export function TonightPhoto({
   coverIsHeading: boolean;
   onDemote: () => void;
   imgRef?: Ref<HTMLImageElement>;
+  /** A whole week with nothing on it yet: these words on the plum cover, in place of "Nothing planned tonight". */
+  open?: string | null;
   /** The round buttons over it (a phone). */
   children?: ReactNode;
 }) {
-  const words = name ?? "Nothing planned tonight";
+  const words = name ?? open ?? "Nothing planned tonight";
   const Words = coverIsHeading ? "h2" : "p";
   return (
     <div
       data-testid="tonight-photo"
-      className={`relative ${!loading && !photo ? "h-[calc(100svh-25.875rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-29.125rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
+      className={`relative ${!loading && !photo ? "h-[calc(100svh-27.625rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-32.625rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
     >
       {loading ? (
         <div aria-hidden="true" className="bk-skeleton absolute inset-0" />
       ) : cover ? (
         <div
           data-photo-state="fallback"
-          className={`absolute inset-0 flex items-end px-4 pb-4 wide:px-8 wide:pb-8 ${name ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
+          className={`absolute inset-0 flex items-end px-4 pb-4 wide:px-8 wide:pb-8 ${name || open ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
         >
           <Words
             aria-hidden={coverIsHeading ? undefined : true}

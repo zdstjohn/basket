@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekData } from "@/components/useWeekData";
+import { useShownWeek } from "@/components/useWeekPick";
 import { getMeals, mealPhotoSrcs, toMeal } from "@/lib/db/queries/meals";
 import { listPlanMeals } from "@/lib/db/queries/plan";
 import { listUseUp } from "@/lib/db/queries/use-up";
@@ -15,7 +16,7 @@ import type { Household, MealRow, WeekMeal } from "@/lib/db/rows";
 import { busyDays } from "@/lib/domain/busy";
 import type { Person } from "@/lib/domain/types";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
-import { daysOfWeek, dinnerDate, todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { daysOfWeek, dinnerDate, todayIn, type Day } from "@/lib/domain/weeks";
 import { singleFlight } from "@/lib/list/single-flight";
 import { plannable } from "@/lib/plan/flow";
 import { openNights } from "@/lib/plan/inputs";
@@ -67,6 +68,7 @@ const cookedInOrder = (weekMeals: WeekMeal[], days: Day[]): WeekMeal[] =>
 
 export function useUseUp(household: Household): UseUp {
   const { sb, data, error, changes, reload } = useWeekData(household);
+  const { weekStart } = useShownWeek(household);
   const offline = useOffline();
   const slot = household.slots?.[0] ?? "dinner";
   const days = useMemo(() => daysOfWeek(household.week_start as Day), [household.week_start]);
@@ -187,9 +189,9 @@ export function useUseUp(household: Household): UseUp {
   const shownFoods = useMemo(
     () =>
       offlineCached
-        ? (cachedUseUp(household.id, weekStartFor(new Date(), household.week_start as Day, household.time_zone)) ?? [])
+        ? (cachedUseUp(household.id, weekStart) ?? [])
         : (foods ?? []),
-    [offlineCached, foods, household.id, household.week_start, household.time_zone],
+    [offlineCached, foods, household.id, weekStart],
   );
 
   const state: UseUp["state"] = offlineCached

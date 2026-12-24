@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { ApiFailure, draftFromOption, newRecipes } from "@/components/add-meal/api";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekData } from "@/components/useWeekData";
+import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
 import { useStoreSales } from "@/components/sales/useStoreSales";
 import type { RecipeDraft } from "@/lib/ai/schemas";
 import { listPlanMeals } from "@/lib/db/queries/plan";
@@ -20,7 +21,7 @@ import { urlKey, type Fixed, type PlanBase } from "@/lib/domain/plan";
 import type { Meal, MealFacts, Person } from "@/lib/domain/types";
 import type { Cuisine } from "@/lib/domain/variety";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
-import { daysOfWeek, todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import type { MatchRow } from "@/lib/list/matches";
 import { requestMatches } from "@/lib/list/matches-client";
 import { safewayCounted } from "@/lib/list/prices";
@@ -40,6 +41,7 @@ import { addDraftToWeek, SaveFailedError } from "@/lib/plan/use";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { siteName } from "@/lib/recipes/sites";
 import { buildList, useWeekList } from "@/lib/useWeekList";
+import { weekStartOf } from "@/lib/week/pick";
 
 export interface PlanMeal {
   meal: Meal;
@@ -109,6 +111,8 @@ const unlimited = (base: PlanBase): PlanBase => ({
 export interface Asked { answers: PlanAnswers; foods: string[] }
 
 export function usePlanDraft(household: Household, asked: Asked | null) {
+  const pick = useWeekPick();
+  const weekHref = useWeekHref();
   const { sb, data, error, changes, reload } = useWeekData(household);
   const list = useWeekList(household, data?.week.id ?? null);
   const offline = useOffline();
@@ -121,7 +125,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
   const busy = useMemo(() => (data ? busyDays(data.busy.every, data.busy.thisWeek) : []), [data]);
   // The draft kept on this phone, read once: this screen only ever mounts on the phone (PlanFlow waits for it).
   const [stored] = useState(() =>
-    loadStored(household.id, weekStartFor(new Date(), household.week_start as Day, household.time_zone), todayIn(household.time_zone)),
+    loadStored(household.id, weekStartOf(pick, household), todayIn(household.time_zone)),
   );
   const answers = stored?.answers ?? asked?.answers ?? null;
 
@@ -507,8 +511,8 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
       used.current = true;
       clearStored(household.id, d.week.week_start);
       // One note for every try, so Undo on This week takes off every dinner this draft added.
-      markAdded(mergeAdded(soFar.current, noteOf(result)));
-      router.replace("/week");
+      markAdded(mergeAdded(soFar.current, noteOf(result)), d.week.week_start);
+      router.replace(weekHref("/week"));
     } catch (e) {
       // The draft stays, and so does every recipe already saved: Try again adds the rest. A SaveFailedError also
       // comes when the week insert went in but its read-back did not finish (M2): what went in is said, with Undo.
@@ -518,7 +522,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         setAddedSoFar(merged);
         setFailedDays(e.result.failed);
         // This week gets the Added line and Undo now, even if the person leaves; a later success restamps it (R1).
-        if (merged.added.length > 0) markAdded(merged);
+        if (merged.added.length > 0) markAdded(merged, d.week.week_start);
         // Nights that went in, or were found taken, show as planned, and the use line stops counting them (R2).
         if (changedWeek(noteOf(e.result))) void reload();
       } else {
@@ -528,7 +532,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
       setSaving(false);
       usingNow.current = false;
     }
-  }, [sb, household.id, household.time_zone, slot, router, reload]);
+  }, [sb, household.id, household.time_zone, slot, router, weekHref, reload]);
 
   // ---------------------------------------------------------------------------------------------------------------
   // What the screen shows.

@@ -36,7 +36,28 @@ export const MIN_GIVE_UP_AGE_MS = 10 * 60_000;
 export const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /** Keys this module owns in localStorage; signing out removes them (see lib/signout.ts). */
-export const LIST_KEY_PATTERN = /^(list:|list-week$|list-queue)/;
+export const LIST_KEY_PATTERN = /^(list:|list-week(-next)?$|list-queue)/;
+
+/** The weeks this phone has seen, so a list opens with no signal: this week's row id, and next week's beside it. */
+export interface RememberedWeek {
+  householdId: string;
+  weekStart: string;
+  id: string;
+}
+const WEEK_KEYS = ['list-week', 'list-week-next'] as const;
+
+export function rememberWeek(w: RememberedWeek, next: boolean): void {
+  saveDraft(WEEK_KEYS[next ? 1 : 0], w);
+}
+
+/** The row id remembered for this week start, under either key: on Sunday the one kept as next week is this week. */
+export function rememberedWeek(householdId: string, weekStart: string): string | null {
+  for (const key of WEEK_KEYS) {
+    const w = loadDraft<RememberedWeek>(key);
+    if (w?.householdId === householdId && w.weekStart === weekStart) return w.id;
+  }
+  return null;
+}
 
 const queueKey = (householdId: string): string => `list-queue:${householdId}`;
 const cacheKey = (weekId: string): string => `list:${weekId}`;

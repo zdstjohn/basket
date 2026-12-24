@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode, Ref } from "react";
 import { Plus } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
+import { useWeekHref } from "@/components/useWeekPick";
 import { Photo } from "@/components/ui/Photo";
 import type { Day } from "@/lib/domain/weeks";
 import { dayName } from "@/lib/week/format";
@@ -43,6 +44,7 @@ export function DayRow({
   onOpen: () => void;
   imgRef?: Ref<HTMLImageElement>;
 }) {
+  const weekHref = useWeekHref();
   const when = (
     <span className={`block text-small wide:text-day ${tonight ? "font-bold text-accent" : "text-ink-soft"}`}>
       {tonight ? "Tonight" : dayName(day)}
@@ -57,7 +59,7 @@ export function DayRow({
   );
   if (!dinner) {
     return (
-      <Link href={`/week/add?day=${day}&slot=${slot}`} className={ROW}>
+      <Link href={weekHref(`/week/add?day=${day}&slot=${slot}`)} className={ROW}>
         <span className="min-w-0 flex-1 wide:contents">
           {when}
           <span className="block font-display text-dish text-ink-soft wide:text-title">

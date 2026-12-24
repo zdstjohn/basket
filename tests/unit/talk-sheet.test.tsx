@@ -304,7 +304,7 @@ describe('TalkSheet', () => {
     act(() => opts!.onText('something quick with chicken'));
     act(() => opts!.onEnd('done'));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
-    expect(suggestMeals).toHaveBeenCalledWith(['something quick']);
+    expect(suggestMeals).toHaveBeenCalledWith(['something quick'], null);
   });
 
   it('no open night: no Put on button, and the no-open-night line', async () => {
@@ -318,7 +318,7 @@ describe('TalkSheet', () => {
   it('a sixth ask starts fresh', async () => {
     open();
     for (const a of ['1', '2', '3', '4', '5', 'six']) await ask(a);
-    expect(suggestMeals).toHaveBeenLastCalledWith(['six']);
+    expect(suggestMeals).toHaveBeenLastCalledWith(['six'], null);
     expect(suggestMeals.mock.calls[4][0]).toEqual(['1', '2', '3', '4', '5']);
   });
 

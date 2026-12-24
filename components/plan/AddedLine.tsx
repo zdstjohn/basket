@@ -60,7 +60,7 @@ export function AddedLine({
         setLeft(still);
         setKeptSoFar((k) => [...k, ...e.result.kept]);
         // Coming back within the minute offers Undo for the same dinners still to take off, at the same time left.
-        markAdded({ ...note, added: still }, undefined, note.at);
+        markAdded({ ...note, added: still }, note.weekStart, undefined, note.at);
         setError(undoFailedLine(e.result));
         // Some came off: the week shows it.
         if (e.result.removed.length > 0 || e.result.kept.length > 0) await onChanged().catch(() => undefined);

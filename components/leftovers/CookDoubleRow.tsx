@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { History } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Icon } from "@/components/ui/Icon";
 import type { CookState } from "@/lib/domain/leftovers";
 import { ghostButton } from "@/lib/ui";
@@ -20,6 +21,7 @@ export function CookDoubleRow({
   buttonRef?: Ref<HTMLButtonElement>;
   onOpen: () => void;
 }) {
+  const sayWeek = useSayWeek();
   const box = doneBox(state);
   return (
     <div data-testid="cook-double" className="flex flex-col gap-2">
@@ -52,7 +54,7 @@ export function CookDoubleRow({
           </button>
         </div>
       )}
-      {offline && <p className="text-small text-ink-soft">{OFFLINE_LINE}</p>}
+      {offline && <p className="text-small text-ink-soft">{sayWeek(OFFLINE_LINE)}</p>}
     </div>
   );
 }

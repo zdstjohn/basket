@@ -5,10 +5,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Household } from "@/lib/db/rows";
-import { todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
+import { todayIn } from "@/lib/domain/weeks";
 import { NO_ANSWERS, type AnswersDraft } from "@/lib/plan/answers";
 import { clearStored, loadStored, readNewCount, writeNewCount } from "@/lib/plan/draft-store";
 import { Loading } from "@/components/ui/states";
+import { weekStartOf } from "@/lib/week/pick";
 import { PlanQuestions, QUESTIONS, type Question } from "./PlanQuestions";
 import { PlanScreen } from "./PlanScreen";
 import type { Asked } from "./usePlanDraft";
@@ -26,7 +28,9 @@ export function PlanFlow({ household }: { household: Household }) {
 }
 
 function Flow({ household }: { household: Household }) {
-  const weekStart = () => weekStartFor(new Date(), household.week_start as Day, household.time_zone);
+  const pick = useWeekPick();
+  const weekHref = useWeekHref();
+  const weekStart = () => weekStartOf(pick, household);
   // A draft from earlier today opens as it was left; one with no dinner on it is not worth going back to.
   const [kept] = useState(() => {
     const d = loadStored(household.id, weekStart(), todayIn(household.time_zone));
@@ -48,10 +52,10 @@ function Flow({ household }: { household: Household }) {
     if (t[t.length - 2] === step) t.pop();
     else t.push(step);
   }, [step]);
-  const go = (to: Step) => window.history.pushState(null, "", stepHref(to));
+  const go = (to: Step) => window.history.pushState(null, "", weekHref(stepHref(to)));
   const back = (to: Step) => {
     if (trail.current[trail.current.length - 2] === to) window.history.back();
-    else window.history.replaceState(null, "", stepHref(to));
+    else window.history.replaceState(null, "", weekHref(stepHref(to)));
   };
 
   if (step === "plan") {

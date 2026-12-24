@@ -13,17 +13,18 @@ export function FavoritesScreen({ household }: { household: Household }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
 
-  /** "+" puts the meal on the first open night from tonight on. */
+  /** "+" puts the meal on the first open night from tonight on, or next week's first once this week is full. */
   async function addToWeek(meal: MealRow) {
     setMessage(null);
     try {
-      const day = await addToNextOpenNight(sb, household, meal.id);
-      if (!day) {
-        setMessage({ text: "Every night left this week has a dinner.", bad: true });
+      const at = await addToNextOpenNight(sb, household, meal.id);
+      if (!at) {
+        setMessage({ text: "Every night this week and next has a dinner.", bad: true });
         return;
       }
-      markSettle(day);
-      setMessage({ text: `Added ${meal.name} to ${dayName(day)}.`, bad: false });
+      // The Week page opens on this week, so only a dinner put there settles in.
+      if (!at.next) markSettle(at.day);
+      setMessage({ text: at.next ? `This week is full, so ${meal.name} is on next ${dayName(at.day)}.` : `Added ${meal.name} to ${dayName(at.day)}.`, bad: false });
     } catch {
       setMessage({ text: "We couldn’t add that. Try again.", bad: true });
     }
