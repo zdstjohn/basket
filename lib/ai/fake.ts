@@ -74,3 +74,23 @@ export function fakeIdentify(base64: string): unknown {
     confidence: 'high',
   };
 }
+
+/**
+ * Deterministic stand-in for reading a fridge (AI_FAKE=1): any real photo holds the same foods, two of them unsure, a
+ * tiny image holds none, and an image whose bytes contain "broken" yields invalid output.
+ */
+export function fakeFridge(base64: string): unknown {
+  const bytes = Buffer.from(base64, 'base64');
+  if (bytes.toString('latin1').includes('broken')) return { nonsense: true };
+  if (bytes.length < FAKE_NOT_FOOD_BELOW_BYTES) return { foods: [] };
+  return {
+    foods: [
+      { name: 'spinach', sure: true, couldBe: ['arugula', 'kale'] },
+      { name: 'chickpeas', sure: true, couldBe: ['white beans'] },
+      { name: 'eggs', sure: true, couldBe: [] },
+      { name: 'zucchini', sure: true, couldBe: ['cucumber'] },
+      { name: 'peppers', sure: false, couldBe: ['tomatoes'] },
+      { name: 'yogurt', sure: false, couldBe: [] },
+    ],
+  };
+}
