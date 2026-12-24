@@ -33,7 +33,7 @@ export interface Session {
 }
 
 export type SessionEvent =
-  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number; /** Nights answered "Off". */ off?: Day[] }
+  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number; /** New recipes found for the kids to pick from. */ fresh?: FreshEntry[]; /** Nights answered "Off". */ off?: Day[] }
   | { type: 'reloaded'; base: PlanBase }
   | { type: 'pricesLanded'; base: PlanBase }
   | { type: 'newAsked'; base: PlanBase; epoch: number; now: number }
@@ -111,6 +111,8 @@ const searched = (s: Session): Session => ({
 export const noNewLine = (s: Session): boolean =>
   s.newCount > 0 && s.newState === 'none' && s.noneWhy === 'searched' && newNights(s.nights).length === 0;
 
+const isPick = (base: PlanBase, mealId: string): boolean => (base.picks ?? []).some((p) => p.mealId === mealId);
+
 const freshId = (f: FreshEntry): string => `new:${urlKey(f.option.url)}`;
 
 /**
@@ -122,7 +124,7 @@ function nightsToFind(base: PlanBase, s: Session, showing: Day[] = []): Day[] {
   const fill = nightsToFill(s);
   const wanted = s.newCount - newNights(s.nights).length - fill.length;
   if (wanted <= 0) return fill;
-  const ok = drafts(s.nights).filter((n) => !n.isNew && !base.busy.includes(n.day) && !s.touched.includes(n.day));
+  const ok = drafts(s.nights).filter((n) => !n.isNew && !isPick(base, n.mealId) && !base.busy.includes(n.day) && !s.touched.includes(n.day));
   const kept = showing.filter((d) => ok.some((n) => n.day === d));
   const more = ok
     .filter((n) => !kept.includes(n.day))
@@ -163,7 +165,7 @@ function dropSurplusNew(base: PlanBase, s: Session, n: Count): Night[] {
   const surplus = news.length - n;
   if (surplus <= 0) return s.nights;
   const order = (d: Day): number => base.days.indexOf(d);
-  const dropped = [...news].sort((a, b) => order(b.day) - order(a.day)).slice(0, surplus);
+  const dropped = news.filter((x) => !isPick(base, x.mealId)).sort((a, b) => order(b.day) - order(a.day)).slice(0, surplus);
   const droppedDays = new Set(dropped.map((x) => x.day));
   const droppedIds = new Set(dropped.map((x) => x.mealId));
   const input = inputOf(base, { ...s, newCount: n });
@@ -184,7 +186,7 @@ function loaded(e: Extract<SessionEvent, { type: 'loaded' }>): Session {
     rejected: st?.rejected ?? {},
     leftOpen: st?.leftOpen ?? e.off ?? [],
     touched: st?.touched ?? [],
-    fresh: st?.fresh ?? [],
+    fresh: st?.fresh ?? e.fresh ?? [],
     newCount: e.newCount,
     newState: 'none',
     findingDays: [],

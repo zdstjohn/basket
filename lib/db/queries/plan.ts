@@ -64,7 +64,7 @@ interface HeldRow {
 /** Inserts dinners on nights still empty; never replaces. A night already holding the same meal at the usual amount is `alreadyPlanned`, never `added`. */
 export async function addWeekMeals(
   sb: Sb,
-  o: { householdId: string; weekId: string; slot: string; rows: { day: Day; mealId: string }[] },
+  o: { householdId: string; weekId: string; slot: string; rows: { day: Day; mealId: string; /** The kid whose pick it is. */ pickedBy?: string | null }[] },
 ): Promise<AddResult> {
   const days = o.rows.map((r) => r.day);
   if (days.some((d) => !isDay(d))) throw new Error('Unknown day');
@@ -83,6 +83,7 @@ export async function addWeekMeals(
         meal_id: r.mealId,
         servings_override: null,
         leftover_of: null,
+        ...(r.pickedBy ? { picked_by: r.pickedBy } : {}),
       })),
       { onConflict: 'week_id,day,slot', ignoreDuplicates: true },
     )
