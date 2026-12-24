@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(533);
+select plan(548);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1574,6 +1574,37 @@ select throws_ok($q$update public.meals set recipe_from = '' where name = '0027 
 select throws_ok($q$update public.meals set card_note = repeat('x', 501) where name = '0027 A card'$q$, '23514', null, '0027 a note is at most 500 characters');
 reset role;
 select is((select card_paths from public.meals where name = '0027 B card'), '{}'::text[], '0027 a meal without a card has no photos');
+
+-- ---------------------------------------------------------------------------
+-- 0030: sides for a dinner
+-- ---------------------------------------------------------------------------
+insert into t_kv (k, v)
+  select 'N30_' || x.key, w.id::text from (values ('A', 'HA'), ('B', 'HB')) as x(key, h)
+  cross join lateral (select id from public.week_meals where household_id = (select v::uuid from t_kv where k = x.h) order by created_at, id limit 1) w;
+with made as (insert into public.meals (household_id, name, is_side)
+  select v::uuid, 'Side ' || k, true from t_kv where k in ('HA', 'HB') returning id, household_id)
+insert into t_kv (k, v) select 'S30_' || right(t.k, 1), made.id::text from made join t_kv t on t.v = made.household_id::text and t.k in ('HA', 'HB');
+insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'N30_B'), (select v::uuid from t_kv where k = 'S30_B'));
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'N30_A'), (select v::uuid from t_kv where k = 'S30_A'))$q$, '0030 A adds a side to an HA dinner');
+select is((select count(*)::int from public.week_sides), 1, '0030 A sees only its own household''s sides');
+select throws_ok($q$insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'N30_A'), (select v::uuid from t_kv where k = 'S30_A'))$q$, '23505', null, '0030 a side is on a dinner once');
+select throws_ok($q$insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'N30_B'), (select v::uuid from t_kv where k = 'S30_B'))$q$, '42501', null, '0030 A cannot add a side to HB');
+select throws_ok($q$insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'N30_B'), (select v::uuid from t_kv where k = 'S30_A'))$q$, '23503', null, '0030 A cannot put an HA side on another household''s dinner');
+select throws_ok($q$insert into public.week_sides (household_id, week_meal_id, meal_id) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'N30_A'), (select v::uuid from t_kv where k = 'S30_B'))$q$, '23503', null, '0030 A cannot use another household''s meal as a side');
+select is(pg_temp.rows_changed($q$delete from public.week_sides where week_meal_id = (select v::uuid from t_kv where k = 'N30_B')$q$), 0, '0030 A takes off no HB side');
+select throws_ok($q$update public.week_sides set meal_id = (select v::uuid from t_kv where k = 'S30_A')$q$, '42501', null, '0030 a side cannot be changed, only added or taken off');
+select lives_ok($q$insert into public.meals (household_id, name, is_side, side_key) values ((select v::uuid from t_kv where k = 'HA'), 'Garlic bread', true, 'garlic-bread')$q$, '0030 A saves a quick side');
+select throws_ok($q$insert into public.meals (household_id, name, is_side, side_key) values ((select v::uuid from t_kv where k = 'HA'), 'Garlic bread', true, 'garlic-bread')$q$, '23505', null, '0030 a household has each quick side once');
+delete from public.week_meals where id = (select v::uuid from t_kv where k = 'N30_A');
+select is((select count(*)::int from public.week_sides), 0, '0030 taking a dinner off takes its sides off');
+reset role;
+select is((select count(*)::int from public.week_sides where household_id = (select v::uuid from t_kv where k = 'HB')), 1, '0030 HB''s side is still there');
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.week_sides$q$, '42501', null, '0030 anon cannot read sides');
+reset role;
+select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'week_sides'), '0030 week_sides is in the realtime publication');
+select ok((select relrowsecurity from pg_class where oid = 'public.week_sides'::regclass), '0030 week_sides has row-level security on');
 
 select * from finish();
 rollback;

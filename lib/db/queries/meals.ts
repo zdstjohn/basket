@@ -192,7 +192,15 @@ export interface MealCard {
 }
 
 export type SaveMealDraft = Omit<RecipeDraft, 'personChanges' | keyof MealFacts> &
-  Partial<Pick<RecipeDraft, 'personChanges' | keyof MealFacts>> & { isFavorite: boolean; everyoneVegetarian?: boolean; card?: MealCard };
+  Partial<Pick<RecipeDraft, 'personChanges' | keyof MealFacts>> & {
+    isFavorite: boolean;
+    everyoneVegetarian?: boolean;
+    card?: MealCard;
+    /** Saved to go beside a dinner: never planned as one. */
+    isSide?: boolean;
+    /** One of Basket's own quick sides. */
+    sideKey?: string;
+  };
 
 /** The meal's facts as columns, cleaned so no recipe can trip a table check. Checked now when it has steps or a time. */
 function factColumns(draft: { [K in keyof MealFacts]?: unknown }) {
@@ -255,6 +263,9 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
       ...(draft.card
         ? { card_paths: draft.card.paths, recipe_from: draft.card.from?.trim() || null, card_note: draft.card.note?.trim() || null }
         : {}),
+      // Sent only when set, so a dinner is the same insert as before.
+      ...(draft.isSide ? { is_side: true } : {}),
+      ...(draft.sideKey ? { side_key: draft.sideKey } : {}),
     })
     .select()
     .single();
