@@ -37,3 +37,29 @@ export function readFridge(seen: { name: string; sure: boolean; couldBe: string[
   const foods = pick(true, MAX_USE_UP);
   return { foods, unsure: pick(false, MAX_UNSURE) };
 }
+
+const sameAs = (a: string) => (s: SeenFood): boolean => foodKey(s.food) === foodKey(a);
+
+/** A new photo's foods with those already being checked, leaving out what the week has. A sure sighting answers an earlier question. */
+export function mergeSeen(held: FridgeFoods, seen: FridgeFoods, saved: string[]): FridgeFoods {
+  const has = new Set(saved.map(foodKey));
+  const fresh = (list: SeenFood[], than: SeenFood[]): SeenFood[] =>
+    list.filter((s) => !has.has(foodKey(s.food)) && !than.some(sameAs(s.food)));
+  const foods = [...held.foods, ...fresh(seen.foods, held.foods)];
+  const asked = held.unsure.filter((s) => !foods.some(sameAs(s.food)));
+  return { foods, unsure: [...asked, ...fresh(seen.unsure, [...foods, ...asked])] };
+}
+
+/** `food` renamed in its place; when the new name is there already, the two become one. */
+export function renameSeen(list: SeenFood[], food: string, to: string): SeenFood[] {
+  const there = list.some((s) => s.food !== food && sameAs(to)(s));
+  return list.flatMap((s) => {
+    if (s.food !== food) return [s];
+    if (there) return [];
+    return [foodKey(to) === foodKey(food) ? { ...s, food: to } : { food: to, couldBe: [food, ...s.couldBe.filter((c) => c !== to)].slice(0, MAX_COULD_BE) }];
+  });
+}
+
+/** Foods the person named themselves, each once. */
+export const addSeen = (list: SeenFood[], names: string[]): SeenFood[] =>
+  names.reduce((l, n) => (l.some(sameAs(n)) ? l : [...l, { food: n, couldBe: [] }]), list);
