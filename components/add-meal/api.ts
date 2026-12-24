@@ -1,4 +1,5 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
+import type { FridgeFoods } from "@/lib/plan/fridge";
 import type { Cuisine } from "@/lib/domain/variety";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 
@@ -67,6 +68,9 @@ export const searchRecipes = (query: string, page = 0) =>
 /** A photo (base64 JPEG) goes in; a guess at the dish and matching recipe cards come out. */
 export const identifyDish = (image: string) =>
   post<IdentifyResult>("/api/recipes/identify", { image });
+
+/** A photo of the fridge goes in; the foods in it come out, for the person to check. */
+export const seeFridge = (image: string) => post<FridgeFoods>("/api/plan/fridge", { image });
 
 /**
  * Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). `exclude` holds the

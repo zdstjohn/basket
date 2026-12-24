@@ -11,10 +11,11 @@ import type { MealRow } from '@/lib/db/rows';
 import type { Database } from '@/lib/db/types';
 import { mealFlags } from '@/lib/domain/flags';
 import { cookedNights } from '@/lib/domain/leftovers';
-import { urlKey, type Night } from '@/lib/domain/plan';
+import { urlKey, type KidPick, type Night } from '@/lib/domain/plan';
 import type { Meal, Person } from '@/lib/domain/types';
 import { dinnerDate, type Day } from '@/lib/domain/weeks';
 import { draftMeal } from './inputs';
+import { pickedBy } from './kids';
 
 type Sb = SupabaseClient<Database>;
 
@@ -57,6 +58,8 @@ export async function addDraftToWeek(
     today: string;
     slot: string;
     nights: Night[];
+    /** The kids' picks, by the ids the draft uses. */
+    picks?: KidPick[];
     /** By new-recipe id (`new:${urlKey(url)}`). */
     fresh: ReadonlyMap<string, RecipeDraft>;
     /** Link key → saved meal id. Mutated: a recipe saved here is recorded, so a retry never saves it twice. */
@@ -156,13 +159,18 @@ export async function addDraftToWeek(
     dropped: dropped.sort((a, b) => order(a) - order(b)),
     failed: failed.sort((a, b) => order(a) - order(b)),
   });
+  // Whose pick each night is, by the draft's own ids; someone taken off the household since is no longer named.
+  const whose = (day: Day): string | null => {
+    const id = pickedBy(o.picks, live.find((n) => n.day === day)?.mealId ?? '');
+    return people.some((p) => p.id === id) ? id : null;
+  };
   let result: AddResult;
   try {
     result = await addWeekMeals(sb, {
       householdId: o.householdId,
       weekId: o.weekId,
       slot: o.slot,
-      rows: [...write].sort(([a], [b]) => order(a) - order(b)).map(([day, mealId]) => ({ day, mealId })),
+      rows: [...write].sort(([a], [b]) => order(a) - order(b)).map(([day, mealId]) => ({ day, mealId, pickedBy: whose(day) })),
     });
   } catch (e) {
     // Rows went in before the read-back failed: they are said, with Undo, and a retry adds the rest (M2).

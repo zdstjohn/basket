@@ -14,6 +14,8 @@ export interface RowDinner {
   photo: string | null;
   preview: string | null;
   width: number | null;
+  /** "Maya’s pick", when a kid chose it. */
+  pick?: string | null;
   note: string;
   /** Allergy lines: never clamped. */
   lines: ReactNode;
@@ -81,6 +83,7 @@ export function DayRow({
         <span className="block min-w-0">
           <span className="break-words font-display text-dish wide:text-title">{dinner.name}</span>
           {busy && <span className="sr-only">, busy night</span>}
+          {dinner.pick && <span className="block break-words text-label font-bold text-accent">{dinner.pick}</span>}
           {dinner.note && <span className="block break-words text-label text-ink-soft">{dinner.note}</span>}
           {dinner.lines}
         </span>

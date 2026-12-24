@@ -24,13 +24,22 @@ import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { useWeekHref } from "@/components/useWeekPick";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { personLabel } from "@/lib/domain/flags";
 import { judgedFrom } from "@/lib/plan/inputs";
+import { kidsOf, pickedBy } from "@/lib/plan/kids";
+import { pickOf, picksIn } from "@/lib/plan/kids-words";
 import { PlanNight, type PlanNightProps } from "./PlanNight";
 import { usePlanDraft, type Asked, type PlanMeal } from "./usePlanDraft";
 import { WhySheet } from "./WhySheet";
 
 type Plan = ReturnType<typeof usePlanDraft>;
 type DraftNight = Extract<NonNullable<Plan["session"]>["nights"][number], { kind: "draft" }>;
+
+/** The kid whose pick this dinner is, by name. */
+function pickerOf(plan: Plan, mealId: string): string | null {
+  const kid = plan.people.find((p) => p.id === pickedBy(plan.picks, mealId));
+  return kid ? personLabel(kid, plan.people) : null;
+}
 
 /** What a drafted night's words are made from: the reason line on the card and the lists in Why this dinner. */
 function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsCtx {
@@ -45,6 +54,7 @@ function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsC
     loved: night.isNew ? popularity(pm.facts) : null,
     drafted: drafts.length,
     priciest: night.addsCents !== null && night.addsCents === most,
+    pickedBy: pickerOf(plan, night.mealId),
   };
 }
 
@@ -97,6 +107,9 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
   const pm = meals.get(night.mealId);
   if (!pm) return { kind: "past", day };
   const minutes = pm.facts.totalMinutes;
+  const picker = pickerOf(plan, night.mealId);
+  // A kid's pick needs no other reason, but someone with nothing to eat is still said.
+  const plain = picker !== null && !night.points.some((p) => p.key === "no_swap");
   return {
     kind: "draft",
     day,
@@ -104,7 +117,8 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     name: pm.meal.name,
     photo: pm.photo,
     isNew: night.isNew,
-    reason: reasonLine(night.points, wordsCtx(plan, day, night, pm)),
+    pick: picker !== null ? pickOf(picker) : null,
+    reason: plain ? null : reasonLine(night.points, wordsCtx(plan, day, night, pm)),
     note: [unusual(dayNote(pm.meal, people, null, pm.sourceUrl)), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
       .join(" · "),
@@ -148,6 +162,8 @@ export function PlanScreen({
   const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : drafted === 0 ? PLAN_COPY.nothingToAdd : null;
   // Said once the draft has settled: a food can look unused while its new recipe is still being found.
   const uses = drafted > 0 && session?.newState !== "finding" ? foodsLine(plan.foodUse) : null;
+  const pickers = (session?.nights ?? []).flatMap((n) => (n.kind === "draft" ? (pickerOf(plan, n.mealId) ?? []) : []));
+  const kidsLine = picksIn(pickers, kidsOf(plan.people).length);
   // The nights this is about come first; what is already on the week follows, and a night gone by with nothing is left out.
   const nights = plan.days.map((d) => nightProps(plan, d, setWhyDay));
   const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
@@ -162,6 +178,7 @@ export function PlanScreen({
           state === "ready" || state === "loading" ? (
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 pt-1">
+                {kidsLine && <p className="text-small font-semibold text-ink">{kidsLine}</p>}
                 {uses && <p className="text-small font-semibold text-ink">{uses}</p>}
                 <p className="text-small text-ink-soft">
                   {session?.restored && `${PLAN_COPY.restored} `}

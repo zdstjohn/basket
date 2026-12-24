@@ -5,6 +5,7 @@ import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
 import { readWeekBudget } from "./helpers/flows-a";
 import { chooseStore } from "./helpers/fred-meyer";
+import { skipKids } from "./helpers/plan";
 import { createHousehold } from "./helpers/household";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { findWeek, listWeekMeals } from "../lib/db/queries/weeks";
@@ -99,11 +100,12 @@ test("Plan my week fills next week, and its Undo shows only there", async ({ pag
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto(`/week?week=${nextStart()}`);
   await page.getByRole("link", { name: "Plan next week" }).click();
-  await expect(page.getByText("Question 1 of 3, for next week")).toBeVisible();
+  await expect(page.getByText("Question 1 of 4, for next week")).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wednesday today, and still all seven nights to ask about.
   await expect(page.locator('[data-testid^="plan-ask-"]')).toHaveCount(7);
   await page.getByRole("button", { name: "Next", exact: true }).click();
+  await skipKids(page);
   await page.getByRole("radiogroup", { name: "How many new recipes?" }).getByRole("radio", { name: "None" }).click();
   await page.getByRole("button", { name: "Plan my week", exact: true }).click();
   await expect(page).toHaveURL(onNext());

@@ -5,7 +5,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
-import { answerPlan, countRadio, nextButton, onQuestion, planButton } from "./helpers/plan";
+import { answerPlan, countRadio, nextButton, onQuestion, planButton, skipKids } from "./helpers/plan";
 import { audit } from "./helpers/audit";
 import { signInAs, uniqueEmail } from "./helpers/auth";
 import { addFavoriteToDay, seedDinnerOnDay } from "./helpers/flows-a";
@@ -532,6 +532,7 @@ test("New recipes None: no new row and no search, and the count is remembered", 
   await page.getByRole("button", { name: "Change answers" }).click();
   await nextButton(page).click();
   await nextButton(page).click();
+  await skipKids(page);
   await expect(countRadio(page, "None")).toHaveAttribute("aria-checked", "true");
   await page.waitForTimeout(1000);
   expect(calls.newRecipes).toHaveLength(0);
@@ -731,6 +732,7 @@ test("a household with no dinners of its own: a new recipe on every night, and U
   await nextButton(page).click();
   await askNight(page, "fri", "Off").click();
   await nextButton(page).click();
+  await skipKids(page);
   await expect(page.getByText(/we’ll suggest a recipe for every night/)).toBeVisible();
   await expect(countRadio(page, "None")).toHaveCount(0);
   await planButton(page).click();
@@ -838,6 +840,7 @@ test("slow phone: with nine favorites, the first draft row shows within 3 s at 6
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
   await nextButton(page).click();
   await nextButton(page).click();
+  await skipKids(page);
   const t0 = Date.now();
   await planButton(page).click();
   await expect(nameOn(page, "mon")).toBeVisible({ timeout: 10_000 });
@@ -1372,7 +1375,7 @@ test("a failed price lookup: asked once, the draft still stands, and Use works",
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The three questions
+// The questions
 
 const foodBox = (page: Page) => page.getByRole("textbox", { name: "Add foods" });
 const chips = (page: Page) => page.getByRole("list", { name: "What you have" }).getByRole("listitem");
@@ -1385,7 +1388,7 @@ test("the questions: foods, nights and the kind of week shape the draft, and wha
   const { email } = await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
   await expect(onQuestion.foods(page)).toBeVisible();
-  await expect(page.getByText("Question 1 of 3")).toBeVisible();
+  await expect(page.getByText("Question 1 of 4")).toBeVisible();
 
   // Several at once; the last ones, typed and not added, go in with Next.
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
@@ -1404,8 +1407,8 @@ test("the questions: foods, nights and the kind of week shape the draft, and wha
   await askNight(page, "tue", "Quick").click();
   await askNight(page, "fri", "Off").click();
   await nextButton(page).click();
+  await skipKids(page);
 
-  await expect(onQuestion.week(page)).toBeVisible();
   await expect(page.getByRole("radio", { name: "As little as possible" })).toBeChecked();
   await expect(page.getByText("5 dinners, around the 4 foods you have")).toBeVisible();
   await planButton(page).click();
@@ -1435,9 +1438,11 @@ test("the phone's back goes one question back, answers kept; every night off can
   await expect(onQuestion.nights(page)).toBeVisible();
   await askNight(page, "wed", "Off").click();
   await nextButton(page).click();
-  await expect(onQuestion.week(page)).toBeVisible();
+  await skipKids(page);
   await expect(page.getByText("5 dinners", { exact: true })).toBeVisible();
 
+  await page.goBack();
+  await expect(onQuestion.kids(page)).toBeVisible();
   await page.goBack();
   await expect(onQuestion.nights(page)).toBeVisible();
   await expect(askNight(page, "wed", "Off")).toHaveAttribute("aria-checked", "true");
@@ -1473,6 +1478,7 @@ test("Change answers: the answers are as given, back keeps the draft, and new on
   await nextButton(page).click();
   await askNight(page, "mon", "Off").click();
   await nextButton(page).click();
+  await skipKids(page);
   await planButton(page).click();
   await draftReady(page);
   await expect(night(page, "mon")).toContainText("Left open");
@@ -1519,7 +1525,9 @@ for (const look of ["light", "dark"] as const) {
     await expect(onQuestion.nights(page)).toBeVisible();
     await check("nights");
     await nextButton(page).click();
-    await expect(onQuestion.week(page)).toBeVisible();
+    await expect(onQuestion.kids(page)).toBeVisible();
+    await check("kids");
+    await skipKids(page);
     await check("week");
   });
 }
@@ -1551,7 +1559,9 @@ for (const [device, width, height] of [["laptop", 1280, 800], ["iPad", 820, 1180
     await expect(onQuestion.nights(page)).toBeVisible();
     await check("nights", device === "laptop");
     await nextButton(page).click();
-    await expect(onQuestion.week(page)).toBeVisible();
+    await expect(onQuestion.kids(page)).toBeVisible();
+    await check("kids", device === "laptop");
+    await skipKids(page);
     await check("week", device === "laptop");
     await planButton(page).click();
     await draftReady(page);

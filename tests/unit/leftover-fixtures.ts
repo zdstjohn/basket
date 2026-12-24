@@ -44,6 +44,7 @@ export const wm = (id: string, day: string, mealId: string, o: Partial<WeekMeal>
   servings_override: null,
   updated_by: null,
   leftover_of: null,
+  picked_by: null,
   prep_done: [],
   ...o,
 });

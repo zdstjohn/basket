@@ -108,7 +108,7 @@ const unlimited = (base: PlanBase): PlanBase => ({
 });
 
 /** What the questions were just answered with; null for a draft kept from earlier today. */
-export interface Asked { answers: PlanAnswers; foods: string[] }
+export interface Asked { answers: PlanAnswers; foods: string[]; /** New recipes already found, for the kids to pick from. */ fresh?: FreshEntry[] }
 
 export function usePlanDraft(household: Household, asked: Asked | null) {
   const pick = useWeekPick();
@@ -259,12 +259,13 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         base: unlimited(L.base),
         stored: stored && stored.weekStart === L.data.week.week_start ? stored : null,
         off: answers ? offNights(L.base.open, answers) : [],
+        fresh: asked?.fresh,
         newCount: allNew ? (Math.max(1, readNewCount()) as Count) : readNewCount(),
         now: Date.now(),
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [session, ready, stored, answers, allNew]);
+  }, [session, ready, stored, answers, allNew, asked]);
 
   // Re-read on change: the week or the pool came back with something new.
   useEffect(() => {
@@ -501,6 +502,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         today: todayIn(household.time_zone),
         slot,
         nights,
+        picks: latest.current.base?.picks,
         fresh,
         savedByUrl: { ...s.savedByUrl, ...savedNow.current },
         onSaved: (url, mealId) => {
@@ -568,6 +570,8 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     /** The nights this draft keeps quick: as answered, else the busy ones. */
     busy: base?.busy ?? busy,
     foodUse,
+    /** The dinners the kids chose. */
+    picks: base?.picks ?? [],
     slot,
     fixed,
     weekMeals,

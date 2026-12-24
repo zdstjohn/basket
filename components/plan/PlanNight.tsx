@@ -24,7 +24,9 @@ export type PlanNightProps =
       busy: boolean;
       name: string;
       photo: string | null;
-      reason: string;
+      /** "Maya’s pick", when a kid chose it. */
+      pick?: string | null;
+      reason: string | null;
       isNew: boolean;
       note: string;
       addsCents: number | null;
@@ -137,7 +139,8 @@ export function PlanNight(props: PlanNightProps) {
           <span className="min-w-0 flex-1">
             <DayLabel day={day} quick={props.busy} isNew={props.isNew} strong />
             <span data-testid="plan-name" className="block break-words font-display text-dish-plan text-ink">{props.name}</span>
-            <span className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>
+            {props.pick && <span className="mt-0.5 block break-words text-meta font-bold text-accent">{props.pick}</span>}
+            {props.reason && <span className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>}
             {(props.note || adds) && (
               <span className="block break-words text-meta text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>
             )}

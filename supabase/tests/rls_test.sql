@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(525);
+select plan(530);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1561,6 +1561,25 @@ select throws_ok($q$update public.weeks set days_off = '{mon}'$q$, '42501', null
 reset role;
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'basics'), '0025 basics is in the realtime publication');
 select ok((select relrowsecurity from pg_class where oid = 'public.basics'::regclass), '0025 basics has row-level security on');
+
+-- 0031: the kids' pick (week_meals.picked_by). Names a person of the same household; empties with the person or the dinner.
+with a as (insert into public.people (household_id, name, age) values ((select v::uuid from t_kv where k = 'HA'), '0031 K_A', 8) returning id),
+     b as (insert into public.people (household_id, name, age) values ((select v::uuid from t_kv where k = 'HB'), '0031 K_B', 8) returning id)
+insert into t_kv select 'K_A', id::text from a union all select 'K_B', id::text from b;
+with m as (insert into public.meals (household_id, name, base_servings) values ((select v::uuid from t_kv where k = 'HA'), '0031 M1', 4), ((select v::uuid from t_kv where k = 'HA'), '0031 M2', 4) returning id, name)
+insert into t_kv select right(name, 2) || '_31', id::text from m;
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+insert into public.weeks (household_id, week_start) values ((select v::uuid from t_kv where k = 'HA'), '2031-01-05');
+select lives_ok($q$insert into public.week_meals (household_id, week_id, day, slot, meal_id, picked_by) select w.household_id, w.id, 'mon', 'dinner', (select v::uuid from t_kv where k = 'M1_31'), (select v::uuid from t_kv where k = 'K_A') from public.weeks w where w.week_start = '2031-01-05'$q$, '0031 A saves an HA kid''s pick');
+select throws_ok($q$insert into public.week_meals (household_id, week_id, day, slot, meal_id, picked_by) select w.household_id, w.id, 'tue', 'dinner', (select v::uuid from t_kv where k = 'M1_31'), (select v::uuid from t_kv where k = 'K_B') from public.weeks w where w.week_start = '2031-01-05'$q$, '23503', null, '0031 a pick cannot name another household''s person');
+update public.week_meals set day = 'wed' where picked_by = (select v::uuid from t_kv where k = 'K_A');
+select is((select day from public.week_meals where picked_by = (select v::uuid from t_kv where k = 'K_A')), 'wed', '0031 a pick moves with its dinner');
+update public.week_meals set meal_id = (select v::uuid from t_kv where k = 'M2_31') where picked_by = (select v::uuid from t_kv where k = 'K_A');
+select is((select count(picked_by)::int from public.week_meals), 0, '0031 another dinner on the night is nobody''s pick');
+update public.week_meals set picked_by = (select v::uuid from t_kv where k = 'K_A') where week_id in (select id from public.weeks where week_start = '2031-01-05');
+delete from public.people where id = (select v::uuid from t_kv where k = 'K_A');
+select is((select count(*)::int from public.week_meals m join public.weeks w on w.id = m.week_id where w.week_start = '2031-01-05' and m.picked_by is null), 1, '0031 taking the kid off the household keeps the dinner');
+reset role;
 
 select * from finish();
 rollback;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { resizeForUpload } from "@/lib/photos/upload";
+import { resizeForUpload, toBase64 } from "@/lib/photos/upload";
 import type { DishGuess } from "@/lib/ai/schemas";
 import { Camera } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
@@ -16,15 +16,6 @@ export type DishState =
   | { phase: "error"; url: string | null; message: string };
 
 const PHOTO_EDGE = 1024;
-
-function toBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-    reader.onerror = () => reject(new Error("read failed"));
-    reader.readAsDataURL(blob);
-  });
-}
 
 /** Shrinks the photo in the browser, then asks for the dish. `onThumb` gets the small photo as soon as it exists. */
 export async function lookUpDish(

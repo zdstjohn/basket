@@ -21,6 +21,8 @@ export interface WordsCtx {
   loved: string | null;
   drafted: number;
   priciest: boolean;
+  /** Whose pick this dinner is. */
+  pickedBy?: string | null;
 }
 
 const joinAnd = (list: string[]): string =>
@@ -113,6 +115,7 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   const against: string[] = [];
   const isNew = has(points, 'new');
 
+  if (ctx.pickedBy) forIt.push(`${ctx.pickedBy} picked it`);
   const useUp = find(points, 'use_up');
   if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses the ${joinAnd(useUp.foods ?? [])} you have`);
   const sale = find(points, 'sale');

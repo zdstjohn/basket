@@ -19,20 +19,28 @@ import {
   nightAnswer, offNights, settleAnswers, shopLessOf, splitFoods, type AnswersDraft, type NightAnswer,
 } from "@/lib/plan/answers";
 import { alreadyLine, ASK_COPY, normalDetail, sumLine, countLine } from "@/lib/plan/ask-words";
-import { barBottom, ghostButton, screenTop } from "@/lib/ui";
+import { barBottom, ghostButton, screenTop, textAction } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
 import { useWeekHref } from "@/components/useWeekPick";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { FRIDGE_COPY } from "@/lib/plan/fridge-words";
+import { FridgeCheck, PhotoButton } from "./FridgeCheck";
 import { PlanScreen } from "./PlanScreen";
+import type { FreshEntry } from "@/lib/plan/session";
+import { ageLine, allPicked, KIDS_COPY, pickedLine, turnOf } from "@/lib/plan/kids-words";
+import { KidTurn } from "./KidTurn";
+import { useFridge, type Fridge } from "./useFridge";
+import { useKids, type Kids } from "./useKids";
 import type { Asked } from "./usePlanDraft";
 
-export const QUESTIONS = ["foods", "nights", "week"] as const;
+/** The kids' question is asked only in a household with kids. */
+export const QUESTIONS = ["foods", "nights", "kids", "week"] as const;
 export type Question = (typeof QUESTIONS)[number];
 type Count = 0 | 1 | 2 | 3;
 
-const TITLE: Record<Question, string> = { foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, week: ASK_COPY.weekTitle };
+const TITLE: Record<Question, string> = { foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, kids: KIDS_COPY.title, week: ASK_COPY.weekTitle };
 /** The longest one food can be; the box itself takes several at once. */
 const FOOD_CHARS = 40;
 /** The dinners pictured under the foods. */
@@ -50,17 +58,26 @@ const COUNT_OPTIONS: { id: `${Count}`; label: string }[] = [
   { id: "3", label: "3" },
 ];
 
-/** Plan my week's three questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
+/** Plan my week's questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
 export function PlanQuestions({
-  household, question, answers, onAnswers, newCount, onNewCount, onGo, onBack, onDone,
+  household, question: wanted, kid, photo, answers, onAnswers, fresh, onFresh, onTurn, newCount, onNewCount, onGo, onPhoto, onBack, onDone,
 }: {
   household: Household;
   question: Question;
+  /** Whose turn is open over the kids' question. */
+  kid: string | null;
+  onTurn: (personId: string) => void;
+  /** New recipes found for the kids to pick from. */
+  fresh: FreshEntry[];
+  onFresh: (f: FreshEntry) => void;
+  /** The fridge photo is open over the first question. */
+  photo: boolean;
   answers: AnswersDraft;
   onAnswers: (a: AnswersDraft) => void;
   newCount: Count;
   onNewCount: (n: Count) => void;
   onGo: (q: Question) => void;
+  onPhoto: () => void;
   onBack: (q: Question) => void;
   onDone: (asked: Asked) => void;
 }) {
@@ -69,18 +86,33 @@ export function PlanQuestions({
   const sayWeek = useSayWeek();
   const nextWeek = useNextWeek();
   const box = useFoodBox(u);
+  const fridge = useFridge(u);
   const ready = u.state === "ready";
-  const no = QUESTIONS.indexOf(question);
+  const k = useKids(u, { active: wanted === "kids" && kid !== null, answers, onAnswers, fresh, onFresh });
+  const questions = QUESTIONS.filter((q) => q !== "kids" || k.kids.length > 0);
+  // The kids' question opened from a link by a household with none: the one after it shows.
+  const question: Question = ready && !questions.includes(wanted) ? "week" : wanted;
+  const no = questions.indexOf(question);
+  const turn = question === "kids" ? (k.kids.find((p) => p.id === kid) ?? null) : null;
 
   // Each question starts at its top, with a screen reader on its title. The first one is left alone: it just opened.
   const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(question);
+  const page = photo && fridge.url ? "photo" : question;
+  const shown = useRef<string>(page);
   useEffect(() => {
-    if (shown.current === question) return;
-    shown.current = question;
+    if (shown.current === page) return;
+    shown.current = page;
     window.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
-  }, [question]);
+  }, [page]);
+
+  // However the photo is left (its ×, the phone's own back, its foods saved), it goes, with what was read from it.
+  const { drop } = fridge;
+  const wasPhoto = useRef(photo);
+  useEffect(() => {
+    if (wasPhoto.current && !photo) drop();
+    wasPhoto.current = photo;
+  }, [photo, drop]);
 
   const using = useMemo(
     () => u.dinners.filter((d) => !flagsOf(toMeal(d.row), u.people).some((f) => f.kind === "allergy")),
@@ -101,15 +133,39 @@ export function PlanQuestions({
   // Nothing to ask about: every night has its dinner, and the plan screen shows them.
   if (ready && u.open.length === 0) return <PlanScreen household={household} asked={null} onChangeAnswers={null} />;
 
+  const stepLine = (
+    <>
+      {/* How many there are is known once the household is. */}
+      {ready && no >= 0 ? `Question ${no + 1} of ${questions.length}` : "Plan my week"}
+      {nextWeek && ", for next week"}
+    </>
+  );
+  // A photo step opened from a link or a reload has no photo: the question shows.
+  if (ready && photo && fridge.url) {
+    return (
+      <FridgeCheck
+        fridge={fridge}
+        room={Math.max(0, MAX_USE_UP - u.foods.length)}
+        offline={u.offline}
+        step={stepLine}
+        onClose={() => onBack("foods")}
+        onUsed={() => onBack("foods")}
+      />
+    );
+  }
+
   const cooking = u.open.length - offNights(u.open, answers).length;
   const shopLess = shopLessOf(answers, u.foods);
+
+  // Every kid has picked: the question becomes what they chose.
+  const finished = question === "kids" && k.kids.length > 0 && k.kids.every((p) => k.dinnerOf(p)) ? allPicked(k.kids.map(k.label)) : null;
 
   const next = async () => {
     if (question === "foods") {
       // Foods typed and not yet added count too.
       if (await box.addTyped()) onGo("nights");
-    } else if (question === "nights") onGo("week");
-    else onDone({ answers: settleAnswers(answers, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods });
+    } else if (question !== "week") onGo(questions[no + 1]);
+    else onDone({ fresh, answers: settleAnswers({ ...answers, picks: k.picks }, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods });
   };
   const note = !ready ? null
     : question === "nights" && cooking === 0 ? ASK_COPY.allOff
@@ -130,16 +186,16 @@ export function PlanQuestions({
 
       <header data-bk-header className={`bk-gutter ${screenTop} pb-2`}>
         <div className="flex min-h-11 items-center gap-1">
-          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
+          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(questions[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
-            Question {no + 1} of {QUESTIONS.length}
-            {nextWeek && ", for next week"}
+            {stepLine}
           </p>
           <IconButton icon={X} label="Close" href={weekHref("/week")} />
         </div>
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
-          {TITLE[question]}
+          {finished?.title ?? TITLE[question]}
         </h1>
+        {question === "kids" && <p className="mt-1 text-small text-ink-soft">{finished?.sub ?? KIDS_COPY.sub}</p>}
         {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}
       </header>
 
@@ -152,8 +208,21 @@ export function PlanQuestions({
             <Loading label="Opening Plan my week" />
           </>
         )}
-        {ready && question === "foods" && <Foods u={u} box={box} count={using.length} pictured={pictured} />}
+        {ready && question === "foods" && (
+          <Foods
+            u={u}
+            box={box}
+            count={using.length}
+            pictured={pictured}
+            fridge={fridge}
+            onPhoto={(file) => {
+              fridge.look(file);
+              onPhoto();
+            }}
+          />
+        )}
         {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
+        {ready && question === "kids" && <KidRows k={k} onTurn={onTurn} />}
         {ready && question === "week" && (
           <>
             <Part head={ASK_COPY.shopHead} id="plan-shop">
@@ -211,6 +280,10 @@ export function PlanQuestions({
             </div>
           </div>
         </>
+      )}
+
+      {ready && turn && (
+        <KidTurn key={turn.id} kid={turn} k={k} offline={u.offline} onNext={(p) => onTurn(p.id)} onClose={() => onBack("kids")} />
       )}
     </div>
   );
@@ -287,14 +360,26 @@ function useFoodBox(u: UseUp): FoodBox {
   };
 }
 
-function Foods({ u, box, count, pictured }: {
-  u: UseUp; box: FoodBox; count: number; pictured: { id: string; name: string; src: string }[];
+function Foods({ u, box, count, pictured, fridge, onPhoto }: {
+  u: UseUp; box: FoodBox; count: number; pictured: { id: string; name: string; src: string }[]; fridge: Fridge; onPhoto: (file: File) => void;
 }) {
   const full = u.foods.length >= MAX_USE_UP;
   const line = u.offline ? USE_UP_COPY.offline : (box.say ?? (full ? USE_UP_COPY.full : ""));
+  const some = u.foods.length > 0;
+  const camera = (
+    <PhotoButton className="w-full min-h-13" disabled={u.offline || full} onFile={onPhoto}>
+      {some && fridge.used ? FRIDGE_COPY.another : FRIDGE_COPY.take}
+    </PhotoButton>
+  );
   return (
     <>
-      {u.foods.length > 0 && (
+      {!some && (
+        <div className="flex flex-col gap-2">
+          {camera}
+          <p className="text-small text-ink-soft">{FRIDGE_COPY.takeNote}</p>
+        </div>
+      )}
+      {some && (
         <ul aria-label="What you have" className="flex flex-wrap gap-2">
           {u.foods.map((food) => (
             <li key={food} className="max-w-full">
@@ -306,6 +391,11 @@ function Foods({ u, box, count, pictured }: {
         </ul>
       )}
       <div className="flex flex-col gap-2">
+        {!some && (
+          <p aria-hidden="true" className="text-small font-semibold text-ink">
+            {FRIDGE_COPY.orType}
+          </p>
+        )}
         <form
           className="flex items-start gap-2"
           onSubmit={(e) => {
@@ -332,6 +422,7 @@ function Foods({ u, box, count, pictured }: {
           {line}
         </p>
       </div>
+      {some && camera}
 
       {u.recent.length > 0 && (
         <div className="flex flex-col gap-2">
@@ -401,6 +492,53 @@ function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; on
         ))}
       </ul>
       <p className="text-small text-ink-soft">{[already, ASK_COPY.quickNote, anyBusy && ASK_COPY.busyNote].filter(Boolean).join(" ")}</p>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The kids' question
+
+function KidRows({ k, onTurn }: { k: Kids; onTurn: (personId: string) => void }) {
+  const waiting = k.kids.filter((p) => !k.dinnerOf(p));
+  return (
+    <>
+      <ul className="divide-y divide-line border-b border-line">
+        {k.kids.map((p) => {
+          const dinner = k.dinnerOf(p);
+          const who = k.label(p);
+          return (
+            <li key={p.id} data-testid={`plan-kid-${p.id}`} className="flex min-h-[88px] items-center gap-3 py-2">
+              {dinner ? (
+                <>
+                  <Photo src={dinner.photo} name={dinner.c.meal.name} crop="thumb" className="w-24 shrink-0 aspect-[4/3]! rounded-md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-meta font-semibold text-ink-soft">{pickedLine(who)}</span>
+                    <span className="block break-words font-display text-dish-plan text-ink">{dinner.c.meal.name}</span>
+                  </span>
+                  <button type="button" className={`${textAction} shrink-0`} onClick={() => onTurn(p.id)}>
+                    {KIDS_COPY.change}
+                    <span className="sr-only"> {who}’s dinner</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-item text-ink">{p.name}</span>
+                    <span className="block text-small text-ink-soft">{ageLine(p.age)}</span>
+                  </span>
+                  {k.room && (
+                    <Button variant="ghost" className="shrink-0" onClick={() => onTurn(p.id)}>
+                      {turnOf(who)}
+                    </Button>
+                  )}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {waiting.length > 0 && <p className="text-small text-ink-soft">{k.room ? KIDS_COPY.skip : KIDS_COPY.full}</p>}
     </>
   );
 }

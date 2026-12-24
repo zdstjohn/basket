@@ -64,6 +64,9 @@ export const POINTS = {
   costShortlist: 8, budgetTrades: 3, budgetStepCents: 100, restDays: 14, useUp: 8, useUpMax: 16, useUpLess: 30, useUpLessMax: 90, sale: 4, saleMax: 8,
 } as const;
 
+/** A dinner a kid chose for the week. `mealId` is a saved meal's id or a new recipe's `new:${urlKey(url)}`. */
+export interface KidPick { personId: string; mealId: string }
+
 /** Everything except what the draft session owns. */
 export interface PlanBase {
   days: Day[]; open: Day[]; fixed: Fixed[]; busy: Day[]; pool: PlanCandidate[];
@@ -79,6 +82,8 @@ export interface PlanBase {
   onSale?(meal: Meal): string[];
   /** "As little as possible": what the household has counts for more than a favorite does, and so does money. */
   shopLess?: boolean;
+  /** The kids' own choices: each is placed before anything else, and only the person's own Swap takes one off. */
+  picks?: KidPick[];
 }
 
 export interface PlanInput extends PlanBase {
@@ -403,6 +408,8 @@ function bestFor(
   return rank(ctx, list, day, others)[0]?.c ?? null;
 }
 
+const isPick = (input: PlanInput, mealId: string): boolean => (input.picks ?? []).some((p) => p.mealId === mealId);
+
 const rejectedOn = (input: PlanInput, day: Day): Set<string> => new Set(input.rejected[day] ?? []);
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -493,6 +500,30 @@ function fillOpenIn(ctx: Ctx, s: State, kept: ReadonlySet<Day>): void {
   }
 }
 
+/**
+ * The kids' picks, on the nights they suit best. The slow ones choose first, as they can't have a quick night. One the
+ * person has swapped away never comes back, and one that can't be had any more (an allergy since) is left out.
+ */
+function placePicks(ctx: Ctx, s: State): void {
+  const { input } = ctx;
+  const gone = new Set(Object.values(input.rejected).flat());
+  const picks = [...new Set((input.picks ?? []).map((p) => p.mealId))].flatMap((id) => {
+    const c = gone.has(id) ? null : find(ctx, id);
+    return c && ctx.running(c) ? [c] : [];
+  });
+  for (const c of [...picks.filter((p) => p.quick === null), ...picks.filter((p) => p.quick !== null)]) {
+    if ([...s.chosen.values()].some((o) => o.meal.id === c.meal.id)) continue;
+    let best: { day: Day; total: number } | null = null;
+    for (const day of s.order) {
+      if (s.open.has(day) || s.chosen.has(day)) continue;
+      if (input.busy.includes(day) && c.quick === null) continue;
+      const t = total(pointsFor(ctx, c, day, s.chosen, false));
+      if (!best || t > best.total) best = { day, total: t };
+    }
+    if (best) s.chosen.set(best.day, c);
+  }
+}
+
 function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): void {
   const { input } = ctx;
   if (input.newCount <= 0 || input.fresh.length === 0) return;
@@ -507,7 +538,7 @@ function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): voi
     let best: { day: Day; total: number } | null = null;
     for (const day of s.order) {
       const cur = s.chosen.get(day);
-      if (!cur || cur.isNew || kept.has(day)) continue;
+      if (!cur || cur.isNew || kept.has(day) || isPick(input, cur.meal.id)) continue;
       if (input.busy.includes(day) && f.quick === null) continue;
       if (rejectedOn(input, day).has(f.meal.id)) continue;
       const others = without(s.chosen, day);
@@ -531,7 +562,7 @@ function budgetIn(ctx: Ctx, s: State, frozen: ReadonlySet<Day>): Day[] {
     let priciest: { day: Day; adds: number } | null = null;
     for (const day of s.order) {
       const c = s.chosen.get(day);
-      if (!c || frozen.has(day)) continue;
+      if (!c || frozen.has(day) || isPick(input, c.meal.id)) continue;
       const { adds } = addsOf(ctx, c, without(s.chosen, day));
       if (adds !== null && (!priciest || adds > priciest.adds)) priciest = { day, adds };
     }
@@ -590,7 +621,9 @@ export function planWeekTraded(input: PlanInput, keep: Night[] = []): { nights: 
     kept.add(k.day);
   }
 
-  // 3–4. Fill the rest: busy nights first, then the others, each in week order.
+  // 3–4. The kids' picks, then the rest: busy nights first, then the others, each in week order.
+  const unkept = s.order.some((d) => !s.open.has(d) && !s.chosen.has(d));
+  placePicks(ctx, s);
   const todo = s.order.filter((d) => !s.open.has(d) && !s.chosen.has(d));
   const busyFirst = [...todo.filter((d) => input.busy.includes(d)), ...todo.filter((d) => !input.busy.includes(d))];
   const pool = sourceFor(ctx, false);
@@ -602,7 +635,7 @@ export function planWeekTraded(input: PlanInput, keep: Night[] = []): { nights: 
   }
 
   // 5. New recipes, unless every night was kept.
-  if (busyFirst.length > 0) placeNewIn(ctx, s, kept);
+  if (unkept) placeNewIn(ctx, s, kept);
 
   // 6. Money.
   const before = [...s.chosen.values()].filter((c) => c.isNew).map((c) => c.meal.id);
