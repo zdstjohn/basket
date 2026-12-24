@@ -1,4 +1,4 @@
-// What "Use this week" did, handed to This week for one minute (sessionStorage), so it can say it and offer Undo.
+// What "Use this week" did, handed to the week for one minute (sessionStorage), so it can say it and offer Undo.
 // Every storage call is wrapped: private mode or a full disk never breaks either screen.
 import { z } from 'zod';
 import type { AddResult } from '@/lib/db/queries/plan';
@@ -10,6 +10,8 @@ export const ADDED_KEY = 'basket:plan-added';
 export const ADDED_MS = 60_000;
 
 export interface AddedNote {
+  /** The week the dinners went on (its first date): only that week says it. */
+  weekStart: string;
   added: AddResult['added'];
   skipped: Day[];
   /** Nights that already held this same dinner: said, never undone. */
@@ -21,6 +23,7 @@ export interface AddedNote {
 
 const DaySchema = z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
 const NoteSchema = z.object({
+  weekStart: z.string().min(1),
   added: z.array(z.object({ id: z.string().min(1), day: DaySchema, mealId: z.string().min(1) })).max(7),
   skipped: z.array(DaySchema).max(7),
   alreadyPlanned: z.array(DaySchema).max(7),
@@ -37,9 +40,9 @@ function pick(storage: Storage | null | undefined): Storage | null {
   }
 }
 
-export function markAdded(n: Omit<AddedNote, 'at'>, storage?: Storage | null, now: number = Date.now()): void {
+export function markAdded(n: AddedSoFar, weekStart: string, storage?: Storage | null, now: number = Date.now()): void {
   const note: AddedNote = {
-    added: n.added, skipped: n.skipped, alreadyPlanned: n.alreadyPlanned, dropped: n.dropped, at: now,
+    weekStart, added: n.added, skipped: n.skipped, alreadyPlanned: n.alreadyPlanned, dropped: n.dropped, at: now,
   };
   try {
     pick(storage)?.setItem(ADDED_KEY, JSON.stringify(note));
@@ -85,7 +88,7 @@ export function readAdded(storage?: Storage | null, now: number = Date.now()): A
 // ---------------------------------------------------------------------------------------------------------------
 // A save that failed part way (I1): the nights that went in stay in; a retry adds the rest, and one note says both.
 
-export type AddedSoFar = Omit<AddedNote, 'at'>;
+export type AddedSoFar = Omit<AddedNote, 'at' | 'weekStart'>;
 
 const onWeek = (a: AddedSoFar): Set<Day> => new Set([...a.added.map((x) => x.day), ...a.skipped, ...a.alreadyPlanned]);
 

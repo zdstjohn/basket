@@ -229,7 +229,7 @@ test.describe("mouse and keyboard", () => {
       }
       await page.keyboard.press("Tab");
     }
-    expect(order.slice(0, 4)).toEqual(["nav:This week", "nav:Favorites", "nav:List", "nav:Household"]);
+    expect(order.slice(0, 4)).toEqual(["nav:Week", "nav:Favorites", "nav:List", "nav:Household"]);
   });
 });
 

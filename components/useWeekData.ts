@@ -10,13 +10,16 @@ import type { Household, MealRow, Week, WeekMeal } from "@/lib/db/rows";
 import type { Basic } from "@/lib/domain/basics";
 import { cleanDays } from "@/lib/domain/busy";
 import type { Person } from "@/lib/domain/types";
-import { weekStartFor, type Day } from "@/lib/domain/weeks";
+import type { Day } from "@/lib/domain/weeks";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { fillPrep } from "@/lib/list/prep-client";
 import { singleFlight } from "@/lib/list/single-flight";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { subscribeHousehold } from "@/lib/realtime";
 import { previousWeekStart } from "@/lib/week/format";
+import { weekStartOf } from "@/lib/week/pick";
+import { useWeekPick } from "./useWeekPick";
+import { useHeldWeeks } from "./week/WeekScope";
 
 export interface WeekData {
   week: Week;
@@ -24,7 +27,7 @@ export interface WeekData {
   meals: Map<string, MealRow>;
   photos: Record<string, string | null>;
   people: Person[];
-  /** Dinners planned last week (the Repeat button needs at least one). */
+  /** Dinners planned the week before the one shown (the Repeat button needs at least one). */
   lastWeek: { id: string; count: number } | null;
   /** Busy nights: `every` is the household's list (read fresh), `thisWeek` is this week's own. */
   busy: { every: Day[]; thisWeek: Day[] };
@@ -34,10 +37,17 @@ export interface WeekData {
   daysOff: Day[];
 }
 
-/** The current week for a household, kept fresh by realtime changes from either phone. */
+/**
+ * The week the address picks (this week, or next week), kept fresh by realtime changes from either phone.
+ * A screen that can switch weeks in place is keyed by the pick, so one week's data never shows under the other.
+ */
 export function useWeekData(household: Household) {
+  const pick = useWeekPick();
   const sb = useMemo(() => createBrowserClient(), []);
-  const [data, setData] = useState<WeekData | null>(null);
+  const held = useHeldWeeks();
+  const [data, setData] = useState<WeekData | null>(
+    () => (held?.get(weekStartOf(pick, household)) as WeekData | undefined) ?? null,
+  );
   const [error, setError] = useState(false);
   const [live, setLive] = useState(false);
   // Goes up each time the subscription fires, so things that load beside the week (the dinner card) can follow it.
@@ -51,7 +61,7 @@ export function useWeekData(household: Household) {
     const run = ++latest.current;
     let shown: MealRow[] | null = null;
     try {
-      const weekStart = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
+      const weekStart = weekStartOf(pick, { week_start: household.week_start, time_zone: household.time_zone });
       // Everything is read at once (Dec 18 speed pass: this was five trips one after another). The week comes with
       // its dinners and their meals in one read; only a brand-new week needs a second trip, to create it.
       const basicsRead = listBasics(sb, household.id).catch((): Basic[] => []); // caught on its own: never blanks the week
@@ -66,7 +76,7 @@ export function useWeekData(household: Household) {
       const { week, weekMeals, meals } = plan ?? { week: await getOrCreateWeek(sb, household.id, weekStart), weekMeals: [], meals: [] };
       const [basics, photos] = await Promise.all([basicsRead, mealPhotoSrcs(sb, meals)]);
       if (run !== latest.current) return;
-      setData({
+      const read: WeekData = {
         week,
         weekMeals,
         meals: new Map(meals.map((m) => [m.id, m])),
@@ -76,7 +86,9 @@ export function useWeekData(household: Household) {
         busy: { every: cleanDays(hh.data?.busy_days), thisWeek: cleanDays(week.busy_days) },
         basics,
         daysOff: cleanDays(week.days_off),
-      });
+      };
+      held?.set(weekStart, read);
+      setData(read);
       setError(false);
       setTimeout(() => ensurePreviews(meals), 0); // outside this try: it never throws and is never awaited
       shown = meals;
@@ -86,7 +98,7 @@ export function useWeekData(household: Household) {
     // Outside the try and not awaited, so a failed backfill can never blank the week. Realtime brings in what it writes.
     if (shown) void fillFacts(mealsNeedingFacts(shown));
     if (shown) void fillPrep(sb, shown);
-  }, [sb, household.id, household.week_start, household.time_zone]);
+  }, [sb, household.id, household.week_start, household.time_zone, pick, held]);
   // One load at a time: a call while one is out joins it, and it repeats once at the end.
   const [flight] = useState(() => singleFlight());
   const load = useCallback(() => flight.run(loadOnce), [flight, loadOnce]);

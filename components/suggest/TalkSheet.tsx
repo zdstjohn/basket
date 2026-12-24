@@ -2,6 +2,8 @@
 
 import { Mic, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSayWeek } from "@/components/week/WeekScope";
+import { useWeekPick } from "@/components/useWeekPick";
 import { Sheet } from "@/components/Sheet";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { flagsOf } from "@/components/flags/FlagLines";
@@ -71,6 +73,8 @@ export function TalkSheet({
   onNewIdea?: (title: string) => void;
   onClose: () => void;
 }) {
+  const pick = useWeekPick();
+  const sayWeek = useSayWeek();
   const sb = useMemo(() => createBrowserClient(), []);
   const [text, setText] = useState("");
   const [asks, setAsks] = useState<string[]>([]);
@@ -138,7 +142,7 @@ export function TalkSheet({
     setStatus("asking");
     const mine = ++run.current;
     try {
-      const got = await suggestMeals(next);
+      const got = await suggestMeals(next, pick);
       const ids = got.ideas.flatMap((i) => (i.kind === "favorite" ? [i.mealId] : []));
       const rows = ids.length ? await getMeals(sb, ids) : [];
       const pics = rows.length ? await mealPhotoSrcs(sb, rows).catch(() => ({})) : {};
@@ -217,7 +221,7 @@ export function TalkSheet({
           {status === "done" && ideas.length === 0 && <p className="text-small text-ink">{TALK_COPY.empty}</p>}
           {status === "done" && ideas.length > 0 && (
             <>
-              {night === null && <p className="text-small text-ink-soft">{TALK_COPY.noNight}</p>}
+              {night === null && <p className="text-small text-ink-soft">{sayWeek(TALK_COPY.noNight)}</p>}
               <ul className="flex flex-col gap-3">
                 {ideas.map((idea) => (
                   <IdeaCard

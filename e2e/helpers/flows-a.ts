@@ -39,7 +39,7 @@ export async function readWeekBudget(page: Page): Promise<{ totalCents: number; 
 
 /** Opens the week from the tab bar and reads its budget. */
 export async function weekBudget(page: Page): Promise<{ totalCents: number; text: string }> {
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "This week" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Week", exact: true }).click();
   await expect(page).toHaveURL(/\/week$/);
   return readWeekBudget(page);
 }

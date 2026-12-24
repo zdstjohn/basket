@@ -22,6 +22,9 @@ import { formatMinutes } from "@/lib/week/format";
 import { noNewLine } from "@/lib/plan/session";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
+import { useWeekHref } from "@/components/useWeekPick";
+import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { judgedFrom } from "@/lib/plan/inputs";
 import { PlanNight, type PlanNightProps } from "./PlanNight";
 import { usePlanDraft, type Asked, type PlanMeal } from "./usePlanDraft";
 import { WhySheet } from "./WhySheet";
@@ -37,7 +40,7 @@ function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsC
     day,
     people: plan.people,
     verdict: latestAnswer(plan.verdicts, night.mealId),
-    lastHad: lastHad(plan.dinners, night.mealId, plan.today),
+    lastHad: lastHad(plan.dinners, night.mealId, plan.weekStart ? judgedFrom(plan.weekStart, plan.today) : plan.today),
     minutes: pm.facts.totalMinutes,
     loved: night.isNew ? popularity(pm.facts) : null,
     drafted: drafts.length,
@@ -130,6 +133,9 @@ export function PlanScreen({
   onChangeAnswers: (() => void) | null;
 }) {
   const plan = usePlanDraft(household, asked);
+  const weekHref = useWeekHref();
+  const nextWeek = useNextWeek();
+  const sayWeek = useSayWeek();
   const { cartChains } = useStoreSetup();
   const { state, session, cost } = plan;
   const drafted = session ? session.nights.filter((n) => n.kind === "draft").length : 0;
@@ -150,8 +156,8 @@ export function PlanScreen({
   return (
     <div className="flex flex-1 flex-col">
       <ScreenHeader
-        title={PLAN_COPY.draftTitle}
-        back={{ href: "/week", label: "Close", icon: "close" }}
+        title={nextWeek ? "Next week" : PLAN_COPY.draftTitle}
+        back={{ href: weekHref("/week"), label: "Close", icon: "close" }}
         below={
           state === "ready" || state === "loading" ? (
             <div className="flex items-start justify-between gap-3">
@@ -173,7 +179,7 @@ export function PlanScreen({
       />
 
       <div className={`bk-gutter flex flex-col gap-4 pt-2 ${showBar ? "pb-8" : screenEnd}`}>
-        {state === "error" && <ErrorBanner message={PLAN_COPY.loadFailed} actionLabel="Try again" onAction={plan.retry} />}
+        {state === "error" && <ErrorBanner message={sayWeek(PLAN_COPY.loadFailed)} actionLabel="Try again" onAction={plan.retry} />}
         {state === "offline" && <ErrorBanner message={PLAN_COPY.offlineOpen} actionLabel="Try again" onAction={plan.retry} />}
 
         {state === "loading" && (
@@ -268,7 +274,7 @@ export function PlanScreen({
                 aria-describedby="plan-use-note"
                 onClick={() => void plan.use()}
               >
-                Use this week
+                {nextWeek ? "Use this plan" : "Use this week"}
               </Button>
               <p id="plan-use-note" className={useNote ? "text-center text-small text-ink-soft wide:col-start-2" : "sr-only"}>
                 {useNote ?? toAddLine(drafted)}

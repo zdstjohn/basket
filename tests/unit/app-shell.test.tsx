@@ -10,7 +10,7 @@ import { noonLosAngeles } from "../../e2e/helpers/clock";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let pathname = "/week";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => pathname }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => (
     <a href={href} {...rest}>
@@ -64,10 +64,10 @@ describe("ScreenHeader", () => {
 });
 
 describe("BottomNav", () => {
-  it("lists This week, Favorites, List, Household in that order with Lucide icons", () => {
+  it("lists Week, Favorites, List, Household in that order with Lucide icons", () => {
     render(<BottomNav />);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Main'] a")];
-    expect(links.map((a) => a.textContent)).toEqual(["This week", "Favorites", "List", "Household"]);
+    expect(links.map((a) => a.textContent)).toEqual(["Week", "Favorites", "List", "Household"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/week", "/favorites", "/list", "/household"]);
     for (const a of links) {
       const svg = a.querySelector("svg")!;

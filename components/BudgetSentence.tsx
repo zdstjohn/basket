@@ -4,6 +4,7 @@ import { useState } from "react";
 import { budgetSentence } from "@/lib/domain/budget";
 import { rollDirection } from "@/lib/motion/roll";
 import { RollingNumber } from "./RollingNumber";
+import { useNextWeek } from "./week/WeekScope";
 
 type Props = {
   totalCents: number;
@@ -15,7 +16,7 @@ type Props = {
   totalTestId?: string;
   /** A line under the lead, before the usual note (the Safeway note: those rows count at Basket's estimate). */
   extraNote?: string | null;
-  /** Words in place of " so far", as Plan my week's " with these two". */
+  /** Words in place of " so far" (or " for next week"), as Plan my week's " with these two". */
   tail?: string;
 };
 
@@ -23,7 +24,8 @@ type Props = {
  * How the week sits against the budget, in words: "$168 of $200 so far. $32 left, plus $25 wiggle room." While some things
  * have no price yet the total is only a floor, so it says how many instead of how much is left.
  */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail = " so far" }: Props) {
+export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail }: Props) {
+  const next = useNextWeek();
   const [last, setLast] = useState({
     cents: totalCents,
     dir: "up" as "up" | "down",
@@ -49,7 +51,7 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
           <RollingNumber value={p.total} direction={last.dir} testId={totalTestId} />
           {p.of.replace(/\.$/, "")}
         </strong>
-        {tail}
+        {tail ?? (next ? " for next week" : " so far")}
         {missing > 0 ? `, with ${items}.` : "."}
         {p.note && !(under && missing > 0) && (
           <span key={p.note} className="bk-fade-in" style={{ animationDelay: "120ms" }}>

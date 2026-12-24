@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Button, IconButton } from "@/components/ui/Button";
 import { RadioRows } from "@/components/ui/RadioRows";
 import { ErrorBanner } from "@/components/ui/states";
@@ -30,6 +31,7 @@ export function MoveNight({
   onMove: (day: Day) => void;
   onBack: () => void;
 }) {
+  const sayWeek = useSayWeek();
   const [picked, setPicked] = useState<Day | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -50,7 +52,7 @@ export function MoveNight({
         </div>
       </div>
       <div className="flex flex-col gap-3 px-4">
-        {free.length === 0 && <p className="text-body text-ink">No open nights left this week. Take a dinner off first to make room.</p>}
+        {free.length === 0 && <p className="text-body text-ink">{sayWeek("No open nights left this week.")} Take a dinner off first to make room.</p>}
         {choices.length > 0 && (
           <RadioRows<Day | "">
             label="Move to"

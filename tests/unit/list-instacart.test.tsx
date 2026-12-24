@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/list", useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/list", useRouter: () => ({ replace }) }));
 vi.mock("@/components/useOfflineShell", () => ({ useOfflineShell: () => false }));
 
 vi.mock("@/lib/useWeekList", () => {

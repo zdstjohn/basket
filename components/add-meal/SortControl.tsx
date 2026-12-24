@@ -1,5 +1,6 @@
 "use client";
 
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Segmented } from "@/components/ui/Segmented";
 
 export type SortMode = "loved" | "fits";
@@ -31,5 +32,6 @@ export function saveSort(mode: SortMode): void {
 
 /** Two choices in a radio group (arrow keys move between them, and only the chosen one is a tab stop). */
 export function SortControl({ value, onChange }: { value: SortMode; onChange: (m: SortMode) => void }) {
-  return <Segmented label="Order results by" options={SORTS} value={value} onChange={onChange} />;
+  const sayWeek = useSayWeek();
+  return <Segmented label="Order results by" options={SORTS.map((s) => ({ ...s, label: sayWeek(s.label) }))} value={value} onChange={onChange} />;
 }

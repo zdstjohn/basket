@@ -1,16 +1,20 @@
+"use client";
+
 import Link from "next/link";
 import type { ReactElement } from "react";
+import { useWeekHref } from "@/components/useWeekPick";
 import { usingLine, USE_UP_COPY } from "@/lib/use-up/words";
 
 /** Under the busy line on This week: what is being used up, and the way to Use it up. Reads the list the week already loads. */
 export function UseUpLine({ foods }: { foods: string[] | null }): ReactElement | null {
+  const weekHref = useWeekHref();
   if (foods === null) return null;
   const any = foods.length > 0;
   return (
     <div data-testid="use-up-line" className="mt-2 flex min-h-11 items-center gap-2">
       <p className="min-w-0 flex-1 text-small text-ink-soft">{any ? usingLine(foods) : USE_UP_COPY.entryAsk}</p>
       <Link
-        href="/week/use-up"
+        href={weekHref("/week/use-up")}
         aria-label={any ? "Change what you’re using up" : undefined}
         className="inline-flex min-h-11 shrink-0 items-center px-2 text-small font-semibold text-ink no-underline bk-press"
       >

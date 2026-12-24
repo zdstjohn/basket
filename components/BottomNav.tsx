@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 
 /** The four tabs, shared by the bottom bar (phones, iPad portrait) and the top menu (iPad landscape, laptops). */
 export const NAV_ITEMS = [
-  { href: "/week", label: "This week", icon: Calendar },
+  { href: "/week", label: "Week", icon: Calendar },
   { href: "/favorites", label: "Favorites", icon: Bookmark },
   { href: "/list", label: "List", icon: ListChecks },
   { href: "/household", label: "Household", icon: Users },
