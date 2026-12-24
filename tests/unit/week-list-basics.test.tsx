@@ -15,6 +15,7 @@ const q = vi.hoisted(() => ({
   readSlots: vi.fn(),
   readWeekStart: vi.fn(),
   listWeekMeals: vi.fn(),
+  listSides: vi.fn(),
   getMeals: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock("@/lib/db/queries/weeks", () => ({
 vi.mock("@/lib/db/queries/meals", async (orig) => ({ ...(await orig<object>()), getMeals: q.getMeals }));
 vi.mock("@/lib/db/queries/household", () => ({ listPeople: async () => familyOfFive, getPreferOrganic: async () => null }));
 vi.mock("@/lib/db/queries/kroger", () => ({ clearChoice: vi.fn(), listChoices: async () => [], listMatches: async () => [], setChoice: vi.fn() }));
+vi.mock("@/lib/db/queries/sides", () => ({ listSides: q.listSides }));
 vi.mock("@/lib/db/queries/use-up", () => ({ listUseUp: async () => [] }));
 vi.mock("@/lib/db/queries/list", () => ({
   listAlwaysHave: async () => [],
@@ -81,6 +83,7 @@ beforeEach(() => {
   q.readSlots.mockResolvedValue(["dinner"]);
   q.readWeekStart.mockResolvedValue("2026-11-30");
   q.listWeekMeals.mockResolvedValue([] as WeekMeal[]);
+  q.listSides.mockResolvedValue([]);
   q.getMeals.mockResolvedValue([tacosRow]);
 });
 afterEach(() => {

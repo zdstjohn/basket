@@ -23,6 +23,7 @@ import { AllergySwapError, getMeals, listMealsBySource, saveMeal, setMealPhoto }
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import { cookedNights } from "@/lib/domain/leftovers";
 import { weekEntries } from "@/lib/list/entries";
+import { addSides, NightGoneError } from "@/lib/db/queries/sides";
 import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "@/lib/db/queries/weeks";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { ingredientNames } from "@/lib/domain/flags";
@@ -39,12 +40,14 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { Mic } from "lucide-react";
+import { Camera, ChevronRight, ClipboardPaste, Mic, PencilLine, Search, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner } from "@/components/ui/states";
-import { barBottom, textAction } from "@/lib/ui";
+import { barBottom } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 import { weekStartOf } from "@/lib/week/pick";
 
@@ -56,6 +59,7 @@ export function AddMealScreen({
   slot,
   initialQuery,
   searchNow = false,
+  sideOf = null,
 }: {
   household: Household;
   day: Day;
@@ -64,6 +68,8 @@ export function AddMealScreen({
   initialQuery?: string;
   /** Talk to Basket's new idea (run=1): search the link's words straight away, as the spec asks. */
   searchNow?: boolean;
+  /** The night (its week_meals row) this is a side for. What is picked goes beside that dinner and never replaces it. */
+  sideOf?: string | null;
 }) {
   const router = useRouter();
   const weekPick = useWeekPick();
@@ -139,14 +145,16 @@ export function AddMealScreen({
   const quickOnly = busyNight && quickSwitch;
   const showAll = useCallback(() => setQuickSwitch(false), []);
 
-  const key = weekStart ? `add-meal:${weekStart}:${day}:${slot}` : null;
+  // A side keeps its own draft, so a dinner half-added to the same night is still there.
+  const keyEnd = sideOf ? `${slot}:side` : slot;
+  const key = weekStart ? `add-meal:${weekStart}:${day}:${keyEnd}` : null;
   // "Sunday", or "next Sunday" while next week is being filled.
   const label = nextWeek ? `next ${dayName(day)}` : dayName(day);
 
   useEffect(() => {
     // The week comes from the phone's clock, so it is worked out after the page loads.
     const start = weekStartOf(weekPick, { week_start: household.week_start, time_zone: household.time_zone });
-    const storedKey = `add-meal:${start}:${day}:${slot}`;
+    const storedKey = `add-meal:${start}:${day}:${keyEnd}`;
     const stored = loadDraft<unknown>(storedKey);
     const saved = parseSavedAddMeal(stored);
     if (stored !== null && !saved) clearDraft(storedKey);
@@ -165,12 +173,12 @@ export function AddMealScreen({
     setWeekStart(start);
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [household.week_start, household.time_zone, weekPick, day, slot, openDraft, seed]);
+  }, [household.week_start, household.time_zone, weekPick, day, keyEnd, openDraft, seed]);
 
   // The link's search has seeded the box: drop it from the address, so a reload restores the person's own words.
   useEffect(() => {
-    if (seed) router.replace(weekHref(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`));
-  }, [seed, router, weekHref, day, slot]);
+    if (seed) router.replace(weekHref(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}${sideOf ? `&side=${encodeURIComponent(sideOf)}` : ""}`));
+  }, [seed, router, weekHref, day, slot, sideOf]);
 
   useEffect(() => {
     if (!weekStart) return;
@@ -380,6 +388,12 @@ export function AddMealScreen({
   }
 
   async function putOnDay(mealId: string) {
+    if (sideOf) {
+      await addSides(sb, household.id, sideOf, [mealId]);
+      if (key) clearDraft(key);
+      router.push(weekHref("/week"));
+      return;
+    }
     const week = await getOrCreateWeek(sb, household.id, weekStart as string);
     await setWeekMeal(sb, week.id, day, slot, mealId);
     if (key) clearDraft(key);
@@ -393,7 +407,7 @@ export function AddMealScreen({
     setError(null);
     try {
       if (!savedMealId.current) {
-        const meal = await saveMeal(sb, household.id, { ...draft, isFavorite: saveFavorite });
+        const meal = await saveMeal(sb, household.id, { ...draft, isFavorite: saveFavorite, ...(sideOf ? { isSide: true } : {}) });
         savedMealId.current = meal.id;
         if (mine) {
           try {
@@ -406,7 +420,7 @@ export function AddMealScreen({
       }
       await putOnDay(savedMealId.current);
     } catch (e) {
-      setError(e instanceof AllergySwapError ? e.message : "We couldn’t add that. Try again.");
+      setError(e instanceof AllergySwapError || e instanceof NightGoneError ? e.message : "We couldn’t add that. Try again.");
       setAdding(false);
     }
   }
@@ -450,7 +464,25 @@ export function AddMealScreen({
   return (
     <section className="flex flex-1 flex-col">
       <ScreenHeader
-        title={showPage ? (nextWeek ? `Next ${dayName(day)}’s dinner` : `${label} dinner`) : tab === "search" ? `What sounds good ${label}?` : typing ? "Type a dinner" : "Paste a recipe"}
+        title={
+          showPage
+            ? sideOf
+              ? nextWeek
+                ? `Next ${dayName(day)}’s side`
+                : `${label} side`
+              : nextWeek
+                ? `Next ${dayName(day)}’s dinner`
+                : `${label} dinner`
+            : tab === "search"
+              ? sideOf
+                ? "What goes with it?"
+                : `What sounds good ${label}?`
+              : typing
+                ? sideOf
+                  ? "Type a side"
+                  : "Type a dinner"
+                : "Paste a recipe"
+        }
         size={showPage ? "title" : "display"}
         stacked={!showPage}
         back={{ href: weekHref("/week"), label: "Close" }}
@@ -561,22 +593,21 @@ export function AddMealScreen({
 
       <div className="mt-auto" />
       {!showPage && (
-        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 flex justify-around gap-4`}>
-          {tab !== "search" && (
-            <button type="button" className={textAction} onClick={() => show("search")}>
-              Search recipes
-            </button>
+        <nav aria-label={sideOf ? "Other ways to add a side" : "Other ways to add a dinner"} className={`${barBottom} mt-6 pt-0! flex flex-col divide-y divide-line`}>
+          {tab !== "search" && <Way icon={Search} name="Search recipes" about="A dish or an ingredient" onClick={() => show("search")} />}
+          {/* A photographed recipe is saved as a dinner, so it isn't offered while a side is being picked. */}
+          {!sideOf && (
+            <Way
+              icon={Camera}
+              name="Photograph a recipe"
+              about="A handwritten card or a cookbook page"
+              href={weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`)}
+            />
           )}
-          {(tab === "search" || typing) && (
-            <button type="button" className={textAction} onClick={() => show("paste")}>
-              Paste a recipe
-            </button>
+          {(tab === "search" || typing) && <Way icon={ClipboardPaste} name="Paste a recipe" about="A link or the words" onClick={() => show("paste")} />}
+          {(!typing || tab === "search") && (
+            <Way icon={PencilLine} name="Type it myself" about="Just the name and what goes in it" onClick={() => show("type")} />
           )}
-          {!typing || tab === "search" ? (
-            <button type="button" className={textAction} onClick={() => show("type")}>
-              Type it myself
-            </button>
-          ) : null}
         </nav>
       )}
       {showPage && (
@@ -589,7 +620,7 @@ export function AddMealScreen({
           {hasAllergy ? (
             <div className="grid gap-2">
               <Button variant="main" onClick={dismiss}>
-                Pick a different dinner
+                {sideOf ? "Pick a different side" : "Pick a different dinner"}
               </Button>
               <Button
                 variant="ghost"
@@ -617,5 +648,32 @@ export function AddMealScreen({
         </div>
       )}
     </section>
+  );
+}
+
+/** One of the other ways to add a dinner. Its name is the action; the line under it says what it takes. */
+function Way({ icon, name, about, ...to }: { icon: LucideIcon; name: string; about: string } & ({ href: string } | { onClick: () => void })) {
+  const id = `way-${name.toLowerCase().replace(/\s+/g, "-")}`;
+  const cls = "flex min-h-11 w-full items-center gap-3 py-1 text-left text-ink no-underline bk-press";
+  const inside = (
+    <>
+      <Icon icon={icon} size={22} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-body font-semibold">{name}</span>
+        <span id={id} className="block text-meta text-ink-soft [@media(max-height:719px)]:hidden">
+          {about}
+        </span>
+      </span>
+      <Icon icon={ChevronRight} size={18} />
+    </>
+  );
+  return "href" in to ? (
+    <Link href={to.href} aria-label={name} aria-describedby={id} className={cls}>
+      {inside}
+    </Link>
+  ) : (
+    <button type="button" onClick={to.onClick} aria-label={name} aria-describedby={id} className={cls}>
+      {inside}
+    </button>
   );
 }

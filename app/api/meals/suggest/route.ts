@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const { system, prompt } = suggestPrompt({
       asks: body.data.asks,
       people,
-      favorites: favorites.map((f) => ({ id: f.id, name: f.name })),
+      favorites: favorites.filter((f) => !f.is_side).map((f) => ({ id: f.id, name: f.name })),
       planned,
       budgetDollars: household.budget_cents / 100,
     });

@@ -13,7 +13,7 @@ describe('readWeekPlan (the week, its dinners and their meals in one read; Dec 1
     expect(ops).toHaveLength(1);
     expect(ops[0].table).toBe('weeks');
     expect(ops[0].filters).toEqual(
-      expect.arrayContaining([['select', '*, week_meals(*, meals(*))'], ['eq', 'household_id', 'h'], ['eq', 'week_start', '2026-12-14'], ['maybeSingle']]),
+      expect.arrayContaining([['select', '*, week_meals(*, meals(*), week_sides(id, meal_id, created_at, meals(*)))'], ['eq', 'household_id', 'h'], ['eq', 'week_start', '2026-12-14'], ['maybeSingle']]),
     );
     expect(r?.week).toEqual(week);
     expect(r?.weekMeals.map((m) => m.id)).toEqual(['a', 'b']);
@@ -24,7 +24,26 @@ describe('readWeekPlan (the week, its dinners and their meals in one read; Dec 1
   it('is null when the week does not exist yet, and an empty week has no dinners', async () => {
     expect(await readWeekPlan(stub(() => ({ data: null })).sb, 'h', '2026-12-14')).toBeNull();
     const r = await readWeekPlan(stub(() => ({ data: { ...week, week_meals: null } })).sb, 'h', '2026-12-14');
-    expect(r).toEqual({ week, weekMeals: [], meals: [] });
+    expect(r).toEqual({ week, weekMeals: [], meals: [], sides: [] });
+  });
+
+  it('reads the sides of each dinner in the order they were added, and their meals with the rest', async () => {
+    const rice = { ...meal, id: 'm2', name: 'Rice' };
+    const salad = { ...meal, id: 'm3', name: 'Salad' };
+    const row = {
+      ...wm('a', meal),
+      week_sides: [
+        { id: 's2', meal_id: 'm3', created_at: '2026-12-14T02:00:00Z', meals: salad },
+        { id: 's1', meal_id: 'm2', created_at: '2026-12-14T01:00:00Z', meals: rice },
+      ],
+    };
+    const r = await readWeekPlan(stub(() => ({ data: { ...week, week_meals: [row] } })).sb, 'h', '2026-12-14');
+    expect(r?.sides).toEqual([
+      { id: 's1', nightId: 'a', mealId: 'm2' },
+      { id: 's2', nightId: 'a', mealId: 'm3' },
+    ]);
+    expect(r?.meals.map((m) => m.name)).toEqual(['Tacos', 'Rice', 'Salad']);
+    expect(r?.weekMeals[0]).not.toHaveProperty('week_sides');
   });
 
   it('skips a dinner whose meal it cannot see, and throws on an error', async () => {

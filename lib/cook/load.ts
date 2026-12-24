@@ -67,6 +67,7 @@ export async function fetchCookSnapshot(sb: Sb, householdId: string, mealId: str
     servingsOverride: override !== null && Number.isFinite(override) ? override : null,
     needsFacts: mealsNeedingFacts([row]).length > 0,
     photo: src ? { src, preview: row.photo_preview ?? null, width: row.photo_width ?? null } : null,
+    card: row.card_paths?.length ? { paths: row.card_paths, from: row.recipe_from ?? null } : null,
   };
 }
 
