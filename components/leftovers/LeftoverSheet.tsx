@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Photo } from "@/components/ui/Photo";
@@ -57,6 +58,7 @@ export function LeftoverSheet({
   onNotice?: (text: string) => void;
   onChanged: () => Promise<void>;
 }) {
+  const sayWeek = useSayWeek();
   const online = !useOffline();
   const [view, setView] = useState<"main" | "pick">("main");
   // Focus goes back to "Move to another night" when the picker is left without moving.
@@ -170,7 +172,7 @@ export function LeftoverSheet({
                 Take off {dayName(day)}
               </Button>
             </div>
-            {!online && <p className="text-small text-ink-soft">{OFFLINE_LINE}</p>}
+            {!online && <p className="text-small text-ink-soft">{sayWeek(OFFLINE_LINE)}</p>}
             {error && <ErrorBanner message={error} />}
           </div>
         </div>

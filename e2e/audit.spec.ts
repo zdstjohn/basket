@@ -30,7 +30,8 @@ test("on a Friday, a favorite goes on Friday, not on the empty Sunday that has p
   await page.getByRole("button", { name: "Add Lentil soup to this week" }).click();
   await expect(page.getByText("Added Lentil soup to Saturday.")).toBeVisible();
   await page.getByRole("button", { name: "Add Lentil soup to this week" }).click();
-  await expect(page.getByText("Every night left this week has a dinner.")).toBeVisible();
+  // This week is full, so it goes on next week's first night instead.
+  await expect(page.getByText("This week is full, so Lentil soup is on next Sunday.")).toBeVisible();
 });
 
 test("an address that doesn't exist leads back to this week", async ({ page }) => {

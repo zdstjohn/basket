@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNextWeek } from "@/components/week/WeekScope";
+import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
 import { RecipePage, draftFlags } from "@/components/add-meal/RecipePage";
 import { PasteTab } from "@/components/add-meal/PasteTab";
 import { SearchTab } from "@/components/add-meal/SearchTab";
@@ -28,7 +30,7 @@ import { ingredientNames } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { madeLines } from "@/lib/domain/verdicts";
 import type { Meal, Person } from "@/lib/domain/types";
-import { todayIn, weekStartFor, type Day } from "@/lib/domain/weeks";
+import { todayIn, type Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { watchPeople } from "@/lib/people-watch";
 import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts";
@@ -45,6 +47,7 @@ import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner } from "@/components/ui/states";
 import { barBottom, textAction } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
+import { weekStartOf } from "@/lib/week/pick";
 
 type Tab = Exclude<AddMealTab, "favorites">;
 
@@ -67,6 +70,9 @@ export function AddMealScreen({
   sideOf?: string | null;
 }) {
   const router = useRouter();
+  const weekPick = useWeekPick();
+  const weekHref = useWeekHref();
+  const nextWeek = useNextWeek();
   const sb = useMemo(() => createBrowserClient(), []);
   // Null until the household has loaded: nothing can be added before the allergy check can run.
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -140,11 +146,12 @@ export function AddMealScreen({
   // A side keeps its own draft, so a dinner half-added to the same night is still there.
   const keyEnd = sideOf ? `${slot}:side` : slot;
   const key = weekStart ? `add-meal:${weekStart}:${day}:${keyEnd}` : null;
-  const label = dayName(day);
+  // "Sunday", or "next Sunday" while next week is being filled.
+  const label = nextWeek ? `next ${dayName(day)}` : dayName(day);
 
   useEffect(() => {
     // The week comes from the phone's clock, so it is worked out after the page loads.
-    const start = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
+    const start = weekStartOf(weekPick, { week_start: household.week_start, time_zone: household.time_zone });
     const storedKey = `add-meal:${start}:${day}:${keyEnd}`;
     const stored = loadDraft<unknown>(storedKey);
     const saved = parseSavedAddMeal(stored);
@@ -164,12 +171,12 @@ export function AddMealScreen({
     setWeekStart(start);
     setRestored(true);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [household.week_start, household.time_zone, day, keyEnd, openDraft, seed]);
+  }, [household.week_start, household.time_zone, weekPick, day, keyEnd, openDraft, seed]);
 
   // The link's search has seeded the box: drop it from the address, so a reload restores the person's own words.
   useEffect(() => {
-    if (seed) router.replace(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}${sideOf ? `&side=${encodeURIComponent(sideOf)}` : ""}`);
-  }, [seed, router, day, slot, sideOf]);
+    if (seed) router.replace(weekHref(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}${sideOf ? `&side=${encodeURIComponent(sideOf)}` : ""}`));
+  }, [seed, router, weekHref, day, slot, sideOf]);
 
   useEffect(() => {
     if (!weekStart) return;
@@ -382,14 +389,14 @@ export function AddMealScreen({
     if (sideOf) {
       await addSides(sb, household.id, sideOf, [mealId]);
       if (key) clearDraft(key);
-      router.push("/week");
+      router.push(weekHref("/week"));
       return;
     }
     const week = await getOrCreateWeek(sb, household.id, weekStart as string);
     await setWeekMeal(sb, week.id, day, slot, mealId);
     if (key) clearDraft(key);
     markSettle(day);
-    router.push("/week");
+    router.push(weekHref("/week"));
   }
 
   async function addDraft() {
@@ -458,8 +465,12 @@ export function AddMealScreen({
         title={
           showPage
             ? sideOf
-              ? `${label} side`
-              : `${label} dinner`
+              ? nextWeek
+                ? `Next ${dayName(day)}’s side`
+                : `${label} side`
+              : nextWeek
+                ? `Next ${dayName(day)}’s dinner`
+                : `${label} dinner`
             : tab === "search"
               ? sideOf
                 ? "What goes with it?"
@@ -472,7 +483,7 @@ export function AddMealScreen({
         }
         size={showPage ? "title" : "display"}
         stacked={!showPage}
-        back={{ href: "/week", label: "Close" }}
+        back={{ href: weekHref("/week"), label: "Close" }}
         // Not until the family has loaded: Talk's cards need the allergy check (review I1).
         action={<IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
       />

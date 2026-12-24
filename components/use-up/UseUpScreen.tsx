@@ -13,11 +13,15 @@ import { MAX_USE_UP, searchHref } from "@/lib/use-up/match";
 import { noneLine, noOpenLine, searchNote, USE_UP_COPY } from "@/lib/use-up/words";
 import { ghostButton, screenEndOutside } from "@/lib/ui";
 import { UseUpDinners } from "./UseUpDinners";
+import { useWeekHref } from "@/components/useWeekPick";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { useUseUp } from "./useUseUp";
 
 /** Use it up: say what won't last this week, and see the saved dinners that use it. */
 export function UseUpScreen({ household }: { household: Household }): ReactElement {
   const u = useUseUp(household);
+  const weekHref = useWeekHref();
+  const sayWeek = useSayWeek();
   const [typed, setTyped] = useState("");
   const [say, setSay] = useState<string | null>(null);
 
@@ -34,11 +38,11 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
 
   return (
     <section data-live={u.live ? "on" : undefined} className={`flex flex-1 flex-col ${screenEndOutside}`}>
-      <ScreenHeader title={USE_UP_COPY.title} back={{ href: "/week", label: "Back" }} />
+      <ScreenHeader title={USE_UP_COPY.title} back={{ href: weekHref("/week"), label: "Back" }} />
 
       <div className="bk-gutter flex flex-col gap-4 pt-2">
         {u.state === "failed" && (
-          <ErrorBanner message={USE_UP_COPY.loadFailed} actionLabel="Try again" onAction={u.retry} />
+          <ErrorBanner message={sayWeek(USE_UP_COPY.loadFailed)} actionLabel="Try again" onAction={u.retry} />
         )}
 
         {u.state === "loading" && (
@@ -128,7 +132,7 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
               <p className="text-body text-ink">{USE_UP_COPY.empty}</p>
             ) : (
               <>
-                <p className="text-small text-ink-soft">{USE_UP_COPY.haveNote}</p>
+                <p className="text-small text-ink-soft">{sayWeek(USE_UP_COPY.haveNote)}</p>
                 {!cached && (
                   <div className="flex flex-col gap-3">
                     <h2 className="font-display text-title text-ink">{USE_UP_COPY.dinners}</h2>
@@ -145,10 +149,10 @@ export function UseUpScreen({ household }: { household: Household }): ReactEleme
                     />
                     {u.dinners.length === 0 && <p className="text-body text-ink">{noneLine(u.foods)}</p>}
                     {u.nextNight === null ? (
-                      <p className="text-small text-ink-soft">{noOpenLine(u.everyNightPlanned)}</p>
+                      <p className="text-small text-ink-soft">{sayWeek(noOpenLine(u.everyNightPlanned))}</p>
                     ) : (
                       <div className="flex flex-col gap-2">
-                        <ButtonLink variant="ghost" href={searchHref({ day: u.nextNight, slot: u.slot, foods: u.foods })}>
+                        <ButtonLink variant="ghost" href={weekHref(searchHref({ day: u.nextNight, slot: u.slot, foods: u.foods }))}>
                           <Icon icon={Search} size={18} />
                           {USE_UP_COPY.search}
                         </ButtonLink>

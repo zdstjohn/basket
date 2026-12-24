@@ -6,9 +6,9 @@ import { isResponse, readJson, requireHousehold, takeGate } from '@/lib/api/hous
 import { listPeople } from '@/lib/db/queries/household';
 import { getMeals, listFavorites } from '@/lib/db/queries/meals';
 import { findWeek, listWeekMeals } from '@/lib/db/queries/weeks';
-import { weekStartFor, type Day } from '@/lib/domain/weeks';
 import { cleanIdeas } from '@/lib/suggest/ideas';
 import { suggestPrompt } from '@/lib/suggest/prompt';
+import { parsePick, weekStartOf } from '@/lib/week/pick';
 
 // The model call may take its full 30 s; the rest is for the reads before it and for recording what it cost after.
 export const maxDuration = 60;
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
   const usage: UsageReport[] = [];
   try {
-    const weekStart = weekStartFor(new Date(), household.week_start as Day, household.time_zone);
+    const weekStart = weekStartOf(parsePick(body.data.week), household);
     const [people, favorites, week] = await Promise.all([
       listPeople(sb, household.id),
       listFavorites(sb, household.id),

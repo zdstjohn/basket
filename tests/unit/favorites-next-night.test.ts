@@ -25,12 +25,20 @@ describe('addToNextOpenNight (Favorites "+"; audit Dec 21)', () => {
   it('never picks a night that has passed: on Friday, tonight, not the empty Sunday', async () => {
     listWeekMeals.mockResolvedValue([]);
     addWeekMeals.mockResolvedValue(added('fri'));
-    expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toBe('fri');
+    expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toEqual({ day: 'fri', next: false });
     expect(addWeekMeals.mock.calls[0][1]).toEqual({ householdId: 'h', weekId: 'w', slot: 'dinner', rows: [{ day: 'fri', mealId: 'm' }] });
   });
 
-  it('is null when every night left has a dinner, even with empty nights earlier in the week', async () => {
-    listWeekMeals.mockResolvedValue([on('fri'), on('sat')]);
+  it('goes on to next week when every night left has a dinner, even with empty nights earlier in this one', async () => {
+    getOrCreateWeek.mockImplementation(async (_sb, _h, start: string) => ({ id: start, week_start: start }));
+    listWeekMeals.mockImplementation(async (_sb, id: string) => (id === '2026-12-13' ? [on('fri'), on('sat')] : [on('sun')]));
+    addWeekMeals.mockResolvedValue(added('mon'));
+    expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toEqual({ day: 'mon', next: true });
+    expect(addWeekMeals.mock.calls[0][1]).toEqual({ householdId: 'h', weekId: '2026-12-20', slot: 'dinner', rows: [{ day: 'mon', mealId: 'm' }] });
+  });
+
+  it('is null when both weeks are full', async () => {
+    listWeekMeals.mockResolvedValue(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map(on));
     expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toBeNull();
     expect(addWeekMeals).not.toHaveBeenCalled();
   });
@@ -38,7 +46,7 @@ describe('addToNextOpenNight (Favorites "+"; audit Dec 21)', () => {
   it('a night another phone just filled is never replaced: it goes on the next one', async () => {
     listWeekMeals.mockResolvedValueOnce([]).mockResolvedValueOnce([on('fri')]);
     addWeekMeals.mockResolvedValueOnce({ added: [], skipped: ['fri'], alreadyPlanned: [] }).mockResolvedValueOnce(added('sat'));
-    expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toBe('sat');
+    expect(await addToNextOpenNight({} as never, household, 'm', FRIDAY)).toEqual({ day: 'sat', next: false });
   });
 
   it('gives up with an error rather than looping', async () => {

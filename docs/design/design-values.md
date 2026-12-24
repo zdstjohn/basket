@@ -91,7 +91,8 @@ Libre Caslon Condensed 500 (`font-display`) for dish names, headings and the big
 
 | Token | Size / line | Use |
 |---|---|---|
-| `text-masthead` | 56 / 58 | "This week" on a laptop |
+| `text-masthead` | 38 / 41 | This week and Next week, side by side on a laptop |
+| `text-week` | 25 / 27 | This week and Next week on a phone, and on the list |
 | `text-numeral` | 84 / 76 | the step number while cooking |
 | `text-tonight` | 47 / 50 | tonight's dinner, under its photo |
 | `text-display` | 44 / 48 | a dinner's own page, a screen's own title |

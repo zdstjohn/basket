@@ -605,7 +605,7 @@ test("long names and big numbers fit at 360 px", async ({ page }) => {
   await sheet.getByLabel("Price").fill("$1234.56");
   await sheet.getByRole("button", { name: "Save price" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "This week" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Week", exact: true }).click();
   await expect(page).toHaveURL(/\/week$/);
   const thu = page.getByTestId("day-row-thu");
   await expect(thu).toContainText("WWWW");

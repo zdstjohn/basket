@@ -63,7 +63,7 @@ async function expectAmount(list: ListReading, food: string, want: number) {
 }
 
 async function backToWeek(page: Page) {
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "This week" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Week", exact: true }).click();
   await expect(page).toHaveURL(/\/week$/);
 }
 
@@ -363,7 +363,7 @@ test("favorites: a leftovers night counts as a planned night", async ({ page }) 
 
   for (const day of ["wed", "thu", "fri", "sat"] as const) await setWeekMeal(sb, week.id, day, "dinner", meal.id);
   await page.getByRole("button", { name: "Add Chicken tacos to this week" }).click();
-  await expect(page.getByText("Every night left this week has a dinner.")).toBeVisible();
+  await expect(page.getByText("This week is full, so Chicken tacos is on next Sunday.")).toBeVisible();
 });
 
 test("offline: the leftovers buttons are off, with a line that says why", async ({ page, context }) => {

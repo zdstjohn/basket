@@ -27,6 +27,9 @@ import { AddedLine } from "@/components/plan/AddedLine";
 import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { SalesLine } from "@/components/sales/SalesLine";
 import { useWeekData } from "@/components/useWeekData";
+import { useShownWeek, useWeekHref } from "@/components/useWeekPick";
+import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { WeekSwitch } from "@/components/week/WeekSwitch";
 import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
@@ -51,11 +54,11 @@ import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { ghostButton, quietLink } from "@/lib/ui";
-import { planOpenLine, tonightLine } from "@/lib/week/cover";
+import { tonightLine } from "@/lib/week/cover";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
-import { formatMinutes, formatWeekRange } from "@/lib/week/format";
+import { dayName, formatMinutes } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote, hasMeatOrFish } from "@/lib/week/note";
 import { slowNote } from "@/lib/recipes/search/quick";
@@ -76,13 +79,14 @@ const clearPhotoNames = () =>
     el.style.viewTransitionName = "";
   });
 
-const COUNT_WORDS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-const countWord = (n: number): string => COUNT_WORDS[n] ?? String(n);
-
 const weekdayOf = (ymd: string): string =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
 
 export function WeekScreen({ household }: { household: Household }) {
+  const { weekStart: shownStart } = useShownWeek(household);
+  const nextWeek = useNextWeek();
+  const sayWeek = useSayWeek();
+  const weekHref = useWeekHref();
   const { sb, data, error, live, changes, reload } = useWeekData(household);
   // The dinner card loads on its own and fails quietly: it is never part of the week's load.
   const { ask, reload: reloadAsk } = useDinnerToAsk(household, sb, changes);
@@ -115,9 +119,11 @@ export function WeekScreen({ household }: { household: Household }) {
   // What "Use this week" just did, for a minute: read on arrival (it is on the phone, not on the server).
   const [added, setAdded] = useState<AddedNote | null>(null);
   useEffect(() => {
+    const note = readAdded();
+    // The other week's note waits there for its minute: it is never said, or undone, on this one.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAdded(readAdded());
-  }, []);
+    if (note && note.weekStart === shownStart) setAdded(note);
+  }, [shownStart]);
 
   // Meals whose photo turned out too small for a hero this session, and the widths already written back.
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
@@ -250,12 +256,16 @@ export function WeekScreen({ household }: { household: Household }) {
       flags,
     };
   };
-  const tonightInfo = tonight ? dayInfo(tonight) : null;
+  // The dinner that leads the page: tonight's, or on next week the first one planned.
+  const lead = tonight ?? (nextWeek && data ? (days.find((d) => forDay(d) !== null) ?? null) : null);
+  const leadInfo = lead ? dayInfo(lead) : null;
+  // Next week with nothing on it yet: the page is about planning it.
+  const allOpen = nextWeek && !!data && lead === null;
   const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
   const openCount = openDays.length;
   // Tonight fills the page only with a photo big enough for it; an unknown width is trusted until the photo loads.
   const cover =
-    !tonightInfo?.photo || demoted.has(tonightInfo.meal.id) || photoVerdict("hero", tonightInfo.meal.photo_width) !== "ok";
+    !leadInfo?.photo || demoted.has(leadInfo.meal.id) || photoVerdict("hero", leadInfo.meal.photo_width) !== "ok";
   const cells = data ? days : [];
   const flipKey = data ? cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",") : "";
   // Moved tiles are picked up and set down (a 4% lift), so a swap reads as two meals trading places.
@@ -415,8 +425,8 @@ export function WeekScreen({ household }: { household: Household }) {
 
   /** A photo for tonight's dinner, from the page itself (its own page has Change photo too). */
   async function addTonightPhoto(file: File | undefined) {
-    if (!file || !tonightInfo) return;
-    const id = tonightInfo.meal.id;
+    if (!file || !leadInfo) return;
+    const id = leadInfo.meal.id;
     setSavingPhoto(true);
     setNotice(null);
     try {
@@ -431,7 +441,8 @@ export function WeekScreen({ household }: { household: Household }) {
     }
   }
 
-  const verdict = data && card && data.people.length > 0 && (
+  // How dinners went is asked on this week only.
+  const verdict = !nextWeek && data && card && data.people.length > 0 && (
           <VerdictCard
             key={`${card.dinner.mealId}|${card.dinner.date}`}
             ask={card}
@@ -457,7 +468,7 @@ export function WeekScreen({ household }: { household: Household }) {
       const added = await copyWeek(sb, data.lastWeek.id, data.week.id, ahead);
       setConfirming(false);
       if (added.length > 0) setCopied(added);
-      else setNotice("Nothing to copy: last week has no dinners for the nights still open.");
+      else setNotice(sayWeek("Nothing to copy: last week has no dinners for the nights still open."));
       await reload();
     } catch {
       setCopyError(true);
@@ -488,7 +499,7 @@ export function WeekScreen({ household }: { household: Household }) {
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href="/list" className="wide:w-[270px]! wide:shrink-0">
+      <ButtonLink variant="main" href={weekHref("/list")} className="wide:w-[270px]! wide:shrink-0">
         Build shopping list
       </ButtonLink>
     </>
@@ -497,27 +508,29 @@ export function WeekScreen({ household }: { household: Household }) {
     <>
       {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
       <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
-      <SalesLine household={household} people={data?.people ?? null} />
+      {/* The ad week ends before most of next week does. */}
+      {!nextWeek && <SalesLine household={household} people={data?.people ?? null} />}
     </>
   );
 
   return (
     <section data-live={live ? "on" : undefined} data-split className="flex flex-1 flex-col">
       <TonightPhoto
-        name={tonightInfo ? (tonightInfo.leftover ? `Leftovers: ${tonightInfo.meal.name}` : tonightInfo.name) : null}
+        name={leadInfo ? (leadInfo.leftover ? `Leftovers: ${leadInfo.meal.name}` : leadInfo.name) : null}
         loading={!data && !error}
-        photo={tonightInfo?.photo ?? null}
-        preview={tonightInfo?.meal.photo_preview}
-        width={tonightInfo?.meal.photo_width}
-        credit={tonightInfo && !tonightInfo.meal.photo_path ? tonightInfo.meal.photo_credit : null}
+        photo={leadInfo?.photo ?? null}
+        preview={leadInfo?.meal.photo_preview}
+        width={leadInfo?.meal.photo_width}
+        credit={leadInfo && !leadInfo.meal.photo_path ? leadInfo.meal.photo_credit : null}
         cover={cover}
         coverIsHeading={!wide}
-        onDemote={() => tonightInfo && demote(tonightInfo.meal.id)}
-        imgRef={tonightInfo ? widthRef(tonightInfo.meal.id) : undefined}
+        open={allOpen ? "Next week is open" : null}
+        onDemote={() => leadInfo && demote(leadInfo.meal.id)}
+        imgRef={leadInfo ? widthRef(leadInfo.meal.id) : undefined}
       >
         {!wide && (
           <>
-            <IconButton onPhoto size={22} icon={History} label="Repeat last week" disabled={!canRepeat} onClick={() => setConfirming(true)} />
+            <IconButton onPhoto size={22} icon={History} label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)} />
             <IconButton onPhoto size={22} icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
           </>
         )}
@@ -546,38 +559,28 @@ export function WeekScreen({ household }: { household: Household }) {
       <div className="flex flex-col gap-3 pt-4 wide:gap-4">
         <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:gap-y-3 wide:border-b wide:border-ink wide:pb-3">
           <div className="min-w-0">
-            <h1 className="inline text-small font-semibold wide:block wide:font-[500] wide:font-display wide:text-masthead">
-              This week
-            </h1>
-            <span className="text-small font-semibold wide:text-body wide:font-normal wide:text-ink-soft">
-              <span className="wide:hidden">{data ? ", " : ""}</span>
-              <span data-testid="week-range">{data ? formatWeekRange(data.week.week_start) : ""}</span>
-            </span>
-            {wide && !!data?.people.length && <span className="text-body text-ink-soft">, cooking for {countWord(data?.people.length ?? 0)}</span>}
+            <WeekSwitch household={household} as="h1" big={wide} />
           </div>
           {wide ? (
-            <div className="flex flex-wrap gap-2 [&>*]:min-h-11 [&>*]:px-3 [&>*]:text-small">
-              <Button variant="soft" aria-label="Repeat last week" disabled={!canRepeat} onClick={() => setConfirming(true)}>
+            <div className="flex flex-wrap gap-2 [&>*]:min-h-11 [&>*]:min-w-11 [&>*]:px-3 [&>*]:text-small">
+              <Button variant="soft" aria-label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)}>
                 <Icon icon={History} size={18} />
-                Repeat
               </Button>
               <Button variant="soft" aria-label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)}>
                 <Icon icon={Mic} size={18} />
-                Talk
               </Button>
               {openCount > 0 && (
-                <ButtonLink variant="soft" href="/week/plan" data-testid="plan-week" aria-label={planOpenLine(openCount)}>
+                <ButtonLink variant="soft" href={weekHref("/week/plan")} data-testid="plan-week">
                   <Icon icon={CalendarPlus} size={18} />
                   Plan {openCount} {openCount === 1 ? "night" : "nights"}
                 </ButtonLink>
               )}
             </div>
           ) : (
-            openCount > 0 && (
-              <Link href="/week/plan" data-testid="plan-week" className={`${quietLink} -my-2.5 text-accent!`} aria-label={planOpenLine(openCount)}>
+            openCount > 0 && !allOpen && (
+              <Link href={weekHref("/week/plan")} data-testid="plan-week" className={`${quietLink} -my-2.5 text-accent!`}>
                 <span>
-                  Plan <span className="max-[389px]:hidden">the </span>
-                  {openCount === 1 ? "open night" : `${openCount} open nights`}
+                  Plan {openCount} {openCount === 1 ? "night" : "nights"}
                 </span>
                 <Icon icon={ChevronRight} size={16} className="max-[389px]:hidden" />
               </Link>
@@ -625,30 +628,52 @@ export function WeekScreen({ household }: { household: Household }) {
           </div>
         )}
 
-        {!wide && data && tonight && (
-          <section aria-label="Tonight" data-testid="tonight" className="bk-gutter pt-1 flex flex-col gap-3">
-            {tonightInfo ? (
+        {!wide && allOpen && (
+          <section aria-label="Next week" data-testid="next-week-open" className="bk-gutter pt-1 flex flex-col gap-3">
+            <p className="text-body text-ink">
+              Plan and shop ahead. On {dayName(household.week_start as Day)} it becomes this week by itself, with everything you ticked.
+            </p>
+            <div className="flex flex-col gap-2">
+              <ButtonLink variant="main" href={weekHref("/week/plan")} data-testid="plan-week">
+                Plan next week
+              </ButtonLink>
+              {canRepeat && (
+                <Button variant="ghost" onClick={() => setConfirming(true)}>
+                  Repeat this week
+                </Button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {!wide && data && lead && (
+          <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} className="bk-gutter pt-1 flex flex-col gap-3">
+            {leadInfo ? (
               <>
                 <div>
                   <p className="text-small text-ink-soft">
-                    {tonightLine({ minutes: tonightInfo.minutes, note: tonightInfo.who, busy: busyDays.includes(tonight) })}
+                    {tonightLine(
+                      tonight
+                        ? { minutes: leadInfo.minutes, note: leadInfo.who, busy: busyDays.includes(lead) }
+                        : { when: `First up on ${dayName(lead)}`, minutes: leadInfo.minutes, note: leadInfo.tileNote, busy: false },
+                    )}
                   </p>
                   {!cover && (
                     <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
-                      {tonightInfo.name}
+                      {leadInfo.name}
                     </h2>
                   )}
                 </div>
-                <AllergyBox flags={tonightInfo.flags} people={data.people} className="" />
+                <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
                 <div className="flex gap-2">
                   <Button
                     variant="ghost"
                     className="flex-1"
-                    onClick={() => void openDinner(tonight, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
+                    onClick={() => void openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
                   >
-                    {tonightInfo.leftover ? "See the leftovers" : "Open the recipe"}
+                    {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
                   </Button>
-                  {!tonightInfo.leftover &&
+                  {!leadInfo.leftover &&
                     (cover ? (
                       <label className={`${ghostButton} bk-focus-within flex-1 cursor-pointer`}>
                         {savingPhoto ? "Saving…" : "Add a photo"}
@@ -665,34 +690,34 @@ export function WeekScreen({ household }: { household: Household }) {
                         />
                       </label>
                     ) : (
-                      <ButtonLink variant="soft" className="w-28 shrink-0" href={`/week/add?day=${tonight}&slot=${slot}`} aria-label="Swap tonight’s dinner">
+                      <ButtonLink variant="soft" className="w-28 shrink-0" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)} aria-label={tonight ? "Swap tonight’s dinner" : `Swap ${dayName(lead)}’s dinner`}>
                         Swap
                       </ButtonLink>
                     ))}
                 </div>
               </>
             ) : (
-              <ButtonLink variant="ghost" href={`/week/add?day=${tonight}&slot=${slot}`}>
-                {busyDays.includes(tonight) ? "Find something quick for tonight" : "Find something for tonight"}
+              <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)}>
+                {busyDays.includes(lead) ? "Find something quick for tonight" : "Find something for tonight"}
               </ButtonLink>
             )}
           </section>
         )}
 
-        <PrepCard household={household} sb={sb} changes={changes} />
-        {!wide && data && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-2 border-t border-line pt-3">{budget}</div></div>}
+        {!nextWeek && <PrepCard household={household} sb={sb} changes={changes} />}
+        {!wide && data && !allOpen && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-2 border-t border-line pt-3">{budget}</div></div>}
 
         {!wide && verdict}
 
         <section aria-label="Dinners" className="bk-gutter wide:-mt-4">
           {error && !data ? (
-            <ErrorBanner message="Couldn’t load this week." actionLabel="Try again" onAction={() => void reload()} />
+            <ErrorBanner message={sayWeek("Couldn’t load this week.")} actionLabel="Try again" onAction={() => void reload()} />
           ) : !data ? (
             <div className="flex flex-col gap-6 pt-4">
               {[0, 1, 2, 3].map((i) => (
                 <SkeletonLines key={i} lines={2} size="body" />
               ))}
-              <Loading label="Loading this week" />
+              <Loading label={sayWeek("Loading this week")} />
             </div>
           ) : (
             <>
@@ -826,7 +851,7 @@ export function WeekScreen({ household }: { household: Household }) {
 
       {copied && (
         <Toast
-          message={`Added ${copied.length} ${copied.length === 1 ? "dinner" : "dinners"} from last week`}
+          message={`Added ${copied.length} ${copied.length === 1 ? "dinner" : "dinners"} from ${sayWeek("last week")}`}
           tone="ok"
           action={{ label: "Undo", onAction: () => void undoRepeat() }}
           ms={8000}
@@ -837,12 +862,12 @@ export function WeekScreen({ household }: { household: Household }) {
       )}
 
       {confirming && (
-        <Sheet label="Repeat last week" title="Repeat last week" onClose={() => setConfirming(false)}>
+        <Sheet label={sayWeek("Repeat last week")} title={sayWeek("Repeat last week")} onClose={() => setConfirming(false)}>
           <div className="flex flex-col gap-3 px-4 pb-4">
-            <p className="text-body font-semibold">Copy last week’s dinners into this week’s open nights? What’s already planned stays.</p>
+            <p className="text-body font-semibold">{sayWeek("Copy last week’s dinners into this week’s open nights? What’s already planned stays.")}</p>
             {copyError && (
               <p role="alert" className="text-small font-semibold text-error">
-                We couldn’t copy last week. Try again.
+                {sayWeek("We couldn’t copy last week. Try again.")}
               </p>
             )}
             <Button variant="main" busy={copying} busyLabel="Copying…" onClick={() => void repeat()}>

@@ -20,7 +20,7 @@ function amountText(item: ListItem): string {
  * Instacart's dark "Shop on Instacart" button, for the Safeway tab. It posts the rows still to get (food name and
  * amount only) to the route in a new tab; the family picks Safeway, checks the cart and pays in Instacart.
  */
-export function InstacartSend({ items, checked }: { items: ListItem[]; checked: ReadonlySet<string> }) {
+export function InstacartSend({ items, checked, week = null }: { items: ListItem[]; checked: ReadonlySet<string>; week?: string | null }) {
   const [opened, setOpened] = useState(false);
   const rows = useMemo(
     () =>
@@ -43,6 +43,8 @@ export function InstacartSend({ items, checked }: { items: ListItem[]; checked: 
         {opened ? AFTER : ABOVE}
       </p>
       <input type="hidden" name="items" value={JSON.stringify(rows)} />
+      {/* The way back is to the same week's list. */}
+      {week && <input type="hidden" name="week" value={week} />}
       <button
         type="submit"
         disabled={rows.length === 0}
