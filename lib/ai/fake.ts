@@ -74,3 +74,39 @@ export function fakeIdentify(base64: string): unknown {
     confidence: 'high',
   };
 }
+
+/**
+ * Deterministic stand-in for reading a recipe card: a tiny image is too blurry, bytes that contain "broken" yield invalid
+ * output, and any other photo is Grandma's lentil shepherd's pie, with one amount to pick and one smudged line to type.
+ */
+export function fakeCard(photos: string[]): unknown {
+  const pages = photos.map((p) => Buffer.from(p, 'base64'));
+  if (pages.some((b) => b.toString('latin1').includes('broken'))) return { nonsense: true };
+  const line = (text: string, canonical: string, amount: number | null, unit: string, role: string, top: number, more: object = {}) => ({
+    text, canonical, amount, unit, role, page: 1, box: [100, top, 500, top + 70], prep: null, sure: true, question: null, choices: [], ...more,
+  });
+  const step = (text: string) => ({ text, page: pages.length, box: null, sure: true, question: null });
+  return {
+    pages: pages.map((b, i) => ({ page: i + 1, problem: b.length < FAKE_NOT_FOOD_BELOW_BYTES ? 'blurry' : 'none' })),
+    name: 'Lentil shepherd’s pie', from: 'Grandma', note: 'Serve with a green salad. Dad’s favorite!',
+    servings: 6, servingsWritten: false, totalMinutes: 70, vegSwap: null,
+    ingredients: [
+      line('2 c. brown lentils', 'brown lentils', 2, 'cup', 'veg_protein', 250),
+      line('1 lg. onion, chopped', 'yellow onion', 1, 'each', 'produce', 325, { prep: 'chopped' }),
+      line('3 carrots', 'carrots', 3, 'each', 'produce', 400),
+      line('2 T. tomato paste', 'tomato paste', 2, 'T', 'pantry', 475),
+      line('1 t. thyme', 'thyme', 1, 't', 'pantry', 550, {
+        sure: false, question: 'Is this a teaspoon or a tablespoon?', choices: [{ amount: 1, unit: 'tsp' }, { amount: 1, unit: 'tbsp' }],
+      }),
+      line('2 lbs. potatoes', 'potatoes', 2, 'lb', 'produce', 625),
+      line('splash of milk', 'milk', null, '', 'dairy', 700),
+      line('1 c. sharp ch', '', 1, 'cup', 'other', 775, { sure: false, question: 'What does the end of this line say?' }),
+    ],
+    steps: [
+      step('Cook lentils till soft, about 25 minutes. Drain.'),
+      step('Fry onion and carrots till soft. Stir in paste, thyme and lentils.'),
+      step('Boil potatoes. Mash with milk.'),
+      step('Spread on top and sprinkle with cheese. Bake at 400° till brown, 30 minutes.'),
+    ],
+  };
+}

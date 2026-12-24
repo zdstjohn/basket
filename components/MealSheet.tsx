@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { AllergyBox } from "@/components/flags/AllergyBox";
+import { CardSheet } from "@/components/cards/CardSheet";
 import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
 import { leftoverFailure } from "@/components/leftovers/errors";
 import { NightPicker } from "@/components/leftovers/NightPicker";
@@ -97,6 +98,7 @@ export function MealSheet({
   // How the family answered the last time they ate this (all dates). A failed read just leaves the line out.
   const [last, setLast] = useState<Verdict | null>(null);
   const [changing, setChanging] = useState(false);
+  const [card, setCard] = useState(false);
   const [editingFacts, setEditingFacts] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -328,6 +330,7 @@ export function MealSheet({
             })}
             {credit && `. Photo: ${credit}`}
           </p>
+          {meal.recipe_from && <p className="text-small text-ink-soft">From {meal.recipe_from}</p>}
         </div>
 
         {error && <ErrorBanner message={error.message} actionLabel="Try again" onAction={error.retry ?? undefined} />}
@@ -423,6 +426,12 @@ export function MealSheet({
                 }}
               />
             </div>
+            {(meal.card_paths?.length ?? 0) > 0 && (
+              <button type="button" onClick={() => setCard(true)} className={`${quietLink} w-full justify-between`}>
+                See the card
+                <Icon icon={ChevronRight} size={18} />
+              </button>
+            )}
             {meal.source_url && (
               <a href={meal.source_url} target="_blank" rel="noopener noreferrer" className={`${quietLink} w-full justify-between`}>
                 Open the full recipe
@@ -462,6 +471,7 @@ export function MealSheet({
           </Button>
         </div>
       </div>
+      {card && <CardSheet paths={meal.card_paths} from={meal.recipe_from} onClose={() => setCard(false)} />}
       {editingFacts && (
         <MealFactsSheet mealName={meal.name} facts={facts} source={source} onSave={saveFacts} onClose={() => setEditingFacts(false)} />
       )}

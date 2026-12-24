@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(525);
+select plan(533);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1561,6 +1561,19 @@ select throws_ok($q$update public.weeks set days_off = '{mon}'$q$, '42501', null
 reset role;
 select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'basics'), '0025 basics is in the realtime publication');
 select ok((select relrowsecurity from pg_class where oid = 'public.basics'::regclass), '0025 basics has row-level security on');
+
+-- 0027: the family cookbook's columns on meals. Fixture: one meal per household, as the superuser.
+insert into public.meals (household_id, name, recipe_from) values ((select v::uuid from t_kv where k = 'HB'), '0027 B card', 'Nana');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.meals (household_id, name, recipe_from, card_note, card_paths) values ((select v::uuid from t_kv where k = 'HA'), '0027 A card', 'Grandma', 'Good with salad', array['a/1.jpg','a/2.jpg'])$q$, '0027 A saves a family recipe with its card');
+select is((select card_paths from public.meals where name = '0027 A card'), array['a/1.jpg','a/2.jpg'], '0027 the photos keep their order');
+select is((select count(*)::int from public.meals where recipe_from = 'Nana'), 0, '0027 A sees no HB card');
+select throws_ok($q$update public.meals set card_paths = array['1','2','3','4','5'] where name = '0027 A card'$q$, '23514', null, '0027 at most four photos');
+select throws_ok($q$update public.meals set card_paths = array['1', null] where name = '0027 A card'$q$, '23514', null, '0027 no empty photo');
+select throws_ok($q$update public.meals set recipe_from = '' where name = '0027 A card'$q$, '23514', null, '0027 who it is from is never blank');
+select throws_ok($q$update public.meals set card_note = repeat('x', 501) where name = '0027 A card'$q$, '23514', null, '0027 a note is at most 500 characters');
+reset role;
+select is((select card_paths from public.meals where name = '0027 B card'), '{}'::text[], '0027 a meal without a card has no photos');
 
 select * from finish();
 rollback;

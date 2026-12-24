@@ -187,3 +187,17 @@ describe('saveMeal keeps what to do ahead with the meal', () => {
     expect(row).not.toHaveProperty('prep_by_hand');
   });
 });
+
+describe('saveMeal with a recipe card', () => {
+  it('keeps the photos, who it is from and the note', async () => {
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...draft, isFavorite: true, card: { paths: ['h/card-1-1.jpg'], from: ' Grandma ', note: '' } });
+    expect(inserted[0]).toMatchObject({ card_paths: ['h/card-1-1.jpg'], recipe_from: 'Grandma', card_note: null });
+  });
+
+  it('writes none of the card columns for any other meal', async () => {
+    const { sb, inserted } = mockClient();
+    await saveMeal(sb, 'h', { ...draft, isFavorite: true });
+    expect(Object.keys(inserted[0] as object)).not.toEqual(expect.arrayContaining(['card_paths']));
+  });
+});

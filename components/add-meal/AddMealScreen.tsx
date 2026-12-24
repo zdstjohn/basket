@@ -37,12 +37,14 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { Mic } from "lucide-react";
+import { Camera, ChevronRight, ClipboardPaste, Mic, PencilLine, Search, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { ErrorBanner } from "@/components/ui/states";
-import { barBottom, textAction } from "@/lib/ui";
+import { barBottom } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 
 type Tab = Exclude<AddMealTab, "favorites">;
@@ -554,22 +556,18 @@ export function AddMealScreen({
 
       <div className="mt-auto" />
       {!showPage && (
-        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 flex justify-around gap-4`}>
-          {tab !== "search" && (
-            <button type="button" className={textAction} onClick={() => show("search")}>
-              Search recipes
-            </button>
+        <nav aria-label="Other ways to add a dinner" className={`${barBottom} mt-6 pt-0! flex flex-col divide-y divide-line`}>
+          {tab !== "search" && <Way icon={Search} name="Search recipes" about="A dish or an ingredient" onClick={() => show("search")} />}
+          <Way
+            icon={Camera}
+            name="Photograph a recipe"
+            about="A handwritten card or a cookbook page"
+            href={`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`}
+          />
+          {(tab === "search" || typing) && <Way icon={ClipboardPaste} name="Paste a recipe" about="A link or the words" onClick={() => show("paste")} />}
+          {(!typing || tab === "search") && (
+            <Way icon={PencilLine} name="Type it myself" about="Just the name and what goes in it" onClick={() => show("type")} />
           )}
-          {(tab === "search" || typing) && (
-            <button type="button" className={textAction} onClick={() => show("paste")}>
-              Paste a recipe
-            </button>
-          )}
-          {!typing || tab === "search" ? (
-            <button type="button" className={textAction} onClick={() => show("type")}>
-              Type it myself
-            </button>
-          ) : null}
         </nav>
       )}
       {showPage && (
@@ -610,5 +608,32 @@ export function AddMealScreen({
         </div>
       )}
     </section>
+  );
+}
+
+/** One of the other ways to add a dinner. Its name is the action; the line under it says what it takes. */
+function Way({ icon, name, about, ...to }: { icon: LucideIcon; name: string; about: string } & ({ href: string } | { onClick: () => void })) {
+  const id = `way-${name.toLowerCase().replace(/\s+/g, "-")}`;
+  const cls = "flex min-h-11 w-full items-center gap-3 py-1 text-left text-ink no-underline bk-press";
+  const inside = (
+    <>
+      <Icon icon={icon} size={22} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-body font-semibold">{name}</span>
+        <span id={id} className="block text-meta text-ink-soft [@media(max-height:719px)]:hidden">
+          {about}
+        </span>
+      </span>
+      <Icon icon={ChevronRight} size={18} />
+    </>
+  );
+  return "href" in to ? (
+    <Link href={to.href} aria-label={name} aria-describedby={id} className={cls}>
+      {inside}
+    </Link>
+  ) : (
+    <button type="button" onClick={to.onClick} aria-label={name} aria-describedby={id} className={cls}>
+      {inside}
+    </button>
   );
 }

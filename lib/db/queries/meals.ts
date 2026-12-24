@@ -184,8 +184,15 @@ const sameChange = (a: PersonChange, b: PersonChange): boolean =>
 
 type MealsInsert = Database['public']['Tables']['meals']['Insert'];
 
+/** What a family recipe keeps beside the recipe: its photos (storage paths), who it is from and the note written on it. */
+export interface MealCard {
+  paths: string[];
+  from: string | null;
+  note: string | null;
+}
+
 export type SaveMealDraft = Omit<RecipeDraft, 'personChanges' | keyof MealFacts> &
-  Partial<Pick<RecipeDraft, 'personChanges' | keyof MealFacts>> & { isFavorite: boolean; everyoneVegetarian?: boolean };
+  Partial<Pick<RecipeDraft, 'personChanges' | keyof MealFacts>> & { isFavorite: boolean; everyoneVegetarian?: boolean; card?: MealCard };
 
 /** The meal's facts as columns, cleaned so no recipe can trip a table check. Checked now when it has steps or a time. */
 function factColumns(draft: { [K in keyof MealFacts]?: unknown }) {
@@ -245,6 +252,9 @@ export async function saveMeal(sb: Sb, householdId: string, draft: SaveMealDraft
       person_changes: kept as unknown as Database['public']['Tables']['meals']['Insert']['person_changes'],
       ...facts,
       prep: prep as unknown as Json,
+      ...(draft.card
+        ? { card_paths: draft.card.paths, recipe_from: draft.card.from?.trim() || null, card_note: draft.card.note?.trim() || null }
+        : {}),
     })
     .select()
     .single();
@@ -374,6 +384,23 @@ export async function mealPhotoSrcs(
     out[m.id] = (m.photo_path && signed.get(m.photo_path)) || m.photo_url;
   }
   return out;
+}
+
+/** Signed links for a recipe's card photos, in order. A photo that cannot be signed is left out. */
+export async function cardPhotoSrcs(sb: Sb, paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  const missing = paths.filter((p) => freshLink(p) === null);
+  const signed = new Map<string, string>();
+  if (missing.length > 0) {
+    const { data, error } = await sb.storage.from('meal-photos').createSignedUrls(missing, SIGNED_URL_SECONDS);
+    if (error) throw new Error(error.message);
+    for (const r of data ?? []) {
+      if (!r.path || !r.signedUrl) continue;
+      signed.set(r.path, r.signedUrl);
+      rememberLink(r.path, r.signedUrl);
+    }
+  }
+  return paths.flatMap((p) => signed.get(p) ?? freshLink(p) ?? []);
 }
 
 export async function getMeals(sb: Sb, ids: string[]): Promise<MealRow[]> {
