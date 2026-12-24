@@ -11,6 +11,8 @@ import { StartCooking } from "@/components/cook/StartCooking";
 import { MealFacts } from "@/components/MealFacts";
 import { MealFactsSheet, type FactsPatch } from "@/components/MealFactsSheet";
 import { AheadLine } from "@/components/prep/AheadLine";
+import { AddSides } from "@/components/sides/AddSides";
+import { SidesSection } from "@/components/sides/SidesSection";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { MoveNight } from "@/components/week/MoveNight";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
@@ -24,12 +26,14 @@ import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AllergySwapError, setMealFacts, setMealPhoto, setPersonChanges, toFacts, toMeal, updateMeal } from "@/lib/db/queries/meals";
 import { listVerdicts, saveVerdict } from "@/lib/db/queries/verdicts";
+import { removeSide } from "@/lib/db/queries/sides";
 import { cookDouble, DinnerGoneError, moveDinner, setWeekMeal, usualAmount } from "@/lib/db/queries/weeks";
 import type { MealRow, WeekMeal } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
 import { flagAmount, mealFlags } from "@/lib/domain/flags";
 import { cookState, defaultChoice, doubleServings, moveChoices, nightChoices } from "@/lib/domain/leftovers";
 import { householdServings } from "@/lib/domain/portions";
+import type { Side } from "@/lib/domain/sides";
 import { scaleMeal } from "@/lib/domain/scaling";
 import { roundUpCount } from "@/lib/domain/units";
 import type { Person, PersonChange } from "@/lib/domain/types";
@@ -55,6 +59,8 @@ export function MealSheet({
   photo,
   people,
   nights,
+  sides = [],
+  photos = {},
   mealNames,
   weekDays,
   busyDays,
@@ -74,6 +80,9 @@ export function MealSheet({
   photo: string | null;
   people: Person[];
   nights: WeekMeal[];
+  /** What goes beside this dinner, with its meals. */
+  sides?: { side: Side; meal: MealRow }[];
+  photos?: Record<string, string | null>;
   mealNames: Record<string, string>;
   weekDays: Day[];
   busyDays: Day[];
@@ -119,15 +128,16 @@ export function MealSheet({
   const base = householdServings(people);
   const override = weekMeal.servings_override === null ? null : Number(weekMeal.servings_override);
   const online = !useOffline();
-  const [view, setView] = useState<"main" | "pick" | "move">("main");
+  const [view, setView] = useState<"main" | "pick" | "move" | "sides">("main");
   // Focus goes back to the button that opened the picker (Cook double, or Change once it is doubled).
   const opener = useRef<HTMLButtonElement>(null);
   const mover = useRef<HTMLButtonElement>(null);
-  const wasPicking = useRef<"pick" | "move" | null>(null);
+  const sider = useRef<HTMLButtonElement>(null);
+  const wasPicking = useRef<"pick" | "move" | "sides" | null>(null);
   useEffect(() => {
     if (view !== "main") wasPicking.current = view;
     else if (wasPicking.current) {
-      (wasPicking.current === "move" ? mover : opener).current?.focus();
+      ({ move: mover, pick: opener, sides: sider }[wasPicking.current]).current?.focus();
       wasPicking.current = null;
     }
   }, [view]);
@@ -285,9 +295,35 @@ export function MealSheet({
     );
   }
 
+  if (view === "sides") {
+    return (
+      <Sheet label={`Add a side to ${meal.name}`} enter="none" full onClose={onClose}>
+        <AddSides
+          sb={sb}
+          householdId={householdId}
+          nightId={weekMeal.id}
+          dinner={meal}
+          people={people}
+          beside={sides.map((s) => s.meal)}
+          searchHref={(q) => `/week/add?${new URLSearchParams({ day, slot: weekMeal.slot, side: weekMeal.id, q, run: "1" })}`}
+          onBack={() => setView("main")}
+          onAdded={async () => {
+            await onChanged();
+            setView("main");
+          }}
+          onGone={(message) => {
+            onNotice?.(message);
+            onClose();
+            void onChanged().catch(() => undefined);
+          }}
+        />
+      </Sheet>
+    );
+  }
+
   const usual = state.kind === "usual";
   return (
-    <Sheet label={meal.name} enter={enter} full onClose={onClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} />}>
+    <Sheet label={meal.name} enter={enter} full onClose={onClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} sideIds={sides.map((s) => s.meal.id)} dinnerTime={dinnerTime} />}>
       <div className="relative">
         <div data-sheet-photo className={asTile ? "mx-4 mt-[calc(var(--bk-safe-top)+64px)] overflow-hidden rounded-md md:mt-16" : "overflow-hidden"}>
           <Photo
@@ -363,6 +399,18 @@ export function MealSheet({
           {!usual && <CookDoubleRow state={state} disabled={busy || base <= 0} offline={false} buttonRef={opener} onOpen={() => setView("pick")} />}
           {!online && <p className="text-small text-ink-soft">{OFFLINE_LINE}</p>}
         </div>
+
+        <SidesSection
+          dinner={meal}
+          sides={sides}
+          photos={photos}
+          people={people}
+          dinnerTime={dinnerTime}
+          disabled={busy || !online}
+          addRef={sider}
+          onAdd={() => setView("sides")}
+          onRemove={(s) => void run(() => removeSide(sb, s.id), "We couldn’t take that off. Try again.")}
+        />
 
         {scaled.length > 0 && (
           <section aria-label="What you need" className="flex flex-col">

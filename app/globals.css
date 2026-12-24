@@ -322,6 +322,8 @@ html { background: var(--bk-ground); }
 /* A laptop page with a photo pane keeps its words on the right-hand page. */
 @media (min-width: 1024px) and (min-height: 600px) {
   .bk-shell:has([data-split]) { padding-left: 47vw; }
+  /* The dinner timeline's photo is narrower: the chart needs the room. */
+  .bk-shell:has([data-split-narrow]) { padding-left: 30vw; }
 }
 body {
   background: var(--bk-ground);

@@ -282,6 +282,8 @@ describe('listPlanMeals', () => {
     expect(names).not.toContain('*');
     expect(filtersOf(op, 'eq', 'or', 'order', 'limit')).toEqual([
       ['eq', 'household_id', 'h1'],
+      // A side is never planned as the dinner.
+      ['eq', 'is_side', false],
       ['or', 'is_favorite.eq.true,times_planned.gt.0'],
       ['order', 'created_at', { ascending: false }],
       ['limit', 500],
@@ -309,6 +311,8 @@ describe('PLAN_COLUMNS', () => {
     everyone_vegetarian: true,
     is_favorite: true,
     is_regular: true,
+    is_side: true,
+    side_key: true,
     photo_credit: true,
     photo_credit_url: true,
     photo_path: true,

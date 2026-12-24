@@ -39,6 +39,7 @@ import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
 import { allergyNames, findFlags } from "@/lib/domain/flags";
 import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
+import { sidesFor, withSides } from "@/lib/domain/sides";
 import { householdServings } from "@/lib/domain/portions";
 import { dinnerClock } from "@/lib/domain/prep";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
@@ -56,7 +57,7 @@ import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
 import { formatMinutes, formatWeekRange } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
-import { dayNote } from "@/lib/week/note";
+import { dayNote, hasMeatOrFish } from "@/lib/week/note";
 import { slowNote } from "@/lib/recipes/search/quick";
 import { undoneLine } from "@/lib/domain/plan-words";
 import { readAdded, type AddedNote } from "@/lib/plan/added";
@@ -199,13 +200,19 @@ export function WeekScreen({ household }: { household: Household }) {
   const today = todayIn(household.time_zone);
   const tonight = data ? (days.find((d) => dinnerDate(data.week.week_start, d) === today) ?? null) : null;
 
+  /** What goes beside a night's dinner, with its meals (one that did not load is left out). */
+  const besideOf = (wm: { id: string; meal_id: string }) =>
+    data ? sidesFor(data.sides, wm).flatMap((side) => (data.meals.has(side.mealId) ? [{ side, meal: data.meals.get(side.mealId) as MealRow }] : [])) : [];
+
   /** What a day shows: its name, the allergy lines to keep in view, the note and the photo. A leftovers night is named "Leftovers". */
   const dayInfo = (d: Day) => {
     const wm = forDay(d);
     const meal = wm && data ? data.meals.get(wm.meal_id) : null;
     if (!wm || !meal || !data) return null;
     const domain = toMeal(meal);
-    const flags = data.people.length > 0 ? findFlags(allergyNames(domain), data.people).filter((f) => f.kind === "allergy") : [];
+    const beside = isLeftover(wm) ? [] : besideOf(wm).map((s) => toMeal(s.meal));
+    // A side's allergy counts as the dinner's own: it is on the same table.
+    const flags = data.people.length > 0 ? findFlags([domain, ...beside].flatMap((m) => allergyNames(m)), data.people).filter((f) => f.kind === "allergy") : [];
     const lines = flags.length > 0 ? <FlagLines flags={flags} people={data.people} onPhoto={false} /> : null;
     const photo = data.photos[meal.id] ?? null;
     if (isLeftover(wm)) {
@@ -218,7 +225,13 @@ export function WeekScreen({ household }: { household: Household }) {
     const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
     // A slow dinner on a busy night says how long it takes. No warning (no nagging): just the time.
     const slow = slowNote(meal, busyDays.includes(d));
-    const who = dayNote(domain, data.people, servingsOverride, meal.source_url, double);
+    const who = [
+      ...dayNote(domain, data.people, servingsOverride, meal.source_url, double)
+        .split(" · ")
+        // Said of the whole table, so not when a side has meat or fish.
+        .filter((part) => part !== "" && !(part === "Everyone vegetarian" && beside.some(hasMeatOrFish))),
+      ...(beside.length > 0 ? [withSides(beside.map((m) => m.name))] : []),
+    ].join(" · ");
     const note = [who, slow].filter(Boolean).join(" · ");
     return {
       meal,
@@ -765,6 +778,8 @@ export function WeekScreen({ household }: { household: Household }) {
           photo={data.photos[openMeal.id] ?? null}
           people={data.people}
           nights={data.weekMeals}
+          sides={besideOf(open)}
+          photos={data.photos}
           mealNames={mealNames}
           weekDays={days}
           busyDays={busyDays}

@@ -10,13 +10,15 @@ import { formatMinutes } from "@/lib/week/format";
 import { quietLink } from "@/lib/ui";
 
 /** "What you need": the heading, the line on why the amounts differ from the step's, and every line. */
-export function ReadyList({ snap, lines }: { snap: CookSnapshot; lines: CookLine[] }): ReactElement {
+export function ReadyList({ snap, lines, title }: { snap: CookSnapshot; lines: CookLine[]; /** The dish's name, where several lists stand together. */ title?: string }): ReactElement {
   const { meal, people, servingsOverride } = snap;
   const factor = cookFactor(servingsOverride ?? householdServings(people), meal.baseServings);
+  const heading = factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled;
   const why = scaleLine(meal, people, servingsOverride);
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="font-display text-title text-ink">{factor === 1 ? COOK_COPY.readyAsWritten(meal.baseServings) : COOK_COPY.readyScaled}</h2>
+      <h2 className="break-words font-display text-title text-ink">{title ?? heading}</h2>
+      {title && <p className="text-small text-ink-soft">{heading}</p>}
       {why && <p className="text-small text-ink-soft">{why}</p>}
       <IngredientList lines={lines} />
     </section>

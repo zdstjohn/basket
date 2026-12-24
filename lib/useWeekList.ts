@@ -12,7 +12,9 @@ import {
 import { getMeals } from "@/lib/db/queries/meals";
 import { listUseUp } from "@/lib/db/queries/use-up";
 import { cookedNights } from "@/lib/domain/leftovers";
+import { sidesFor } from "@/lib/domain/sides";
 import { weekEntries } from "@/lib/list/entries";
+import { listSides } from "@/lib/db/queries/sides";
 import { getOrCreateWeek, listWeekMeals, readWeekStart } from "@/lib/db/queries/weeks";
 import { listBasics, readDaysOff, readSlots } from "@/lib/db/queries/basics";
 import { weekBasics } from "@/lib/domain/basics";
@@ -327,7 +329,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
       await flushPending();
       const locationId = household.kroger_location_id ?? null;
-      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp, basics, daysOff, slots, weekStart] = await Promise.all([
+      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp, basics, daysOff, slots, weekStart, sides] = await Promise.all([
         listWeekMeals(sb, weekId),
         listPeople(sb, household.id),
         listStaples(sb, household.id),
@@ -347,11 +349,15 @@ export function useWeekList(household: Household, weekId: string | null) {
         readDaysOff(sb, weekId),
         readSlots(sb, household.id),
         readWeekStart(sb, weekId),
+        // A failed read of the sides fails the whole load too: their food would be missing without a word.
+        listSides(sb, weekId),
       ]);
-      const meals = new Map((await getMeals(sb, [...new Set(cookedNights(weekMeals.filter((r) => slots.includes(r.slot))).map((m) => m.meal_id))])).map((m) => [m.id, m]));
+      const cooked = cookedNights(weekMeals.filter((r) => slots.includes(r.slot)));
+      const wanted = [...new Set(cooked.flatMap((m) => [m.meal_id, ...sidesFor(sides, m).map((s) => s.mealId)]))];
+      const meals = new Map((await getMeals(sb, wanted)).map((m) => [m.id, m]));
       if (run !== latest.current) return;
       // A slot that is off buys nothing, whatever rows it has.
-      const entries = weekEntries(weekMeals, meals, slots);
+      const entries = weekEntries(weekMeals, meals, slots, sides);
       // h1 plans no breakfast at dinner time (Task 8 fills breakfastPlanned).
       const extra = weekBasics(
         basics, people, daysOfWeek(household.week_start as Day),
@@ -397,7 +403,7 @@ export function useWeekList(household: Household, weekId: string | null) {
     void load();
     const stop = subscribeHousehold(
       household.id,
-      ["week_meals", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up", "basics", "weeks"],
+      ["week_meals", "week_sides", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up", "basics", "weeks"],
       () => void load(),
       setLive,
     );

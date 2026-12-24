@@ -22,6 +22,8 @@ export function TimerDone({
   let from = time;
   if (timer.stepIndex !== null) {
     from = timer.mealId === mealId ? `From step ${timer.stepIndex + 1} · ${time}` : `From ${timer.mealName}, step ${timer.stepIndex + 1} · ${time}`;
+  } else if (timer.mealId !== mealId) {
+    from = `From ${timer.mealName} · ${time}`;
   }
   return (
     <div role="alert" className="flex flex-col gap-2 rounded-md bg-ink p-3 text-ground">
