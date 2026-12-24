@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useState } from "react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Sheet } from "@/components/Sheet";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -44,6 +45,7 @@ export function SchoolDaysSheet({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const sayWeek = useSayWeek();
   // What the family just tapped, per day, until the week reloads with it.
   const [shown, setShown] = useState<Partial<Record<Day, boolean>>>({});
   const [pending, setPending] = useState<ReadonlySet<Day>>(new Set());
@@ -79,7 +81,7 @@ export function SchoolDaysSheet({
   }
 
   return (
-    <Sheet label={SCHOOL_TITLE} title={SCHOOL_TITLE} onClose={onClose}>
+    <Sheet label={sayWeek(SCHOOL_TITLE)} title={sayWeek(SCHOOL_TITLE)} onClose={onClose}>
       <div className="flex flex-col gap-3 px-4 pb-6">
         <p className="text-small text-ink-soft">{schoolSub(weekStart)}</p>
 
@@ -110,7 +112,7 @@ export function SchoolDaysSheet({
           </p>
         ) : (
           <p aria-live="polite" className="text-small text-ink-soft">
-            {schoolSummary(countFor(effective), usual)}
+            {sayWeek(schoolSummary(countFor(effective), usual))}
           </p>
         )}
 

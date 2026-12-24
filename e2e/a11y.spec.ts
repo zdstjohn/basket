@@ -21,7 +21,7 @@ test("document.title differs between the four tabs", async ({ page }) => {
   const nav = page.getByRole("navigation", { name: "Main" });
   const titles: string[] = [];
   for (const [name, url] of [
-    ["This week", /\/week$/],
+    ["Week", /\/week$/],
     ["Favorites", /\/favorites$/],
     ["List", /\/list$/],
     ["Household", /\/household$/],

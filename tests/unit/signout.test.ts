@@ -13,7 +13,7 @@ function storage(keys: string[]) {
 
 describe("clearDeviceData", () => {
   it("removes the list, week pointer, queues and half-finished meals; keeps the rest", async () => {
-    const s = storage(["list:w1", "list-week", "list-queue:h1", "list-queue:h2", "add-meal:2026-11-22:thu:dinner", "theme", "other-list"]);
+    const s = storage(["list:w1", "list-week", "list-week-next", "list-queue:h1", "list-queue:h2", "add-meal:2026-11-22:thu:dinner", "theme", "other-list"]);
     await clearDeviceData({ storage: s, cacheStorage: null, worker: null });
     expect([...s.data.keys()]).toEqual(["theme", "other-list"]);
   });

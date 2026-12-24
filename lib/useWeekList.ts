@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStoreSetup } from "@/components/StoreSetup";
+import { useWeekPick } from "@/components/useWeekPick";
 import { createBrowserClient } from "@/lib/db/client";
 import { getPreferOrganic, listPeople } from "@/lib/db/queries/household";
 import { clearChoice, listChoices, listMatches, setChoice } from "@/lib/db/queries/kroger";
@@ -26,8 +27,7 @@ import { recommend, type Recommendation } from "@/lib/domain/packages";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, Quantity } from "@/lib/domain/types";
 import { isVague } from "@/lib/domain/units";
-import { daysOfWeek, weekStartFor, type Day } from "@/lib/domain/weeks";
-import { loadDraft, saveDraft } from "@/lib/drafts";
+import { daysOfWeek, type Day } from "@/lib/domain/weeks";
 import { clampPackCount, foldItemState, mergeFlags, overlayQueue, writeFlags } from "@/lib/list/state";
 import { groupMissing, requestEstimates } from "@/lib/list/estimates-client";
 import { type Choice, type MatchRow } from "@/lib/list/matches";
@@ -36,7 +36,7 @@ import {
 } from "@/lib/list/match-requests";
 import { requestMatches } from "@/lib/list/matches-client";
 import {
-  enqueuePatches, flushQueue, isNetworkError, loadListCache, loadQueue, saveListCache, type ItemPatch, type QueuedPatch,
+  enqueuePatches, flushQueue, isNetworkError, loadListCache, loadQueue, rememberedWeek, rememberWeek, saveListCache, type ItemPatch, type QueuedPatch,
 } from "@/lib/list/offline";
 import { backoffDelay, FAILED_REQUEST_HOLD_MS, retryAfter, retryWithBackoff, singleFlight } from "@/lib/list/single-flight";
 import {
@@ -46,6 +46,7 @@ import {
 import { subscribeHousehold } from "@/lib/realtime";
 import { coveringFoods } from "@/lib/use-up/match";
 import { putBack, OfflineError } from "@/lib/use-up/put-back";
+import { isNextWeek, weekStartOf } from "@/lib/week/pick";
 
 /** Everything the list is built from. This is also what is cached for offline use. */
 export interface ListInputs {
@@ -754,9 +755,9 @@ export function useWeekList(household: Household, weekId: string | null) {
   };
 }
 
-/** True when the household's current week is not the one `seen` (a week start, YYYY-MM-DD) names; null means none seen yet. */
-export function weekChanged(seen: string | null, now: Date, household: Pick<Household, "week_start" | "time_zone">): boolean {
-  return seen !== weekStartFor(now, household.week_start as Day, household.time_zone);
+/** True when the week to show (the picked one, or this week) is not the one `seen` names; null means none seen yet. */
+export function weekChanged(seen: string | null, now: Date, household: Pick<Household, "week_start" | "time_zone">, pick: string | null = null): boolean {
+  return seen !== weekStartOf(pick, household, now);
 }
 
 /** What the list area shows: the error card, the skeleton, the empty note or the list. */
@@ -777,6 +778,7 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
   const [id, setId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
+  const pick = useWeekPick();
   // The week start the server last confirmed; null until then (a remembered id alone does not count).
   const seen = useRef<string | null>(null);
   const retry = useCallback(() => {
@@ -789,16 +791,15 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
     let running: Promise<boolean> | null = null;
     const resolve = (): Promise<boolean> => {
       if (running) return running;
-      const weekStart = weekStartFor(new Date(), weekStartDay as Day, timeZone);
+      const clock = { week_start: weekStartDay, time_zone: timeZone };
+      const weekStart = weekStartOf(pick, clock);
       // The week seen last time is used right away, so a phone with no signal doesn't wait on the network.
-      const remembered = loadDraft<{ householdId: string; weekStart: string; id: string }>("list-week");
-      if (remembered?.householdId === householdId && remembered.weekStart === weekStart) {
-        setId(remembered.id);
-      }
+      const remembered = rememberedWeek(householdId, weekStart);
+      if (remembered) setId(remembered);
       running = (async () => {
         try {
           const week = await getOrCreateWeek(sb, householdId, weekStart);
-          saveDraft("list-week", { householdId: householdId, weekStart, id: week.id });
+          rememberWeek({ householdId, weekStart, id: week.id }, isNextWeek(weekStart, clock));
           seen.current = weekStart;
           if (alive) {
             setId(week.id);
@@ -824,7 +825,7 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
         cancelRetry = null;
       } else if (alive && !cancelRetry) {
         cancelRetry = retryWithBackoff(async () => {
-          if (!weekChanged(seen.current, new Date(), { week_start: weekStartDay, time_zone: timeZone })) return true;
+          if (!weekChanged(seen.current, new Date(), { week_start: weekStartDay, time_zone: timeZone }, pick)) return true;
           const done = await resolve();
           if (done) cancelRetry = null;
           return done;
@@ -832,7 +833,7 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
       }
     };
     const recheck = () => {
-      if (weekChanged(seen.current, new Date(), { week_start: weekStartDay, time_zone: timeZone })) void look();
+      if (weekChanged(seen.current, new Date(), { week_start: weekStartDay, time_zone: timeZone }, pick)) void look();
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") recheck();
@@ -846,6 +847,6 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", recheck);
     };
-  }, [sb, householdId, weekStartDay, timeZone, tries]);
+  }, [sb, householdId, weekStartDay, timeZone, pick, tries]);
   return { id, failed, retry };
 }

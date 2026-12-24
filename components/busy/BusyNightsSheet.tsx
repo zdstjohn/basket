@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Sheet } from "@/components/Sheet";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Segmented";
@@ -40,6 +41,8 @@ export function BusyNightsSheet({
   onChanged: () => Promise<void>;
 }) {
   const offline = useOffline();
+  const sayWeek = useSayWeek();
+  const choices = CHOICES.map((c) => ({ ...c, label: sayWeek(c.label) }));
   // What the family just tapped, shown until the week reloads with it.
   const [shown, setShown] = useState<Lists | null>(null);
   const [pending, setPending] = useState<Day | null>(null);
@@ -77,7 +80,7 @@ export function BusyNightsSheet({
             <div className="min-w-0 flex-1">
               <Segmented<BusyChoice>
                 label={dayName(d)}
-                options={CHOICES}
+                options={choices}
                 value={busyChoice(d, lists.every, lists.thisWeek)}
                 onChange={(choice) => void choose(d, choice)}
                 // One write at a time: every night waits while one is saving (it reads both lists fresh first).
@@ -89,13 +92,13 @@ export function BusyNightsSheet({
 
         {offline ? (
           <p aria-live="polite" className="text-small text-ink-soft">
-            You’re offline. Connect to change this week.
+            {sayWeek("You’re offline. Connect to change this week.")}
           </p>
         ) : failed ? (
           <ErrorBanner message="That didn’t save. Try again." />
         ) : (
           <p aria-live="polite" className="text-small text-ink-soft">
-            {busySummary(lists.every, lists.thisWeek, weekDays)}
+            {sayWeek(busySummary(lists.every, lists.thisWeek, weekDays))}
           </p>
         )}
 

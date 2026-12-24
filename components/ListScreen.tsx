@@ -12,10 +12,13 @@ import { StoreTabs } from "@/components/StoreTabs";
 import { SwapSheet } from "@/components/SwapSheet";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { useOfflineShell } from "@/components/useOfflineShell";
+import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
 import { Banner, OfflineStrip } from "@/components/ui/Banner";
 import { ButtonLink } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner, Loading } from "@/components/ui/states";
+import { useSayWeek } from "@/components/week/WeekScope";
+import { WeekSwitch } from "@/components/week/WeekSwitch";
 import { Toast } from "@/components/ui/Toast";
 import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
@@ -53,6 +56,9 @@ const IC_COPY: Record<string, string> = {
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((k) => b.has(k));
 
 export function ListScreen({ household, initialStore, ic }: { household: Household; initialStore?: string; ic?: string }) {
+  const pick = useWeekPick();
+  const weekHref = useWeekHref();
+  const sayWeek = useSayWeek();
   const week = useWeekId(household);
   const router = useRouter();
   const { cartChains, safeway } = useStoreSetup();
@@ -66,7 +72,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   // The Instacart route's answer (?ic=), said once: it is taken from the address on the first render only.
   const [icToast, setIcToast] = useState<string | null>(() => (safeway && ic && Object.hasOwn(IC_COPY, ic) ? IC_COPY[ic] : null));
   useEffect(() => {
-    if (safeway && ic) router.replace("/list?store=safeway");
+    if (safeway && ic) router.replace(weekHref("/list?store=safeway"));
     // Only the address this screen opened with is cleared; a later ?ic= is a new page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -248,9 +254,13 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
       data-offline-ready={offlineReady ? "on" : undefined}
       className="flex flex-1 flex-col"
     >
-      <ScreenHeader
-        title="Shopping list"
-      />
+      {/* On a phone the two weeks sit under the title; on a laptop they share its line. */}
+      <div className="wide:flex wide:items-end wide:justify-between wide:gap-x-6 [&>[data-bk-header]]:wide:flex-1">
+        <ScreenHeader title="Shopping list" />
+        <div className="bk-gutter pb-1 wide:pb-2">
+          <WeekSwitch household={household} />
+        </div>
+      </div>
 
       <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} />
 
@@ -314,8 +324,8 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         ) : view === "empty" ? (
           <div className="flex flex-col items-start gap-3 py-8">
             <p className="text-body text-ink">Your list is clear.</p>
-            <ButtonLink variant="ghost" href="/week">
-              Plan this week
+            <ButtonLink variant="ghost" href={weekHref("/week")}>
+              {sayWeek("Plan this week")}
             </ButtonLink>
           </div>
         ) : (
@@ -333,7 +343,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
                 </button>
               </div>
             )}
-            {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} this week.</p>}
+            {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} {sayWeek("this week")}.</p>}
             {/* A laptop: aisles side by side. A phone or a tablet held upright: one column. */}
             <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-12">
               {toBuy.map((g) => (
@@ -387,10 +397,10 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           extraNote={safewayNote(list.safewayCounted)}
           totalTestId="list-total"
         />
-        {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} />}
+        {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} week={pick} />}
         {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (
           <div className="flex flex-col gap-2">
-            <ButtonLink variant="main" href="/list/review" aria-label={`Review and send to ${kroger.name}`}>
+            <ButtonLink variant="main" href={weekHref("/list/review")} aria-label={`Review and send to ${kroger.name}`}>
               Review and send
             </ButtonLink>
             <p className="text-center text-meta text-ink-soft">Basket never places an order.</p>

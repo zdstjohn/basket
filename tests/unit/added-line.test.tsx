@@ -31,6 +31,7 @@ afterEach(() => {
 
 const NOW = 1_800_000_000_000;
 const note = (over: Partial<AddedNote> = {}): AddedNote => ({
+  weekStart: "2026-12-20",
   added: [
     { id: "r1", day: "mon", mealId: "m1" },
     { id: "r2", day: "tue", mealId: "m2" },
@@ -81,7 +82,7 @@ describe("AddedLine", () => {
       return { removed: ["mon", "tue", "thu"], kept: [], failed: [] };
     });
     const onChanged = vi.fn(async () => void order.push("reload"));
-    markAdded(note(), undefined, NOW);
+    markAdded(note(), "2026-12-20", undefined, NOW);
     await show(note(), { onChanged });
     await act(async () => undo()!.click());
     expect(removeWeekMeals).toHaveBeenCalledWith({}, note().added);

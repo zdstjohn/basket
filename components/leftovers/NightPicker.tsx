@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -56,6 +57,7 @@ export function NightPicker({
   onUsual: () => void;
   onBack: () => void;
 }) {
+  const sayWeek = useSayWeek();
   const [picked, setPicked] = useState<{ day: Day | null }>({ day: initial });
   const heading = useRef<HTMLHeadingElement>(null);
   const groupLabel = useId();
@@ -94,7 +96,7 @@ export function NightPicker({
         <p id={groupLabel} className="text-small font-semibold text-ink">
           Eat the leftovers on
         </p>
-        {choices.length === 0 && <p className="text-small text-ink">{lastNightLine(cookDay)}</p>}
+        {choices.length === 0 && <p className="text-small text-ink">{sayWeek(lastNightLine(cookDay))}</p>}
         <RadioRows<Choice>
           label="Eat the leftovers on"
           labelledBy={groupLabel}

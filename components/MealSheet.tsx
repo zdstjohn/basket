@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
+import { useWeekHref } from "@/components/useWeekPick";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { CardSheet } from "@/components/cards/CardSheet";
 import { CookDoubleRow } from "@/components/leftovers/CookDoubleRow";
@@ -91,6 +93,8 @@ export function MealSheet({
   /** Set when the photo grew in: Close then shrinks it back into its tile instead of sliding the sheet down. */
   onGrownClose?: () => void;
 }) {
+  const weekHref = useWeekHref();
+  const sayWeek = useSayWeek();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; retry: (() => void) | null } | null>(null);
   // A photo too small to be a hero is shown as a tile in the gutter; a width we already know decides it before any request.
@@ -354,7 +358,7 @@ export function MealSheet({
             <button ref={mover} type="button" disabled={busy || !online} onClick={() => setView("move")} className={ghostButton}>
               Move night
             </button>
-            <ButtonLink variant="ghost" href={`/week/add?day=${day}&slot=${weekMeal.slot}`} aria-label={`Change ${dayName(day)}’s dinner`}>
+            <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${day}&slot=${weekMeal.slot}`)} aria-label={`Change ${dayName(day)}’s dinner`}>
               Change
             </ButtonLink>
             {usual && (
@@ -364,7 +368,7 @@ export function MealSheet({
             )}
           </div>
           {!usual && <CookDoubleRow state={state} disabled={busy || base <= 0} offline={false} buttonRef={opener} onOpen={() => setView("pick")} />}
-          {!online && <p className="text-small text-ink-soft">{OFFLINE_LINE}</p>}
+          {!online && <p className="text-small text-ink-soft">{sayWeek(OFFLINE_LINE)}</p>}
         </div>
 
         {scaled.length > 0 && (

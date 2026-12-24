@@ -92,6 +92,9 @@ export function newCandidate(option: RecipeOption, draft: RecipeDraft): PlanCand
   };
 }
 
+/** The day "had lately" counts back from: today, or the planned week's first day when that is still to come. */
+export const judgedFrom = (weekStart: string, today: string): string => (weekStart > today ? weekStart : today);
+
 export function planBase(o: {
   days: Day[]; weekStart: string; today: string; slot: string; weekMeals: WeekMeal[]; weekMealRows: Map<string, MealRow>;
   pool: MealRow[]; people: Person[]; verdicts: Verdict[]; dinners: Dinner[]; busy: Day[];
@@ -119,7 +122,8 @@ export function planBase(o: {
     people: o.people,
     verdicts: o.verdicts,
     dinners: o.dinners.filter((d) => !weekDates.has(d.date)),
-    today: o.today,
+    // Next week is judged from its own first day, so a dinner planned for later this week counts as had by then.
+    today: judgedFrom(o.weekStart, o.today),
     budget: o.budget,
     cost: o.cost,
     ...(useUp.length > 0

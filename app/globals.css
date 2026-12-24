@@ -220,10 +220,14 @@
   --text-display--line-height: 3rem;
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 500;
-  --text-masthead: 3.5rem; /* "This week" on a laptop */
-  --text-masthead--line-height: 3.625rem;
+  --text-masthead: 2.375rem; /* This week and Next week, side by side on a laptop */
+  --text-masthead--line-height: 2.5625rem;
   --text-masthead--letter-spacing: -0.01em;
   --text-masthead--font-weight: 500;
+  --text-week: 1.5625rem; /* This week and Next week on a phone, and on the list */
+  --text-week--line-height: 1.6875rem;
+  --text-week--letter-spacing: -0.005em;
+  --text-week--font-weight: 500;
   --text-numeral: 5.25rem; /* the step number while cooking */
   --text-numeral--line-height: 4.75rem;
   --text-numeral--font-weight: 500;

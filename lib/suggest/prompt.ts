@@ -18,7 +18,7 @@ export function suggestPrompt(o: {
     'Favorites the family already has come first: name each by its id, exactly as given in square brackets.',
     'A new idea is a dish title only (no recipe), short enough to search for, e.g. "Sheet-pan chicken fajitas".',
     'Every allergy and every food someone will not eat must be avoided. Respect vegetarian eaters.',
-    'Do not repeat a dinner already planned this week.',
+    'Do not repeat a dinner already planned for that week.',
     'For each idea, "why" is one short, plain line saying why it fits the ask. It must never mention allergies, allergens or safety, or call a dish "free" of anything: Basket checks allergies itself from the real ingredients.',
   ].join('\n');
   const family = o.people
@@ -38,7 +38,7 @@ export function suggestPrompt(o: {
     `Family:\n${family}`,
     `Weekly grocery budget: $${Math.round(o.budgetDollars)}`,
     `Favorites:\n${favorites}`,
-    `Already planned this week:\n${planned}`,
+    `Already planned for that week:\n${planned}`,
     `What they said (oldest first; answer the last):\n${asks}`,
   ].join('\n\n');
   return { system, prompt };
