@@ -13,6 +13,7 @@ export function AllergyWarning({
   flags,
   people,
   anywayLabel,
+  pickLabel = "Pick a different dinner",
   onPick,
   onAnyway,
 }: {
@@ -20,6 +21,7 @@ export function AllergyWarning({
   flags: Flag[];
   people: Person[];
   anywayLabel: string;
+  pickLabel?: string;
   onPick: () => void;
   onAnyway: () => void;
 }): ReactElement {
@@ -29,7 +31,7 @@ export function AllergyWarning({
         <AllergyBox flags={flags} people={people} />
         <div className="mx-4 mt-3 grid gap-2">
           <Button variant="main" onClick={onPick}>
-            Pick a different dinner
+            {pickLabel}
           </Button>
           <Button variant="ghost" onClick={onAnyway}>
             {anywayLabel}

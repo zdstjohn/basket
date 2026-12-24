@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { isFamilyRecipe } from "@/lib/cards/card";
 import { roundButton, roundButtonSolid, tabWord } from "@/lib/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
@@ -33,7 +35,7 @@ import type { Flag } from "@/lib/domain/flags";
 import { formatMinutes } from "@/lib/week/format";
 import { mealTag } from "@/lib/week/note";
 
-type Chip = "all" | FavoriteFilter;
+type Chip = "all" | "family" | FavoriteFilter;
 
 const TAGS = { vegetarian: "Vegetarian", swap: "Veg swap" } as const;
 
@@ -174,7 +176,8 @@ export function FavoritesBrowser({
 
   const narrowedRows = useMemo(() => {
     if (!rows) return [];
-    const narrowed = filterFavorites(rows, { q, filter: chip === "all" ? undefined : chip, costs });
+    const pool = chip === "family" ? rows.filter(isFamilyRecipe) : rows;
+    const narrowed = filterFavorites(pool, { q, filter: chip === "all" || chip === "family" ? undefined : chip, costs });
     // Liked first and retired last, only on the plain list: a search or another chip keeps its own order.
     return history && chip === "all" && !q.trim() ? orderFavorites(narrowed, history.verdicts) : narrowed;
   }, [rows, q, chip, costs, history]);
@@ -224,8 +227,10 @@ export function FavoritesBrowser({
     );
   }
 
+  const family = rows.filter(isFamilyRecipe).length;
   const chips: { id: Chip; label: string }[] = [
     { id: "all", label: `All ${rows.length}` },
+    { id: "family", label: family > 0 ? `Family recipes ${family}` : "Family recipes" },
     { id: "vegetarian", label: "Vegetarian" },
     { id: "under15", label: "Under $15" },
     { id: "most", label: "Most made" },
@@ -334,7 +339,13 @@ export function FavoritesBrowser({
               )}
             </>
           ) : (
-            (narrowedRows.length === 0 || !lead) && <p className="py-8 text-body text-ink">No favorites match that.</p>
+            (narrowedRows.length === 0 || !lead) && (
+              <p className="py-8 text-body text-ink">
+                {chip === "family" && family === 0
+                  ? "No family recipes yet. Photograph a handwritten card or a cookbook page, and it’s kept here with its photo."
+                  : "No favorites match that."}
+              </p>
+            )
           )}
         </div>
       ) : (
@@ -353,7 +364,15 @@ export function FavoritesBrowser({
                   className="w-26 shrink-0 aspect-[4/3]! rounded-md"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words font-display text-dish-row text-ink">{m.name}</span>
+                  {isFamilyRecipe(m) ? (
+                    // A family recipe opens on its own page, card and all.
+                    <Link href={`/favorites/recipe?meal=${m.id}`} className="flex min-h-11 items-center break-words font-display text-dish-row text-ink no-underline">
+                      {m.name}
+                    </Link>
+                  ) : (
+                    <span className="block break-words font-display text-dish-row text-ink">{m.name}</span>
+                  )}
+                  {m.recipe_from && <span className="block break-words text-meta text-ink-soft">From {m.recipe_from}</span>}
                   <MadeLine strong={line.strong} rest={line.rest} />
                   {tag && <span className="block text-meta text-ink-soft">{TAGS[tag]}</span>}
                   <FlagLines flags={flagsById.get(m.id) ?? []} people={people} />

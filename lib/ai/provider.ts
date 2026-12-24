@@ -6,10 +6,10 @@ import { fakeGenerate, type AiTask } from './fake';
 
 export const DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
 
-/** The Vercel AI Gateway model id used for parsing and estimating. */
-export function getModel(kind: 'parse'): string {
-  void kind;
-  return fakeOn('AI_FAKE') ? 'fake' : (process.env.AI_MODEL_PARSE || DEFAULT_MODEL);
+/** The Vercel AI Gateway model id: `card` reads handwriting and can have a stronger model of its own; the rest is parsing and estimating. */
+export function getModel(kind: 'parse' | 'card'): string {
+  if (fakeOn('AI_FAKE')) return 'fake';
+  return (kind === 'card' && process.env.AI_MODEL_CARD) || process.env.AI_MODEL_PARSE || DEFAULT_MODEL;
 }
 
 /** The model's answer could not be read as the expected shape. */

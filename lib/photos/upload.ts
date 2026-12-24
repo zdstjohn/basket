@@ -33,6 +33,19 @@ export function toBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** Uploads the photos of a recipe card, in order, beside the household's meal photos. Returns their storage paths. */
+export async function uploadCardPhotos(sb: SupabaseClient<Database>, householdId: string, pages: Blob[]): Promise<string[]> {
+  const card = crypto.randomUUID();
+  return Promise.all(
+    pages.map(async (page, i) => {
+      const path = `${householdId}/card-${card}-${i + 1}.jpg`;
+      const { error } = await sb.storage.from('meal-photos').upload(path, page, { contentType: 'image/jpeg', upsert: false });
+      if (error) throw new Error(error.message);
+      return path;
+    }),
+  );
+}
+
 /** Uploads a photo to the private meal-photos bucket and returns its storage path. */
 export async function uploadMealPhoto(
   sb: SupabaseClient<Database>,

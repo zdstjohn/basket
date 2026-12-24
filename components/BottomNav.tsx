@@ -24,8 +24,8 @@ export function navOffline(href: string, assign: (url: string) => void = (url) =
   return true;
 }
 
-// Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
-const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales"];
+// Add a meal, Plan my week, Use it up, the sales, the family cookbook's own pages and Cook mode are full screens of their own: a close or back button and their own end.
+const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales", "/favorites/photograph", "/favorites/recipe"];
 export const isOwnScreen = (pathname: string): boolean =>
   OWN_SCREENS.some((p) => pathname.startsWith(p)) || pathname === "/cook";
 

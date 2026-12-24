@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { answerPlan, nextButton, onQuestion, planButton } from "../helpers/plan";
+import { FOOD_JPG } from "../helpers/fixtures";
 import type { Screen } from "./shared";
 
 /** A question with its week read in: until then it is a skeleton with its button off. */
@@ -23,4 +24,15 @@ export const SCREENS_LATER: Screen[] = [
   },
   { name: "use-it-up", path: "/week/use-up", setup: (page) => expect(page.getByRole("heading", { name: "Use it up" })).toBeVisible() },
   { name: "sales", path: "/week/sales", setup: (page) => expect(page.getByRole("heading", { name: "On sale this week" })).toBeVisible() },
+  { name: "photograph", path: "/favorites/photograph", setup: (page) => expect(page.getByRole("button", { name: "Take a photo" })).toBeVisible() },
+  {
+    // A card as it was read, with a line to pick and a line to type.
+    name: "check-card",
+    path: "/favorites/photograph",
+    setup: async (page) => {
+      await page.getByTestId("card-photos").setInputFiles(FOOD_JPG);
+      await page.getByRole("button", { name: "Read the recipe" }).click();
+      await expect(page.getByRole("heading", { name: "2 lines to check" })).toBeVisible();
+    },
+  },
 ];

@@ -31,6 +31,7 @@ import { photoVerdict } from "@/lib/photos/verdict";
 import { findTimes, isDone } from "@/lib/cook/timers";
 import { todayIn } from "@/lib/domain/weeks";
 import { barBottom, cookAction, cookBack, screenTop } from "@/lib/ui";
+import { CardSheet } from "@/components/cards/CardSheet";
 import { CookStep } from "./CookStep";
 import { CookTopBar } from "./CookTopBar";
 import { GetReady } from "./GetReady";
@@ -208,6 +209,7 @@ function CookReady({
       : -1;
   });
   const [sheet, setSheet] = useState(false);
+  const [card, setCard] = useState(false);
   const [timerSheet, setTimerSheet] = useState(false);
   // Fixed when it opens: what the screen showed then. Null is the meal with no steps.
   const [editing, setEditing] = useState<{ was: string[] | null } | null>(null);
@@ -250,7 +252,7 @@ function CookReady({
     );
   const top = (onIngredients?: () => void) => (
     <>
-      <CookTopBar onPhoto={!!photo && !wide} onStop={() => askLeave("stop")} onIngredients={onIngredients}>
+      <CookTopBar onPhoto={!!photo && !wide} onStop={() => askLeave("stop")} onIngredients={onIngredients} onCard={snap.card ? () => setCard(true) : undefined}>
         {oldestDone && (
           <TimerDone
             timer={oldestDone}
@@ -313,6 +315,7 @@ function CookReady({
     <>
       {view}
       {addSheet}
+      {card && snap.card && <CardSheet paths={snap.card.paths} from={snap.card.from} onClose={() => setCard(false)} />}
     </>
   );
 

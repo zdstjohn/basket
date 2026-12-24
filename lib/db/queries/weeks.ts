@@ -3,6 +3,8 @@ import type { Database } from '@/lib/db/types';
 import type { MealRow, Week, WeekMeal } from '@/lib/db/rows';
 import { isDay } from '@/lib/week/format';
 import type { Day } from '@/lib/domain/weeks';
+import { copySides } from '@/lib/db/queries/sides';
+import type { Side } from '@/lib/domain/sides';
 import { cookNightOf, cookedNights, isLeftover } from '@/lib/domain/leftovers';
 
 type Sb = SupabaseClient<Database>;
@@ -23,29 +25,36 @@ export async function findWeek(sb: Sb, householdId: string, weekStart: string): 
 
 /**
  * The week, its dinners and their meals in one read (Dec 18 speed pass: the Week screen made five trips one after
- * another). Null when the week does not exist yet. A dinner whose meal can't be read keeps its row, like listWeekMeals.
+ * another), with each dinner's sides; `meals` holds the sides' meals too. Null when the week does not exist yet. A dinner whose meal can't be read keeps its row, like listWeekMeals.
  */
 export async function readWeekPlan(
   sb: Sb,
   householdId: string,
   weekStart: string,
-): Promise<{ week: Week; weekMeals: WeekMeal[]; meals: MealRow[] } | null> {
+): Promise<{ week: Week; weekMeals: WeekMeal[]; meals: MealRow[]; sides: Side[] } | null> {
   const { data, error } = await sb
     .from('weeks')
-    .select('*, week_meals(*, meals(*))')
+    .select('*, week_meals(*, meals(*), week_sides(id, meal_id, created_at, meals(*)))')
     .eq('household_id', householdId)
     .eq('week_start', weekStart)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
-  const { week_meals: rows, ...week } = data as unknown as Week & { week_meals: (WeekMeal & { meals: MealRow | null })[] | null };
+  const { week_meals: rows, ...week } = data as unknown as Week & {
+    week_meals: (WeekMeal & { meals: MealRow | null; week_sides?: { id: string; meal_id: string; created_at: string; meals: MealRow | null }[] | null })[] | null;
+  };
   const weekMeals: WeekMeal[] = [];
   const meals = new Map<string, MealRow>();
-  for (const { meals: meal, ...row } of rows ?? []) {
+  const sides: Side[] = [];
+  for (const { meals: meal, week_sides: beside, ...row } of rows ?? []) {
     weekMeals.push(row);
     if (meal) meals.set(meal.id, meal);
+    for (const s of [...(beside ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))) {
+      sides.push({ id: s.id, nightId: row.id, mealId: s.meal_id });
+      if (s.meals) meals.set(s.meals.id, s.meals);
+    }
   }
-  return { week: week as Week, weekMeals, meals: [...meals.values()] };
+  return { week: week as Week, weekMeals, meals: [...meals.values()], sides };
 }
 
 /** A week's id and how many dinners it has, counted by the database; null when there is no such week. */
@@ -370,6 +379,10 @@ export async function copyWeek(sb: Sb, fromWeekId: string, toWeekId: string, day
       fail(linkErr);
     }
   }
+
+  // The sides come along. Without them the dinners still stand, and a side is two taps to add back.
+  const nights = new Map(cooked.flatMap((m): [string, string][] => { const to = ids.get(key(m)); return to ? [[m.id, to]] : []; }));
+  await copySides(sb, fromWeekId, nights).catch(() => {});
 
   // A made-count that is slightly off is harmless, and the dinners are already in: never report the copy as failed for it.
   await bumpTimesPlanned(sb, added.map((r) => r.meal_id)).catch(() => {});

@@ -19,6 +19,8 @@ export interface CookSnapshot {
   needsFacts: boolean;
   /** The dish's photo, for the top of the screen. Missing in a copy kept by an older version, and it may not load without signal. */
   photo?: { src: string; preview: string | null; width: number | null } | null;
+  /** The photos of its recipe card, for See the card. Missing in a copy kept by an older version. */
+  card?: { paths: string[]; from: string | null } | null;
 }
 
 export const COOK_KEY_PATTERN = /^cook[:-]/;
@@ -85,6 +87,8 @@ function photoShaped(p: unknown): boolean {
   return isObj(p) && isStr(p.src) && (p.preview === null || isStr(p.preview)) && (p.width === null || isNum(p.width));
 }
 
+const cardShaped = (c: unknown): boolean => isObj(c) && strArray(c.paths) && (c.from === null || isStr(c.from));
+
 const orNull = (x: unknown, ok: (v: unknown) => boolean): boolean => x === null || ok(x);
 
 export function loadCook(mealId: string): CookSnapshot | null {
@@ -94,6 +98,7 @@ export function loadCook(mealId: string): CookSnapshot | null {
     if (!orNull(s.steps, strArray) || !orNull(s.totalMinutes, isNum) || !orNull(s.sourceUrl, isStr) || !orNull(s.sourceName, isStr)) return null;
     if (!orNull(s.servingsOverride, isNum) || typeof s.needsFacts !== 'boolean') return null;
     if (s.photo !== undefined && !orNull(s.photo, photoShaped)) return null;
+    if (s.card !== undefined && !orNull(s.card, cardShaped)) return null;
     return s as unknown as CookSnapshot;
   } catch {
     return null;
