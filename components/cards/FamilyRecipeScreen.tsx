@@ -20,7 +20,7 @@ import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { Person } from "@/lib/domain/types";
 import { roundUpCount } from "@/lib/domain/units";
-import { weekStartFor, type Day } from "@/lib/domain/weeks";
+import type { Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
@@ -29,11 +29,12 @@ import { subscribeHousehold } from "@/lib/realtime";
 import { servingsText } from "@/lib/text/typography";
 import { barBottom, ghostButton } from "@/lib/ui";
 import { dayName, formatMinutes } from "@/lib/week/format";
+import { isNextWeek, weekStartOf, withWeek } from "@/lib/week/pick";
 import { CardSheet } from "./CardSheet";
 import { NightSheet } from "./NightSheet";
 
 /** A family recipe on its own page: the dish (or its name, large), who it is from, its card, and what it needs for this household. */
-export function FamilyRecipeScreen({ household, mealId, night }: { household: Household; mealId: string; /** The night it was photographed for. */ night: { day: Day; slot: string } | null }): ReactElement {
+export function FamilyRecipeScreen({ household, mealId, night }: { household: Household; mealId: string; /** The night it was photographed for; `week` is next week’s first date when it is one of next week’s. */ night: { day: Day; slot: string; week: string | null } | null }): ReactElement {
   const router = useRouter();
   const sb = useMemo(() => createBrowserClient(), []);
   const [data, setData] = useState<{ meal: MealRow; people: Person[]; photo: string | null } | null>(null);
@@ -136,9 +137,10 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
       setSmall(false);
     }, "We couldn’t save that photo. Try again.");
 
-  function toWeek(day: Day) {
+  function toWeek(day: Day, weekStart: string) {
+    const next = isNextWeek(weekStart, household);
     markSettle(day);
-    router.push("/week");
+    router.push(withWeek("/week", next ? weekStart : null));
   }
   const add = () => {
     setWarned(false);
@@ -147,9 +149,10 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
       return;
     }
     void act(async () => {
-      const week = await getOrCreateWeek(sb, household.id, weekStartFor(new Date(), household.week_start as Day, household.time_zone));
+      const weekStart = weekStartOf(night.week, household);
+      const week = await getOrCreateWeek(sb, household.id, weekStart);
       await setWeekMeal(sb, week.id, night.day, night.slot, meal.id);
-      toWeek(night.day);
+      toWeek(night.day, weekStart);
     }, "We couldn’t add that. Try again.");
   };
 
@@ -245,7 +248,7 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
 
       <div className={`${barBottom} mt-auto`}>
         <Button variant="main" busy={busy && !!night} busyLabel="Adding…" onClick={() => (allergy ? setWarned(true) : add())}>
-          {night ? `Add to ${dayName(night.day)}` : "Add to a night"}
+          {night ? `Add to ${isNextWeek(weekStartOf(night.week, household), household) ? "next " : ""}${dayName(night.day)}` : "Add to a night"}
         </Button>
       </div>
       {card && <CardSheet paths={meal.card_paths} from={meal.recipe_from} onClose={() => setCard(false)} />}

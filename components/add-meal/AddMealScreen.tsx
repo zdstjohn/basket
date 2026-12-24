@@ -569,7 +569,7 @@ export function AddMealScreen({
             icon={Camera}
             name="Photograph a recipe"
             about="A handwritten card or a cookbook page"
-            href={`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`}
+            href={weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`)}
           />
           {(tab === "search" || typing) && <Way icon={ClipboardPaste} name="Paste a recipe" about="A link or the words" onClick={() => show("paste")} />}
           {(!typing || tab === "search") && (

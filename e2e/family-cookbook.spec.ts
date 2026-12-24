@@ -92,6 +92,30 @@ test("started from Add a dinner, the saved recipe goes on that night", async ({ 
   await expect(page.getByTestId("day-row-wed")).toContainText(/Lentil shepherd.s pie/);
 });
 
+test("it can go on next week, from its own page or from next week's Add a dinner", async ({ page }) => {
+  await createHousehold(page, "cookbook-next");
+  await page.getByTestId("week-switch").getByRole("link", { name: "Next week" }).click();
+  await page.getByTestId("day-row-tue").getByRole("link", { name: /Add a dinner/ }).click();
+  await page.getByRole("link", { name: "Photograph a recipe" }).click();
+  await readCard(page);
+  await answerBoth(page);
+  await page.getByRole("button", { name: "Save the recipe" }).click();
+  await page.getByRole("button", { name: "Add to next Tuesday" }).click();
+  await expect(page).toHaveURL(/\/week\?week=/);
+  await expect(page.getByTestId("day-row-tue")).toContainText(/Lentil shepherd.s pie/);
+
+  await page.goto("/favorites");
+  await page.getByRole("link", { name: /Lentil shepherd.s pie/ }).click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add to a night" });
+  await sheet.getByRole("radio", { name: "Next week" }).click();
+  await expect(sheet.getByRole("radio", { name: /Tuesday/ })).toBeDisabled();
+  await sheet.getByRole("radio", { name: /Thursday/ }).click();
+  await sheet.getByRole("button", { name: "Add to next Thursday" }).click();
+  await expect(page).toHaveURL(/\/week\?week=/);
+  await expect(page.getByTestId("day-row-thu")).toContainText(/Lentil shepherd.s pie/);
+});
+
 test("an allergy shows while the recipe is still being checked", async ({ page }) => {
   await createHousehold(page, "cookbook-allergy", FAMILY.map((p, i) => (i === 4 ? { ...p, allergies: ["milk"] } : p)));
   await page.goto("/favorites/photograph");
