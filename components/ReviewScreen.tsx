@@ -26,11 +26,16 @@ import { lastSendNote, MAX_PER_PRODUCT, otherCartNote, overBudgetTitle, resendSc
 import { subscribeHousehold } from "@/lib/realtime";
 import { barAboveNav, ghostButton, mainAction, quietLink } from "@/lib/ui";
 import { useStoreSetup } from "@/components/StoreSetup";
+import { useShownWeek, useWeekPick } from "@/components/useWeekPick";
+import { formatWeekRange } from "@/lib/week/format";
+import { useSayWeek } from "@/components/week/WeekScope";
+import { withWeek } from "@/lib/week/pick";
 import { krogerStore } from "@/lib/kroger/banner";
 import { fmNotices } from "@/lib/list/fm-notices";
 import { listView, useWeekId, useWeekList } from "@/lib/useWeekList";
 
-const CONNECT_HREF = "/api/kroger/connect?next=/list/review";
+/** The sign-in comes back to the same week's cart. */
+const connectHref = (pick: string | null): string => `/api/kroger/connect?next=${encodeURIComponent(withWeek("/list/review", pick))}`;
 
 /** What the last tap on the send button came to. */
 type Outcome =
@@ -65,9 +70,8 @@ function SheetCloseButton({ variant, children }: { variant: "main" | "ghost"; ch
 }
 
 /** The connect address is a route handler that redirects to Fred Meyer's sign-in, so it needs a full page load. */
-function connectAgain() {
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- an API route, not a page
-  location.assign(CONNECT_HREF);
+function connectAgain(pick: string | null) {
+  location.assign(connectHref(pick));
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -89,6 +93,9 @@ export function ReviewScreen({
   notice: "connected" | "denied" | "failed" | null;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
+  const pick = useWeekPick();
+  const { weekStart, next: nextWeek } = useShownWeek(household);
+  const sayWeek = useSayWeek();
   const week = useWeekId(household);
   const { cartChains } = useStoreSetup();
   const kroger = krogerStore(household.kroger_location_name, cartChains);
@@ -294,7 +301,7 @@ export function ReviewScreen({
 
   return (
     <section className="flex flex-1 flex-col">
-      <ScreenHeader title={`Review your ${name} cart`} size="title" back={{ href: "/list", label: "Back to list" }} />
+      <ScreenHeader title={`Review your ${name} cart`} size="title" back={{ href: withWeek("/list", pick), label: "Back to list" }} below={<p data-testid="review-week" className="text-small text-ink-soft">{nextWeek ? "Next week" : "This week"}, {formatWeekRange(weekStart)}</p>} />
 
       <div className="bk-gutter flex flex-col gap-2">
         {fmNotice && <Banner>{fmNotices(kroger.name)[fmNotice]}</Banner>}
@@ -306,7 +313,7 @@ export function ReviewScreen({
         <p className="bk-gutter mt-2 text-body text-ink">Cart filling isn’t set up yet.</p>
       ) : !connected ? (
         <div className="bk-gutter mt-2 flex flex-col gap-2">
-          <a href={CONNECT_HREF} className={mainAction}>
+          <a href={connectHref(pick)} className={mainAction}>
             Connect {name}
           </a>
           <p className="text-small text-ink-soft">You’ll sign in on {name}’s own page. Basket never sees your password.</p>
@@ -369,7 +376,7 @@ export function ReviewScreen({
               )}
             </div>
 
-            {lines.length === 0 && unmatched.length === 0 && <p className="mt-4 text-body text-ink-soft">Nothing to buy at {name} this week.</p>}
+            {lines.length === 0 && unmatched.length === 0 && <p className="mt-4 text-body text-ink-soft">Nothing to buy at {name} {sayWeek("this week")}.</p>}
 
             {diff && diff.toSend.length > 0 && (
               <div data-testid="to-send">
@@ -456,7 +463,9 @@ export function ReviewScreen({
             </div>
 
             <p className="mb-4 mt-4 text-label text-ink-soft">
-              A new week starts a new list, so Basket may add items again that you didn’t buy last week.
+              {nextWeek
+                ? "This cart is for next week’s list only. This week’s list has its own."
+                : "A new week starts a new list, so Basket may add items again that you didn’t buy last week."}
             </p>
           </>
         )}
@@ -507,7 +516,7 @@ export function ReviewScreen({
                 <Banner role={null}>A send for this list is already in progress. Wait a moment, then check the {name} app.</Banner>
               )}
               {outcome.kind === "already_sent" && <Banner role={null}>Everything here is already in your cart.</Banner>}
-              {outcome.kind === "not_connected" && <ErrorBanner role={null} message={`Connect ${name} again.`} actionLabel={`Connect ${name}`} onAction={connectAgain} />}
+              {outcome.kind === "not_connected" && <ErrorBanner role={null} message={`Connect ${name} again.`} actionLabel={`Connect ${name}`} onAction={() => connectAgain(pick)} />}
               {outcome.kind === "rejected" && <ErrorBanner role={null} message={`${name} wouldn’t take these items. Try swapping them.`} />}
               {outcome.kind === "too_many" && <ErrorBanner role={null} message="You’ve sent this list a lot today. Try again tomorrow." />}
               {outcome.kind === "busy" && <ErrorBanner role={null} message={`${name} is busy. Try again in a minute.`} />}

@@ -120,6 +120,11 @@ describe("weekChanged", () => {
     expect(weekChanged("2026-11-23", new Date("2026-11-30T09:00:00Z"), h)).toBe(true);
     expect(weekChanged(null, new Date("2026-11-27T20:00:00Z"), h)).toBe(true);
   });
+  it("a picked next week is the one to show, and still is once it has become this week", () => {
+    expect(weekChanged("2026-11-30", new Date("2026-11-27T20:00:00Z"), h, "2026-11-30")).toBe(false);
+    expect(weekChanged("2026-11-30", new Date("2026-11-30T09:00:00Z"), h, "2026-11-30")).toBe(false);
+    expect(weekChanged("2026-11-30", new Date("2026-12-07T09:00:00Z"), h, "2026-11-30")).toBe(true);
+  });
   it("goes by the household's own clock", () => {
     // 2026-11-30 03:00 UTC is still Sunday evening in Los Angeles.
     expect(weekChanged("2026-11-23", new Date("2026-11-30T03:00:00Z"), h)).toBe(false);

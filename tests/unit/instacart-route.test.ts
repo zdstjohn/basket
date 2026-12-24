@@ -50,6 +50,22 @@ beforeEach(() => {
 });
 
 describe('POST /api/instacart/list', () => {
+  it('comes back to next week’s list when that is the list being sent', async () => {
+    const withWeek = (week: string, items: unknown) => {
+      const body = new FormData();
+      body.set('items', JSON.stringify(items));
+      body.set('week', week);
+      return new Request(URL_, { method: 'POST', body, headers: { origin: 'http://localhost' } });
+    };
+    await POST(withWeek('2026-12-27', [row('a')]));
+    expect(spy.mock.calls[0][1]).toEqual({ title: 'Basket shopping list', linkbackUrl: `${BACK}&week=2026-12-27` });
+    const empty = await POST(withWeek('2026-12-27', []));
+    expect(empty.headers.get('location')).toBe(`${BACK}&week=2026-12-27&ic=empty`);
+    // Anything that is not a date never reaches the address.
+    const bad = await POST(withWeek('https://example.com', []));
+    expect(bad.headers.get('location')).toBe(`${BACK}&ic=empty`);
+  });
+
   it('sends 3 rows and redirects to the Instacart link', async () => {
     const res = await POST(post([row('a'), row('b'), row('c')]));
     expect(res.status).toBe(303);

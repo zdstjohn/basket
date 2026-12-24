@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useWeekHref } from "@/components/useWeekPick";
 import { FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { Photo } from "@/components/ui/Photo";
 import { SkeletonLines } from "@/components/ui/states";
@@ -55,8 +56,9 @@ const ROW = `flex items-center gap-[var(--bk-photo-gap)] ${ITEM}`;
 const THUMB = "w-[118px] max-[389px]:w-24 shrink-0 aspect-[118/88]! rounded-md";
 
 function SearchLink({ day, slot }: { day: Day; slot: string }) {
+  const weekHref = useWeekHref();
   return (
-    <Link href={searchHref(day, slot)} className={`${quietLink} shrink-0`}>
+    <Link href={weekHref(searchHref(day, slot))} className={`${quietLink} shrink-0`}>
       Search<span className="sr-only"> for {dayName(day)}</span>
     </Link>
   );

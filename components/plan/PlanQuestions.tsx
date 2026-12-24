@@ -23,6 +23,8 @@ import { barBottom, ghostButton, screenTop } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
+import { useWeekHref } from "@/components/useWeekPick";
+import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
 import { PlanScreen } from "./PlanScreen";
 import type { Asked } from "./usePlanDraft";
 
@@ -63,6 +65,9 @@ export function PlanQuestions({
   onDone: (asked: Asked) => void;
 }) {
   const u = useUseUp(household);
+  const weekHref = useWeekHref();
+  const sayWeek = useSayWeek();
+  const nextWeek = useNextWeek();
   const box = useFoodBox(u);
   const ready = u.state === "ready";
   const no = QUESTIONS.indexOf(question);
@@ -128,8 +133,9 @@ export function PlanQuestions({
           {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
             Question {no + 1} of {QUESTIONS.length}
+            {nextWeek && ", for next week"}
           </p>
-          <IconButton icon={X} label="Close" href="/week" />
+          <IconButton icon={X} label="Close" href={weekHref("/week")} />
         </div>
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
           {TITLE[question]}
@@ -139,7 +145,7 @@ export function PlanQuestions({
 
       <div className="bk-gutter flex flex-col gap-4 pt-2 pb-8">
         {u.state === "offline-cached" && <ErrorBanner message={ASK_COPY.offline} actionLabel="Try again" onAction={u.retry} />}
-        {u.state === "failed" && <ErrorBanner message={ASK_COPY.loadFailed} actionLabel="Try again" onAction={u.retry} />}
+        {u.state === "failed" && <ErrorBanner message={sayWeek(ASK_COPY.loadFailed)} actionLabel="Try again" onAction={u.retry} />}
         {u.state === "loading" && (
           <>
             <SkeletonLines lines={4} size="body" />

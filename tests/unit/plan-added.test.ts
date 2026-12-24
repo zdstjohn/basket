@@ -16,6 +16,7 @@ function memory(): Storage {
   };
 }
 
+const WEEK = '2026-12-20';
 const note = {
   added: [{ id: 'n1', day: 'tue' as const, mealId: 'm1' }],
   skipped: ['wed' as const],
@@ -26,27 +27,27 @@ const note = {
 describe('the Added note', () => {
   it('round-trips through storage, stamped with the time', () => {
     const s = memory();
-    markAdded(note, s, 1000);
-    expect(readAdded(s, 1500)).toEqual({ ...note, at: 1000 });
+    markAdded(note, WEEK, s, 1000);
+    expect(readAdded(s, 1500)).toEqual({ ...note, weekStart: WEEK, at: 1000 });
   });
 
   it('is still there when read twice within a minute', () => {
     const s = memory();
-    markAdded(note, s, 1000);
+    markAdded(note, WEEK, s, 1000);
     expect(readAdded(s, 2000)).not.toBeNull();
-    expect(readAdded(s, 1000 + ADDED_MS - 1)).toEqual({ ...note, at: 1000 });
+    expect(readAdded(s, 1000 + ADDED_MS - 1)).toEqual({ ...note, weekStart: WEEK, at: 1000 });
   });
 
   it('after a minute it is null and removed', () => {
     const s = memory();
-    markAdded(note, s, 1000);
+    markAdded(note, WEEK, s, 1000);
     expect(readAdded(s, 1000 + ADDED_MS)).toBeNull();
     expect(s.getItem(ADDED_KEY)).toBeNull();
   });
 
   it('clearAdded removes it', () => {
     const s = memory();
-    markAdded(note, s, 1000);
+    markAdded(note, WEEK, s, 1000);
     clearAdded(s);
     expect(s.getItem(ADDED_KEY)).toBeNull();
     expect(readAdded(s, 1001)).toBeNull();
@@ -63,12 +64,12 @@ describe('the Added note', () => {
 
   it('a note from the future (clock moved back) is not kept for ever', () => {
     const s = memory();
-    markAdded(note, s, 10 * ADDED_MS);
+    markAdded(note, WEEK, s, 10 * ADDED_MS);
     expect(readAdded(s, 1)).toBeNull();
   });
 
   it('no storage, or storage that throws, never throws', () => {
-    expect(() => markAdded(note, null, 1)).not.toThrow();
+    expect(() => markAdded(note, WEEK, null, 1)).not.toThrow();
     expect(readAdded(null, 1)).toBeNull();
     expect(() => clearAdded(null)).not.toThrow();
     const broken = {
@@ -82,7 +83,7 @@ describe('the Added note', () => {
         throw new Error('denied');
       },
     } as unknown as Storage;
-    expect(() => markAdded(note, broken, 1)).not.toThrow();
+    expect(() => markAdded(note, WEEK, broken, 1)).not.toThrow();
     expect(readAdded(broken, 1)).toBeNull();
     expect(() => clearAdded(broken)).not.toThrow();
   });

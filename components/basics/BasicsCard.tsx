@@ -1,6 +1,7 @@
 "use client";
 
 import { Backpack, CalendarDays, Soup } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { PickFlagLines } from "@/components/basics/PickFlagLines";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -29,6 +30,7 @@ export function BasicsCard({
   addsCents: number | null;
   onSchoolDays: () => void;
 }) {
+  const sayWeek = useSayWeek();
   const copy = cardCopy(planned, people, weekDays);
   if (copy.breakfast === null && copy.boxHead === null) return null;
 
@@ -59,7 +61,7 @@ export function BasicsCard({
           <div className="flex items-start gap-3">
             <Icon icon={Backpack} size={22} className="mt-0.5 text-ink-soft" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <p className="text-body font-semibold text-ink">{copy.boxHead}</p>
+              <p className="text-body font-semibold text-ink">{sayWeek(copy.boxHead)}</p>
               {copy.boxSub !== null && <p className="break-words text-small text-ink-soft">{copy.boxSub}</p>}
               {boxes.map((p) => {
                 const child = p.person as Person;
@@ -75,7 +77,7 @@ export function BasicsCard({
           </div>
         )}
         {labels && <p className="text-small text-ink-soft">{LABELS_LINE}</p>}
-        {adds !== null && <p className="text-small text-ink-soft">{adds}</p>}
+        {adds !== null && <p className="text-small text-ink-soft">{sayWeek(adds)}</p>}
         {copy.boxHead !== null && (
           <div className="flex items-center gap-3">
             <Icon icon={CalendarDays} size={22} className="text-ink-soft" />

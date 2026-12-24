@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, Clock, Info, Search } from "lucide-react";
+import { useSayWeek } from "@/components/week/WeekScope";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -138,6 +139,7 @@ export function SearchTab({
   /** What shows under the box until something is searched: the family's own dinners. */
   idle?: ReactNode;
 }) {
+  const sayWeek = useSayWeek();
   const [result, setResult] = useState<SearchResult | null>(null);
   // "Show more": the query and page the cards on screen came from, and whether the next page is loading.
   const [more, setMore] = useState<{ query: string; page: number; loading: boolean; failed: boolean } | null>(null);
@@ -335,7 +337,7 @@ export function SearchTab({
                   />
                   {sort === "fits" && week !== null && foods.length === 0 && (
                     <p data-testid="fits-empty" className="mt-2 text-small text-ink-soft">
-                      {week.otherMeals === 0 ? "Add another dinner first to see what fits." : "Nothing on this week’s list to match yet."}
+                      {week.otherMeals === 0 ? "Add another dinner first to see what fits." : sayWeek("Nothing on this week’s list to match yet.")}
                     </p>
                   )}
                   {shown.length === 0 && hiddenWords ? (
@@ -358,7 +360,7 @@ export function SearchTab({
                           allergy: flags.some((f) => f.kind === "allergy"),
                           dislike: flags.some((f) => f.kind === "dislike"),
                         });
-                        const shares = lines.includes("shares") ? sharesLine(shared) : null;
+                        const shares = lines.includes("shares") ? sayWeek(sharesLine(shared) ?? "") || null : null;
                         const madeLine = lines.includes("made") ? (made.get(o.url) ?? null) : null;
                         const quick = lines.includes("quick") ? quickLabel : null;
                         const usesUpWords = lines.includes("usesUp") ? usesUpLine(usesUp) : null;

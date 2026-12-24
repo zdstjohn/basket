@@ -204,6 +204,8 @@ export const IdentifyBodySchema = z.object({
 /** Talk to Basket: the session's asks (1 to 5, each at most 500 characters after trimming). */
 export const SuggestBodySchema = z.object({
   asks: z.array(z.string().trim().min(1).max(500)).min(1).max(5),
+  /** Next week's first date when that is the week being planned. */
+  week: z.string().max(10).nullish(),
 });
 
 /** Talk to Basket: the model's answer, read leniently; cleanIdeas narrows it. */
