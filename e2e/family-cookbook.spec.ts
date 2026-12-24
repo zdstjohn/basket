@@ -75,6 +75,19 @@ test("a photographed card becomes a dinner: checked, saved, planned, on the list
   await expect(page.getByTestId("card-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // Beside a side, on the one timeline, the card is still there.
+  await page.goto("/week");
+  await pie.click();
+  await page.getByRole("button", { name: "Add a side" }).click();
+  await page.getByRole("button", { name: /^Garlic bread/ }).click();
+  await page.getByRole("button", { name: "Add 1 side" }).click();
+  await page.getByRole("link", { name: "Start cooking" }).click();
+  await expect(page).toHaveURL(/&sides=/);
+  await page.getByRole("button", { name: "Start cooking" }).click();
+  await page.getByRole("button", { name: "See the card" }).click();
+  await expect(page.getByTestId("card-sheet")).toBeVisible();
+  await page.keyboard.press("Escape");
+
   await page.goto("/favorites");
   await page.getByRole("button", { name: /Family recipes/ }).click();
   await expect(page.getByRole("link", { name: /Lentil shepherd.s pie/ })).toBeVisible();

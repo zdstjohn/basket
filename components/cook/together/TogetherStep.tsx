@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
+import { CardSheet } from "@/components/cards/CardSheet";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Photo } from "@/components/ui/Photo";
 import { COOK_COPY, cookFactor, notesFor, stepLines, usedInSeveralSteps, type CookLine } from "@/lib/cook/lines";
@@ -24,6 +25,18 @@ export interface Cooking {
   doing: string;
   /** Left on its timer, or null when it has none. */
   seconds: number | null;
+}
+
+function TopWords({ onPhoto, label, onClick }: { onPhoto: boolean; label: string; onClick: () => void }): ReactElement {
+  return onPhoto ? (
+    <button type="button" onClick={onClick} className={`${photoButton} w-auto! px-4 text-body font-semibold`}>
+      {label}
+    </button>
+  ) : (
+    <Button variant="ghost" className="shrink-0 max-[389px]:px-3!" onClick={onClick}>
+      {label}
+    </Button>
+  );
 }
 
 /** One step of the dinner, whichever dish it belongs to, with what the other dishes are doing. */
@@ -70,6 +83,7 @@ export function TogetherStep({
   const task = plan.current;
   const snap = snaps[task?.dish ?? 0];
   const [noPhoto, setNoPhoto] = useState(false);
+  const [card, setCard] = useState(false);
   const photo = !noPhoto && snap.photo && photoVerdict("hero", snap.photo.width) === "ok" ? snap.photo : null;
   const picture = (className: string) =>
     photo && (
@@ -136,15 +150,11 @@ export function TogetherStep({
       <header className={`sticky top-0 z-10 ${onPhoto ? "h-0" : "bg-ground"}`}>
         <div className={`bk-gutter flex items-center justify-between gap-2 pb-2 ${onPhoto ? photoTop : screenTop}`}>
           <IconButton onPhoto={onPhoto} size={onPhoto ? 22 : 24} icon={ChevronLeft} label="Stop cooking" onClick={onStop} className={onPhoto ? "" : "-ml-2.5"} />
-          {onPhoto ? (
-            <button type="button" onClick={onTimeline} className={`${photoButton} w-auto! px-4 text-body font-semibold`}>
-              Timeline
-            </button>
-          ) : (
-            <Button variant="ghost" className="shrink-0" onClick={onTimeline}>
-              Timeline
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {/* The card of the dish this step belongs to. */}
+            {snap.card && <TopWords onPhoto={onPhoto} label="See the card" onClick={() => setCard(true)} />}
+            <TopWords onPhoto={onPhoto} label="Timeline" onClick={onTimeline} />
+          </div>
         </div>
         {alarm && <div className="bk-gutter pb-2">{alarm}</div>}
       </header>
@@ -221,6 +231,7 @@ export function TogetherStep({
           </button>
         </div>
       </div>
+      {card && snap.card && <CardSheet paths={snap.card.paths} from={snap.card.from} onClose={() => setCard(false)} />}
     </>
   );
 }
