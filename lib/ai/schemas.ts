@@ -219,3 +219,6 @@ export const SuggestAnswerSchema = z.object({
     )
     .max(8),
 });
+
+/** A photo of the fridge (base64 JPEG, PNG or WebP; size and type are checked by the route). */
+export const FridgeBodySchema = z.object({ image: z.string().min(1) });

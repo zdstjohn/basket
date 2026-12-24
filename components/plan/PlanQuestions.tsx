@@ -25,7 +25,10 @@ import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
 import { useWeekHref } from "@/components/useWeekPick";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { FRIDGE_COPY } from "@/lib/plan/fridge-words";
+import { FridgeCheck, PhotoButton } from "./FridgeCheck";
 import { PlanScreen } from "./PlanScreen";
+import { useFridge, type Fridge } from "./useFridge";
 import type { Asked } from "./usePlanDraft";
 
 export const QUESTIONS = ["foods", "nights", "week"] as const;
@@ -52,15 +55,18 @@ const COUNT_OPTIONS: { id: `${Count}`; label: string }[] = [
 
 /** Plan my week's three questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
 export function PlanQuestions({
-  household, question, answers, onAnswers, newCount, onNewCount, onGo, onBack, onDone,
+  household, question, photo, answers, onAnswers, newCount, onNewCount, onGo, onPhoto, onBack, onDone,
 }: {
   household: Household;
   question: Question;
+  /** The fridge photo is open over the first question. */
+  photo: boolean;
   answers: AnswersDraft;
   onAnswers: (a: AnswersDraft) => void;
   newCount: Count;
   onNewCount: (n: Count) => void;
   onGo: (q: Question) => void;
+  onPhoto: () => void;
   onBack: (q: Question) => void;
   onDone: (asked: Asked) => void;
 }) {
@@ -69,18 +75,28 @@ export function PlanQuestions({
   const sayWeek = useSayWeek();
   const nextWeek = useNextWeek();
   const box = useFoodBox(u);
+  const fridge = useFridge(u);
   const ready = u.state === "ready";
   const no = QUESTIONS.indexOf(question);
 
   // Each question starts at its top, with a screen reader on its title. The first one is left alone: it just opened.
   const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(question);
+  const page = photo && fridge.url ? "photo" : question;
+  const shown = useRef<string>(page);
   useEffect(() => {
-    if (shown.current === question) return;
-    shown.current = question;
+    if (shown.current === page) return;
+    shown.current = page;
     window.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
-  }, [question]);
+  }, [page]);
+
+  // However the photo is left (its ×, the phone's own back, its foods saved), it goes, with what was read from it.
+  const { drop } = fridge;
+  const wasPhoto = useRef(photo);
+  useEffect(() => {
+    if (wasPhoto.current && !photo) drop();
+    wasPhoto.current = photo;
+  }, [photo, drop]);
 
   const using = useMemo(
     () => u.dinners.filter((d) => !flagsOf(toMeal(d.row), u.people).some((f) => f.kind === "allergy")),
@@ -100,6 +116,26 @@ export function PlanQuestions({
 
   // Nothing to ask about: every night has its dinner, and the plan screen shows them.
   if (ready && u.open.length === 0) return <PlanScreen household={household} asked={null} onChangeAnswers={null} />;
+
+  const stepLine = (
+    <>
+      Question {no + 1} of {QUESTIONS.length}
+      {nextWeek && ", for next week"}
+    </>
+  );
+  // A photo step opened from a link or a reload has no photo: the question shows.
+  if (ready && photo && fridge.url) {
+    return (
+      <FridgeCheck
+        fridge={fridge}
+        room={Math.max(0, MAX_USE_UP - u.foods.length)}
+        offline={u.offline}
+        step={stepLine}
+        onClose={() => onBack("foods")}
+        onUsed={() => onBack("foods")}
+      />
+    );
+  }
 
   const cooking = u.open.length - offNights(u.open, answers).length;
   const shopLess = shopLessOf(answers, u.foods);
@@ -132,8 +168,7 @@ export function PlanQuestions({
         <div className="flex min-h-11 items-center gap-1">
           {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
-            Question {no + 1} of {QUESTIONS.length}
-            {nextWeek && ", for next week"}
+            {stepLine}
           </p>
           <IconButton icon={X} label="Close" href={weekHref("/week")} />
         </div>
@@ -152,7 +187,19 @@ export function PlanQuestions({
             <Loading label="Opening Plan my week" />
           </>
         )}
-        {ready && question === "foods" && <Foods u={u} box={box} count={using.length} pictured={pictured} />}
+        {ready && question === "foods" && (
+          <Foods
+            u={u}
+            box={box}
+            count={using.length}
+            pictured={pictured}
+            fridge={fridge}
+            onPhoto={(file) => {
+              fridge.look(file);
+              onPhoto();
+            }}
+          />
+        )}
         {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
         {ready && question === "week" && (
           <>
@@ -287,14 +334,26 @@ function useFoodBox(u: UseUp): FoodBox {
   };
 }
 
-function Foods({ u, box, count, pictured }: {
-  u: UseUp; box: FoodBox; count: number; pictured: { id: string; name: string; src: string }[];
+function Foods({ u, box, count, pictured, fridge, onPhoto }: {
+  u: UseUp; box: FoodBox; count: number; pictured: { id: string; name: string; src: string }[]; fridge: Fridge; onPhoto: (file: File) => void;
 }) {
   const full = u.foods.length >= MAX_USE_UP;
   const line = u.offline ? USE_UP_COPY.offline : (box.say ?? (full ? USE_UP_COPY.full : ""));
+  const some = u.foods.length > 0;
+  const camera = (
+    <PhotoButton className="w-full min-h-13" disabled={u.offline || full} onFile={onPhoto}>
+      {some && fridge.used ? FRIDGE_COPY.another : FRIDGE_COPY.take}
+    </PhotoButton>
+  );
   return (
     <>
-      {u.foods.length > 0 && (
+      {!some && (
+        <div className="flex flex-col gap-2">
+          {camera}
+          <p className="text-small text-ink-soft">{FRIDGE_COPY.takeNote}</p>
+        </div>
+      )}
+      {some && (
         <ul aria-label="What you have" className="flex flex-wrap gap-2">
           {u.foods.map((food) => (
             <li key={food} className="max-w-full">
@@ -306,6 +365,11 @@ function Foods({ u, box, count, pictured }: {
         </ul>
       )}
       <div className="flex flex-col gap-2">
+        {!some && (
+          <p aria-hidden="true" className="text-small font-semibold text-ink">
+            {FRIDGE_COPY.orType}
+          </p>
+        )}
         <form
           className="flex items-start gap-2"
           onSubmit={(e) => {
@@ -332,6 +396,7 @@ function Foods({ u, box, count, pictured }: {
           {line}
         </p>
       </div>
+      {some && camera}
 
       {u.recent.length > 0 && (
         <div className="flex flex-col gap-2">

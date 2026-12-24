@@ -15,8 +15,9 @@ import { PlanQuestions, QUESTIONS, type Question } from "./PlanQuestions";
 import { PlanScreen } from "./PlanScreen";
 import type { Asked } from "./usePlanDraft";
 
-type Step = Question | "plan";
-const STEPS: readonly Step[] = [...QUESTIONS, "plan"];
+/** photo: the fridge photo, open over the first question. */
+type Step = Question | "photo" | "plan";
+const STEPS: readonly Step[] = [...QUESTIONS, "photo", "plan"];
 const stepHref = (s: Step): string => `/week/plan?step=${s}`;
 
 const never = () => () => undefined;
@@ -64,12 +65,14 @@ function Flow({ household }: { household: Household }) {
   return (
     <PlanQuestions
       household={household}
-      question={step}
+      question={step === "photo" ? "foods" : step}
+      photo={step === "photo"}
       answers={answers}
       onAnswers={setAnswers}
       newCount={newCount}
       onNewCount={setNewCount}
       onGo={go}
+      onPhoto={() => go("photo")}
       onBack={back}
       onDone={(it) => {
         // New answers make a new draft: the one kept from before goes.
