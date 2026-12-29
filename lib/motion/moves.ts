@@ -79,7 +79,13 @@ function mask(el: HTMLElement, lines: string[][], whole: boolean): HTMLElement[]
   const parts: Node[] = [];
   const inner = lines.map((words) =>
     (whole ? [words.join(" ")] : words).map((text) => {
-      if (parts.length > 0) parts.push(document.createTextNode(" "));
+      if (parts.length > 0) {
+        // A kept space, not a collapsing one: Safari reads the last word of a line and the first of the next as one word otherwise.
+        const gap = document.createElement("span");
+        gap.className = "bk-gap";
+        gap.textContent = " ";
+        parts.push(gap);
+      }
       const m = document.createElement("span");
       m.className = whole ? "bk-line" : "bk-word";
       const w = document.createElement("span");

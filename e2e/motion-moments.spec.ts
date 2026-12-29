@@ -17,7 +17,7 @@ import { chili, falafel, jambalaya, pilaf, soup } from "../lib/fixtures/plan";
 // The service worker would let image requests skip page.route on WebKit.
 test.use({ serviceWorkers: "block" });
 
-const PROPS = ["bk-word", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over"];
+const PROPS = ["bk-word", "bk-gap", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over"];
 const STEPS = ["Heat the oil and add the onion.", "Simmer for 8 minutes, stirring now and then.", "Stir in the beans and the greens.", "Ladle into bowls."];
 
 declare global {
@@ -32,6 +32,7 @@ async function watch(page: Page): Promise<void> {
   await page.addInitScript((props) => {
     window.__props = {};
     window.__moved = [];
+    const counted = new WeakSet<Element>();
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (this: Element, frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
       for (const f of Array.isArray(frames) ? frames : []) window.__moved.push(...Object.keys(f));
@@ -41,7 +42,12 @@ async function watch(page: Page): Promise<void> {
       for (const r of records)
         r.addedNodes.forEach((n) => {
           if (!(n instanceof Element)) return;
-          for (const el of [n, ...n.querySelectorAll("*")]) for (const c of props) if (el.classList.contains(c)) window.__props[c] = (window.__props[c] ?? 0) + 1;
+          // A prop can arrive on its own and again inside the page that holds it: each is counted once.
+          for (const el of [n, ...n.querySelectorAll("*")]) {
+            if (counted.has(el)) continue;
+            counted.add(el);
+            for (const c of props) if (el.classList.contains(c)) window.__props[c] = (window.__props[c] ?? 0) + 1;
+          }
         });
     }).observe(document, { subtree: true, childList: true });
   }, PROPS);
