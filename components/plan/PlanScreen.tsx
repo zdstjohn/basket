@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { useStoreSetup } from "@/components/StoreSetup";
@@ -25,6 +25,7 @@ import { noNewLine } from "@/lib/plan/session";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { useWeekHref } from "@/components/useWeekPick";
+import { carry, leafIn } from "@/lib/motion/leaf";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
 import { judgedFrom } from "@/lib/plan/inputs";
 import { PlanNight, type PlanNightProps } from "./PlanNight";
@@ -161,6 +162,22 @@ export function PlanScreen({
   const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
   const planned = nights.filter((n) => n.kind === "fixed" || n.kind === "leftovers");
 
+  // A night that gets a dinner leafs through the others' photos until it stops on its own; so does a Swap. A draft kept
+  // from earlier today is simply there.
+  const drafts = newNights.flatMap((n) => (n.kind === "draft" ? [{ day: n.day, name: n.name, photo: n.photo }] : []));
+  const leafed = useRef<Map<string, { name: string; photo: string | null }> | null>(null);
+  const draftKey = drafts.map((n) => `${n.day}:${n.name}`).join("|");
+  useLayoutEffect(() => {
+    if (state !== "ready" || !session) return;
+    const before = leafed.current;
+    leafed.current = new Map(drafts.map((n) => [n.day, n]));
+    if (!before && session.restored) return;
+    const fresh = drafts.filter((n) => before?.get(n.day)?.name !== n.name);
+    if (fresh.length > 0) leafIn(fresh.map((n) => ({ day: n.day, photo: n.photo, was: before?.get(n.day)?.photo ?? null })), drafts.map((n) => n.photo));
+    // Only a night whose dinner changed leafs; a re-signed photo link does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, draftKey]);
+
   return (
     <div className="flex flex-1 flex-col">
       <ScreenHeader
@@ -289,7 +306,10 @@ export function PlanScreen({
                 busy={plan.saving}
                 busyLabel="Adding…"
                 aria-describedby="plan-use-note"
-                onClick={() => void plan.use()}
+                onClick={() => {
+                  carry(drafts.map((n) => n.day));
+                  void plan.use();
+                }}
               >
                 {nextWeek ? "Use this plan" : "Use this week"}
               </Button>

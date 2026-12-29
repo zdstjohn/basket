@@ -386,12 +386,48 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
 .bk-strike[data-on] { clip-path: inset(0); transition-delay: 60ms; }
 .bk-roll { display: inline-block; overflow: hidden; height: 1.5em; height: 1lh; vertical-align: bottom; }
 .bk-roll > span { display: block; transition: transform var(--bk-dur-settle) var(--bk-spring-settle); }
+/* Bespoke moments (lib/motion/moves.ts): a word behind its line, a slip of page colour over a line being written, a loose photo. */
+.bk-word { display: inline-block; overflow: clip; overflow-clip-margin: 0.04em; vertical-align: bottom; padding-block: 0.12em 0.22em; margin-block: -0.12em -0.22em; }
+.bk-word > span { display: inline-block; }
+.bk-gap { white-space: pre-wrap; }
+.bk-slip { position: absolute; inset: -1px 0; background: var(--bk-ground); transform-origin: right; pointer-events: none; }
+.bk-loose { position: fixed; left: 0; top: 0; z-index: 60; overflow: hidden; border-radius: 4px; pointer-events: none; contain: strict; }
+.bk-loose > img { width: 100%; height: 100%; object-fit: cover; }
+.bk-line { display: block; overflow: clip; overflow-clip-margin: 0.06em; white-space: nowrap; padding-bottom: 0.24em; margin-bottom: -0.24em; }
+.bk-line > span { display: block; }
+.bk-leaving { position: absolute !important; pointer-events: none; }
+/* Cook mode: the photo is held a little closer, somewhere else, on each step. */
+.bk-photo[data-look] { transform: var(--bk-look); transition: transform 900ms var(--bk-ease-out), opacity var(--bk-dur-base) var(--bk-ease-out); }
+/* A running timer (components/cook/TimerButton.tsx). */
+.bk-pot, .bk-pot-level, .bk-pot-over { position: absolute; inset: 0; }
+/* The level has no transition: it moves a hair each second, and a running one would hold the main thread for as long as the timer. */
+.bk-pot { animation: bk-pot-fill 700ms var(--bk-ease-out); }
+.bk-pot-level { top: 16%; }
+.bk-pot-wave { position: absolute; inset: 0 -120px 0 0; background: var(--bk-sunk); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='8' viewBox='0 0 120 8'%3E%3Cpath d='M0 4C20 4 20 0 40 0S70 7 90 7 110 4 120 4V8H0z'/%3E%3C/svg%3E") 0 0 / 120px 8px repeat-x, linear-gradient(#000 0 0) 0 7.5px / 100% 100% no-repeat; animation: bk-pot-simmer 2.6s linear infinite; }
+.bk-pot-over { background: var(--bk-accent); transform: translateY(101%); transition: transform var(--bk-dur-settle) var(--bk-spring-settle); }
+.bk-pot[data-done] > .bk-pot-over { transform: none; }
+.bk-pot[data-done] .bk-pot-wave { animation: none; }
+@keyframes bk-pot-simmer { to { transform: translateX(-120px); } }
+@keyframes bk-pot-fill { from { transform: translateY(100%); } }
+.bk-leaf { position: absolute; inset: 0; overflow: hidden; background: var(--bk-sunk); }
+.bk-leaf > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bk-sunk); }
+/* The week turning: the old photo sinks under, the new one comes over (lib/motion/week-turn.ts). */
+.bk-under, .bk-over { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bk-under { background: rgb(var(--bk-scrim)); }
+.bk-over { background: var(--bk-accent); }
+.bk-over > img { position: absolute; inset: 0; width: 100%; height: 100%; }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(meal-photo) { animation-duration: var(--bk-dur-slow); animation-timing-function: var(--bk-spring-snap); }
+/* The page a photo is leaving fades out under it. */
+::view-transition-old(meal-page) { animation: bk-page-out 180ms linear both; }
+@keyframes bk-page-out { to { opacity: 0; } }
 /* Only the photo morphs: the page itself is never snapshotted, so it swaps at once under the growing photo (the sheet's scrim fades in on its own). */
 :root { view-transition-name: none; }
 @media (prefers-reduced-motion: reduce) {
   .bk-skeleton { animation: none; }
+  .bk-photo[data-look] { transform: none; transition: opacity var(--bk-dur-fast) linear; }
+  .bk-pot, .bk-pot-over { transition: none; animation: none; }
+  .bk-pot-wave { animation: none; }
   .bk-settle::after { animation: none; box-shadow: none; }
   .bk-roll > span { transform: none !important; transition: opacity var(--bk-dur-fast) linear; }
   .bk-strike, .bk-strike[data-on] { clip-path: inset(0); opacity: 0; transition: opacity var(--bk-dur-fast) linear; transition-delay: 0ms; }

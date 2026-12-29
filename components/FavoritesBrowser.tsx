@@ -2,7 +2,8 @@
 
 import { roundButton, roundButtonSolid, tabWord } from "@/lib/ui";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
+import { hopToWeek } from "@/lib/motion/favorite-hop";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
@@ -78,7 +79,8 @@ export function FavoritesBrowser({
   addLabel: (meal: MealRow) => string;
   /** The text of the second button when a recipe lists an allergy. */
   anywayLabel?: string;
-  onAdd: (meal: MealRow) => void | Promise<void>;
+  /** Resolves to true once the dinner is on the week, on a screen that stays: its photo then hops to the Week tab. */
+  onAdd: (meal: MealRow) => void | Promise<void | boolean>;
   /** A way on from the empty list (Favorites passes "Find a dinner"; the Add a meal tab does not). */
   emptyAction?: { label: string; href: string };
   /** The screen's name: a heading over the list, or for a screen reader only once a photo leads the page. */
@@ -94,6 +96,13 @@ export function FavoritesBrowser({
   const [people, setPeople] = useState<Person[]>([]);
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [warning, setWarning] = useState<{ meal: MealRow; flags: Flag[] } | null>(null);
+  // The dinner that was just added wears a check for a moment.
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = setTimeout(() => setJustAdded(null), 1800);
+    return () => clearTimeout(t);
+  }, [justAdded]);
   // How dinners went. Read apart from the list: if it fails, rows keep "Made N times" in the saved order.
   const [history, setHistory] = useState<History | null>(null);
   // The household's first slot is its dinner, as on the week's card.
@@ -240,11 +249,18 @@ export function FavoritesBrowser({
   const add = (m: MealRow) => {
     const flags = flagsById.get(m.id) ?? [];
     if (flags.some((f) => f.kind === "allergy")) setWarning({ meal: m, flags });
-    else void onAdd(m);
+    else put(m);
   };
+  const put = (m: MealRow) =>
+    void Promise.resolve(onAdd(m)).then((ok) => {
+      if (ok !== true) return;
+      setJustAdded(m.id);
+      hopToWeek(m.id);
+    });
   const addButton = (m: MealRow, solid: boolean) => (
     <IconButton
-      icon={Plus}
+      icon={justAdded === m.id ? Check : Plus}
+      data-add={m.id}
       size={solid ? 24 : 22}
       label={`${addLabel(m)}${cardFlagText(toMeal(m), people)}`}
       onClick={() => add(m)}
@@ -374,7 +390,7 @@ export function FavoritesBrowser({
           onAnyway={() => {
             const meal = warning.meal;
             setWarning(null);
-            void onAdd(meal);
+            put(meal);
           }}
         />
       )}
