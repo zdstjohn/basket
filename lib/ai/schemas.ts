@@ -152,6 +152,10 @@ export const NewRecipesBodySchema = z.object({
   cravings: z.array(z.string().trim().min(1).max(LIKE_CHARS)).max(MAX_CRAVINGS).optional(),
   /** Foods or dishes left out this week. Read on our server only, never sent on. */
   avoid: z.array(z.string().trim().min(1).max(LIKE_CHARS)).max(MAX_AVOID).optional(),
+  /** Send each recipe as a finished dinner, as soon as it is one. Older open tabs do not send it. */
+  stream: z.boolean().optional(),
+  /** With `stream`: the week has nights with nothing under them, so the one to spare is wanted too. */
+  fill: z.boolean().optional(),
 });
 
 export const DraftBodySchema = z.discriminatedUnion('mode', [

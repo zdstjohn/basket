@@ -271,7 +271,7 @@ async function listPriced(page: Page) {
 
 /** Counts this page's calls to the paid routes and checks nothing goes to a spoonacular.com page. */
 function watchCalls(page: Page) {
-  const calls = { newRecipes: [] as Request[], drafts: 0, draftsOk: 0, kroger: 0, estimates: 0, spoonacular: [] as string[] };
+  const calls = { newRecipes: [] as Request[], drafts: 0, kroger: 0, estimates: 0, spoonacular: [] as string[] };
   page.on("request", (r) => {
     const u = r.url();
     if (u.includes("/api/plan/new-recipes")) calls.newRecipes.push(r);
@@ -282,7 +282,6 @@ function watchCalls(page: Page) {
   page.on("response", (r) => {
     if (r.url().includes("/api/meals/draft")) {
       calls.drafts++;
-      if (r.ok()) calls.draftsOk++;
     }
   });
   return calls;
@@ -488,9 +487,9 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   // One search, and its body holds only the cuisines, how many, and what to skip; never a word about the family.
   expect(calls.newRecipes).toHaveLength(1);
   const body = JSON.parse(calls.newRecipes[0].postData() ?? "{}") as Record<string, unknown>;
-  expect(Object.keys(body).every((k) => ["cuisines", "want", "exclude", "foods"].includes(k))).toBe(true);
+  expect(Object.keys(body).every((k) => ["cuisines", "want", "exclude", "foods", "stream"].includes(k))).toBe(true);
   expect(body.want).toBe(1);
-  expect(calls.draftsOk).toBeLessThanOrEqual(1);
+  expect(calls.drafts).toBe(0); // the search sends finished dinners
 
   // Reopening a draft that holds a new recipe asks for nothing new.
   await closePlan(page);
@@ -522,7 +521,7 @@ test("a new recipe is placed, asked for once, and saved once after a failed inse
   expect(saved![0]).toMatchObject({ is_favorite: false, total_minutes: 25 });
   expect(Number(saved![0].rating)).toBe(4.8);
   expect(calls.newRecipes).toHaveLength(1);
-  expect(calls.draftsOk).toBeLessThanOrEqual(1);
+  expect(calls.drafts).toBe(0);
   expect(calls.spoonacular).toEqual([]);
 });
 
