@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CookMethod, PersonChange } from '@/lib/domain/types';
+import { LIKE_CHARS, MAX_AVOID, MAX_CRAVINGS } from '@/lib/domain/likes';
 import { TASTES } from '@/lib/domain/tastes';
 import { CUISINES, type Cuisine } from '@/lib/domain/variety';
 import { MAX_STEP_CHARS, MAX_STEPS, MAX_STEPS_CHARS } from '@/lib/domain/method';
@@ -123,6 +124,7 @@ export const RecipeOptionSchema = z.object({
   structured: z.array(IngredientLineSchema).max(60).nullable(),
   steps: StepsSchema.default([]), // older open tabs do not send it
   taste: z.enum(TASTES).optional(),
+  craving: z.string().max(LIKE_CHARS).optional(),
 });
 
 export const SearchBodySchema = z.object({
@@ -146,6 +148,10 @@ export const NewRecipesBodySchema = z.object({
   foods: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
   /** The kinds of cooking the household picked. With any, the recipes are shared between them and `cuisines` is not used. */
   tastes: z.array(z.enum(TASTES)).max(TASTES.length).optional(),
+  /** Foods or dishes wanted this week: one dinner each. */
+  cravings: z.array(z.string().trim().min(1).max(LIKE_CHARS)).max(MAX_CRAVINGS).optional(),
+  /** Foods or dishes left out this week. Read on our server only, never sent on. */
+  avoid: z.array(z.string().trim().min(1).max(LIKE_CHARS)).max(MAX_AVOID).optional(),
 });
 
 export const DraftBodySchema = z.discriminatedUnion('mode', [

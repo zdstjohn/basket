@@ -87,3 +87,7 @@ export const screenEnd = "pb-[calc(var(--bk-safe-bottom)+32px)]";
  * stretched box stops above the home indicator instead of reaching under it.
  */
 export const screenEndOutside = "mb-[calc(var(--bk-safe-bottom)+32px)]";
+
+/** The round check on a picked photo. */
+export const pickBadge =
+  "absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-accent text-on-accent transition-[opacity,scale] duration-[var(--bk-dur-settle)] ease-[var(--bk-spring-settle)] motion-reduce:transition-none";

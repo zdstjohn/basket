@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isLeftOut } from '@/lib/domain/likes';
 import { discoverByTaste } from '@/lib/recipes/search/by-taste';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
 import { fetchRecipePageAt } from '@/lib/recipes/import-url';
@@ -105,5 +106,51 @@ describe('discoverByTaste', () => {
     const { options } = await discoverByTaste({ ...base, people, tastes: ['thai', 'greek'], want: 2 });
     expect(options.length).toBeGreaterThan(0);
     expect(options.every((o) => o.taste === 'greek')).toBe(true);
+  });
+
+  it('each craving is one dinner, first and said, and the tastes share the rest', async () => {
+    spoon.mockImplementation(async (u: URL) => {
+      const p = new URL(String(u)).searchParams;
+      const tacos = list('Tacos', 5).map((r, i) => ({ ...r, cuisines: i === 0 ? ['Mexican', 'Latin American'] : [] }));
+      return new Response(JSON.stringify({ results: p.get('query') ? tacos : list(p.get('cuisine')!, 12) }), { status: 200 });
+    });
+    const { options } = await discoverByTaste({ ...base, tastes: ['italian', 'mexican'], cravings: ['tacos'], want: 5 });
+    expect(options.map((o) => [o.taste, o.craving])).toEqual([
+      ['mexican', 'tacos'], ['italian', undefined], ['mexican', undefined], ['italian', undefined], ['mexican', undefined], ['italian', undefined],
+    ]);
+    const q = asked().find((p) => p.get('query'))!;
+    expect([q.get('query'), q.get('cuisine')]).toEqual(['tacos', 'Italian,Mexican']);
+  });
+
+  it('a craving the picked cuisines have little of is looked for in any, and a loose match is not said to be it', async () => {
+    spoon.mockImplementation(async (u: URL) => {
+      const p = new URL(String(u)).searchParams;
+      return new Response(JSON.stringify({ results: p.get('query') && p.get('cuisine') ? [] : list('Greek', 5) }), { status: 200 });
+    });
+    const { options } = await discoverByTaste({ ...base, tastes: ['greek'], cravings: ['ramen'], want: 1 });
+    expect(asked().map((p) => p.get('cuisine'))).toEqual(['Greek', null]);
+    expect(options).toHaveLength(1);
+    expect(options[0].craving).toBeUndefined();
+  });
+
+  it('cravings and no taste: the rest come as they usually do', async () => {
+    const usual = vi.fn(async () => list('Usual', 8).map((r) => ({
+      title: r.title, image: r.image, url: r.sourceUrl, ingredients: r.extendedIngredients.map((i) => i.original),
+    })));
+    spoon.mockImplementation(async () => new Response(JSON.stringify({ results: list('Soup', 5) }), { status: 200 }));
+    const { options } = await discoverByTaste({ ...base, tastes: [], cravings: ['soup'], want: 3, usual });
+    expect(options.map((o) => o.title.split(' ')[0])).toEqual(['Soup', 'Usual', 'Usual', 'Usual']);
+    expect(spoon).toHaveBeenCalledTimes(1);
+  });
+
+  it('what is left out this week never comes back, by name or on the page, and is never sent', async () => {
+    vi.mocked(fetchRecipePageAt).mockImplementation(async (url: string) => ({
+      html: page(url.endsWith('-barley') ? [...ING, '8 oz cremini mushrooms'] : ING), finalUrl: url,
+    }));
+    const { options } = await discoverByTaste({
+      ...base, tastes: ['italian'], want: 3, leftOut: (t, l) => isLeftOut(['apple', 'mushrooms'], t, l),
+    });
+    expect(options.map((o) => o.title)).toEqual(['Italian Carrot', 'Italian Daikon', 'Italian Endive']); // the barley's page took a read
+    expect(spoon.mock.calls.map((c) => String(c[0])).join()).not.toMatch(/mushroom|apple/i);
   });
 });

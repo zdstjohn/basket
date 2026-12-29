@@ -45,6 +45,8 @@ export interface RecipeOption {
   steps: string[];
   /** The kind of cooking it was found for, when the household picked some. */
   taste?: Taste;
+  /** The craving it was found for, in the household's words. */
+  craving?: string;
 }
 
 /** Spoonacular's daily points are used up (HTTP 402). */

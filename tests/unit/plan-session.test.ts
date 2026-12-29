@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RecipeDraft } from '@/lib/ai/schemas';
 import { quickReason } from '@/lib/domain/busy';
-import type { Night, PlanBase, PlanCandidate } from '@/lib/domain/plan';
+import { spreadOut, type Night, type PlanBase, type PlanCandidate } from '@/lib/domain/plan';
 import type { Meal } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import type { Day } from '@/lib/domain/weeks';
@@ -9,8 +9,10 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { chili, eggScramble, falafel, jambalaya, pilaf, PLAN_FACTS, ratatouille, soup } from '@/lib/fixtures/plan';
 import { freshFoods } from '@/lib/plan/inputs';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
+import type { Taste } from '@/lib/domain/tastes';
+import { swapAsk } from '@/lib/plan/flow';
 import {
-  canUse, FILLING_MS, FINDING_MS, inputOf, nightsToFill, noNewLine, step, toStored, type FreshEntry, type Session, type SessionEvent,
+  canUse, FILLING_MS, FINDING_MS, inputOf, nightsToFill, noNewLine, savedInstead, step, toStored, type FreshEntry, type Session, type SessionEvent,
 } from '@/lib/plan/session';
 
 const WEEK: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -863,5 +865,153 @@ describe('nights with no dinner of their own to take', () => {
     const b = base({ pool: [] });
     expect(nightsToFill(load(0, b))).toEqual([]);
     expect(find(load(0, b), b).newState).toBe('off');
+  });
+});
+
+describe('a new recipe every night', () => {
+  const seven = (n: number, tastes: Taste[] = ['italian', 'mexican'], from = 0): FreshEntry[] =>
+    Array.from({ length: n }, (_, i) => {
+      const e = entry(`dish-${from + i}`, ['kale', 'squash', 'beets', 'corn', 'leeks', 'okra', 'peas', 'fennel', 'radish'][(from + i) % 9]);
+      return { ...e, option: { ...e.option, taste: tastes[(from + i) % tastes.length] } };
+    });
+  const start = (b: PlanBase): Session => {
+    const s = step(null, { type: 'loaded', base: b, stored: null, newCount: 7, now: 0 })!;
+    return step(s, { type: 'newAsked', base: b, epoch: s.epoch, now: 0 })!;
+  };
+  const tasteOn = (s: Session, day: Day) => s.fresh.find((f) => mealOn(s, day) === `new:${f.option.url}`)?.option.taste;
+
+  it('every night looks for one, the busy ones too, with the saved picks beneath', () => {
+    const b = base({ busy: ['tue'] });
+    const s = start(b);
+    expect(s.findingDays.slice().sort()).toEqual(['mon', 'thu', 'tue', 'wed']);
+    expect(s.findingUntil).toBe(FILLING_MS);
+    expect(s.nights.every((n) => n.kind === 'draft' && !n.isNew)).toBe(true);
+  });
+
+  it('they land as they come, and no cuisine is had two nights running', () => {
+    const b = base();
+    let s = start(b);
+    for (const e of seven(4)) s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: [e], now: 1, more: true })!;
+    expect(s.newState).toBe('placed');
+    const got = OPEN.map((d) => tasteOn(s, d));
+    expect(got.filter((t) => t === 'italian')).toHaveLength(2);
+    for (let i = 1; i < got.length; i++) expect(got[i]).not.toBe(got[i - 1]);
+  });
+
+  it('whatever order they come in, they make room for each other', () => {
+    const b = base({ open: WEEK, busy: ['wed'] });
+    const kinds: Taste[] = ['thai', 'mexican', 'thai', 'indian', 'italian', 'italian', 'indian'];
+    for (const turn of [0, 1, 2, 3, 4, 5, 6]) {
+      let s = start(b);
+      const all = seven(7, kinds);
+      for (const e of [...all.slice(turn), ...all.slice(0, turn)].reverse()) {
+        s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: [e], now: 1, more: true })!;
+      }
+      const got = WEEK.map((d) => tasteOn(s, d));
+      expect(got.slice().sort()).toEqual(kinds.slice().sort());
+      for (let i = 1; i < 7; i++) expect(got[i], got.join()).not.toBe(got[i - 1]);
+    }
+  });
+
+  it('one kind of cooking all week stays as it landed, and a night the person changed is never moved', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(4, ['thai']), now: 1 })!;
+    expect(spreadOut(inputOf(b, s), s.nights)).toBe(s.nights);
+    const two = step(start(b), { type: 'newArrived', base: b, epoch: 0, entries: seven(4), now: 1 })!;
+    const swapped = two.nights.map((n, i, all) => ({ ...(all[[0, 2, 1, 3][i]]), day: n.day })) as Night[];
+    expect(spreadOut(inputOf(b, two), swapped, OPEN)).toBe(swapped);
+    const fixed = spreadOut(inputOf(b, two), swapped).map((n) => n.kind === 'draft' && two.fresh.find((f) => `new:${f.option.url}` === n.mealId)?.option.taste);
+    expect(fixed[0]).not.toBe(fixed[1]);
+    expect(fixed[1]).not.toBe(fixed[2]);
+  });
+
+  it('a search that comes up short leaves the saved picks, says which, and can look again', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(2), now: 1, more: true })!;
+    s = step(s, { type: 'newFailed', epoch: s.epoch })!;
+    expect(s.newState).toBe('placed');
+    expect(savedInstead(s)).toHaveLength(2);
+    const again = step(s, { type: 'newAsked', base: b, epoch: s.epoch, now: 5 })!;
+    expect(again.findingDays.slice().sort()).toEqual(savedInstead(s).sort());
+  });
+
+  it('Swap takes the spare, then looks for another while the dinner stands, and only new ones are offered', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(5), now: 1 })!;
+    const first = mealOn(s, 'tue');
+    s = step(s, { type: 'tryAnother', base: b, day: 'tue', now: 100 })!;
+    const spare = mealOn(s, 'tue');
+    expect(spare).not.toBe(first);
+    expect(spare).toMatch(/^new:/);
+    expect(s.newState).toBe('placed');
+
+    const waiting = step(s, { type: 'tryAnother', base: b, day: 'tue', now: 200 })!;
+    expect(waiting.swapping).toEqual(['tue']);
+    expect(waiting.findingDays).toEqual(['tue']);
+    expect(waiting.findingUntil).toBe(200 + FILLING_MS);
+    expect(canUse(waiting)).toBe(false);
+    expect(mealOn(waiting, 'tue')).toBe(spare);
+
+    const landed = step(waiting, { type: 'swapArrived', base: b, epoch: s.epoch, day: 'tue', entries: seven(1, ['thai'], 6) })!;
+    expect(mealOn(landed, 'tue')).toBe('new:https://example.com/dish-6');
+    expect(landed.newState).toBe('placed');
+    expect(landed.swapping).toEqual([]);
+
+    for (const none of [
+      step(waiting, { type: 'swapArrived', base: b, epoch: s.epoch, day: 'tue', entries: [] })!,
+      step(waiting, { type: 'tick', now: 200 + FILLING_MS })!,
+    ]) {
+      expect(mealOn(none, 'tue')).toBe(spare);
+      expect(none.nights.find((n) => n.day === 'tue')).toMatchObject({ exhausted: true });
+      expect(none.newState).toBe('placed');
+    }
+  });
+
+  it('offline there is nothing to look for: that is everything that fits', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(4), now: 1 })!;
+    s = step(s, { type: 'tryAnother', base: b, day: 'tue' })!;
+    expect(s.swapping).toEqual([]);
+    expect(s.nights.find((n) => n.day === 'tue')).toMatchObject({ exhausted: true });
+  });
+
+  it('a Swap goes on waiting when the week\u2019s own search ends', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(2), now: 1, more: true })!;
+    const day = OPEN.find((d) => !s.findingDays.includes(d))!;
+    s = step(s, { type: 'tryAnother', base: b, day, now: 10 })!;
+    expect(s.swapping).toEqual([day]);
+    s = step(s, { type: 'newFailed', epoch: s.epoch })!;
+    expect(s.newState).toBe('finding');
+    expect(s.findingDays).toEqual([day]);
+  });
+
+  it('money waits for the new recipes, then trades only between them', () => {
+    const b = base({ prices: { 'new:https://example.com/dish-0': 9000, 'new:https://example.com/dish-4': 500 } });
+    let s = start(b);
+    s = step(s, { type: 'pricesLanded', base: base({ prices: { ratatouille: 20000, falafel: 20000 } }) })!;
+    expect(s.budgetPassDone).toBe(false);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(5), now: 1 })!;
+    s = step(s, { type: 'pricesLanded', base: b })!;
+    expect(s.nights.every((n) => n.kind === 'draft' && n.isNew)).toBe(true);
+    expect(Object.values(picks(s.nights)).map(([, id]) => id)).not.toContain('new:https://example.com/dish-0');
+  });
+
+  it('swapAsk: a cuisine neither neighbor has, the night\u2019s own first, then the next', () => {
+    const b = base();
+    let s = start(b);
+    s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: seven(4), now: 1 })!;
+    expect(swapAsk(s, ['italian', 'mexican'], WEEK)).toBeNull();
+    const own = tasteOn(s, 'tue')!;
+    const beside = tasteOn(s, 'mon')!;
+    const w = step(s, { type: 'tryAnother', base: b, day: 'tue', now: 1 })!;
+    expect(swapAsk(w, ['italian', 'mexican', 'thai'], WEEK)).toEqual({ day: 'tue', tastes: [own] });
+    expect(swapAsk({ ...w, rejected: { tue: ['a', 'b'] } }, ['italian', 'mexican', 'thai'], WEEK)!.tastes).not.toContain(beside);
+    expect(swapAsk(w, [], WEEK)).toEqual({ day: 'tue', tastes: [] });
   });
 });

@@ -6,7 +6,7 @@ import type { Cuisine } from '@/lib/domain/variety';
 import { bestPhotoUrl } from '@/lib/photos/best-url';
 import { httpUrl, isSpoonacularUrl } from '../url';
 import { clampOption } from './clamp';
-import { fakeLeads, fakeSpoonacular } from './fake';
+import { fakeCravingLeads, fakeLeads, fakeSpoonacular, fakeTasteLeads } from './fake';
 import { SourceLimitError, type RecipeOption, type SearchMeter } from './provider';
 
 interface SpoonIngredient {
@@ -17,6 +17,7 @@ interface SpoonResult {
   sourceName?: unknown; aggregateLikes?: unknown; readyInMinutes?: unknown; servings?: unknown;
   extendedIngredients?: SpoonIngredient[];
   analyzedInstructions?: unknown;
+  cuisines?: unknown;
 }
 
 /** `analyzedInstructions[].steps[].step`, in order, from the search response itself (no extra request). */
@@ -139,6 +140,8 @@ export interface Lead {
   ingredients: string[];
   /** Spoonacular's own time, used only to read likely quick pages first: the page's time is the one kept. */
   minutes?: number | null;
+  /** The picked tastes Spoonacular says it belongs to; only a craving's search asks. */
+  tastes?: Taste[];
 }
 
 /** Our kinds of cooking in Spoonacular's cuisine names. */
@@ -223,6 +226,7 @@ const TASTE_PAGES = 3;
  * read from its top instead (a second request). Nothing about the family is sent.
  */
 export async function tasteMains(opts: { taste: Taste; turn: number; meter?: SearchMeter }): Promise<Lead[]> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeTasteLeads(opts.taste);
   const params = { sort: 'popularity', cuisine: SPOON_TASTES[opts.taste] };
   const offset = (opts.turn % TASTE_PAGES) * MAINS_PER_PAGE;
   const leads = await findMains({ ...params, offset: String(offset) }, opts.meter);
@@ -231,7 +235,32 @@ export async function tasteMains(opts: { taste: Taste; turn: number; meter?: Sea
   return [...leads, ...top.filter((t) => !leads.some((l) => l.title === t.title))];
 }
 
-async function findMains(params: Record<string, string>, meter?: SearchMeter): Promise<Lead[]> {
+/** A craving's list worth keeping to the picked cuisines; a shorter one is asked for again from any. */
+const FEW_CRAVED = 3;
+
+/**
+ * Popular main courses for a craving ("tacos"), of the picked cuisines when any has some. Only the craving's own words
+ * and the cuisines are sent, as a typed search sends them: nothing about the family.
+ */
+export async function cravingMains(opts: { food: string; tastes: Taste[]; meter?: SearchMeter }): Promise<Lead[]> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeCravingLeads(opts.food, opts.tastes);
+  const params = { sort: 'popularity', query: opts.food };
+  if (opts.tastes.length > 0) {
+    const cuisine = opts.tastes.map((t) => SPOON_TASTES[t]).join(',');
+    const leads = await findMains({ ...params, cuisine }, opts.meter, opts.tastes);
+    if (leads.length >= FEW_CRAVED) return leads;
+  }
+  return findMains(params, opts.meter, opts.tastes);
+}
+
+/** Which of `tastes` Spoonacular files a recipe under. */
+function tastesOf(cuisines: unknown, tastes: Taste[]): Taste[] {
+  if (!Array.isArray(cuisines)) return [];
+  const named = cuisines.flatMap((c) => (typeof c === 'string' ? [c.toLowerCase()] : []));
+  return tastes.filter((t) => named.includes(SPOON_TASTES[t].toLowerCase()));
+}
+
+async function findMains(params: Record<string, string>, meter?: SearchMeter, tastes: Taste[] = []): Promise<Lead[]> {
   if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeLeads();
   const key = process.env.SPOONACULAR_API_KEY;
   if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
@@ -250,5 +279,10 @@ async function findMains(params: Record<string, string>, meter?: SearchMeter): P
   if (res.status === 402) throw new SourceLimitError();
   if (!res.ok) throw new Error(`Spoonacular mains failed: HTTP ${res.status}`);
   const body = (await res.json()) as { results?: SpoonResult[] };
-  return (Array.isArray(body.results) ? body.results : []).map(toLead).filter((l): l is Lead => l !== null);
+  return (Array.isArray(body.results) ? body.results : []).flatMap((r): Lead[] => {
+    const lead = toLead(r);
+    if (!lead) return [];
+    const of = tastesOf(r.cuisines, tastes);
+    return [of.length > 0 ? { ...lead, tastes: of } : lead];
+  });
 }

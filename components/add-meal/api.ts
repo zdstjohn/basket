@@ -1,4 +1,5 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
+import { NO_LIKES, type Likes } from "@/lib/domain/likes";
 import type { Cuisine } from "@/lib/domain/variety";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 
@@ -71,11 +72,16 @@ export const identifyDish = (image: string) =>
 /**
  * Plan my week: new recipes read from their own pages (want + 1 at most, one a spare; may be none). `exclude` holds the
  * links (urlKey) already found or spent in this draft; `foods` are what the household has; `quick` is how many are for
- * quick nights. Nothing about people is sent.
+ * quick nights; `likes` is what they picked and left out this week. Nothing about people is sent.
  */
-export const newRecipes = (cuisines: Cuisine[], want: number, exclude: string[] = [], foods: string[] = [], quick = 0) =>
+export const newRecipes = (
+  cuisines: Cuisine[], want: number, exclude: string[] = [], foods: string[] = [], quick = 0, likes: Likes = NO_LIKES,
+) =>
   post<{ options: RecipeOption[] }>("/api/plan/new-recipes", {
-    cuisines, want, ...(exclude.length > 0 ? { exclude } : {}), ...(foods.length > 0 ? { foods } : {}), ...(quick > 0 ? { quick } : {}),
+    cuisines, want,
+    ...(likes.tastes.length > 0 ? { tastes: likes.tastes } : {}),
+    ...(likes.cravings.length > 0 ? { cravings: likes.cravings } : {}),
+    ...(likes.avoid.length > 0 ? { avoid: likes.avoid } : {}), ...(exclude.length > 0 ? { exclude } : {}), ...(foods.length > 0 ? { foods } : {}), ...(quick > 0 ? { quick } : {}),
   });
 
 export const draftFromOption = (option: RecipeOption) =>
