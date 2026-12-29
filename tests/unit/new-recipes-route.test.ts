@@ -12,6 +12,7 @@ const aiGate = vi.fn();
 const recordUsage = vi.fn();
 const popularMains = vi.fn();
 const mainsUsing = vi.fn();
+const tasteMains = vi.fn();
 const fetchRecipePageAt = vi.fn();
 
 vi.mock('@/lib/db/server', () => ({ createServerClient: async () => ({ auth: { getUser, getClaims: claimsFrom(getUser) } }) }));
@@ -29,6 +30,7 @@ vi.mock('@/lib/recipes/search/spoonacular', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/search/spoonacular')>()),
   popularMains: (...a: unknown[]) => popularMains(...a),
   mainsUsing: (...a: unknown[]) => mainsUsing(...a),
+  tasteMains: (...a: unknown[]) => tasteMains(...a),
 }));
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
@@ -72,6 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   popularMains.mockReset();
   mainsUsing.mockReset();
+  tasteMains.mockReset();
   fetchRecipePageAt.mockReset();
   delete process.env.RECIPE_SEARCH_FAKE;
   delete process.env.AI_FAKE;
@@ -104,6 +107,7 @@ describe('POST /api/plan/new-recipes', () => {
     [{ cuisines: [], want: 1.5 }],
     [{ cuisines: [], want: 0 }],
     [{ cuisines: 'italian', want: 1 }],
+    [{ cuisines: [], want: 1, tastes: ['klingon'] }],
     [{ want: 1 }],
     [null],
   ])('400 on a bad body %j, without taking the gate', async (body) => {
@@ -309,6 +313,32 @@ describe('POST /api/plan/new-recipes with foods', () => {
   it('without foods, searches as before', async () => {
     await POST(req({ cuisines: [], want: 1 }));
     expect(mainsUsing).not.toHaveBeenCalled();
+    expect(popularMains).toHaveBeenCalledOnce();
+  });
+});
+
+describe('POST /api/plan/new-recipes with picked tastes', () => {
+  beforeEach(() => recordUsage.mockReset());
+
+  it('shares the week between them and says which is which; the general search is not used', async () => {
+    tasteMains.mockImplementation(async (o: { taste: string; meter?: { spoonacularCalls: number } }) => {
+      if (o.meter) o.meter.spoonacularCalls++;
+      return ['one', 'two', 'three', 'four'].map((n) => lead(`${o.taste}-${n}`));
+    });
+    fetchRecipePageAt.mockImplementation(async (url: string) => ({ html: page(['1 lb chicken thighs', '1 cup rice', '1 onion']), finalUrl: url }));
+    const res = await POST(req({ cuisines: [], want: 3, tastes: ['thai', 'greek'] }));
+    expect(res.status).toBe(200);
+    const { options } = (await res.json()) as { options: { taste: string }[] };
+    expect(options).toHaveLength(4);
+    expect(options.filter((o) => o.taste === 'thai')).toHaveLength(2);
+    expect(popularMains).not.toHaveBeenCalled();
+    expect(mainsUsing).not.toHaveBeenCalled();
+    expect(spoonRecorded()).toBe(2);
+  });
+
+  it('none picked searches as before', async () => {
+    await POST(req({ cuisines: ['italian'], want: 1, tastes: [] }));
+    expect(tasteMains).not.toHaveBeenCalled();
     expect(popularMains).toHaveBeenCalledOnce();
   });
 });

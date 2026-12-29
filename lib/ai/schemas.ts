@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CookMethod, PersonChange } from '@/lib/domain/types';
+import { TASTES } from '@/lib/domain/tastes';
 import { CUISINES, type Cuisine } from '@/lib/domain/variety';
 import { MAX_STEP_CHARS, MAX_STEPS, MAX_STEPS_CHARS } from '@/lib/domain/method';
 
@@ -121,6 +122,7 @@ export const RecipeOptionSchema = z.object({
   ingredients: z.array(z.string().max(300)).max(80),
   structured: z.array(IngredientLineSchema).max(60).nullable(),
   steps: StepsSchema.default([]), // older open tabs do not send it
+  taste: z.enum(TASTES).optional(),
 });
 
 export const SearchBodySchema = z.object({
@@ -142,6 +144,8 @@ export const NewRecipesBodySchema = z.object({
   exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
   /** Foods the household has: recipes that use them come first. Older open tabs do not send it. */
   foods: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
+  /** The kinds of cooking the household picked. With any, the recipes are shared between them and `cuisines` is not used. */
+  tastes: z.array(z.enum(TASTES)).max(TASTES.length).optional(),
 });
 
 export const DraftBodySchema = z.discriminatedUnion('mode', [

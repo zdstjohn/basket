@@ -1,6 +1,7 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
 import type { IngredientLine, Role } from '@/lib/domain/types';
+import type { Taste } from '@/lib/domain/tastes';
 import type { Cuisine } from '@/lib/domain/variety';
 import { bestPhotoUrl } from '@/lib/photos/best-url';
 import { httpUrl, isSpoonacularUrl } from '../url';
@@ -151,6 +152,9 @@ export const SPOON_CUISINES: Record<Cuisine, string> = {
   american: 'American',
 };
 
+/** Results asked of Spoonacular per search for main courses. */
+const MAINS_PER_PAGE = 20;
+
 const OFFSET_EPOCH = Date.UTC(2026, 0, 4); // a Sunday
 const WEEK_MS = 7 * 86_400_000;
 
@@ -160,6 +164,12 @@ export function weekOffset(weekStart: string): number {
   if (!Number.isFinite(at)) return 0;
   const weeks = Math.floor((at - OFFSET_EPOCH) / WEEK_MS);
   return (((weeks % 5) + 5) % 5) * 20;
+}
+
+/** Whole weeks since 2026-01-04, never negative; 0 for no date. Moves the picked tastes and their lists along. */
+export function weekTurn(weekStart: string): number {
+  const at = Date.parse(`${weekStart}T00:00:00Z`);
+  return Number.isFinite(at) ? Math.max(0, Math.floor((at - OFFSET_EPOCH) / WEEK_MS)) : 0;
 }
 
 function toLead(r: SpoonResult): Lead | null {
@@ -198,13 +208,36 @@ export async function mainsUsing(opts: { foods: string[]; meter?: SearchMeter })
   return findMains({ sort: 'max-used-ingredients', includeIngredients: opts.foods.join(',') }, opts.meter);
 }
 
+/** The picked tastes in Spoonacular's cuisine names. */
+export const SPOON_TASTES: Record<Taste, string> = {
+  italian: 'Italian', mexican: 'Mexican', american: 'American', thai: 'Thai', indian: 'Indian', chinese: 'Chinese',
+  japanese: 'Japanese', greek: 'Greek', korean: 'Korean', middle_eastern: 'Middle Eastern', vietnamese: 'Vietnamese',
+  french: 'French', spanish: 'Spanish', cajun: 'Cajun', southern: 'Southern',
+};
+
+/** One taste's list is far shorter than all of them together, so the weeks step through three pages, not five. */
+const TASTE_PAGES = 3;
+
+/**
+ * Popular main courses of one kind of cooking; each week starts a page deeper. A list too short for this week's page is
+ * read from its top instead (a second request). Nothing about the family is sent.
+ */
+export async function tasteMains(opts: { taste: Taste; turn: number; meter?: SearchMeter }): Promise<Lead[]> {
+  const params = { sort: 'popularity', cuisine: SPOON_TASTES[opts.taste] };
+  const offset = (opts.turn % TASTE_PAGES) * MAINS_PER_PAGE;
+  const leads = await findMains({ ...params, offset: String(offset) }, opts.meter);
+  if (offset === 0 || leads.length >= MAINS_PER_PAGE / 2) return leads;
+  const top = await findMains({ ...params, offset: '0' }, opts.meter);
+  return [...leads, ...top.filter((t) => !leads.some((l) => l.title === t.title))];
+}
+
 async function findMains(params: Record<string, string>, meter?: SearchMeter): Promise<Lead[]> {
   if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeLeads();
   const key = process.env.SPOONACULAR_API_KEY;
   if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
   const url = new URL('https://api.spoonacular.com/recipes/complexSearch');
   url.searchParams.set('type', 'main course');
-  url.searchParams.set('number', '20');
+  url.searchParams.set('number', String(MAINS_PER_PAGE));
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('addRecipeInformation', 'true');
   url.searchParams.set('fillIngredients', 'true');

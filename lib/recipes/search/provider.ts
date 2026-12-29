@@ -1,4 +1,5 @@
 import { fakeOn } from '@/lib/fake';
+import type { Taste } from '@/lib/domain/tastes';
 import type { IngredientLine } from '@/lib/domain/types';
 
 export type RecipeSource = 'sites' | 'spoonacular';
@@ -42,6 +43,8 @@ export interface RecipeOption {
    * draft keeps them for the day (Add a meal's draft, and Plan my week's), so the meal saved from it has them.
    */
   steps: string[];
+  /** The kind of cooking it was found for, when the household picked some. */
+  taste?: Taste;
 }
 
 /** Spoonacular's daily points are used up (HTTP 402). */
