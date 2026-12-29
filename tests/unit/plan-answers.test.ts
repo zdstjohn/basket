@@ -3,7 +3,8 @@ import type { Night, PlanBase } from '@/lib/domain/plan';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
 import { jambalaya, pilaf, ratatouille } from '@/lib/fixtures/plan';
-import { foodsToFind, foodsUsed, NO_ANSWERS, offNights, settleAnswers, splitFoods, withAnswers } from '@/lib/plan/answers';
+import { NO_LIKES } from '@/lib/domain/likes';
+import { countOf, foodsToFind, foodsUsed, NO_ANSWERS, offNights, settleAnswers, splitFoods, withAnswers } from '@/lib/plan/answers';
 
 const DAYS: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const base = (over: Partial<PlanBase> = {}): PlanBase => ({
@@ -14,13 +15,13 @@ const base = (over: Partial<PlanBase> = {}): PlanBase => ({
 describe('the answers', () => {
   it('untouched: every open night is cooked, the busy ones quick, and shopping is light only with food to use', () => {
     expect(settleAnswers(NO_ANSWERS, { open: ['mon', 'tue'], busy: ['tue', 'fri'], foods: ['feta'] }))
-      .toEqual({ nights: { mon: 'cook', tue: 'quick' }, shopLess: true });
-    expect(settleAnswers(NO_ANSWERS, { open: [], busy: [], foods: [] })).toEqual({ nights: {}, shopLess: false });
+      .toEqual({ nights: { mon: 'cook', tue: 'quick' }, shopLess: true, likes: NO_LIKES });
+    expect(settleAnswers(NO_ANSWERS, { open: [], busy: [], foods: [] })).toEqual({ nights: {}, shopLess: false, likes: NO_LIKES });
   });
 
   it('what was picked stands, and an answer for a night since planned is dropped', () => {
-    expect(settleAnswers({ nights: { tue: 'cook', fri: 'off' }, shopLess: false }, { open: ['tue'], busy: ['tue'], foods: ['feta'] }))
-      .toEqual({ nights: { tue: 'cook' }, shopLess: false });
+    expect(settleAnswers({ ...NO_ANSWERS, nights: { tue: 'cook', fri: 'off' }, shopLess: false }, { open: ['tue'], busy: ['tue'], foods: ['feta'] }))
+      .toEqual({ nights: { tue: 'cook' }, shopLess: false, likes: NO_LIKES });
   });
 
   it('win over the saved busy nights on open nights only; a night nobody answered for follows them', () => {
@@ -32,6 +33,25 @@ describe('the answers', () => {
 
   it('leave only the open nights answered Off', () => {
     expect(offNights(['mon', 'wed'], { nights: { wed: 'off', fri: 'off', mon: 'cook' } })).toEqual(['wed']);
+  });
+});
+
+describe('what they like', () => {
+  it('something picked means a new recipe every night, until they choose another count', () => {
+    const thai = { ...NO_LIKES, tastes: ['thai' as const] };
+    expect(countOf(NO_ANSWERS, 1)).toBe(1);
+    expect(countOf({ likes: thai, count: null }, 1)).toBe(7);
+    expect(countOf({ likes: { ...NO_LIKES, cravings: ['soup'] }, count: null }, 0)).toBe(7);
+    expect(countOf({ likes: { ...NO_LIKES, avoid: ['soup'] }, count: null }, 2)).toBe(2);
+    expect(countOf({ likes: thai, count: 0 }, 1)).toBe(0);
+  });
+
+  it('a dinner of their own with something left out this week is not in the running', () => {
+    const pool = [ratatouille, pilaf, jambalaya].map((meal) => ({
+      meal, sourceUrl: null, regular: false, quick: null, minutes: null, foods: [], isNew: false, loved: 0,
+    }));
+    const b = withAnswers(base({ pool }), { nights: {}, shopLess: false, likes: { ...NO_LIKES, avoid: ['zucchini', 'jambalaya'] } });
+    expect(b.pool.map((c) => c.meal.id)).toEqual([pilaf.id]);
   });
 });
 

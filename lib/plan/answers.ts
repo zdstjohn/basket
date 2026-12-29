@@ -1,7 +1,9 @@
 // Plan my week's questions, as pure functions: what the household has, which nights it cooks and what kind of week it
 // is, turned into what the scorer reads. No React, no I/O. The answers shape this draft only: they never change the
 // busy nights the household saved.
-import type { Night, PlanBase } from '@/lib/domain/plan';
+import { isLeftOut, NO_LIKES, picked, type Likes } from '@/lib/domain/likes';
+import { ALL_NEW, type NewCount, type Night, type PlanBase } from '@/lib/domain/plan';
+import { ingredientNames } from '@/lib/domain/flags';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
 
@@ -11,30 +13,47 @@ export interface PlanAnswers {
   nights: Partial<Record<Day, NightAnswer>>;
   /** "As little as possible": dinners that use what is there come before favorites. */
   shopLess: boolean;
+  /** What they like this week; a draft made before that question has none. */
+  likes?: Likes;
 }
 
 /** The answers while they are being given: what nobody has touched is worked out by settleAnswers. */
-export interface AnswersDraft { nights: PlanAnswers['nights']; shopLess: boolean | null }
+export interface AnswersDraft {
+  nights: PlanAnswers['nights'];
+  shopLess: boolean | null;
+  likes: Likes;
+  /** How many new recipes; null until someone chooses. */
+  count: NewCount | null;
+}
 
-export const NO_ANSWERS: AnswersDraft = { nights: {}, shopLess: null };
+export const NO_ANSWERS: AnswersDraft = { nights: {}, shopLess: null, likes: NO_LIKES, count: null };
+
+/** Something picked means a new recipe every night cooked, unless they choose fewer. `last`: the count from before. */
+export const countOf = (a: Pick<AnswersDraft, 'likes' | 'count'>, last: NewCount): NewCount =>
+  a.count ?? (picked(a.likes) ? ALL_NEW : last);
 
 /** Shopping light is offered first once there is food to use; without any, a normal shop is. */
 export const shopLessOf = (a: Pick<AnswersDraft, 'shopLess'>, foods: string[]): boolean => a.shopLess ?? foods.length > 0;
 
 /** What the draft is made from: an answer for every open night, the busy ones quick unless said otherwise. */
 export function settleAnswers(a: AnswersDraft, o: { open: Day[]; busy: Day[]; foods: string[] }): PlanAnswers {
-  return { nights: Object.fromEntries(o.open.map((d) => [d, nightAnswer(a, d, o.busy)])), shopLess: shopLessOf(a, o.foods) };
+  return { nights: Object.fromEntries(o.open.map((d) => [d, nightAnswer(a, d, o.busy)])), shopLess: shopLessOf(a, o.foods), likes: a.likes };
 }
 
 /** A night nobody answered for (or that came open since) follows the household's busy nights. */
 export const nightAnswer = (a: Pick<AnswersDraft, 'nights'>, day: Day, busy: Day[]): NightAnswer =>
   a.nights[day] ?? (busy.includes(day) ? 'quick' : 'cook');
 
-/** The scorer's base with the answers on it: "Quick" and "Cook" win over the saved busy nights for the open nights. */
+/**
+ * The scorer's base with the answers on it: "Quick" and "Cook" win over the saved busy nights for the open nights, and no
+ * dinner of the family's own that they left out this week is in the running.
+ */
 export function withAnswers(base: PlanBase, a: PlanAnswers): PlanBase {
   const busy = base.days.filter((d) =>
     base.open.includes(d) ? nightAnswer(a, d, base.busy) === 'quick' : base.busy.includes(d));
-  return { ...base, busy, shopLess: a.shopLess };
+  const avoid = a.likes?.avoid ?? [];
+  const pool = avoid.length > 0 ? base.pool.filter((c) => !isLeftOut(avoid, c.meal.name, ingredientNames(c.meal))) : base.pool;
+  return { ...base, busy, pool, shopLess: a.shopLess };
 }
 
 /** The open nights answered "Off", in week order: they stay open in the draft. */

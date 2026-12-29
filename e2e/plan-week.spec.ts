@@ -108,9 +108,17 @@ async function budgetOf(page: Page, target: number, wiggle: number) {
   }
 }
 
-/** From the first question on, past a draft that is still on its way out. */
-async function answerFromFoods(page: Page) {
+/** Past "What do you like?" with nothing picked, to the foods with their week read in. */
+async function toFoods(page: Page) {
+  await expect(onQuestion.likes(page)).toBeVisible();
+  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await nextButton(page).click();
   await expect(onQuestion.foods(page)).toBeVisible();
+}
+
+/** From the first question on, past a draft that is still on its way out. */
+async function answerFromTheStart(page: Page) {
+  await expect(onQuestion.likes(page)).toBeVisible();
   await answerPlan(page);
 }
 
@@ -532,6 +540,7 @@ test("New recipes None: no new row and no search, and the count is remembered", 
   await page.getByRole("button", { name: "Change answers" }).click();
   await nextButton(page).click();
   await nextButton(page).click();
+  await nextButton(page).click();
   await expect(countRadio(page, "None")).toHaveAttribute("aria-checked", "true");
   await page.waitForTimeout(1000);
   expect(calls.newRecipes).toHaveLength(0);
@@ -729,6 +738,7 @@ test("a household with no dinners of its own: a new recipe on every night, and U
   await page.goto("/week/plan");
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
   await nextButton(page).click();
+  await nextButton(page).click();
   await askNight(page, "fri", "Off").click();
   await nextButton(page).click();
   await expect(page.getByText(/we’ll suggest a recipe for every night/)).toBeVisible();
@@ -853,7 +863,11 @@ test("slow phone: with nine favorites, the first draft row shows within 3 s at 6
   await page.goto("/week/plan", { waitUntil: "commit" });
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
   await nextButton(page).click();
+  await expect(onQuestion.foods(page)).toBeVisible();
   await nextButton(page).click();
+  await expect(onQuestion.nights(page)).toBeVisible();
+  await nextButton(page).click();
+  await expect(onQuestion.week(page)).toBeVisible();
   const t0 = Date.now();
   await planButton(page).click();
   await expect(nameOn(page, "mon")).toBeVisible({ timeout: 10_000 });
@@ -952,7 +966,7 @@ test("a restored draft: no write on leave open, or new answers; an allergy given
   await expect(page.getByText(falafel.name)).toHaveCount(0);
   // New answers make a new draft: Monday, left open in the old one, has a dinner again.
   await page.getByRole("button", { name: "Change answers" }).click();
-  await answerFromFoods(page);
+  await answerFromTheStart(page);
   await expect(page.getByText("Picked earlier today.")).toHaveCount(0);
   await expect(nameOn(page, "mon")).toBeVisible();
   await expect(page.getByText(falafel.name)).toHaveCount(0);
@@ -1400,8 +1414,9 @@ test("the questions: foods, nights and the kind of week shape the draft, and wha
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
-  await expect(onQuestion.foods(page)).toBeVisible();
-  await expect(page.getByText("Question 1 of 3")).toBeVisible();
+  await expect(page.getByText("Question 1 of 4")).toBeVisible();
+  await toFoods(page);
+  await expect(page.getByText("Question 2 of 4")).toBeVisible();
 
   // Several at once; the last ones, typed and not added, go in with Next.
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
@@ -1446,7 +1461,7 @@ test("the phone's back goes one question back, answers kept; every night off can
   await newCountOff(page);
   await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
-  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await toFoods(page);
   await nextButton(page).click();
   await expect(onQuestion.nights(page)).toBeVisible();
   await askNight(page, "wed", "Off").click();
@@ -1460,10 +1475,12 @@ test("the phone's back goes one question back, answers kept; every night off can
   await page.getByRole("button", { name: "Back" }).click();
   await expect(onQuestion.foods(page)).toBeVisible();
   await page.goBack();
+  await expect(onQuestion.likes(page)).toBeVisible();
+  await page.goBack();
   await expect(page).toHaveURL(/\/week$/);
 
   await page.getByTestId("plan-week").click();
-  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await toFoods(page);
   await nextButton(page).click();
   for (const d of DAYS.slice(1)) await askNight(page, d, "Off").click();
   await expect(page.getByText("Every night is off. Pick one to cook.")).toBeVisible();
@@ -1479,13 +1496,13 @@ test("Change answers: the answers are as given, back keeps the draft, and new on
   await tryAnother(page, "mon").click();
   const swapped = await draftNames(page);
   await page.getByRole("button", { name: "Change answers" }).click();
-  await expect(onQuestion.foods(page)).toBeVisible();
+  await expect(onQuestion.likes(page)).toBeVisible();
   await page.goBack();
   await draftReady(page);
   expect(await draftNames(page)).toEqual(swapped);
 
   await page.getByRole("button", { name: "Change answers" }).click();
-  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await toFoods(page);
   await nextButton(page).click();
   await askNight(page, "mon", "Off").click();
   await nextButton(page).click();
@@ -1498,7 +1515,7 @@ test("Change answers: the answers are as given, back keeps the draft, and new on
 test("a food that does not save stays typed and is said, and Next waits for it", async ({ page }) => {
   await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
-  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+  await toFoods(page);
   await page.route("**/rest/v1/week_use_up*", (route) =>
     route.request().method() === "POST"
       ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) })
@@ -1521,7 +1538,7 @@ for (const look of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 360, height: 780 });
     await nineWithSunday(page);
     await page.getByTestId("plan-week").click();
-    await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+    await toFoods(page);
     await foodBox(page).fill("kidney beans, quinoa, eggs");
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await expect(chips(page)).toHaveCount(3);
@@ -1557,7 +1574,7 @@ for (const [device, width, height] of [["laptop", 1280, 800], ["iPad", 820, 1180
       expect((await audit(page)).map((p) => `${name} ${p.what}: ${p.detail}`)).toEqual([]);
     };
     await page.getByTestId("plan-week").click();
-    await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+    await toFoods(page);
     await foodBox(page).fill("kidney beans, quinoa, eggs");
     await foodBox(page).press("Enter");
     await expect(chips(page)).toHaveCount(3);

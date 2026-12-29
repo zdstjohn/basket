@@ -110,6 +110,8 @@ export async function discoverNew(opts: {
   want: number;
   read?: (url: string, note?: NotePage) => Promise<OwnPage | null>;
   lookUp?: LookUp;
+  /** What the household left out this week, by a recipe's name and its lines. */
+  leftOut?: (title: string, lines: string[]) => boolean;
   /** Filled in with why pages gave no recipe, "host: reason" → count. Nothing else is ever logged. */
   drops?: Record<string, number>;
 }): Promise<RecipeOption[]> {
@@ -119,9 +121,10 @@ export async function discoverNew(opts: {
   const goal = want + 1;
   const most = maxReads(want);
   const seen = new Set(savedUrls);
+  const leftOut = opts.leftOut ?? (() => false);
 
   const leads = opts.leads.filter((lead) => {
-    if (hasAllergy([...lead.ingredients, lead.title], people)) return false;
+    if (hasAllergy([...lead.ingredients, lead.title], people) || leftOut(lead.title, lead.ingredients)) return false;
     if (lead.url === '') return true; // no page to read: only its name is of use
     const url = httpUrl(lead.url);
     if (!url || isSpoonacularUrl(url)) return false;
@@ -169,6 +172,7 @@ export async function discoverNew(opts: {
       const key = urlKey(finalUrl);
       if (savedUrls.has(key) || offered.has(key)) return;
       if (hasAllergy([...page.recipe.ingredients, lead.title, page.recipe.name], people)) return;
+      if (leftOut(lead.title, page.recipe.ingredients)) return;
       const option = toOption(lead, { ...page, finalUrl });
       if (!option) return;
       offered.add(key);
@@ -182,7 +186,7 @@ export async function discoverNew(opts: {
   const ok = (o: RecipeOption): boolean => {
     const key = urlKey(o.url);
     return !isSpoonacularUrl(o.url) && !savedUrls.has(key) && !offered.has(key) && !isKnown(o.title)
-      && o.ingredients.length >= MIN_INGREDIENTS && !hasAllergy([...o.ingredients, o.title], people);
+      && o.ingredients.length >= MIN_INGREDIENTS && !hasAllergy([...o.ingredients, o.title], people) && !leftOut(o.title, o.ingredients);
   };
   const names = leads.filter((lead) => !judged.has(lead));
   let left = goal - options.length + SPARE_LOOKUPS;

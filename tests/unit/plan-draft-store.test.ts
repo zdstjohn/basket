@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearStored, draftKey, loadStored, NEW_COUNT_KEY, readNewCount, saveStored, writeNewCount, type StoredDraft,
+  clearStored, draftKey, likesKey, loadStored, NEW_COUNT_KEY, readLikes, readNewCount, saveStored, writeLikes, writeNewCount, type StoredDraft,
 } from '@/lib/plan/draft-store';
 
 function fakeStorage(initial: Record<string, string> = {}): Storage & { data: Map<string, string> } {
@@ -117,7 +117,8 @@ describe('draft-store', () => {
     ['v: 2', (d) => ({ ...d, v: 2 })],
     ['a broken night', (d) => ({ ...d, nights: [{ day: 'someday', kind: 'draft' }] })],
     ['a broken fresh entry', (d) => ({ ...d, fresh: [{ option: { url: 'javascript:alert(1)' }, draft: null }] })],
-    ['a new count past 3', (d) => ({ ...d, newCount: 7 })],
+    ['a new count that is not one', (d) => ({ ...d, newCount: 4 })],
+    ['a cuisine that is not one', (d) => ({ ...d, answers: { nights: {}, shopLess: false, likes: { tastes: ['martian'], cravings: [], avoid: [] } } })],
   ];
   for (const [name, change] of rejected) {
     it(`${name} gives null and the key is removed`, () => {
@@ -161,5 +162,25 @@ describe('new recipes count', () => {
     writeNewCount(2, s);
     expect(s.data.get('basket:plan-new-count')).toBe('2');
     expect(readNewCount(s)).toBe(2);
+  });
+});
+
+describe('likes', () => {
+  const likes = { tastes: ['thai' as const, 'greek' as const], cravings: ['soup'], avoid: ['mushrooms'] };
+  it('the same week brings all of it back; another week only the cuisines', () => {
+    const s = fakeStorage();
+    writeLikes('h1', WEEK, likes, s);
+    expect(readLikes('h1', WEEK, s)).toEqual(likes);
+    expect(readLikes('h1', '2026-12-06', s)).toEqual({ tastes: ['thai', 'greek'], cravings: [], avoid: [] });
+    expect(readLikes('h2', WEEK, s)).toEqual({ tastes: [], cravings: [], avoid: [] });
+  });
+  it('nothing kept, or something broken: nothing liked yet', () => {
+    expect(readLikes('h1', WEEK, fakeStorage())).toEqual({ tastes: [], cravings: [], avoid: [] });
+    expect(readLikes('h1', WEEK, fakeStorage({ [likesKey('h1')]: '{oops' }))).toEqual({ tastes: [], cravings: [], avoid: [] });
+  });
+  it('a count of every night is kept too', () => {
+    const s = fakeStorage();
+    writeNewCount(7, s);
+    expect(readNewCount(s)).toBe(7);
   });
 });

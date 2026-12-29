@@ -99,7 +99,9 @@ test("Plan my week fills next week, and its Undo shows only there", async ({ pag
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto(`/week?week=${nextStart()}`);
   await page.getByRole("link", { name: "Plan next week" }).click();
-  await expect(page.getByText("Question 1 of 3, for next week")).toBeVisible();
+  await expect(page.getByText("Question 1 of 4, for next week")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What do you have?" })).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wednesday today, and still all seven nights to ask about.
   await expect(page.locator('[data-testid^="plan-ask-"]')).toHaveCount(7);
