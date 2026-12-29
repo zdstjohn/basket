@@ -89,6 +89,7 @@ export function newCandidate(option: RecipeOption, draft: RecipeDraft): PlanCand
     foods: freshFoods(meal),
     isNew: true,
     loved: lovedScore(option),
+    ...(option.taste ? { taste: option.taste } : {}),
   };
 }
 

@@ -12,9 +12,11 @@ import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
 import {
-  budgetSwapLine, foodsLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+  budgetSwapLine, foodsLine, meterNote, newLine, PLAN_COPY, reasonLine, shortLine, toAddLine, type WordsCtx,
 } from "@/lib/domain/plan-words";
+import { picked } from "@/lib/domain/likes";
 import { householdServings } from "@/lib/domain/portions";
+import { TASTE_LABEL } from "@/lib/domain/tastes";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
 import { dinnerDate, type Day } from "@/lib/domain/weeks";
 import { barBottom, screenEnd, textAction } from "@/lib/ui";
@@ -44,6 +46,7 @@ function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsC
     lastHad: lastHad(plan.dinners, night.mealId, plan.weekStart ? judgedFrom(plan.weekStart, plan.today) : plan.today),
     minutes: pm.facts.totalMinutes,
     loved: night.isNew ? popularity(pm.facts) : null,
+    craving: pm.option?.craving ?? null,
     drafted: drafts.length,
     priciest: night.addsCents !== null && night.addsCents === most,
   };
@@ -105,6 +108,7 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     name: pm.meal.name,
     photo: pm.photo,
     isNew: night.isNew,
+    cuisine: pm.option?.taste ? TASTE_LABEL[pm.option.taste] : null,
     reason: reasonLine(night.points, wordsCtx(plan, day, night, pm)),
     note: [unusual(dayNote(pm.meal, people, null, pm.sourceUrl)), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
@@ -149,6 +153,10 @@ export function PlanScreen({
   const useNote = plan.offline ? PLAN_COPY.offlineUse : session?.newState === "finding" ? PLAN_COPY.finding : drafted === 0 ? PLAN_COPY.nothingToAdd : null;
   // Said once the draft has settled: a food can look unused while its new recipe is still being found.
   const uses = drafted > 0 && session?.newState !== "finding" ? foodsLine(plan.foodUse) : null;
+  // What their picks came to, once it has settled.
+  const found = (session?.nights ?? []).flatMap((n) => (n.kind === "draft" && n.isNew ? [plan.meals.get(n.mealId)?.option?.taste ?? null] : []));
+  const fromPicks = picked(plan.likes) && session?.newState !== "finding" ? newLine(found) : null;
+  const under = [fromPicks, uses].filter(Boolean).join(" ");
   // The nights this is about come first; what is already on the week follows, and a night gone by with nothing is left out.
   const nights = plan.days.map((d) => nightProps(plan, d, setWhyDay));
   const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
@@ -179,7 +187,7 @@ export function PlanScreen({
           state === "ready" || state === "loading" ? (
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 pt-1">
-                {uses && <p className="text-small font-semibold text-ink">{uses}</p>}
+                {under && <p className="text-small font-semibold text-ink">{under}</p>}
                 <p className="text-small text-ink-soft">
                   {session?.restored && `${PLAN_COPY.restored} `}
                   {PLAN_COPY.notSavedYet}
@@ -228,8 +236,17 @@ export function PlanScreen({
               />
             )}
 
+            {plan.unfilled === 0 && plan.savedInstead > 0 && !plan.offline && (
+              <div role="status" className="flex flex-col items-start">
+                <p className="text-small text-ink-soft">{found.length === 0 ? PLAN_COPY.noNew : shortLine(found.length, plan.savedInstead)}</p>
+                <button type="button" onClick={plan.lookAgain} className={textAction}>
+                  {PLAN_COPY.lookAgain}
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col gap-1">
-              {drafted > 0 && noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
+              {drafted > 0 && (plan.savedInstead === 0 || plan.offline) && noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
               {meterNote({ drafted: 0, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}

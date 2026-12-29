@@ -26,6 +26,8 @@ export type PlanNightProps =
       photo: string | null;
       reason: string;
       isNew: boolean;
+      /** The picked cuisine a new recipe was found for: said in place of "new recipe". */
+      cuisine: string | null;
       note: string;
       addsCents: number | null;
       pricing: boolean;
@@ -41,11 +43,14 @@ export type PlanNightProps =
   | { kind: "finding"; day: Day; busy: boolean }
   | { kind: "past"; day: Day };
 
-/** "Tuesday, quick" for a night kept quick, "Saturday, new recipe" for one with a recipe the family has not had. */
-function DayLabel({ day, quick, isNew, strong = false, tonight = false }: { day: Day; quick?: boolean; isNew?: boolean; strong?: boolean; tonight?: boolean }) {
+/**
+ * "Tuesday, quick" for a night kept quick, "Saturday, new recipe" for one with a recipe the family has not had, or its
+ * cuisine when they picked some: "Tuesday, Mexican, quick".
+ */
+function DayLabel({ day, quick, isNew, cuisine, strong = false, tonight = false }: { day: Day; quick?: boolean; isNew?: boolean; cuisine?: string | null; strong?: boolean; tonight?: boolean }) {
   return (
     <span className={`block text-small font-semibold ${strong ? "text-ink" : "text-ink-soft"}`}>
-      {[tonight ? "Tonight" : dayName(day), quick && "quick", isNew && "new recipe"].filter(Boolean).join(", ")}
+      {[tonight ? "Tonight" : dayName(day), cuisine, quick && "quick", isNew && !cuisine && "new recipe"].filter(Boolean).join(", ")}
     </span>
   );
 }
@@ -135,7 +140,7 @@ export function PlanNight(props: PlanNightProps) {
         <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 flex-1 items-center gap-[var(--bk-photo-gap)] text-left bk-press">
           <Photo src={props.photo} name={props.name} crop="thumb" className={THUMB} />
           <span className="min-w-0 flex-1">
-            <DayLabel day={day} quick={props.busy} isNew={props.isNew} strong />
+            <DayLabel day={day} quick={props.busy} isNew={props.isNew} cuisine={props.cuisine} strong />
             <span data-testid="plan-name" className="block break-words font-display text-dish-plan text-ink">{props.name}</span>
             <span data-plan-words className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>
             {(props.note || adds) && (

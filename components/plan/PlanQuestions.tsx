@@ -14,25 +14,32 @@ import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { useUseUp, type UseUp } from "@/components/use-up/useUseUp";
 import { toMeal } from "@/lib/db/queries/meals";
 import type { Household } from "@/lib/db/rows";
+import { picked } from "@/lib/domain/likes";
+import { ALL_NEW, type NewCount } from "@/lib/domain/plan";
 import { formatDollars } from "@/lib/domain/money-input";
 import {
   nightAnswer, offNights, settleAnswers, shopLessOf, splitFoods, type AnswersDraft, type NightAnswer,
 } from "@/lib/plan/answers";
-import { alreadyLine, ASK_COPY, normalDetail, sumLine, countLine } from "@/lib/plan/ask-words";
+import {
+  alreadyLine, ASK_COPY, countLine, everyNote, newSumLine, normalDetail, sumLine, tasteNames,
+} from "@/lib/plan/ask-words";
+import { tastePage } from "@/lib/plan/taste-photos";
 import { barBottom, ghostButton, screenTop } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
 import { useWeekHref } from "@/components/useWeekPick";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { LikesQuestion, useLikesBoxes } from "./LikesQuestion";
 import { PlanScreen } from "./PlanScreen";
 import type { Asked } from "./usePlanDraft";
 
-export const QUESTIONS = ["foods", "nights", "week"] as const;
+export const QUESTIONS = ["likes", "foods", "nights", "week"] as const;
 export type Question = (typeof QUESTIONS)[number];
-type Count = 0 | 1 | 2 | 3;
 
-const TITLE: Record<Question, string> = { foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, week: ASK_COPY.weekTitle };
+const TITLE: Record<Question, string> = {
+  likes: ASK_COPY.likesTitle, foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, week: ASK_COPY.weekTitle,
+};
 /** The longest one food can be; the box itself takes several at once. */
 const FOOD_CHARS = 40;
 /** The dinners pictured under the foods. */
@@ -43,23 +50,23 @@ const NIGHT_OPTIONS: { id: NightAnswer; label: string }[] = [
   { id: "quick", label: "Quick" },
   { id: "off", label: "Off" },
 ];
-const COUNT_OPTIONS: { id: `${Count}`; label: string }[] = [
+/** None, a few, or every night cooked: "All 5" takes the place of 5 and what is past it. */
+const countOptions = (cooking: number): { id: `${NewCount}`; label: string }[] => [
   { id: "0", label: "None" },
-  { id: "1", label: "1" },
-  { id: "2", label: "2" },
-  { id: "3", label: "3" },
+  ...(["1", "2", "3"] as const).filter((n) => Number(n) < cooking).map((n) => ({ id: n, label: n })),
+  { id: `${ALL_NEW}`, label: `All ${cooking}` },
 ];
 
-/** Plan my week's three questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
+/** Plan my week's four questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
 export function PlanQuestions({
-  household, question, answers, onAnswers, newCount, onNewCount, onGo, onBack, onDone,
+  household, question, answers, onAnswers, newCount, onGo, onBack, onDone,
 }: {
   household: Household;
   question: Question;
   answers: AnswersDraft;
   onAnswers: (a: AnswersDraft) => void;
-  newCount: Count;
-  onNewCount: (n: Count) => void;
+  /** As chosen, or as follows from what they picked. */
+  newCount: NewCount;
   onGo: (q: Question) => void;
   onBack: (q: Question) => void;
   onDone: (asked: Asked) => void;
@@ -69,6 +76,8 @@ export function PlanQuestions({
   const sayWeek = useSayWeek();
   const nextWeek = useNextWeek();
   const box = useFoodBox(u);
+  const { likes } = answers;
+  const likeBoxes = useLikesBoxes(likes, (l) => onAnswers({ ...answers, likes: l }));
   const ready = u.state === "ready";
   const no = QUESTIONS.indexOf(question);
 
@@ -103,25 +112,34 @@ export function PlanQuestions({
 
   const cooking = u.open.length - offNights(u.open, answers).length;
   const shopLess = shopLessOf(answers, u.foods);
+  const every = newCount === ALL_NEW || (cooking > 0 && newCount >= cooking);
+  const count: NewCount = every ? ALL_NEW : newCount;
 
   const next = async () => {
-    if (question === "foods") {
+    if (question === "likes") {
+      // A craving typed and not yet added counts too.
+      if (likeBoxes.addAll()) onGo("foods");
+    } else if (question === "foods") {
       // Foods typed and not yet added count too.
       if (await box.addTyped()) onGo("nights");
     } else if (question === "nights") onGo("week");
-    else onDone({ answers: settleAnswers(answers, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods });
+    else onDone({ answers: settleAnswers(answers, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods, count });
   };
   const note = !ready ? null
+    : question === "likes" ? (likes.tastes.length > 0 ? tasteNames(likes.tastes) : picked(likes) ? null : ASK_COPY.noLikes)
     : question === "nights" && cooking === 0 ? ASK_COPY.allOff
-    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : sumLine(cooking, u.foods.length))
+    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : (every ? newSumLine : sumLine)(cooking, u.foods.length))
     : null;
+
+  // The first question's left page is the cuisine picked last.
+  const page = question === "likes" ? tastePage(likes.tastes[likes.tastes.length - 1] ?? "italian") : cover;
 
   return (
     <div data-live={u.live ? "on" : undefined} className="flex flex-1 flex-col">
-      {(cover || u.state === "loading") && (
+      {(page || u.state === "loading") && (
         <div data-split="" aria-hidden="true" className="hidden overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:block wide:w-[47vw]">
-          {cover ? (
-            <Photo src={cover} name="" crop="hero" hint={false} className="absolute! inset-0 aspect-auto!" />
+          {page ? (
+            <Photo src={page} name="" crop="hero" hint={false} className="absolute! inset-0 aspect-auto!" />
           ) : (
             <div className="bk-skeleton absolute inset-0" />
           )}
@@ -140,6 +158,7 @@ export function PlanQuestions({
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
           {TITLE[question]}
         </h1>
+        {question === "likes" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.likesSub}</p>}
         {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}
       </header>
 
@@ -152,6 +171,7 @@ export function PlanQuestions({
             <Loading label="Opening Plan my week" />
           </>
         )}
+        {ready && question === "likes" && <LikesQuestion likes={likes} onLikes={(l) => onAnswers({ ...answers, likes: l })} boxes={likeBoxes} />}
         {ready && question === "foods" && <Foods u={u} box={box} count={using.length} pictured={pictured} />}
         {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
         {ready && question === "week" && (
@@ -165,7 +185,7 @@ export function PlanQuestions({
                 onChange={(v) => onAnswers({ ...answers, shopLess: v === "less" })}
                 options={[
                   { value: "less", label: ASK_COPY.less, detail: ASK_COPY.lessDetail },
-                  { value: "normal", label: ASK_COPY.normal, detail: normalDetail(formatDollars(household.budget_cents)) },
+                  { value: "normal", label: ASK_COPY.normal, detail: normalDetail(formatDollars(household.budget_cents), every) },
                 ]}
               />
             </Part>
@@ -173,16 +193,18 @@ export function PlanQuestions({
               <Part head={ASK_COPY.newHead} id="plan-new">
                 <Segmented
                   label={ASK_COPY.newHead}
-                  options={COUNT_OPTIONS}
-                  value={`${newCount}`}
-                  onChange={(id) => onNewCount(Number(id) as Count)}
+                  options={countOptions(cooking)}
+                  value={`${count}`}
+                  onChange={(id) => onAnswers({ ...answers, count: Number(id) as NewCount })}
                 />
-                <p className="text-small text-ink-soft">{newCount === 0 ? ASK_COPY.noneNote : ASK_COPY.newNote}</p>
+                <p className="text-small text-ink-soft">
+                  {count === 0 ? ASK_COPY.noneNote : count === ALL_NEW ? everyNote(cooking, likes.tastes) : ASK_COPY.newNote}
+                </p>
               </Part>
             ) : (
               // None of the family's own to mix them with: every dinner is a new one, so there is no count to ask for.
               <Part head={ASK_COPY.allNewHead} id="plan-new">
-                <p className="text-small text-ink-soft">{ASK_COPY.allNewNote}</p>
+                <p className="text-small text-ink-soft">{likes.tastes.length > 0 ? everyNote(cooking, likes.tastes) : ASK_COPY.allNewNote}</p>
               </Part>
             )}
           </>
@@ -200,7 +222,7 @@ export function PlanQuestions({
               <Button
                 variant="main"
                 className="disabled:opacity-45 wide:max-w-80"
-                disabled={!ready || (question !== "foods" && cooking === 0) || (question === "week" && u.offline)}
+                disabled={!ready || ((question === "nights" || question === "week") && cooking === 0) || (question === "week" && u.offline)}
                 busy={box.adding}
                 busyLabel="Adding…"
                 aria-describedby="plan-next-note"
@@ -228,7 +250,7 @@ function Part({ head, id, children }: { head: string; id: string; children: Reac
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Question 1
+// Question 2
 
 type FoodBox = {
   typed: string;
@@ -378,7 +400,7 @@ function Foods({ u, box, count, pictured }: {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Question 2
+// Question 3
 
 function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; onAnswers: (a: AnswersDraft) => void }) {
   const already = alreadyLine(u.planned);
