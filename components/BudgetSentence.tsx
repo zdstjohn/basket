@@ -16,6 +16,8 @@ type Props = {
   totalTestId?: string;
   /** A line under the lead, before the usual note (the Safeway note: those rows count at Basket's estimate). */
   extraNote?: string | null;
+  /** The total that stood here a moment ago (the week just turned from), for the digits to roll from. */
+  rollFrom?: string | null;
   /** Words in place of " so far" (or " for next week"), as Plan my week's " with these two". */
   tail?: string;
 };
@@ -24,7 +26,7 @@ type Props = {
  * How the week sits against the budget, in words: "$168 of $200 so far. $32 left, plus $25 wiggle room." While some things
  * have no price yet the total is only a floor, so it says how many instead of how much is left.
  */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail }: Props) {
+export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail, rollFrom = null }: Props) {
   const next = useNextWeek();
   const [last, setLast] = useState({
     cents: totalCents,
@@ -48,7 +50,7 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
     <section aria-label="Budget" className="bk-price min-w-0 text-small">
       <p className="text-pretty">
         <strong className="font-bold">
-          <RollingNumber value={p.total} direction={last.dir} testId={totalTestId} />
+          <RollingNumber value={p.total} direction={last.dir} testId={totalTestId} from={rollFrom} />
           {p.of.replace(/\.$/, "")}
         </strong>
         {tail ?? (next ? " for next week" : " so far")}

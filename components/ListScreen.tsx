@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Clock, MapPin } from "lucide-react";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { InstacartSend } from "@/components/InstacartSend";
+import { AllDone } from "@/components/list/AllDone";
 import { ListRow } from "@/components/ListRow";
 import { ListSheet } from "@/components/ListSheet";
 import { StoreTabs } from "@/components/StoreTabs";
@@ -32,6 +33,8 @@ import { shownStores, storeLabel, safewayNote } from "@/lib/list/prices";
 import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
+import { writeList } from "@/lib/motion/list-write";
+import { leaveWords, rise } from "@/lib/motion/moves";
 import { prefersReducedMotion } from "@/lib/motion/motion";
 import { barAboveNav, textAction } from "@/lib/ui";
 import { OfflineError } from "@/lib/use-up/put-back";
@@ -114,12 +117,17 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         const at = a instanceof HTMLElement ? a.closest<HTMLElement>("[data-flip-key]") : null;
         refocus.current =
           at && listRef.current?.contains(at) ? { key: at.getAttribute("data-flip-key") ?? "", box: a instanceof HTMLInputElement } : null;
+        // An aisle with nothing left to find: its heading goes out over the top as the rows below close up.
+        const staying = new Set(splitGotIt(toBuyHere, checked).toBuy.map((g) => `aisle:${g.id}`));
+        listRef.current?.querySelectorAll<HTMLElement>('[data-flip-key^="aisle:"]').forEach((h) => {
+          if (!staying.has(h.dataset.flipKey ?? "")) leaveWords(h);
+        });
         setSettled(checked);
       },
       prefersReducedMotion() ? 0 : MOVE_DELAY_MS,
     );
     return () => clearTimeout(t);
-  }, [primed, settled, checked]);
+  }, [primed, settled, checked, toBuyHere]);
   // A moved row is a new element, so keyboard and screen-reader focus would fall to the page: put it back on the same item.
   useLayoutEffect(() => {
     const want = refocus.current;
@@ -131,6 +139,24 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   }, [settled]);
   const { toBuy, gotIt } = useMemo(() => splitGotIt(toBuyHere, settled), [toBuyHere, settled]);
   useFlipList(listRef, `${store}|${toBuy.map((g) => g.items.map((i) => i.key).join(",")).join(";")}|${gotIt.map((i) => i.key).join(",")}`);
+  // Just built on the week page: it writes itself in, once.
+  useLayoutEffect(() => {
+    if (view === "list") writeList(listRef.current);
+  }, [view]);
+  // The first thing in the cart brings its heading; the last one ends the list.
+  const gotHeading = useRef<HTMLHeadingElement>(null);
+  const done = view === "list" && toBuy.length === 0 && gotIt.length > 0;
+  const [was, setWas] = useState({ done: true, store, justDone: false });
+  const got = gotIt.length > 0;
+  if (primed && (was.done !== done || was.store !== store))
+    setWas({ done, store, justDone: done && !was.done && was.store === store });
+  const hadGot = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!primed) return;
+    if (got && hadGot.current === store) void rise(gotHeading.current, { delay: 80 });
+    hadGot.current = got ? null : store;
+  }, [primed, got, store]);
+  const allStoresDone = useMemo(() => items.every((i) => i.haveIt || checked.has(i.key)), [items, checked]);
   const skipped = useMemo(() => here.filter((i) => i.haveIt), [here]);
   const reviewable = useMemo(() => reviewLines(items, products, checked).lines.length, [items, products, checked]);
   const toCheck = useMemo(() => keysToCheck(items, store, checked), [items, store, checked]);
@@ -344,11 +370,12 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
               </div>
             )}
             {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} {sayWeek("this week")}.</p>}
+            {done && <AllDone key={store} words={allStoresDone ? "That’s everything." : `That’s everything at ${storeLabel(store, kroger)}.`} weekId={week.id} fresh={was.justDone} />}
             {/* A laptop: aisles side by side. A phone or a tablet held upright: one column. */}
             <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-12">
               {toBuy.map((g) => (
                 <div key={g.id} data-testid="list-group">
-                  <h2 className={heading}>{g.title}</h2>
+                  <h2 data-flip-key={`aisle:${g.id}`} className={heading}>{g.title}</h2>
                   <ul>{g.items.map(row)}</ul>
                 </div>
               ))}
@@ -367,8 +394,8 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
             )}
             {gotIt.length > 0 && (
               <section aria-labelledby={`${PANEL}-got-it`}>
-                <h2 id={`${PANEL}-got-it`} className={heading}>
-                  Got it, {gotIt.length}
+                <h2 ref={gotHeading} id={`${PANEL}-got-it`} className={heading}>
+                  {`Got it, ${gotIt.length}`}
                 </h2>
                 <ul>{gotIt.map(row)}</ul>
               </section>

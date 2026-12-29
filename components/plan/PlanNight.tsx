@@ -137,9 +137,9 @@ export function PlanNight(props: PlanNightProps) {
           <span className="min-w-0 flex-1">
             <DayLabel day={day} quick={props.busy} isNew={props.isNew} strong />
             <span data-testid="plan-name" className="block break-words font-display text-dish-plan text-ink">{props.name}</span>
-            <span className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>
+            <span data-plan-words className="mt-0.5 block break-words text-meta text-ink-soft">{props.reason}</span>
             {(props.note || adds) && (
-              <span className="block break-words text-meta text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>
+              <span data-plan-words className="block break-words text-meta text-ink-soft">{[props.note, adds].filter(Boolean).join(" · ")}</span>
             )}
           </span>
           <span className="sr-only">. Why this dinner</span>

@@ -17,7 +17,7 @@ import { singleFlight } from "@/lib/list/single-flight";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { subscribeHousehold } from "@/lib/realtime";
 import { previousWeekStart } from "@/lib/week/format";
-import { weekStartOf } from "@/lib/week/pick";
+import { isNextWeek, nextWeekStart, thisWeekStart, weekStartOf } from "@/lib/week/pick";
 import { useWeekPick } from "./useWeekPick";
 import { useHeldWeeks } from "./week/WeekScope";
 
@@ -36,6 +36,45 @@ export interface WeekData {
   /** This week's days with no school. */
   daysOff: Day[];
 }
+
+/** Everything a week's page shows, read at once. A brand-new week is made only when it is the one on screen (`make`); otherwise it is null. */
+async function readWeek(sb: ReturnType<typeof createBrowserClient>, householdId: string, weekStart: string, make: boolean): Promise<{ read: WeekData; meals: MealRow[] } | null> {
+  // Everything is read at once (Dec 18 speed pass: this was five trips one after another). The week comes with
+  // its dinners and their meals in one read; only a brand-new week needs a second trip, to create it.
+  const basicsRead = listBasics(sb, householdId).catch((): Basic[] => []); // caught on its own: never blanks the week
+  const [people, plan, prev, hh] = await Promise.all([
+    listPeople(sb, householdId),
+    readWeekPlan(sb, householdId, weekStart),
+    readWeekCount(sb, householdId, previousWeekStart(weekStart)),
+    // The household prop is as old as the page, so the list is read here.
+    sb.from("households").select("busy_days").eq("id", householdId).single(),
+  ]);
+  if (hh.error) throw new Error(hh.error.message);
+  if (!plan && !make) return null;
+  const { week, weekMeals, meals } = plan ?? { week: await getOrCreateWeek(sb, householdId, weekStart), weekMeals: [], meals: [] };
+  const [basics, photos] = await Promise.all([basicsRead, mealPhotoSrcs(sb, meals)]);
+  return {
+    meals,
+    read: {
+      week,
+      weekMeals,
+      meals: new Map(meals.map((m) => [m.id, m])),
+      photos,
+      people,
+      lastWeek: prev,
+      busy: { every: cleanDays(hh.data?.busy_days), thisWeek: cleanDays(week.busy_days) },
+      basics,
+      daysOff: cleanDays(week.days_off),
+    },
+  };
+}
+
+/** How long the page has been quiet before the other week is fetched, so it never competes with the one on screen. */
+const AHEAD_MS = 1200;
+
+/** A phone on a data saver fetches nothing ahead. */
+const savingData = (): boolean =>
+  typeof navigator !== "undefined" && (navigator.onLine === false || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true);
 
 /**
  * The week the address picks (this week, or next week), kept fresh by realtime changes from either phone.
@@ -62,31 +101,9 @@ export function useWeekData(household: Household) {
     let shown: MealRow[] | null = null;
     try {
       const weekStart = weekStartOf(pick, { week_start: household.week_start, time_zone: household.time_zone });
-      // Everything is read at once (Dec 18 speed pass: this was five trips one after another). The week comes with
-      // its dinners and their meals in one read; only a brand-new week needs a second trip, to create it.
-      const basicsRead = listBasics(sb, household.id).catch((): Basic[] => []); // caught on its own: never blanks the week
-      const [people, plan, prev, hh] = await Promise.all([
-        listPeople(sb, household.id),
-        readWeekPlan(sb, household.id, weekStart),
-        readWeekCount(sb, household.id, previousWeekStart(weekStart)),
-        // The household prop is as old as the page, so the list is read here.
-        sb.from("households").select("busy_days").eq("id", household.id).single(),
-      ]);
-      if (hh.error) throw new Error(hh.error.message);
-      const { week, weekMeals, meals } = plan ?? { week: await getOrCreateWeek(sb, household.id, weekStart), weekMeals: [], meals: [] };
-      const [basics, photos] = await Promise.all([basicsRead, mealPhotoSrcs(sb, meals)]);
+      const got = (await readWeek(sb, household.id, weekStart, true))!;
       if (run !== latest.current) return;
-      const read: WeekData = {
-        week,
-        weekMeals,
-        meals: new Map(meals.map((m) => [m.id, m])),
-        photos,
-        people,
-        lastWeek: prev,
-        busy: { every: cleanDays(hh.data?.busy_days), thisWeek: cleanDays(week.busy_days) },
-        basics,
-        daysOff: cleanDays(week.days_off),
-      };
+      const { read, meals } = got;
       held?.set(weekStart, read);
       setData(read);
       setError(false);
@@ -121,5 +138,31 @@ export function useWeekData(household: Household) {
     };
   }, [household.id, load, invalidate]);
 
-  return { sb, data, error, live, changes, reload: load };
+  // Once this week is on screen and the page is quiet, the other week is read too, so turning to it shows it at once.
+  // Read again after a change from either phone (`changes`); it never makes a week that does not exist yet.
+  const here = data !== null;
+  const [ahead, setAhead] = useState(0);
+  useEffect(() => {
+    if (!here || !held || savingData()) return;
+    const clock = { week_start: household.week_start, time_zone: household.time_zone };
+    const other = isNextWeek(weekStartOf(pick, clock), clock) ? thisWeekStart(clock) : nextWeekStart(clock);
+    // Turned back and forth, the other week was on screen a moment ago: only a change makes it worth reading again.
+    if (changes === 0 && held.has(other)) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      readWeek(sb, household.id, other, false)
+        .then((got) => {
+          if (!alive || !got) return;
+          held.set(other, got.read);
+          setAhead((n) => n + 1);
+        })
+        .catch(() => {});
+    }, AHEAD_MS);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [here, held, sb, household.id, household.week_start, household.time_zone, pick, changes]);
+
+  return { sb, data, error, live, changes, ahead, reload: load };
 }
