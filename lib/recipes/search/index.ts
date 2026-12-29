@@ -7,6 +7,7 @@ import { sortByLoved } from './loved';
 import { clampOption } from './clamp';
 import { settleEarly } from './early';
 import { fakeSiteOptions } from './fake';
+import { optionQuick } from './quick';
 import { getWebSearch, type RecipeOption, type SearchMeter } from './provider';
 import { searchSpoonacularPage, SPOON_PER_PAGE } from './spoonacular';
 
@@ -169,6 +170,34 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
   }
   if (report) report.more = more;
   return options.slice(0, MAX_OPTIONS);
+}
+
+/** Pages read for one dish: enough for one to be unreadable and one to hold an allergen. */
+const DISH_READS = 3;
+
+/**
+ * One dish by its name, for Plan my week when the page Spoonacular gave cannot be read: one web search, then its first
+ * few pages, as a typed search reads them. The first card that passes `ok`, a quick one first when `quick`; null when
+ * there is none. Only the dish's name is sent.
+ */
+export async function findDish(
+  title: string,
+  opts: { ok: (o: RecipeOption) => boolean; quick?: boolean; meter?: SearchMeter; drops?: Record<string, number> },
+): Promise<RecipeOption | null> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return null; // the fixtures' own pages always read
+  const web = await getWebSearch();
+  const candidates = candidatesOf(await web.search(`${title} recipe`, HITS, opts.meter), new Set()).slice(0, DISH_READS);
+  const cards = await Promise.all(candidates.map((c) => toOption(c.hit, c.site, c.open)));
+  const good: RecipeOption[] = [];
+  cards.forEach((card, i) => {
+    if (typeof card !== 'string') {
+      if (opts.ok(card)) good.push(card);
+    } else if (opts.drops) {
+      const key = `${candidates[i].host}: ${card}`;
+      opts.drops[key] = (opts.drops[key] ?? 0) + 1;
+    }
+  });
+  return (opts.quick ? good.find((o) => optionQuick(o) !== null) : undefined) ?? good[0] ?? null;
 }
 
 export interface SearchResult {

@@ -11,8 +11,9 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { urlKey } from '@/lib/domain/plan';
 import type { Person } from '@/lib/domain/types';
 import type { ExtractedRecipe } from '@/lib/recipes/jsonld';
-import { discoverNew, readOwnPage, type OwnPage } from '@/lib/recipes/search/discover';
+import { discoverNew, readOwnPage, type LookUp, type NotePage, type OwnPage } from '@/lib/recipes/search/discover';
 import { fakeLeads, fakeOwnPage } from '@/lib/recipes/search/fake';
+import type { RecipeOption } from '@/lib/recipes/search/provider';
 import type { Lead } from '@/lib/recipes/search/spoonacular';
 
 const people: Person[] = familyOfFive.map((p) => (p.id === 'son' ? { ...p, allergies: ['tree nuts'] } : p));
@@ -90,7 +91,7 @@ describe('discoverNew', () => {
     const nutty = 'https://www.budgetbytes.com/nutty';
     const read = reader({ [nutty]: { recipe: recipe({ ingredients: ['1 lb cod', '2 tbsp almond butter', '1 lemon', 'salt'] }), finalUrl: nutty } });
     const out = await discoverNew({ leads: [lead('nutty'), lead('plain')], people, savedUrls: none, want: 3, read });
-    expect(read).toHaveBeenCalledWith(nutty);
+    expect(read.mock.calls.map((c) => c[0])).toContain(nutty);
     expect(out.map((o) => o.title)).toEqual(['Lead plain']);
   });
 
@@ -256,5 +257,102 @@ describe('readOwnPage', () => {
     expect(page).toEqual(fakeOwnPage(orzo.url));
     expect(page?.finalUrl).toBe(orzo.url);
     delete process.env.RECIPE_SEARCH_FAKE;
+  });
+});
+
+describe('discoverNew when pages cannot be read', () => {
+  const DISHES = ['Beef Stroganoff', 'Chicken Tikka Masala', 'Shrimp Scampi', 'Turkey Meatloaf', 'Vegetable Lasagna', 'Pork Carnitas', 'Lentil Curry', 'Fish Chowder', 'Lamb Tagine', 'Tofu Stir Fry'];
+  const slug = (s: string) => s.toLowerCase().replace(/ /g, '-');
+  const on = (host: string, title: string, over: Partial<Lead> = {}) => lead(slug(title), { title, url: `https://${host}/${slug(title)}`, ...over });
+  const card = (title: string, over: Partial<RecipeOption> = {}): RecipeOption => ({
+    source: 'sites', url: `https://www.recipetineats.com/${slug(title)}/`, site: 'RecipeTin Eats', title, image: 'https://www.recipetineats.com/x.jpg',
+    rating: null, ratingCount: null, likes: null, totalMinutes: 40, servings: 4, ingredients: recipe().ingredients, structured: null, steps: ['Cook it.'], ...over,
+  });
+  /** The web: each dish has `cards`, and the first that passes is given. */
+  const web = (cards: Record<string, RecipeOption[]> = {}) =>
+    vi.fn<LookUp>(async (title, o) => (cards[title] ?? [card(title)]).find(o.ok) ?? null);
+
+  it('never reads a site known to refuse servers, and looks its dishes up by name in the leads’ order', async () => {
+    const read = reader();
+    const lookUp = web();
+    const out = await discoverNew({
+      leads: [on('www.foodista.com', DISHES[0]), on('www.budgetbytes.com', DISHES[1]), on('www.foodista.com', DISHES[2]), on('www.foodista.com', DISHES[3])],
+      people, savedUrls: none, want: 2, read, lookUp,
+    });
+    expect(read.mock.calls.map((c) => c[0])).toEqual(['https://www.budgetbytes.com/chicken-tikka-masala']);
+    expect(lookUp.mock.calls.map((c) => c[0])).toEqual([DISHES[0], DISHES[2]]);
+    expect(out.map((o) => o.title)).toEqual([DISHES[1], DISHES[0], DISHES[2]]);
+  });
+
+  it('a site that refuses now is not asked again, and the next site gets the reads', async () => {
+    const drops: Record<string, number> = {};
+    const read = vi.fn(async (url: string, note?: NotePage): Promise<OwnPage | null> => {
+      if (!url.includes('grumpy.example')) return { recipe: recipe(), finalUrl: url };
+      note?.('unreadable (http 429)', true);
+      return null;
+    });
+    const out = await discoverNew({
+      leads: [...DISHES.slice(0, 5).map((d) => on('www.grumpy.example', d)), on('www.budgetbytes.com', DISHES[5]), on('www.budgetbytes.com', DISHES[6])],
+      people, savedUrls: none, want: 1, read, drops,
+    });
+    expect(read.mock.calls.filter((c) => c[0].includes('grumpy.example'))).toHaveLength(2); // the first pair, asked together
+    expect(out.map((o) => o.title)).toEqual([DISHES[5], DISHES[6]]);
+    expect(drops).toEqual({ 'grumpy.example: unreadable (http 429)': 2 });
+  });
+
+  it('looks nothing up when the leads’ own pages are enough', async () => {
+    const lookUp = web();
+    await discoverNew({ leads: DISHES.map((d) => on('www.budgetbytes.com', d)), people, savedUrls: none, want: 2, read: reader(), lookUp });
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('a dish found elsewhere passes the same checks: no allergen, not saved, not the same dish twice', async () => {
+    const lookUp = web({
+      [DISHES[0]]: [card(DISHES[0], { ingredients: ['1 lb beef', '1 cup chopped walnuts', '1 onion'] })],
+      [DISHES[1]]: [card(DISHES[1], { url: 'https://www.saved.example/tikka' })],
+      [DISHES[2]]: [card('Easy Shrimp Scampi Recipe')],
+      [DISHES[3]]: [card('Best Shrimp Scampi', { url: 'https://www.other.example/scampi' })],
+    });
+    const out = await discoverNew({
+      leads: DISHES.slice(0, 5).map((d) => on('www.foodista.com', d)), people, savedUrls: new Set([urlKey('https://www.saved.example/tikka')]), want: 3, read: reader(), lookUp,
+    });
+    expect(out.map((o) => o.title)).toEqual(['Easy Shrimp Scampi Recipe', DISHES[4]]);
+  });
+
+  it('never looks up a dish the family has saved, or one whose own page held an allergen', async () => {
+    const nutty = 'https://www.budgetbytes.com/pork-carnitas';
+    const lookUp = web();
+    const out = await discoverNew({
+      leads: [on('www.foodista.com', 'White Chicken Chili'), on('www.budgetbytes.com', 'Pork Carnitas'), on('www.foodista.com', 'Lentil Curry')],
+      people, savedUrls: new Set([urlKey('https://www.delish.com/a57946/easy-white-chicken-chili-recipe/')]), want: 2,
+      read: reader({ [nutty]: { recipe: recipe({ ingredients: ['1 lb pork', '1 cup sliced almonds', '1 onion'] }), finalUrl: nutty } }), lookUp,
+    });
+    expect(lookUp.mock.calls.map((c) => c[0])).toEqual(['Lentil Curry']);
+    expect(out.map((o) => o.title)).toEqual(['Lentil Curry']);
+  });
+
+  it('tries a few more dishes when the web has no page for one, and then stops', async () => {
+    const some = vi.fn<LookUp>(async (title) => (DISHES.indexOf(title) < 2 ? null : card(title)));
+    const leads = DISHES.map((d) => on('www.foodista.com', d));
+    expect(await discoverNew({ leads, people, savedUrls: none, want: 4, read: reader(), lookUp: some })).toHaveLength(5);
+    expect(some).toHaveBeenCalledTimes(7);
+    const nothing = vi.fn<LookUp>(async () => { throw new Error('Brave search failed: HTTP 500'); });
+    const drops: Record<string, number> = {};
+    expect(await discoverNew({ leads, people, savedUrls: none, want: 4, read: reader(), lookUp: nothing, drops })).toEqual([]);
+    expect(nothing).toHaveBeenCalledTimes(8);
+    expect(drops['web search: Brave search failed: HTTP 500']).toBe(8);
+  });
+
+  it('says when a dish looked quick, so a quick page is chosen for it', async () => {
+    const lookUp = web();
+    await discoverNew({ leads: [on('www.foodista.com', DISHES[0], { minutes: 20 }), on('www.foodista.com', DISHES[1], { minutes: 90 })], people, savedUrls: none, want: 1, read: reader(), lookUp });
+    expect(lookUp.mock.calls.map((c) => c[1].quick)).toEqual([true, false]);
+  });
+
+  it('a dish with no page of its own is looked up by name, and never read', async () => {
+    const read = reader();
+    const out = await discoverNew({ leads: [lead('x', { title: DISHES[0], url: '' }), lead('y', { title: DISHES[1], url: '' })], people, savedUrls: none, want: 1, read, lookUp: web() });
+    expect(read).not.toHaveBeenCalled();
+    expect(out.map((o) => o.title)).toEqual([DISHES[0], DISHES[1]]);
   });
 });

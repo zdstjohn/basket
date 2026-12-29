@@ -780,6 +780,22 @@ test("nothing found: it says so, and Look again fills the week", async ({ page }
   await expect(theUseButton(page)).toBeEnabled();
 });
 
+test("nights still open after a search: Look again scrolls clear of the bar at 360 px", async ({ page }) => {
+  test.slow();
+  const email = await createHousehold(page, "plan-short");
+  await seedFavorites(email, [ratatouille].map((meal) => ({ meal })));
+  await page.route("**/api/plan/new-recipes", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ options: [] }) }),
+  );
+  await page.goto("/week/plan");
+  await answerPlan(page);
+  await expect(page.getByText("We didn’t find a dinner for every night.")).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const button = (await page.getByRole("button", { name: "Look again" }).boundingBox())!;
+  const bar = (await page.getByTestId("plan-total").locator("xpath=ancestor::div[contains(@class,'bk-bar')]").boundingBox())!;
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+});
+
 test("offline after opening: Use this week is off, and the draft keeps", async ({ page, context }) => {
   await newCountOff(page);
   const { email } = await nineWithSunday(page);

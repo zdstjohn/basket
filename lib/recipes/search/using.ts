@@ -18,9 +18,12 @@ export function alternate(a: Lead[], b: Lead[]): Lead[] {
 
 const QUICK_MINUTES = 30;
 
+/** Spoonacular's time says it is quick. Only a hint for what to read first: the page's own time is the one kept. */
+export const looksQuick = (l: Lead): boolean => l.minutes != null && l.minutes <= QUICK_MINUTES;
+
 /** The first `n` leads that look quick come first, so quick nights have something to take; the rest keep their order. */
 export function quickFirst(leads: Lead[], n: number): Lead[] {
   if (n <= 0) return leads;
-  const quick = leads.filter((l) => l.minutes != null && l.minutes <= QUICK_MINUTES).slice(0, n);
+  const quick = leads.filter(looksQuick).slice(0, n);
   return [...quick, ...leads.filter((l) => !quick.includes(l))];
 }
