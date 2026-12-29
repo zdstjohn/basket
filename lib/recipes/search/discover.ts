@@ -5,7 +5,7 @@ import { urlKey } from '@/lib/domain/plan';
 import type { Person } from '@/lib/domain/types';
 import { fetchRecipePageAt, ImportError } from '../import-url';
 import { extractRecipeJsonLd, type ExtractedRecipe } from '../jsonld';
-import { refusesServers, siteForHost } from '../sites';
+import { givesNothing, siteForHost } from '../sites';
 import { httpUrl, isSpoonacularUrl } from '../url';
 import { clampOption } from './clamp';
 import { fakeOwnPage } from './fake';
@@ -21,14 +21,13 @@ export interface OwnPage {
 }
 
 const PAGE_TIMEOUT_MS = 5000;
-// Up to three recipes: four reads, two at a time. More (a week with few dinners of its own): four spare reads, four at a time.
-const FEW = 3;
-const maxReads = (want: number): number => (want <= FEW ? 4 : want + 4);
-const atOnce = (want: number): number => (want <= FEW ? 2 : 4);
+/** Pages read in one search: four for up to four recipes, else three more than are looked for. */
+const FEW_READS = 4;
+const SPARE_READS = 3;
 const MIN_INGREDIENTS = 3;
-/** Dishes looked up by name past the ones still wanted, for those the web has no readable page for either. */
+/** Dishes looked up by name past the ones the pages left, for those the web has no readable page for either. */
 const SPARE_LOOKUPS = 3;
-/** Past this long, no second round of look-ups: the phone is waiting. */
+/** Past this long, no more look-ups after the first: the phone is waiting. */
 const LOOKUP_AGAIN_MS = 15_000;
 
 /** Why a page gave nothing, and whether its site turned the server away (so the site is not asked again just now). */
@@ -92,36 +91,51 @@ const hostOf = (url: string): string => {
 /** Finds a dish by its name somewhere else: the first recipe that passes `ok`, a quick one first when `quick`. */
 export type LookUp = (title: string, opts: { ok: (o: RecipeOption) => boolean; quick: boolean }) => Promise<RecipeOption | null>;
 
-/**
- * New recipes for Plan my week: Spoonacular's leads, each read from its own page. A lead is dropped when it
- * is already saved, is not http(s), or its Spoonacular strings hold an allergen; a page is dropped when it
- * has no recipe or under three ingredients, ends on spoonacular.com or on a saved recipe, or its own
- * ingredients hold an allergen. Pages are read in order, a few at a time and never many more than wanted, until `want + 1`
- * options (one spare for Try another). Every fact comes from the page; the lead gives only title and image.
- *
- * A site known to refuse servers is never read, and one that refuses now is not asked again. When that leaves too few,
- * `lookUp` finds the dishes not read by name elsewhere, in the leads' order: such a recipe is all its own page's, title
- * and image too, passes the same checks, and is never a dish the family has saved or this answer already holds.
- */
-export async function discoverNew(opts: {
+export interface FinderOptions {
   leads: Lead[];
   people: Person[];
   savedUrls: Set<string>;
-  want: number;
   read?: (url: string, note?: NotePage) => Promise<OwnPage | null>;
   lookUp?: LookUp;
   /** What the household left out this week, by a recipe's name and its lines. */
   leftOut?: (title: string, lines: string[]) => boolean;
   /** Filled in with why pages gave no recipe, "host: reason" → count. Nothing else is ever logged. */
   drops?: Record<string, number>;
-}): Promise<RecipeOption[]> {
-  const { people, savedUrls, want } = opts;
+  /**
+   * Given each recipe the moment it has passed every check, before slower pages are in. False when another search
+   * already has that dish: this one then goes on looking.
+   */
+  take?: (o: RecipeOption) => boolean;
+  /** Dishes other searches already have, by name: never looked up here. */
+  taken?: (title: string) => boolean;
+}
+
+export interface Finder {
+  /** Up to `n` more recipes, going on where the last call stopped. */
+  find: (n: number) => Promise<RecipeOption[]>;
+}
+
+/**
+ * New recipes for Plan my week: Spoonacular's leads, each read from its own page. A lead is dropped when it
+ * is already saved, is not http(s), or its Spoonacular strings hold an allergen; a page is dropped when it
+ * has no recipe or under three ingredients, ends on spoonacular.com or on a saved recipe, or its own
+ * ingredients hold an allergen. Every fact comes from the page; the lead gives only title and image.
+ *
+ * A site known to give a server nothing is never read, and one that refuses now is not asked again. When the pages left
+ * are too few, `lookUp` finds the dishes not read by name elsewhere, in the leads' order: such a recipe is all its own
+ * page's, title and image too, passes the same checks, and is never a dish the family has saved or this answer already holds.
+ *
+ * Each recipe wanted is looked for on its own, all at the same time: a page in the leads' order while there are some,
+ * then a dish by its name, then the next, until one passes. So a look-up (a paid search) starts at once when it is sure
+ * to be needed, and never while the pages being read could still be enough.
+ */
+export function finder(opts: FinderOptions): Finder {
+  const { people, savedUrls, lookUp } = opts;
   const started = Date.now();
   const read = opts.read ?? readOwnPage;
-  const goal = want + 1;
-  const most = maxReads(want);
-  const seen = new Set(savedUrls);
+  const take = opts.take ?? (() => true);
   const leftOut = opts.leftOut ?? (() => false);
+  const seen = new Set(savedUrls);
 
   const leads = opts.leads.filter((lead) => {
     if (hasAllergy([...lead.ingredients, lead.title], people) || leftOut(lead.title, lead.ingredients)) return false;
@@ -140,73 +154,123 @@ export async function discoverNew(opts: {
   const refusing = new Set<string>();
   const options: RecipeOption[] = [];
   const offered = new Set<string>();
-  /** Leads whose page was read and judged: taken, or dropped for good. The others may be looked up by name. */
-  const judged = new Set<Lead>();
+  /** Dishes found by name, which a page still being read may turn out to be too. */
+  const named: string[] = [];
+  /** Dishes being read or looked up now. */
+  const underWay = new Set<Lead>();
+  /** Leads that are done with: taken, dropped for good, or looked up. The others may be looked up by name. */
+  const done = new Set<Lead>();
 
   const queue = leads.filter((lead) => {
     if (lead.url === '') return false;
     const host = hostOf(lead.url);
-    if (!refusesServers(host)) return true;
-    drop(host, 'skipped (blocks servers)');
-    return false;
+    const why = givesNothing(host);
+    if (why) drop(host, `skipped (${why})`);
+    return why === null;
   });
+
+  let goal = 0;
+  let most = 0;
   let reads = 0;
-  while (options.length < goal && reads < most && queue.length > 0) {
-    const batch: Lead[] = [];
-    while (batch.length < Math.min(atOnce(want), most - reads) && queue.length > 0) {
+  let lookUps = 0;
+  let fromPages = 0;
+
+  const add = (o: RecipeOption): boolean => {
+    if (!take(o)) return false;
+    offered.add(urlKey(o.url));
+    options.push(o);
+    return true;
+  };
+
+  /** The next page worth reading, or null when there is none or enough were read. */
+  const nextPage = (): Lead | null => {
+    while (reads < most && queue.length > 0) {
       const lead = queue.shift() as Lead;
-      if (!refusing.has(hostOf(lead.url))) batch.push(lead);
+      if (!refusing.has(hostOf(lead.url))) return lead;
     }
-    reads += batch.length;
-    const pages = await Promise.all(batch.map((lead) => read(lead.url, (why, refused) => {
+    return null;
+  };
+
+  const readPage = async (lead: Lead): Promise<boolean> => {
+    reads += 1;
+    const page = await read(lead.url, (why, refused) => {
       const host = hostOf(lead.url);
       drop(host, why);
       if (refused) refusing.add(host);
-    }).catch(() => null)));
-    batch.forEach((lead, i) => {
-      const page = pages[i];
-      if (options.length >= goal || !page || page.recipe.ingredients.length < MIN_INGREDIENTS) return;
-      const finalUrl = httpUrl(page.finalUrl);
-      if (!finalUrl || isSpoonacularUrl(finalUrl)) return;
-      judged.add(lead);
-      const key = urlKey(finalUrl);
-      if (savedUrls.has(key) || offered.has(key)) return;
-      if (hasAllergy([...page.recipe.ingredients, lead.title, page.recipe.name], people)) return;
-      if (leftOut(lead.title, page.recipe.ingredients)) return;
-      const option = toOption(lead, { ...page, finalUrl });
-      if (!option) return;
-      offered.add(key);
-      options.push(option);
-    });
-  }
+    }).catch(() => null);
+    if (!page || page.recipe.ingredients.length < MIN_INGREDIENTS) return false;
+    const finalUrl = httpUrl(page.finalUrl);
+    if (!finalUrl || isSpoonacularUrl(finalUrl)) return false;
+    done.add(lead);
+    const key = urlKey(finalUrl);
+    if (savedUrls.has(key) || offered.has(key) || knownDish(lead.title, named, [])) return false;
+    if (hasAllergy([...page.recipe.ingredients, lead.title, page.recipe.name], people)) return false;
+    if (leftOut(lead.title, page.recipe.ingredients)) return false;
+    const option = toOption(lead, { ...page, finalUrl });
+    if (!option || !add(option)) return false;
+    fromPages += 1;
+    return true;
+  };
 
-  const { lookUp } = opts;
-  if (!lookUp || options.length >= goal) return options;
   const isKnown = (title: string): boolean => knownDish(title, options.map((o) => o.title), savedUrls);
   const ok = (o: RecipeOption): boolean => {
     const key = urlKey(o.url);
     return !isSpoonacularUrl(o.url) && !savedUrls.has(key) && !offered.has(key) && !isKnown(o.title)
       && o.ingredients.length >= MIN_INGREDIENTS && !hasAllergy([...o.ingredients, o.title], people) && !leftOut(o.title, o.ingredients);
   };
-  const names = leads.filter((lead) => !judged.has(lead));
-  let left = goal - options.length + SPARE_LOOKUPS;
-  for (let round = 0; options.length < goal && left > 0 && names.length > 0; round++) {
-    if (round > 0 && Date.now() - started > LOOKUP_AGAIN_MS) break;
-    const batch: Lead[] = [];
-    while (batch.length < Math.min(goal - options.length, left) && names.length > 0) {
-      const lead = names.shift() as Lead;
-      if (!isKnown(lead.title) && !knownDish(lead.title, batch.map((b) => b.title), new Set())) batch.push(lead);
+
+  /** The next dish to look up by name, or null when there is none, enough were, or the phone has waited too long. */
+  const nextName = (): Lead | null => {
+    if (!lookUp || lookUps >= goal - fromPages + SPARE_LOOKUPS) return null;
+    if (lookUps > 0 && Date.now() - started > LOOKUP_AGAIN_MS) return null;
+    for (const lead of leads) {
+      if (done.has(lead) || underWay.has(lead)) continue;
+      if (!isKnown(lead.title) && !opts.taken?.(lead.title) && !knownDish(lead.title, [...underWay].map((l) => l.title), [])) return lead;
+      done.add(lead);
     }
-    left -= batch.length;
-    const found = await Promise.all(batch.map((lead) => lookUp(lead.title, { ok, quick: looksQuick(lead) }).catch((e: unknown) => {
+    return null;
+  };
+
+  const lookUpName = async (lead: Lead): Promise<boolean> => {
+    lookUps += 1;
+    done.add(lead);
+    const o = await (lookUp as LookUp)(lead.title, { ok, quick: looksQuick(lead) }).catch((e: unknown) => {
       drop('web search', e instanceof Error ? e.message : 'failed');
       return null;
-    })));
-    for (const o of found) {
-      if (!o || !ok(o)) continue; // checked again: two dishes can end on the same page
-      offered.add(urlKey(o.url));
-      options.push(o);
+    });
+    if (!o || !ok(o) || !add(o)) return false; // checked again: two dishes can end on the same page
+    named.push(o.title);
+    return true;
+  };
+
+  /** One recipe: tries lead after lead until one passes, or nothing is left to try. */
+  const one = async (): Promise<void> => {
+    for (;;) {
+      const page = nextPage();
+      const lead = page ?? nextName();
+      if (!lead) return;
+      underWay.add(lead);
+      const found = await (page ? readPage(lead) : lookUpName(lead));
+      underWay.delete(lead);
+      if (found) return;
     }
-  }
-  return options;
+  };
+
+  return {
+    async find(n) {
+      const from = options.length;
+      goal = from + n;
+      most = goal <= FEW_READS ? FEW_READS : goal + SPARE_READS;
+      // A page that fails late leaves a dish to look up by name, after the others had stopped: they go again.
+      for (let tried = -1; options.length < goal && tried !== reads + lookUps;) {
+        tried = reads + lookUps;
+        await Promise.all(Array.from({ length: goal - options.length }, one));
+      }
+      return options.slice(from);
+    },
+  };
 }
+
+/** `want` new recipes and one to spare (for Try another), from one list of leads. */
+export const discoverNew = (opts: FinderOptions & { want: number }): Promise<RecipeOption[]> =>
+  finder(opts).find(opts.want + 1);

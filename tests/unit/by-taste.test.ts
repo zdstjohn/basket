@@ -50,6 +50,22 @@ describe('discoverByTaste', () => {
     expect(meter.spoonacularCalls).toBe(4);
   });
 
+  it('one recipe to spare in all, and each is handed on as soon as it is found', async () => {
+    let open = () => {};
+    const slow = new Promise<void>((r) => { open = r; });
+    vi.mocked(fetchRecipePageAt).mockImplementation(async (url: string) => {
+      if (url.includes('thai')) await slow;
+      return { html: page(ING), finalUrl: url };
+    });
+    const got: string[] = [];
+    const all = discoverByTaste({ ...base, tastes: ['italian', 'thai'], want: 3, onFound: (o) => got.push(`${o.taste}: ${o.title}`) });
+    await vi.waitFor(() => expect(got).toEqual(['italian: Italian Apple', 'italian: Italian Barley']));
+    open();
+    expect((await all).options).toHaveLength(4);
+    expect(got).toHaveLength(4);
+    expect(fetchRecipePageAt).toHaveBeenCalledTimes(4);
+  });
+
   it('sends only the taste: nothing about people, foods or allergies', async () => {
     await discoverByTaste({ ...base, tastes: ['middle_eastern'], want: 2, foods: ['rice'] });
     expect([...asked()[0].keys()].sort()).toEqual(['addRecipeInformation', 'cuisine', 'fillIngredients', 'number', 'offset', 'sort', 'type']);
@@ -150,7 +166,7 @@ describe('discoverByTaste', () => {
     const { options } = await discoverByTaste({
       ...base, tastes: ['italian'], want: 3, leftOut: (t, l) => isLeftOut(['apple', 'mushrooms'], t, l),
     });
-    expect(options.map((o) => o.title)).toEqual(['Italian Carrot', 'Italian Daikon', 'Italian Endive']); // the barley's page took a read
+    expect(options.map((o) => o.title)).toEqual(['Italian Carrot', 'Italian Daikon', 'Italian Endive']); // the barley's page took one of four reads
     expect(spoon.mock.calls.map((c) => String(c[0])).join()).not.toMatch(/mushroom|apple/i);
   });
 });
