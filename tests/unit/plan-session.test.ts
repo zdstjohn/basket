@@ -898,6 +898,24 @@ describe('a new recipe every night', () => {
     for (let i = 1; i < got.length; i++) expect(got[i]).not.toBe(got[i - 1]);
   });
 
+  it('the one to spare, after every night has its own, is kept for a Swap and moves nothing', () => {
+    const b = base();
+    let s = start(b);
+    const all = seven(5);
+    for (const e of all.slice(0, 4)) s = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: [e], now: 1, more: true })!;
+    const after = step(s, { type: 'newArrived', base: b, epoch: s.epoch, entries: [all[4]], now: 1, more: true })!;
+    expect(after.nights).toEqual(s.nights);
+    expect(after.newState).toBe('placed');
+    expect(after.fresh).toHaveLength(5);
+    const swapped = step(after, { type: 'tryAnother', base: b, day: 'mon', now: 1 })!;
+    expect(mealOn(swapped, 'mon')).toBe(`new:${all[4].option.url}`);
+    // Time ran out with nights still without one: a late answer changes nothing.
+    let late = start(b);
+    late = step(late, { type: 'newArrived', base: b, epoch: late.epoch, entries: [all[0]], now: 1, more: true })!;
+    late = step(late, { type: 'tick', now: FILLING_MS })!;
+    expect(step(late, { type: 'newArrived', base: b, epoch: late.epoch, entries: [all[1]], now: 1, more: true })).toBe(late);
+  });
+
   it('whatever order they come in, they make room for each other', () => {
     const b = base({ open: WEEK, busy: ['wed'] });
     const kinds: Taste[] = ['thai', 'mexican', 'thai', 'indian', 'italian', 'italian', 'indian'];

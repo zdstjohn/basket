@@ -5,7 +5,7 @@
 // (`addDraftToWeek`, lib/plan/use.ts).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ApiFailure, draftFromOption, newRecipes } from "@/components/add-meal/api";
+import { newRecipes, type NewRecipesAsk } from "@/components/add-meal/api";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekData } from "@/components/useWeekData";
 import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
@@ -17,10 +17,9 @@ import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import type { Household, MealRow, WeekMeal } from "@/lib/db/rows";
 import { busyDays } from "@/lib/domain/busy";
 import { ingredientNames, mealFlags } from "@/lib/domain/flags";
-import { isLeftOut, NO_LIKES, type Likes } from "@/lib/domain/likes";
+import { isLeftOut, NO_LIKES } from "@/lib/domain/likes";
 import { ALL_NEW, urlKey, type Fixed, type NewCount, type PlanBase } from "@/lib/domain/plan";
 import type { Meal, MealFacts, Person } from "@/lib/domain/types";
-import type { Cuisine } from "@/lib/domain/variety";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
 import { daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import type { MatchRow } from "@/lib/list/matches";
@@ -35,7 +34,7 @@ import { draftMeal, openNights, planBase } from "@/lib/plan/inputs";
 import { SALES_WAIT_MS, salesSettled } from "@/lib/plan/sales-wait";
 import { planSaleFoods } from "@/lib/sales/dinners";
 import {
-  decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, swapAsk, topCuisines, withMatches,
+  decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, swapAsk, topCuisines, withMatches,
 } from "@/lib/plan/flow";
 import { canUse, fills, nightsToFill, savedInstead, step, toStored, type FreshEntry, type SessionEvent } from "@/lib/plan/session";
 import { addDraftToWeek, SaveFailedError } from "@/lib/plan/use";
@@ -63,8 +62,6 @@ interface Pool {
 
 /** At most this many foods are looked up at Fred Meyer in one draft session. */
 const MAX_FOODS = 120;
-/** New recipes turned into dinners at the same time when a whole week needs them. */
-const DRAFTS_AT_ONCE = 3;
 const draftFacts = (d: RecipeDraft): MealFacts => ({
   steps: d.steps,
   totalMinutes: d.totalMinutes,
@@ -371,55 +368,38 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
   const lastAsk = useRef(-Infinity);
   const [wake, setWake] = useState(0);
 
-  /** The recipe turned into a dinner; null when it cannot be, or is no good here. `stop`: no more can be drafted now. */
-  const draftOne = useCallback(async (option: RecipeOption, stop: () => void): Promise<FreshEntry | null> => {
+  /** A new recipe that is good here: not one already found or spent in this draft, no allergen, nothing left out. */
+  const isGood = useCallback(({ option, draft }: FreshEntry): boolean => {
     const s = latest.current.session;
-    // A recipe already found or spent in this draft is never drafted again.
-    if (s && freshLeads([option], s).length === 0) return null;
-    let draft: RecipeDraft;
-    try {
-      draft = await draftFromOption(option);
-    } catch (e) {
-      if (e instanceof ApiFailure && stopsDrafting(e.kind)) stop();
-      return null;
-    }
+    if (s && freshLeads([option], s).length === 0) return false;
     const people: Person[] = latest.current.data?.people ?? [];
     const meal = draftMeal(draft, `new:${urlKey(option.url)}`);
-    if (mealFlags(meal, people).some((f) => f.kind === "allergy")) return null;
-    if (isLeftOut(latest.current.likes.avoid, meal.name, ingredientNames(meal))) return null;
-    return { option, draft };
+    if (mealFlags(meal, people).some((f) => f.kind === "allergy")) return false;
+    return !isLeftOut(latest.current.likes.avoid, meal.name, ingredientNames(meal));
   }, []);
 
-  const find = useCallback(async (o: {
-    want: number; quick: number; fill: boolean; epoch: number; cuisines: Cuisine[]; exclude: string[]; withFoods: string[]; likes: Likes;
-  }) => {
-    const { want, fill, epoch } = o;
+  const find = useCallback(async (o: NewRecipesAsk & { epoch: number }) => {
+    const { epoch, ...ask } = o;
     const failed = () => dispatch({ type: "newFailed", epoch });
-    // Past the time limit nothing more is drafted: the answer would be dropped (I3).
+    // Past the time limit nothing more is taken: the answer would be dropped (I3).
     const wanted = () => stillWanted(latest.current.session, epoch);
     try {
-      if (want === 0 || latest.current.offline) return failed();
-      const { options } = await newRecipes(o.cuisines, want, o.exclude, o.withFoods, o.quick, o.likes);
+      if (ask.want === 0 || latest.current.offline) return failed();
       const entries: FreshEntry[] = [];
-      let stopped = false;
-      const queue = [...options];
-      const work = async (): Promise<void> => {
-        for (;;) {
-          // The spare is never drafted unless one above fell through, or there is no dinner of their own to swap to.
-          const option = stopped || (!fill && entries.length >= want) || !wanted() ? undefined : queue.shift();
-          if (!option) return;
-          const entry = await draftOne(option, () => (stopped = true));
-          if (!entry) continue;
-          entries.push(entry);
-          // Nights with nothing under them fill one by one, as each recipe is read.
-          const now = latest.current.base;
-          if (fill && now && wanted()) dispatch({ type: "newArrived", base: now, epoch, entries: [entry], now: Date.now(), more: true });
-        }
-      };
-      await Promise.all(Array.from({ length: fill ? DRAFTS_AT_ONCE : 1 }, work));
+      // Every night filled, there is still the one to spare to come, for a Swap.
+      const filled = () => ask.fill && latest.current.session?.epoch === epoch && latest.current.session.newState === "placed";
+      await newRecipes(ask, (entry) => {
+        if (!wanted() && !filled()) return false;
+        if (!isGood(entry)) return true;
+        entries.push(entry);
+        // Nights with nothing under them fill one by one, as each recipe is ready.
+        const now = latest.current.base;
+        if (ask.fill && now) dispatch({ type: "newArrived", base: now, epoch, entries: [entry], now: Date.now(), more: true });
+        return true;
+      });
       const b = latest.current.base;
       if (!wanted()) return;
-      if (fill || entries.length === 0 || !b) return failed(); // filling: what was found has landed; the search is over
+      if (ask.fill || entries.length === 0 || !b) return failed(); // filling: what was found has landed; the search is over
       dispatch({ type: "newArrived", base: b, epoch, entries, now: Date.now() });
     } catch {
       failed();
@@ -428,24 +408,21 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
       // Look again: an ask held back while this one was out goes now.
       setWake((n) => n + 1);
     }
-  }, [draftOne]);
+  }, [isGood]);
 
   /** A Swap with nothing left to take: one more recipe for that night, from the picked cuisines. */
-  const findSwap = useCallback(async (o: { day: Day; epoch: number; quick: number; cuisines: Cuisine[]; exclude: string[]; withFoods: string[]; likes: Likes }) => {
-    const { day, epoch } = o;
+  const findSwap = useCallback(async (o: NewRecipesAsk & { day: Day; epoch: number }) => {
+    const { day, epoch, ...ask } = o;
     const entries: FreshEntry[] = [];
     const wanted = () => {
       const s = latest.current.session;
       return !!s && s.epoch === epoch && s.swapping.includes(day);
     };
     try {
-      let stopped = false;
-      const { options } = await newRecipes(o.cuisines, 1, o.exclude, o.withFoods, o.quick, o.likes);
-      for (const option of options) {
-        if (stopped || entries.length > 0 || !wanted()) break;
-        const entry = await draftOne(option, () => (stopped = true));
-        if (entry) entries.push(entry);
-      }
+      await newRecipes(ask, (entry) => {
+        if (wanted() && isGood(entry)) entries.push(entry);
+        return entries.length === 0 && wanted();
+      });
     } catch {
       // Nothing found: the dinner that was there stands, and the night says so.
     } finally {
@@ -454,7 +431,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
       if (b) dispatch({ type: "swapArrived", base: b, epoch, day, entries });
       setWake((n) => n + 1);
     }
-  }, [draftOne]);
+  }, [isGood]);
 
   // A layout effect, so "Finding something new…" replaces the night before the first paint of the draft.
   useLayoutEffect(() => {
@@ -477,7 +454,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     const had = session.fresh.map((f) => f.option.craving);
     void find({
       want: d.want, quick: d.quick, fill: fills(session), epoch: session.epoch, cuisines: topCuisines(base.pool),
-      exclude: excludeKeys(session), withFoods: foodsToFind(foodUse), likes: { ...likes, cravings: likes.cravings.filter((c) => !had.includes(c)) },
+      exclude: excludeKeys(session), foods: foodsToFind(foodUse), likes: { ...likes, cravings: likes.cravings.filter((c) => !had.includes(c)) },
     });
   }, [session, base, offline, wake, find, foodUse, likes]);
 
@@ -488,8 +465,8 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     if (!ask) return;
     asking.current = true;
     void findSwap({
-      day: ask.day, epoch: session.epoch, quick: base.busy.includes(ask.day) ? 1 : 0, cuisines: topCuisines(base.pool),
-      exclude: excludeKeys(session), withFoods: foodsToFind(foodUse), likes: { tastes: ask.tastes, cravings: [], avoid: likes.avoid },
+      day: ask.day, epoch: session.epoch, want: 1, quick: base.busy.includes(ask.day) ? 1 : 0, cuisines: topCuisines(base.pool),
+      exclude: excludeKeys(session), foods: foodsToFind(foodUse), likes: { tastes: ask.tastes, cravings: [], avoid: likes.avoid },
     });
   }, [session, base, wake, findSwap, foodUse, likes, days]);
 

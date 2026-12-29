@@ -11,7 +11,7 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { urlKey } from '@/lib/domain/plan';
 import type { Person } from '@/lib/domain/types';
 import type { ExtractedRecipe } from '@/lib/recipes/jsonld';
-import { discoverNew, readOwnPage, type LookUp, type NotePage, type OwnPage } from '@/lib/recipes/search/discover';
+import { discoverNew, finder, readOwnPage, type LookUp, type NotePage, type OwnPage } from '@/lib/recipes/search/discover';
 import { fakeLeads, fakeOwnPage } from '@/lib/recipes/search/fake';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 import type { Lead } from '@/lib/recipes/search/spoonacular';
@@ -131,7 +131,7 @@ describe('discoverNew', () => {
     expect(out.map((o) => o.title)).toEqual(['Lead c']);
   });
 
-  it('reads two at a time, never more than four pages, and stops at want + 1', async () => {
+  it('reads as many at a time as are wanted, never more than four pages, and stops at want + 1', async () => {
     let open = 0;
     let most = 0;
     const read = vi.fn(async (url: string): Promise<OwnPage | null> => {
@@ -144,7 +144,7 @@ describe('discoverNew', () => {
     const leads = ['1', '2', '3', '4', '5', '6'].map((n) => lead(n));
     const empty = await discoverNew({ leads, people, savedUrls: none, want: 3, read });
     expect(read).toHaveBeenCalledTimes(4);
-    expect(most).toBe(2);
+    expect(most).toBe(4);
     expect(empty).toEqual([]);
 
     const good = ['1', '2', '3', '4', '5', '6'].map((n) => lead(`${n}-ok`));
@@ -156,7 +156,7 @@ describe('discoverNew', () => {
     expect(read3).toHaveBeenCalledTimes(4);
     const read4 = reader();
     expect(await discoverNew({ leads: good, people, savedUrls: none, want: 2, read: read4 })).toHaveLength(3);
-    expect(read4).toHaveBeenCalledTimes(4);
+    expect(read4).toHaveBeenCalledTimes(3);
   });
 
   it('builds a sites option from the page: facts from the page, title and image from the lead', async () => {
@@ -287,6 +287,7 @@ describe('discoverNew when pages cannot be read', () => {
   it('a site that refuses now is not asked again, and the next site gets the reads', async () => {
     const drops: Record<string, number> = {};
     const read = vi.fn(async (url: string, note?: NotePage): Promise<OwnPage | null> => {
+      await new Promise((r) => setTimeout(r, 1));
       if (!url.includes('grumpy.example')) return { recipe: recipe(), finalUrl: url };
       note?.('unreadable (http 429)', true);
       return null;
@@ -298,6 +299,39 @@ describe('discoverNew when pages cannot be read', () => {
     expect(read.mock.calls.filter((c) => c[0].includes('grumpy.example'))).toHaveLength(2); // the first pair, asked together
     expect(out.map((o) => o.title)).toEqual([DISHES[5], DISHES[6]]);
     expect(drops).toEqual({ 'grumpy.example: unreadable (http 429)': 2 });
+  });
+
+  it('a dish is looked up the moment no page is left for it, not once every page is in', async () => {
+    let open: (v: OwnPage | null) => void = () => {};
+    const slow = new Promise<OwnPage | null>((r) => { open = r; });
+    const lookUp = web({ [DISHES[1]]: [card(DISHES[1])], [DISHES[2]]: [card(DISHES[2])] });
+    const took: string[] = [];
+    const all = finder({
+      leads: [on('www.budgetbytes.com', DISHES[0]), on('www.foodista.com', DISHES[1]), on('www.foodista.com', DISHES[2])],
+      people, savedUrls: none, read: () => slow, lookUp, take: (o) => took.push(o.title) > 0,
+    }).find(2);
+    await vi.waitFor(() => expect(took).toEqual([DISHES[1]]));
+    expect(lookUp).toHaveBeenCalledTimes(1); // the page still loading may be the other one: no search is bought for it
+    open(null);
+    expect((await all).map((o) => o.title)).toEqual([DISHES[1], DISHES[0]]); // its page gave nothing, so it is found by name
+  });
+
+  it('a recipe another search already has is passed over, and its dish is not looked up', async () => {
+    const lookUp = web({ [DISHES[1]]: [card(DISHES[1])], [DISHES[2]]: [card(DISHES[2])] });
+    const out = await finder({
+      leads: [on('www.budgetbytes.com', DISHES[0]), on('www.foodista.com', DISHES[1]), on('www.foodista.com', DISHES[2])],
+      people, savedUrls: none, read: reader(), lookUp, take: (o) => o.title !== DISHES[0], taken: (t) => t === DISHES[1],
+    }).find(1);
+    expect(out.map((o) => o.title)).toEqual([DISHES[2]]);
+    expect(lookUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('asked again, it goes on where it stopped', async () => {
+    const read = reader();
+    const f = finder({ leads: DISHES.map((d) => on('www.budgetbytes.com', d)), people, savedUrls: none, read });
+    expect((await f.find(2)).map((o) => o.title)).toEqual(DISHES.slice(0, 2));
+    expect((await f.find(1)).map((o) => o.title)).toEqual([DISHES[2]]);
+    expect(read).toHaveBeenCalledTimes(3);
   });
 
   it('looks nothing up when the leads’ own pages are enough', async () => {

@@ -626,12 +626,13 @@ async function tickOffline(page: Page, context: import("@playwright/test").Brows
   await createHousehold(page);
   await waitForWorkerReady(page);
   await planTacos(page);
+  // Installed before the offline reload, so the next look for a signal is ours to step; and before the list opens,
+  // because the page reads 1970 for a few milliseconds meanwhile, and a list saved just then was too old to show.
+  await page.clock.install();
   await openList(page);
   await expect(page.getByTestId("list-row")).toHaveCount(4);
   await expect(page.locator('[data-offline-ready="on"]')).toBeAttached({ timeout: 15_000 });
   const before = await storageNow(page);
-  // The clock is installed before the offline reload, so the next look for a signal is ours to step.
-  await page.clock.install();
   await context.setOffline(true);
   await page.reload();
   const after = await storageNow(page);

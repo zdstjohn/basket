@@ -51,10 +51,6 @@ export function topCuisines(pool: PlanBase['pool']): Cuisine[] {
     .map(([k]) => k);
 }
 
-/** A failed draft call that means "stop asking now"; any other failure moves on to the next recipe. */
-export const stopsDrafting = (kind: string): boolean =>
-  kind === 'cap' || kind === 'slow' || kind === 'busy' || kind === 'source_limit' || kind === 'unauthorized';
-
 export type AskDecision =
   /** `settled`: the person's raise, if any, is answered (nothing is wanted, or it cannot be asked): forget it. */
   | { kind: 'skip'; settled: boolean }

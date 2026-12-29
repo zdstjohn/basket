@@ -88,8 +88,8 @@ beforeEach(() => {
 });
 
 describe('POST /api/plan/new-recipes', () => {
-  it('allows 45 seconds', () => {
-    expect(maxDuration).toBe(45);
+  it('allows 75 seconds', () => {
+    expect(maxDuration).toBe(75);
   });
 
   it('401 without a user, before anything else', async () => {
