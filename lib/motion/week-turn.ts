@@ -90,6 +90,11 @@ export function arrive(): void {
     under.setAttribute("aria-hidden", "true");
     under.className = "bk-under";
     under.append(was.hero);
+    // With no photo it holds the old week's words: only a picture of them now, so nothing finds them by name.
+    for (const el of [was.hero, ...was.hero.querySelectorAll("[id], [data-testid]")]) {
+      el.removeAttribute("id");
+      el.removeAttribute("data-testid");
+    }
     box.prepend(under);
     const a = turnAt(was.from, dir);
     const b = turnAt(1, dir);

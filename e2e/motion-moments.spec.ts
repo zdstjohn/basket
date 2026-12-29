@@ -110,6 +110,23 @@ test("the week turns: the old photo goes under the new one, and back again at on
   await onlyCheapMoves(page);
 });
 
+test("a week with nothing planned turns too, and only the new week's words can be found", async ({ page }) => {
+  await open(page, { plan: false });
+  await page.goto("/week");
+  await expect(page.getByTestId("tonight-name")).toHaveText("Nothing planned tonight");
+  // Read at the very moment the old page slides under the new one.
+  await page.evaluate(() => {
+    const w = window as unknown as { __names?: number };
+    new MutationObserver(() => {
+      if (document.querySelector(".bk-under")) w.__names ??= document.querySelectorAll('[data-testid="tonight-name"]').length;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await week(page, "Next week").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __names?: number }).__names)).toBe(1);
+  await expect(page.getByTestId("tonight-name")).toHaveText("Next week is open");
+  await cleared(page);
+});
+
 async function drag(page: Page, from: { x: number; y: number }, by: { x: number; y: number }, release = true): Promise<() => Promise<void>> {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
