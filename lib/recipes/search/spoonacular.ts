@@ -133,6 +133,7 @@ export interface Lead {
   title: string;
   /** '' when Spoonacular has none; the own page's picture is used instead. */
   image: string;
+  /** '' when Spoonacular names no page but its own: only the dish's name is of use then. */
   url: string;
   ingredients: string[];
   /** Spoonacular's own time, used only to read likely quick pages first: the page's time is the one kept. */
@@ -163,8 +164,9 @@ export function weekOffset(weekStart: string): number {
 
 function toLead(r: SpoonResult): Lead | null {
   const title = str(r.title);
-  const url = httpUrl(r.sourceUrl); // the recipe's own page only, never spoonacularSourceUrl
-  if (!title || !url || isSpoonacularUrl(url)) return null;
+  if (!title) return null;
+  const own = httpUrl(r.sourceUrl); // the recipe's own page only, never spoonacularSourceUrl
+  const url = own && !isSpoonacularUrl(own) ? own : '';
   const image = httpUrl(r.image);
   const ings = Array.isArray(r.extendedIngredients) ? r.extendedIngredients : [];
   return {

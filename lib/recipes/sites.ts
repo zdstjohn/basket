@@ -52,8 +52,10 @@ const BLOCKED_HOSTS = [
  * Trusted sites that refuse every request from a server (HTTP 403 on every read in the Dec 16 logs: Allrecipes 8 of 8,
  * Food Network 3 of 3, Food & Wine 2 of 2). Their pages are never read, so the search's page reads go to sites that
  * answer. They stay in RECIPE_SITES, which still names their links. Basket never disguises itself to get past a block.
+ * Foodista, where many of Spoonacular's dinners live, answers HTTP 429 instead: 3 of 3 in the Dec 23 logs, and no
+ * saved Foodista recipe's page has ever been read.
  */
-const REFUSES_SERVERS = ['allrecipes.com', 'foodnetwork.com', 'foodandwine.com'];
+const REFUSES_SERVERS = ['allrecipes.com', 'foodnetwork.com', 'foodandwine.com', 'foodista.com'];
 
 /** True for a host that refuses server requests (an exact domain or a subdomain of it). */
 export function refusesServers(host: string): boolean {

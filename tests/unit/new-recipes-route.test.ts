@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claimsFrom } from '../helpers/claims';
 import { familyOfFive } from '@/lib/fixtures/household';
 import type { Person } from '@/lib/domain/types';
@@ -36,6 +36,7 @@ vi.mock('@/lib/recipes/import-url', async (orig) => ({
 }));
 
 import { maxDuration, POST } from '@/app/api/plan/new-recipes/route';
+import { ImportError } from '@/lib/recipes/import-url';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
 import { weekOffset } from '@/lib/recipes/search/spoonacular';
 import { weekStartFor } from '@/lib/domain/weeks';
@@ -132,9 +133,9 @@ describe('POST /api/plan/new-recipes', () => {
     expect(popularMains).toHaveBeenCalledTimes(1);
   });
 
-  it('takes the gate for its household with the search hold', async () => {
+  it('takes the gate for its household with its own hold', async () => {
     await POST(req({ cuisines: [], want: 2 }));
-    expect(aiGate).toHaveBeenCalledWith(expect.anything(), 'h1', 1);
+    expect(aiGate).toHaveBeenCalledWith(expect.anything(), 'h1', 5);
   });
 
   it('402 at the cap without calling Spoonacular', async () => {
@@ -309,5 +310,72 @@ describe('POST /api/plan/new-recipes with foods', () => {
     await POST(req({ cuisines: [], want: 1 }));
     expect(mainsUsing).not.toHaveBeenCalled();
     expect(popularMains).toHaveBeenCalledOnce();
+  });
+});
+
+// Dec 29: the week came back with one dinner. Nearly every Spoonacular lead was on foodista.com, which answers a
+// server with HTTP 429; all eight page reads failed, and the route said "no recipes" with a 200.
+describe('POST /api/plan/new-recipes when the leads’ own pages cannot be read', () => {
+  const DISHES = ['Beef Stroganoff', 'Chicken Tikka Masala', 'Shrimp Scampi', 'Turkey Meatloaf', 'Vegetable Lasagna', 'Pork Carnitas', 'Lentil Curry', 'Fish Chowder'];
+  const slug = (s: string) => s.toLowerCase().replace(/ /g, '-');
+  const foodista = (title: string): Lead => ({ ...lead(slug(title)), title, url: `https://www.foodista.com/recipe/X/${slug(title)}` });
+  const webSearch = vi.fn();
+  const options = async (res: Response) => ((await res.json()) as { options: { url: string; title: string; image: string }[] }).options;
+
+  beforeEach(() => {
+    process.env.BRAVE_SEARCH_API_KEY = 'test-key';
+    recordUsage.mockReset();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    webSearch.mockReset();
+    webSearch.mockImplementation(async (q: string) => [{ url: `https://www.recipetineats.com/${slug(q.replace(/ recipe$/, ''))}/`, title: q }]);
+    vi.stubGlobal('fetch', vi.fn(async (url: URL | string) => {
+      const u = new URL(String(url));
+      if (u.hostname !== 'api.search.brave.com') throw new Error(`unexpected ${u.hostname}`);
+      return Response.json({ web: { results: await webSearch(u.searchParams.get('q')) } });
+    }));
+    fetchRecipePageAt.mockImplementation(async (url: string) => {
+      if (new URL(url).hostname === 'www.foodista.com') throw new ImportError('fetch_failed', 'http 429', 429);
+      const name = new URL(url).pathname.replace(/\//g, '').replace(/-/g, ' ');
+      return { html: page(['1 lb chicken thighs', '1 cup long grain rice', '1 onion']).replace('Own page', name), finalUrl: url };
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('finds the same dishes on sites that answer, so every night gets one', async () => {
+    answers(DISHES.map(foodista));
+    const found = await options(await POST(req({ cuisines: [], want: 4 })));
+    expect(found).toHaveLength(5);
+    expect(found.every((o) => new URL(o.url).hostname === 'www.recipetineats.com')).toBe(true);
+  });
+
+  it('bills each web search, sends only the dish’s name, and logs only sites and reasons', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    answers(DISHES.map(foodista));
+    await POST(req({ cuisines: [], want: 1 }));
+    expect(webSearch.mock.calls.map((c) => c[0])).toEqual(['Beef Stroganoff recipe', 'Chicken Tikka Masala recipe']);
+    expect(recordUsage.mock.calls.filter((c) => c[2] === 'search').map((c) => c[3]).sort()).toEqual(['brave', 'brave', 'spoonacular']);
+    expect(JSON.parse(log.mock.calls[0][1] as string)).toEqual({ want: 1, leads: 8, kept: 2, drops: { 'foodista.com: skipped (blocks servers)': 8 } });
+  });
+
+  it('a page that will not open gives way to the next result, and a quick dish takes a quick page', async () => {
+    answers([{ ...foodista('Beef Stroganoff'), minutes: 20 }]);
+    webSearch.mockResolvedValue(['shut', 'slow', 'fast'].map((h) => ({ url: `https://www.${h}.example/beef-stroganoff`, title: 'x' })));
+    fetchRecipePageAt.mockImplementation(async (url: string) => {
+      if (url.includes('shut')) throw new ImportError('fetch_failed', 'http 403', 403);
+      return { html: page(['1 lb beef', '8 oz noodles', '1 onion']).replace('PT30M', url.includes('slow') ? 'PT2H' : 'PT25M'), finalUrl: url };
+    });
+    const quick = await options(await POST(req({ cuisines: [], want: 1, quick: 1 })));
+    expect(quick.map((o) => o.url)).toEqual(['https://www.fast.example/beef-stroganoff']);
+    answers([foodista('Beef Stroganoff')]);
+    const any = await options(await POST(req({ cuisines: [], want: 1 })));
+    expect(any.map((o) => o.url)).toEqual(['https://www.slow.example/beef-stroganoff']);
+  });
+
+  it('no web search key: what the leads gave stands, and nothing is billed for it', async () => {
+    delete process.env.BRAVE_SEARCH_API_KEY;
+    answers([foodista('Beef Stroganoff'), lead('own')]);
+    const found = await options(await POST(req({ cuisines: [], want: 1 })));
+    expect(found.map((o) => o.title)).toEqual(['Lead own']);
+    expect(recordUsage.mock.calls.some((c) => c[3] === 'brave')).toBe(false);
   });
 });
