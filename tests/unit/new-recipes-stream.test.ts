@@ -10,6 +10,7 @@ import type { Lead } from '@/lib/recipes/search/spoonacular';
 const aiGate = vi.fn();
 const recordUsage = vi.fn();
 const popularMains = vi.fn();
+const tasteMains = vi.fn();
 const fetchRecipePageAt = vi.fn();
 const draftFromOption = vi.fn();
 
@@ -34,6 +35,7 @@ vi.mock('@/lib/ai/recipes', async (orig) => ({
 vi.mock('@/lib/recipes/search/spoonacular', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/search/spoonacular')>()),
   popularMains: (...a: unknown[]) => popularMains(...a),
+  tasteMains: (...a: unknown[]) => tasteMains(...a),
 }));
 vi.mock('@/lib/recipes/import-url', async (orig) => ({
   ...(await orig<typeof import('@/lib/recipes/import-url')>()),
@@ -101,6 +103,27 @@ describe('POST /api/plan/new-recipes with stream', () => {
 
   it('fill drafts the spare too', async () => {
     expect(await names(await ask({ want: 7, fill: true }))).toHaveLength(8);
+  });
+
+  it('the one to spare comes last, however soon it is ready', async () => {
+    draftFromOption.mockImplementation(async (o: RecipeOption) => {
+      if (!o.title.startsWith('Carrot')) await new Promise((r) => setTimeout(r, 15));
+      return drafted(o);
+    });
+    expect(await names(await ask({ fill: true }))).toEqual(['Apple bake', 'Barley bake', 'Carrot bake']);
+  });
+
+  it('a spare found first does not take the place of one still being looked for', async () => {
+    fetchRecipePageAt.mockImplementation(async (url: string) => {
+      await new Promise((r) => setTimeout(r, url.includes('thai') ? 20 : 1));
+      return { html: PAGE, finalUrl: url };
+    });
+    tasteMains.mockImplementation(async (o: { taste: string }) => NAMES.map((n) => ({ ...lead(n), title: `${o.taste} ${n}`, url: `https://www.budgetbytes.com/${o.taste}-${n}` })));
+    const tastes = (res: string) => res.split('\n').filter(Boolean).map((l) => (JSON.parse(l) as { option: RecipeOption }).option.taste);
+    expect(tastes(await (await ask({ tastes: ['italian', 'thai'] })).text()).sort()).toEqual(['italian', 'thai']);
+    const filled = tastes(await (await ask({ tastes: ['italian', 'thai'], fill: true })).text());
+    expect(filled.slice(0, 2).sort()).toEqual(['italian', 'thai']);
+    expect(filled).toHaveLength(3);
   });
 
   it('the first dinner is sent while other pages are still loading and other drafts are out', async () => {

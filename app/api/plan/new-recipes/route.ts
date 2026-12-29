@@ -34,7 +34,7 @@ const SAME_FOODS = 3;
  * them or to any page, and logs carry only an error's message, how long it took, or a site and why its page gave no recipe.
  *
  * With `stream`, each recipe is also turned into a dinner here, the moment it is found, and sent as soon as it is ready:
- * one line of JSON each (`{ option, draft }`). `fill` asks for the one to spare too. The answer starts with the first
+ * one line of JSON each (`{ option, draft }`). `fill` asks for the one to spare too, which comes last. The answer starts with the first
  * dinner, so a search that fails is still a 402, 429 or 502. Older open tabs do not send it, and get `{ options }`.
  */
 export async function POST(req: Request) {
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
   const leftOut = avoid.length > 0 ? (title: string, lines: string[]) => isLeftOut(avoid, title, lines) : undefined;
 
   /** The search, billed when it ends. */
-  const search = async (people: Person[], saved: { source_url: string }[], onFound?: (o: RecipeOption) => void): Promise<RecipeOption[]> => {
+  const search = async (people: Person[], saved: { source_url: string }[], onFound?: (o: RecipeOption, spare: boolean) => void): Promise<RecipeOption[]> => {
     try {
       // Saved recipes, and those the phone already found or spent in this draft, are skipped before any page is read.
       const savedUrls = new Set([...saved.map((m) => urlKey(m.source_url)), ...exclude.map(urlKey)]);
@@ -85,8 +85,10 @@ export async function POST(req: Request) {
       });
       const asUsual = async () => {
         const leads = await usual();
+        let found = 0;
         const take = (o: RecipeOption): boolean => {
-          onFound?.(o);
+          found += 1;
+          onFound?.(o, found > want);
           return true;
         };
         // One quick recipe to spare, as there is one recipe to spare in all.
@@ -116,7 +118,7 @@ export async function POST(req: Request) {
     let begin = () => {};
     const begun = new Promise<void>((r) => { begin = r; });
     const drafts = draftAsFound({
-      sb, householdId: household.id, people, most: fill ? want + 1 : want, leftOut,
+      sb, householdId: household.id, people, want, fill, leftOut,
       onEntry: (entry) => {
         times.drafted += 1;
         times.firstMs ||= since();

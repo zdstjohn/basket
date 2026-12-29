@@ -12,9 +12,9 @@ import { RecipeOptionSchema } from './schemas';
 import { aiGate, holdCents, recordUsage } from './usage';
 
 export interface AsFound {
-  /** A recipe just found: drafted at once, unless enough are being drafted already. Then it waits as a spare. */
-  add: (o: RecipeOption) => void;
-  /** Every draft started is in, and paid for in the books. Nothing may be added after this. */
+  /** A recipe just found: drafted at once. The one to `spare` never takes the place of one that was looked for. */
+  add: (o: RecipeOption, spare?: boolean) => void;
+  /** Nothing more is found: every draft is in, the spare last, and paid for in the books. */
   finish: () => Promise<void>;
   /** Nothing more is started. */
   stop: () => void;
@@ -23,19 +23,25 @@ export interface AsFound {
 /**
  * Turns recipes into dinners while others are still being found, each as soon as it is found and all at the same time.
  * Each draft passes the spend guard on its own, as /api/meals/draft does, and is billed whether or not it is any good.
- * One whose grocery lines hold an allergen, or a food left out this week, is dropped, and a spare takes its place.
+ * One whose grocery lines hold an allergen, or a food left out this week, is dropped, and the spare takes its place.
+ * Drafts end in any order, so the spare is sent after all the others: else it could take the night of the only dinner of
+ * a cuisine that was picked.
  */
 export function draftAsFound(opts: {
   sb: SupabaseClient<Database>;
   householdId: string;
   people: Person[];
-  /** How many dinners are wanted; the rest are spares. */
-  most: number;
+  /** How many dinners are wanted. */
+  want: number;
+  /** Draft the spare as well, not only when another falls through. */
+  fill: boolean;
   leftOut?: (title: string, lines: string[]) => boolean;
   onEntry: (e: FreshEntry) => void;
 }): AsFound {
   const { sb, householdId, people } = opts;
-  const waiting: RecipeOption[] = [];
+  const waiting: { option: RecipeOption; spare: boolean }[] = [];
+  const spares: RecipeOption[] = [];
+  const last: FreshEntry[] = [];
   const books: Promise<void>[] = [];
   const drafts: Promise<void>[] = [];
   let underWay = 0;
@@ -51,7 +57,7 @@ export function draftAsFound(opts: {
     }
   };
 
-  const draftOne = async (found: RecipeOption): Promise<void> => {
+  const draftOne = async (found: RecipeOption, spare: boolean): Promise<void> => {
     const parsed = RecipeOptionSchema.safeParse(found);
     if (!parsed.success) return;
     const option = parsed.data;
@@ -64,18 +70,19 @@ export function draftAsFound(opts: {
       const meal = draftMeal(draft, `new:${urlKey(option.url)}`);
       if (mealFlags(meal, people).some((f) => f.kind === 'allergy') || opts.leftOut?.(meal.name, ingredientNames(meal))) return;
       kept += 1;
-      opts.onEntry({ option, draft });
+      if (spare) last.push({ option, draft });
+      else opts.onEntry({ option, draft });
     } catch (e) {
       if (!(e instanceof UnreadableError)) console.error('new recipe draft failed', e instanceof Error ? e.message : 'unknown');
     }
   };
 
   const next = (): void => {
-    while (!stopped && kept + underWay < opts.most) {
-      const option = waiting.shift();
-      if (!option) return;
+    while (!stopped && kept + underWay < opts.want + (opts.fill ? 1 : 0)) {
+      const one = waiting.shift();
+      if (!one) return;
       underWay += 1;
-      drafts.push(draftOne(option).then(() => {
+      drafts.push(draftOne(one.option, one.spare).then(() => {
         underWay -= 1;
         next();
       }));
@@ -83,12 +90,20 @@ export function draftAsFound(opts: {
   };
 
   return {
-    add: (o) => {
-      waiting.push(o);
+    add: (option, spare = false) => {
+      if (spare && !opts.fill) spares.push(option);
+      else waiting.push({ option, spare });
       next();
     },
     finish: async () => {
-      for (let d = drafts.shift(); d; d = drafts.shift()) await d; // one that ends may have started a spare
+      const all = async () => {
+        for (let d = drafts.shift(); d; d = drafts.shift()) await d; // one that ends may have started another
+      };
+      await all();
+      waiting.push(...spares.splice(0).map((option) => ({ option, spare: true })));
+      next();
+      await all();
+      last.splice(0).forEach(opts.onEntry);
       await Promise.all(books);
     },
     stop: () => {

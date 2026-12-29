@@ -17,7 +17,7 @@ const ENOUGH_REAL = 3;
  * the kinds of cooking picked. Each is searched and read on its own, all at once, so a cuisine Spoonacular lists most of
  * cannot crowd out the rest, and one that fails leaves the others, which then find what it did not. A dish two searches
  * find is kept once. The answer has the cravings first, then takes turns between the tastes, `want` and one to spare,
- * each saying what it was found for; `onFound` gets each one as soon as it is found.
+ * each saying what it was found for; `onFound` gets each one as soon as it is found, and whether it is the one to spare.
  * With cravings and no taste, `usual` finds the rest as before.
  */
 export async function discoverByTaste(opts: {
@@ -34,7 +34,7 @@ export async function discoverByTaste(opts: {
   leftOut?: (title: string, lines: string[]) => boolean;
   drops?: Record<string, number>;
   usual?: () => Promise<Lead[]>;
-  onFound?: (o: RecipeOption) => void;
+  onFound?: (o: RecipeOption, spare: boolean) => void;
 }): Promise<{ options: RecipeOption[]; leads: number }> {
   const { tastes, people, savedUrls, want, drops, lookUp, leftOut, meter } = opts;
   const turn = weekTurn(opts.weekStart);
@@ -50,7 +50,7 @@ export async function discoverByTaste(opts: {
   // Two searches can find the same dish: the first to have it keeps it, and the other goes on looking.
   const all: RecipeOption[] = [];
   const taken = (title: string): boolean => knownDish(title, all.map((x) => x.title), []);
-  const search = (mains: Lead[], into: RecipeOption[], label: (o: RecipeOption) => RecipeOption): Finder => {
+  const search = (mains: Lead[], into: RecipeOption[], label: (o: RecipeOption) => RecipeOption, share = Infinity): Finder => {
     leadCount += mains.length;
     // The ones that use what the household has come first; the rest keep their order.
     const using = opts.foods.length > 0 ? leadsUsing(mains, opts.foods) : [];
@@ -60,7 +60,7 @@ export async function discoverByTaste(opts: {
       const o = label(found);
       all.push(o);
       into.push(o);
-      opts.onFound?.(o);
+      opts.onFound?.(o, into.length === share + 1);
       return true;
     };
     return finder({ leads, people, savedUrls, drops, lookUp, leftOut, take, taken });
@@ -80,19 +80,19 @@ export async function discoverByTaste(opts: {
     await search(real, into, label).find(1);
     if (into.length === 0 && real.length < ENOUGH_REAL) await search(mains.filter((l) => !real.includes(l)), into, label).find(1);
   };
-  /** One kind of cooking (or the usual) and its share of the dinners. */
-  const forShare = async (mains: Promise<Lead[]>, n: number, taste?: Taste): Promise<void> => {
+  /** One kind of cooking (or the usual) and its share of the dinners, with one to `spare` or none. */
+  const forShare = async (mains: Promise<Lead[]>, n: number, spare: 0 | 1, taste?: Taste): Promise<void> => {
     const into: RecipeOption[] = [];
     shared.push(into);
-    const f = search(await mains, into, (o) => (taste ? { ...o, taste } : o));
+    const f = search(await mains, into, (o) => (taste ? { ...o, taste } : o), spare ? n : undefined);
     more.push(f);
-    await f.find(n);
+    await f.find(n + spare);
   };
 
   const found = await Promise.allSettled([
     ...cravings.map((food, i) => forCraving(food, craved[i])),
-    ...shares.map((s) => forShare(tasteMains({ taste: s.taste, turn, meter }), s === sparing ? s.want + 1 : s.want, s.taste)),
-    ...(tastes.length === 0 && opts.usual && left > 0 ? [forShare(opts.usual(), left + 1)] : []),
+    ...shares.map((s) => forShare(tasteMains({ taste: s.taste, turn, meter }), s.want, s === sparing ? 1 : 0, s.taste)),
+    ...(tastes.length === 0 && opts.usual && left > 0 ? [forShare(opts.usual(), left, 1)] : []),
   ]);
   const why = found.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
   if (why.length === found.length && why.length > 0) throw why.find((e) => e instanceof SourceLimitError) ?? why[0];

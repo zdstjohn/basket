@@ -288,6 +288,11 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
     }
 
     case 'newArrived': {
+      // The one to spare, once every night has its new recipe: kept for a Swap, and no night changes.
+      if (e.more && e.epoch === s.epoch && s.newState === 'placed' && s.newCount === ALL_NEW && nightsToFind(e.base, s).length === 0) {
+        const fresh = withEntries(s, e.entries);
+        return fresh.length === s.fresh.length ? s : { ...s, fresh };
+      }
       if (e.epoch !== s.epoch || s.newState !== 'finding') return s;
       const ended = searched(s);
       const fresh = withEntries(s, e.entries);

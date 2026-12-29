@@ -386,8 +386,10 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     try {
       if (ask.want === 0 || latest.current.offline) return failed();
       const entries: FreshEntry[] = [];
+      // Every night filled, there is still the one to spare to come, for a Swap.
+      const filled = () => ask.fill && latest.current.session?.epoch === epoch && latest.current.session.newState === "placed";
       await newRecipes(ask, (entry) => {
-        if (!wanted()) return false;
+        if (!wanted() && !filled()) return false;
         if (!isGood(entry)) return true;
         entries.push(entry);
         // Nights with nothing under them fill one by one, as each recipe is ready.
