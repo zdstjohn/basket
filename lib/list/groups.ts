@@ -63,3 +63,23 @@ export function splitGotIt(
     gotIt: inOrder.flatMap((g) => g.items.filter((i) => checked.has(i.key))),
   };
 }
+
+/** A heading takes about as much room as this many lines. */
+const HEADING = 1.2;
+
+/**
+ * The aisles of a laptop's first column; the rest go in the second. Both keep the order you walk the store, and the cut is
+ * where the two come out closest in length. Pass every item of the store, ticked or not, so ticking never moves an aisle
+ * across.
+ */
+export function firstColumn(items: ListItem[]): ReadonlySet<GroupId> {
+  const groups = groupItems(items);
+  const tall = groups.map((g) => g.items.length + HEADING);
+  const all = tall.reduce((a, b) => a + b, 0);
+  let cut = 0, best = Infinity;
+  for (let i = 0, sum = 0; i < groups.length; i++) {
+    sum += tall[i];
+    if (Math.max(sum, all - sum) < best) [cut, best] = [i + 1, Math.max(sum, all - sum)];
+  }
+  return new Set(groups.slice(0, cut).map((g) => g.id));
+}

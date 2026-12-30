@@ -17,7 +17,7 @@ import { chili, falafel, jambalaya, pilaf, soup } from "../lib/fixtures/plan";
 // The service worker would let image requests skip page.route on WebKit.
 test.use({ serviceWorkers: "block" });
 
-const PROPS = ["bk-word", "bk-gap", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over"];
+const PROPS = ["bk-word", "bk-rising", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over"];
 const STEPS = ["Heat the oil and add the onion.", "Simmer for 8 minutes, stirring now and then.", "Stir in the beans and the greens.", "Ladle into bowls."];
 
 declare global {

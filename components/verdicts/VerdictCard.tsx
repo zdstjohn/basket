@@ -19,7 +19,8 @@ import { quietLink } from "@/lib/ui";
 /** How long "Saved." stays before the card lets go. */
 const SAVED_MS = 6000;
 
-const ANSWER = "min-w-0 flex-1";
+// Side by side, each as wide as its words need: "Everyone liked it" stays on one line on a small phone.
+const ANSWER = "min-w-0 grow px-3 whitespace-nowrap";
 
 type Phase = "asking" | "saved" | "gone";
 

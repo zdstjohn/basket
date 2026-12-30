@@ -68,7 +68,8 @@ function toOption(lead: Lead, page: OwnPage): RecipeOption | null {
     url: page.finalUrl,
     site: siteForHost(host)?.name ?? host.replace(/^www\./, ''),
     title: lead.title,
-    image: lead.image || page.recipe.image || '',
+    // The page's own photo first: Spoonacular's copy is 636 px wide at best, and cropped.
+    image: page.recipe.image || lead.image || '',
     rating: page.recipe.rating,
     ratingCount: page.recipe.ratingCount,
     likes: null,
@@ -119,7 +120,7 @@ export interface Finder {
  * New recipes for Plan my week: Spoonacular's leads, each read from its own page. A lead is dropped when it
  * is already saved, is not http(s), or its Spoonacular strings hold an allergen; a page is dropped when it
  * has no recipe or under three ingredients, ends on spoonacular.com or on a saved recipe, or its own
- * ingredients hold an allergen. Every fact comes from the page; the lead gives only title and image.
+ * ingredients hold an allergen. Every fact comes from the page; the lead gives only the title, and an image when the page has none.
  *
  * A site known to give a server nothing is never read, and one that refuses now is not asked again. When the pages left
  * are too few, `lookUp` finds the dishes not read by name elsewhere, in the leads' order: such a recipe is all its own

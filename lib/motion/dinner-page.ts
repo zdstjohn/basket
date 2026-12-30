@@ -1,5 +1,5 @@
 import { DUR } from "./motion";
-import { boxOf, ease, move, rise, seen, still, writeAll, type Box } from "./moves";
+import { boxOf, breaksOf, ease, move, rise, seen, still, writeAll, type Box } from "./moves";
 
 /*
  * Stepping into a dinner. The photo grows by a view transition (view-transition.ts); this is everything around it: the
@@ -9,17 +9,16 @@ import { boxOf, ease, move, rise, seen, still, writeAll, type Box } from "./move
 /** Lines past this many are simply there: by then the eye has moved on, and each one is work. */
 const MOST_LINES = 8;
 
-export type NameAt = { box: Box; size: number } | null;
+export type NameAt = { box: Box; size: number; breaks: string[] } | null;
 
-const lines = (el: Element, h: number): number => Math.round(h / (parseFloat(getComputedStyle(el).lineHeight) || h || 1));
 const sizeOf = (el: Element): number => parseFloat(getComputedStyle(el).fontSize) || 16;
 
 /** Where the tapped dinner's name is on the week, read at the tap: from its row, or from under tonight's photo. */
 export function nameAt(tapped: HTMLElement | null): NameAt {
   if (still() || !tapped) return null;
-  const el = tapped.dataset.testid === "tonight-photo" ? document.querySelector('[data-testid="tonight-name"]') : tapped.querySelector("[data-row-name]");
+  const el = tapped.dataset.testid === "tonight-photo" ? document.querySelector<HTMLElement>('[data-testid="tonight-name"]') : tapped.querySelector<HTMLElement>("[data-row-name]");
   if (!seen(el)) return null;
-  return { box: boxOf(el), size: sizeOf(el) };
+  return { box: boxOf(el), size: sizeOf(el), breaks: breaksOf(el) };
 }
 
 /** Called as the page appears under the growing photo, before it is painted. */
@@ -32,8 +31,7 @@ export function arrivePage(from: NameAt): void {
   // The name goes from one place to the other only where the page fills the screen and it breaks the same way in both.
   const fills = panel.offsetWidth >= window.innerWidth;
   const scale = from ? from.size / sizeOf(name) : 1;
-  const own = lines(name, to.h);
-  const travels = from && fills && own === Math.round(from.box.h / (to.h / own) / scale);
+  const travels = from && fills && from.breaks.length > 0 && from.breaks.join("\n") === breaksOf(name).join("\n");
   const head = name.parentElement;
   // Only what the name passes over on its way up.
   const rest = travels ? [...(head?.querySelectorAll(":scope > :not([data-page-name])") ?? []), ...(head?.parentElement?.children ?? [])].filter((el) => el !== head && seen(el) && boxOf(el).y < from.box.y + from.box.h) : [];

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { useWeekPick } from "@/components/useWeekPick";
 import { createBrowserClient } from "@/lib/db/client";
@@ -395,12 +395,16 @@ export function useWeekList(household: Household, weekId: string | null) {
   const load = useCallback(() => flight.run(loadOnce), [flight, loadOnce]);
   const joinLoad = useCallback(() => flight.join(loadOnce), [flight, loadOnce]);
 
+  // Show the last list straight away while the fresh one loads (and keep it when there is no signal): before the first
+  // paint, so coming back to the List tab never shows an empty page.
+  useLayoutEffect(() => {
+    const cached = weekId && !rawRef.current ? loadListCache<ListInputs>(weekId) : null;
+    if (cached && weekId) setRaw({ ...cached, weekId });
+  }, [weekId]);
+
   useEffect(() => {
     if (!weekId) return;
-    // Show the last list straight away while the fresh one loads (and keep it when there is no signal).
-    const cached = rawRef.current ? null : loadListCache<ListInputs>(weekId);
     // Loading starts from an effect on purpose: it depends on the phone's connection.
-    if (cached) setRaw({ ...cached, weekId });
     void load();
     const stop = subscribeHousehold(
       household.id,
@@ -792,6 +796,12 @@ export function useWeekId(household: Household): { id: string | null; failed: bo
     setTries((n) => n + 1);
   }, []);
   const { id: householdId, week_start: weekStartDay, time_zone: timeZone } = household;
+  // The week seen last time, before the first paint, so its list is there from the start.
+  useLayoutEffect(() => {
+    const remembered = rememberedWeek(householdId, weekStartOf(pick, { week_start: weekStartDay, time_zone: timeZone }));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (remembered) setId(remembered);
+  }, [householdId, weekStartDay, timeZone, pick]);
   useEffect(() => {
     let alive = true;
     let running: Promise<boolean> | null = null;

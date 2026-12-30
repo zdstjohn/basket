@@ -1,5 +1,6 @@
 import { DUR } from "./motion";
 import { tick } from "./haptics";
+import { hushTurn } from "./page-turn";
 import { boxOf, ease, loosePhoto, midX, midY, move, riseAll, seen, solid, still, type Box } from "./moves";
 
 /*
@@ -108,7 +109,9 @@ export function carry(days: string[]): void {
     const img = frame?.querySelector("img");
     return frame && img && seen(frame) ? [{ day, src: img.currentSrc || img.src, box: boxOf(frame) }] : [];
   });
-  if (photos.length > 0) carried = { at: Date.now(), photos };
+  if (photos.length === 0) return;
+  carried = { at: Date.now(), photos };
+  hushTurn();
 }
 
 /** Called as the week appears: the photos fly to their days. `frameOf` finds a day's small photo. */

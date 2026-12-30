@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { photoVerdict, type Crop } from "@/lib/photos/verdict";
 
 type PhotoState = "loading" | "ready" | "fallback";
@@ -102,8 +102,9 @@ export function Photo({
     fellBack.current?.();
   }, []);
 
-  // A cached photo can finish before React listens, so look once on mount and when the link changes.
-  useEffect(() => {
+  // A cached photo can finish before React listens, so look once on mount and when the link changes: before the first
+  // paint, so a photo that is already here is simply there, with no fade.
+  useLayoutEffect(() => {
     const img = el.current;
     if (!img || !img.complete) return;
     if (img.naturalWidth > 0) handleLoad();

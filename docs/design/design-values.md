@@ -7,7 +7,7 @@ The live values are in `app/globals.css`: raw values are `--bk-*`, and the `@the
 - One filled button on a screen: its main action. The others are outlined, soft, or underlined words.
 - A dinner with no photo (or one under 480 px wide) is its name in big letters on the accent, never a grey box or a blurry picture.
 - Names of dishes are never cut short.
-- On iPad landscape and laptops the photo runs down the left of the screen and the menu is words along the top.
+- On iPad landscape and laptops the screen is two pages of an open book: the photo and the dinner's name on the left, everything else on the right, and the menu is words along the top.
 
 ## Look: light, dark, or match my phone
 - `<html data-look="light | dark | auto">`. Light is Butter and plum, dark is Plum and gold.
@@ -142,6 +142,8 @@ A full-bleed photo has no radius. Nested corners: inner radius = outer radius âˆ
 - Light shadows are tinted warm brown (the shade butter casts), in two or three layers. Dark shadows are black and stronger, plus a 1 px inner top highlight, because a shadow alone barely reads on a dark page; floating things also step up to `raised`.
 
 ## Photos
+- **Never larger than it is.** On the left page of a laptop the photo keeps a food photo's shape (3:2) across the top, at most 58% of the height. One under 900 px wide is set in from the edges and is no wider than its own pixels, and the words under it line up with it (`lib/photos/plate.ts`). It is never stretched to the height of the screen: that drew a 636 px photo at up to 2.75 times its size.
+- **The recipe page's own photo first.** Spoonacular's copies are 636 px wide at best. A dinner saved with one gets its own page's photo when that is wider (`/api/meals/photo`, once per device).
 - **Crops:** the cover (tonight, a dinner's page, cook mode) fills its space; tile 8:5 (search, favorites); thumb (rows). Nothing else.
 - **Treatment:** `.bk-photo` on every recipe photo. Light: a touch more saturation and contrast and 6% sepia to pull different sites toward one warm set. Dark: the same, 10% darker, so white plates don't glare.
 - **Loading:** store a tiny preview (16 px wide, or one average color) with each meal. Show it scaled up with `--bk-photo-blur` over `sunk`, then crossfade the real photo in over `--bk-dur-base`.
@@ -248,3 +250,19 @@ What keeps them cheap
 - Whatever a moment adds to the page is `aria-hidden`, takes no taps and is gone when it ends.
 - **Reduced motion:** none of the seven adds anything or moves anything; the page simply changes.
 
+### Going from screen to screen (Dec 2026)
+The screen you leave slides off like a turned leaf (460 ms, `ease-snap`) and the new one is already lying under it, whole and still. Onward (a tab to the right, a screen opened from this one) goes to the left; back goes to the right. The bottom bar stays put. The code is in `lib/motion/page-turn.ts` and `components/PageTurn.tsx`.
+
+- The leaf is the old screen's own elements, so nothing is drawn twice and nothing is photographed. It is `aria-hidden`, `inert`, has no ids or test ids, and is gone when it ends.
+- A screen still fetching its words gets up to 450 ms under the old one, so what is uncovered is the page and not its grey lines. `data-waiting` marks a screen that is fetching.
+- Where photos already travel to the next screen (building the list, *Use this week*), the leaf only fades (180 ms).
+- Week, Favorites and List show what they last showed at once and read again behind it (`lib/kept.ts`); any change made on this device drops what was kept.
+- A tap that waits over 300 ms for its screen draws a 2 px line along the top.
+- Reduced motion: the next screen is simply there.
+
+### Nothing shifts
+- **A moving word is a copy laid over the text.** The text itself is never split into pieces: pieces break differently at hyphens and lose kerning, so the lines jumped when they came and went.
+- A name travels between two places only when its line breaks are the same in both.
+- What is still loading keeps the room it will need: the total's two lines, the count on a store's tab, the note above a button.
+- A rolling digit takes the new digit's width from the start.
+- On a laptop the list is two columns, each its own length, cut where they come out closest; ticking never moves an aisle to the other one.

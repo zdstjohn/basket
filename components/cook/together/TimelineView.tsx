@@ -65,12 +65,17 @@ export function TimelineView({
   const oven = ovenNote(plan.tasks, names);
   const free = rows.filter((r) => r.kind === "free");
   const flagged = snaps.map((s) => (s.people.length === 0 ? [] : mealFlags(s.meal, s.people)));
-  const photo = snaps[0].photo;
+  const pictured = snaps.flatMap((s) => (s.photo ? [{ id: s.mealId, name: s.meal.name, photo: s.photo }] : []));
   return (
     <div className="flex flex-1 flex-col" data-testid="timeline">
-      {wide && photo && (
-        <div data-split-narrow="" className="fixed inset-y-0 left-0 w-[30vw]">
-          <Photo src={photo.src} name={names[0]} crop="hero" preview={photo.preview} width={photo.width} hint={false} priority className="aspect-auto! size-full" />
+      {wide && pictured.length > 0 && (
+        <div data-split-narrow="" className="fixed inset-y-0 left-0 flex w-[30vw] flex-col gap-6 overflow-y-auto border-r border-line bg-ground pb-12">
+          {pictured.map((p) => (
+            <figure key={p.id}>
+              <Photo src={p.photo.src} name={p.name} crop="tile" preview={p.photo.preview} width={p.photo.width} hint={false} priority className="aspect-[3/2]!" />
+              <figcaption className="px-6 pt-3 break-words font-display text-title text-ink">{p.name}</figcaption>
+            </figure>
+          ))}
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">

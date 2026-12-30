@@ -3,6 +3,7 @@ import { StoreSetupProvider } from "@/components/StoreSetup";
 import { cartChains } from "@/lib/kroger/cart-chains";
 import { isInstacartConfigured } from "@/lib/instacart/config";
 import { BottomNav } from "@/components/BottomNav";
+import { PageTurn } from "@/components/PageTurn";
 import { TopNav } from "@/components/TopNav";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
 import { currentUserId } from "@/lib/db/auth";
@@ -24,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="bk-shell flex w-full flex-1 flex-col">
         <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1160px] wide:pb-[var(--bk-safe-bottom)]">
           <TopNav />
-          <main className="flex flex-1 flex-col">{children}</main>
+          <PageTurn>{children}</PageTurn>
           <BottomNav />
         </div>
         <RegisterServiceWorker />

@@ -7,6 +7,8 @@ export interface Problem {
 
 /** Everything the layout rules care about, measured in the page. */
 export async function audit(page: Page): Promise<Problem[]> {
+  // The screen before this one slides off for half a second (lib/motion/page-turn.ts).
+  await page.waitForFunction(() => !document.querySelector(".bk-turn"));
   return page.evaluate(() => {
     const problems: { what: string; detail: string }[] = [];
     const describe = (el: Element) =>

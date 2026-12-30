@@ -56,68 +56,94 @@ const MAX_WORDS = 14;
 /** Plain text and nothing else inside: the only thing these moves may take apart. */
 const plain = (el: HTMLElement): boolean => el.childNodes.length === 1 && el.firstChild?.nodeType === Node.TEXT_NODE;
 
-/** The words of plain text, by line, as the browser broke them: read from the text itself, so nothing is changed to find out. */
-function linesOf(el: HTMLElement): string[][] {
+/** A piece of text as it stands on the page: a word, or the part of one that is on this line. */
+type Piece = { text: string; x: number; y: number; h: number };
+
+/** Where plain text stands, by line: read from the text itself, so nothing is changed to find out. */
+function linesOf(el: HTMLElement): Piece[][] {
   const node = el.firstChild as Text;
   const range = document.createRange();
-  const out: string[][] = [];
+  const at = (from: number, to: number): DOMRect => {
+    range.setStart(node, from);
+    range.setEnd(node, to);
+    return range.getClientRects()[0] ?? range.getBoundingClientRect();
+  };
+  const out: Piece[][] = [];
   let top: number | null = null;
+  const add = (from: number, to: number) => {
+    const r = at(from, to);
+    const piece = { text: node.data.slice(from, to), x: r.left, y: r.top, h: r.height };
+    if (top === null || Math.abs(r.top - top) > 6) out.push([piece]);
+    else out[out.length - 1].push(piece);
+    top = r.top;
+  };
   for (const m of node.data.matchAll(/\S+/g)) {
-    range.setStart(node, m.index);
-    range.setEnd(node, m.index + 1);
-    const y = range.getBoundingClientRect().top;
-    if (top === null || Math.abs(y - top) > 6) {
-      out.push([m[0]]);
-      top = y;
-    } else out[out.length - 1].push(m[0]);
+    let from = m.index;
+    const end = from + m[0].length;
+    // "Slow-cooker" may stand on two lines: each part of it is a piece of its own.
+    for (let i = from + 1; i < end; i++) {
+      if (!/[-\u2010\u2013\u2014/]/.test(node.data[i - 1])) continue;
+      if (Math.abs(at(i, i + 1).top - at(from, from + 1).top) > 6) {
+        add(from, i);
+        from = i;
+      }
+    }
+    add(from, end);
   }
   return out;
 }
 
-/** Puts each part behind a mask of its own and returns what moves behind them, by line. `whole` keeps a line in one piece. */
-function mask(el: HTMLElement, lines: string[][], whole: boolean): HTMLElement[][] {
-  const parts: Node[] = [];
-  const inner = lines.map((words) =>
-    (whole ? [words.join(" ")] : words).map((text) => {
-      if (parts.length > 0) {
-        // A kept space, not a collapsing one: Safari reads the last word of a line and the first of the next as one word otherwise.
-        const gap = document.createElement("span");
-        gap.className = "bk-gap";
-        gap.textContent = " ";
-        parts.push(gap);
-      }
+/** The words of each line, as the text breaks right now. Empty for anything but plain text. */
+export const breaksOf = (el: HTMLElement): string[] => (plain(el) ? linesOf(el).map((line) => line.map((p) => p.text).join(" ")) : []);
+
+/**
+ * Covers text with a copy of itself, piece by piece, each behind a mask of its own, and returns what moves behind them,
+ * by line. The text itself is never taken apart: it keeps its place (see-through while it is covered, app/globals.css), so
+ * nothing on the page can move when the copy arrives or leaves. The copy's words are drawn by CSS and are not text.
+ * `whole` keeps a line in one piece.
+ */
+function cover(el: HTMLElement, lines: Piece[][], color: string, base: DOMRect, whole: boolean): { over: HTMLElement; inner: HTMLElement[][] } {
+  const over = document.createElement("span");
+  over.className = "bk-rising";
+  over.setAttribute("aria-hidden", "true");
+  over.style.color = color;
+  const inner = lines.map((line) =>
+    (whole ? [{ ...line[0], text: line.map((p) => p.text).join(" ") }] : line).map(({ text, x, y, h }) => {
       const m = document.createElement("span");
       m.className = whole ? "bk-line" : "bk-word";
+      m.style.cssText = `left:${x - base.left}px;top:${y - base.top}px;height:${h}px;line-height:${h}px`;
       const w = document.createElement("span");
-      w.textContent = text;
+      w.dataset.w = text;
       m.append(w);
-      parts.push(m);
+      over.append(m);
       return w;
     }),
   );
-  el.replaceChildren(...parts);
-  return inner;
+  el.append(over);
+  return { over, inner };
 }
+
+/** Where a cover's 0, 0 is: the corner of the box, or of its first line when the text runs in a line of its own. */
+const cornerOf = (el: HTMLElement): DOMRect => el.getClientRects()[0] ?? el.getBoundingClientRect();
+const colorOf = (el: HTMLElement): string => getComputedStyle(el).color;
 
 export type Rise = { el: HTMLElement | null | undefined; delay?: number };
 
 /**
- * Words rise off their line, line by line. Each element must hold plain text and nothing else; the text is put back as it
- * was once they have all landed (React may change it in the middle: its words then stand). Everything is measured before
- * anything is changed, so however many rise together the page is laid out once.
+ * Words rise off their line, line by line. Each element must hold plain text and nothing else. React may change the text in
+ * the middle: the new words then simply stand. Everything is measured before anything is changed, so however many rise
+ * together the page is laid out once.
  */
 export function riseAll(items: Rise[]): Promise<void> {
   if (still()) return Promise.resolve();
-  const read = items.flatMap(({ el, delay }) => (el && plain(el) && seen(el) ? [{ el, delay: delay ?? 0, text: el.textContent ?? "", lines: linesOf(el) }] : []));
+  const read = items.flatMap(({ el, delay }) => (el && plain(el) && seen(el) ? [{ el, delay: delay ?? 0, lines: linesOf(el), color: colorOf(el), base: cornerOf(el) }] : []));
   const moving = read.map((r) => {
-    const inner = mask(r.el, r.lines, r.lines.flat().length > MAX_WORDS);
+    const { over, inner } = cover(r.el, r.lines, r.color, r.base, r.lines.flat().length > MAX_WORDS);
     let i = 0;
-    const all = inner.flatMap((line, n) => line.map((w) => move(w, [{ transform: "translateY(132%)" }, { transform: "none" }], { ms: 480, delay: r.delay + n * 60 + i++ * 14 })));
-    return { ...r, first: inner[0]?.[0], all };
+    const all = inner.flatMap((line, n) => line.map((w) => move(w, [{ transform: "translateY(112%)" }, { transform: "none" }], { ms: 480, delay: r.delay + n * 60 + i++ * 14 })));
+    return { over, all };
   });
-  return Promise.all(moving.flatMap((m) => m.all)).then(() => {
-    for (const { el, text, first } of moving) if (first && el.contains(first)) el.textContent = text;
-  });
+  return Promise.all(moving.flatMap((m) => m.all)).then(() => moving.forEach(({ over }) => over.remove()));
 }
 
 export const rise = (el: HTMLElement | null | undefined, o: { delay?: number } = {}): Promise<void> => riseAll([{ el, delay: o.delay }]);
@@ -261,19 +287,21 @@ export function turnWords(items: { el: HTMLElement | null; was: string }[], dir:
     old.style.width = `${at[2]}px`;
     old.textContent = was;
     el.after(old);
-    return { el, old, text: el.textContent ?? "" };
+    return { el, old };
   });
-  const lines = pairs.map(({ el, old }) => ({ el: linesOf(el), old: linesOf(old) })); // one layout for all of them
-  const moving = pairs.flatMap(({ el, old, text }, n) => {
-    const out = mask(old, lines[n].old, true).flat();
-    const into = mask(el, lines[n].el, true).flat();
-    out.forEach((w, i) => void move(w, [{ transform: "none" }, { transform: `translateY(${-132 * dir}%)` }], { ms: 200, delay: i * 18, easing: "cubic-bezier(0.5, 0, 0.8, 0.4)", fill: "both" }));
-    return [{ el, old, text, first: into[0], all: into.map((w, i) => move(w, [{ transform: `translateY(${132 * dir}%)` }, { transform: "none" }], { ms: 420, delay: 110 + i * 40 })) }];
+  // One layout for all of them.
+  const read = pairs.map(({ el, old }) => [el, old].map((e) => ({ lines: linesOf(e), color: colorOf(e), base: cornerOf(e) })));
+  const moving = pairs.flatMap(({ el, old }, n) => {
+    const [a, b] = read[n];
+    const into = cover(el, a.lines, a.color, a.base, true);
+    const out = cover(old, b.lines, b.color, b.base, true);
+    out.inner.flat().forEach((w, i) => void move(w, [{ transform: "none" }, { transform: `translateY(${-112 * dir}%)` }], { ms: 200, delay: i * 18, easing: "cubic-bezier(0.5, 0, 0.8, 0.4)", fill: "both" }));
+    return [{ old, over: into.over, all: into.inner.flat().map((w, i) => move(w, [{ transform: `translateY(${112 * dir}%)` }, { transform: "none" }], { ms: 420, delay: 110 + i * 40 })) }];
   });
   void Promise.all(moving.flatMap((m) => m.all)).then(() => {
-    for (const { el, old, text, first } of moving) {
+    for (const { old, over } of moving) {
       old.remove();
-      if (first && el.contains(first)) el.textContent = text;
+      over.remove();
     }
   });
 }

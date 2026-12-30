@@ -13,6 +13,7 @@ export function StoreTabs({
   byStore,
   panelId,
   kroger,
+  pending = false,
 }: {
   active: Store;
   onChange: (s: Store) => void;
@@ -20,13 +21,15 @@ export function StoreTabs({
   panelId: string;
   /** The household's Kroger store: it names the first tab. */
   kroger: KrogerStore;
+  /** The list is still on its way: the chosen store keeps room for its count, so the others do not move over. */
+  pending?: boolean;
 }) {
   const { safeway } = useStoreSetup();
   return (
     <div className="bk-gutter">
       <Tabs
         label="Stores"
-        items={shownStores(safeway).map((s) => ({ id: s, label: storeLabel(s, kroger), detail: byStore[s].count > 0 ? String(byStore[s].count) : undefined }))}
+        items={shownStores(safeway).map((s) => ({ id: s, label: storeLabel(s, kroger), detail: byStore[s].count > 0 ? String(byStore[s].count) : undefined, room: pending && s === active }))}
         active={active}
         onChange={onChange}
         panelId={panelId}

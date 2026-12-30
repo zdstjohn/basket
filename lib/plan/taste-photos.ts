@@ -5,6 +5,7 @@ import { TASTES, type Taste } from '@/lib/domain/tastes';
 export const tasteTile = (t: Taste): string => `/tastes/${t}.webp`;
 /** The whole photo, for the left page of a laptop. */
 export const tastePage = (t: Taste): string => `/tastes/${t}-page.webp`;
+export const TASTE_PAGE_WIDTH = 1024;
 
 export const PHOTO_LICENSE = { name: 'CC BY 2.0', url: 'https://creativecommons.org/licenses/by/2.0/' } as const;
 

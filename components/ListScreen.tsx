@@ -25,7 +25,7 @@ import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { checkedOffMessage, keysToCheck, keysToUntick } from "@/lib/list/check-all";
-import { splitGotIt } from "@/lib/list/groups";
+import { firstColumn, splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
 import { reconnectedStrip, STRIP_MS } from "@/lib/list/offline-strip";
 import { krogerStore } from "@/lib/kroger/banner";
@@ -138,6 +138,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });
   }, [settled]);
   const { toBuy, gotIt } = useMemo(() => splitGotIt(toBuyHere, settled), [toBuyHere, settled]);
+  const first = useMemo(() => firstColumn(toBuyHere), [toBuyHere]);
   useFlipList(listRef, `${store}|${toBuy.map((g) => g.items.map((i) => i.key).join(",")).join(";")}|${gotIt.map((i) => i.key).join(",")}`);
   // Just built on the week page: it writes itself in, once.
   useLayoutEffect(() => {
@@ -271,7 +272,8 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
 
   // Rows with no product yet: said once, over the list, with one way to fix them.
   const unmatched = productMode && store === "fred_meyer" ? toBuyHere.filter((i) => products[i.key] && !products[i.key].pick && i.estimateCents === null && !checked.has(i.key)) : [];
-  const showChooseStore = view === "list" && store === "fred_meyer" && !productMode;
+  // Known before the list is, so it never pushes the first aisle down when the list arrives.
+  const showChooseStore = store === "fred_meyer" && (view === "list" ? !productMode : view === "skeleton" && !household.kroger_location_id);
   const nothingHere = toBuy.length === 0 && gotIt.length === 0;
 
   return (
@@ -288,7 +290,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         </div>
       </div>
 
-      <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} />
+      <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} pending={view === "skeleton"} />
 
       <div className="bk-gutter">
         <div className={strip ? "pt-2" : undefined}>
@@ -305,7 +307,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           <div className="pt-2">
             <Banner icon={MapPin}>
               Choose your store in{" "}
-              <Link href="/household#stores" className="inline-flex min-h-11 items-center font-semibold text-ink underline">
+              <Link href="/household#stores" className="-my-3 py-3 font-semibold text-ink underline">
                 Household
               </Link>{" "}
               to see real products and prices.
@@ -371,12 +373,16 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
             )}
             {nothingHere && <p className="pt-4 text-body text-ink">Nothing to buy at {storeLabel(store, kroger)} {sayWeek("this week")}.</p>}
             {done && <AllDone key={store} words={allStoresDone ? "That’s everything." : `That’s everything at ${storeLabel(store, kroger)}.`} weekId={week.id} fresh={was.justDone} />}
-            {/* A laptop: aisles side by side. A phone or a tablet held upright: one column. */}
+            {/* A laptop: two columns, each its own length, down the first and then the second. A phone or a tablet held upright: one column. */}
             <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-x-12">
-              {toBuy.map((g) => (
-                <div key={g.id} data-testid="list-group">
-                  <h2 data-flip-key={`aisle:${g.id}`} className={heading}>{g.title}</h2>
-                  <ul>{g.items.map(row)}</ul>
+              {[true, false].map((isFirst) => (
+                <div key={String(isFirst)}>
+                  {toBuy.filter((g) => first.has(g.id) === isFirst).map((g) => (
+                    <div key={g.id} data-testid="list-group">
+                      <h2 data-flip-key={`aisle:${g.id}`} className={heading}>{g.title}</h2>
+                      <ul>{g.items.map(row)}</ul>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
@@ -423,6 +429,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           missing={totals.missingEstimates}
           extraNote={safewayNote(list.safewayCounted)}
           totalTestId="list-total"
+          pending={view === "skeleton"}
         />
         {safeway && store === "safeway" && view === "list" && <InstacartSend items={here} checked={checked} week={pick} />}
         {store === "fred_meyer" && productMode && reviewable > 0 && kroger.canSendCart && (

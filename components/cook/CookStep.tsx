@@ -50,7 +50,8 @@ export function CookStep({
   return (
     <div className="relative flex flex-col gap-4">
       <div className="relative flex items-center gap-[var(--bk-photo-gap)]">
-        <span ref={number} aria-hidden="true" className="font-display text-numeral text-accent">
+        {/* As wide as the widest number of this recipe, so the words beside it stay put from step to step. */}
+        <span ref={number} aria-hidden="true" style={{ minWidth: `${String(steps.length).length * 1.05}ch` }} className="font-display text-numeral text-accent">
           {index + 1}
         </span>
         <h1 className="min-w-0 text-body font-normal text-ink-soft">

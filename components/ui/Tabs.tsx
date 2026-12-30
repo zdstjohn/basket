@@ -12,7 +12,7 @@ export function Tabs<T extends string>({
   panelId,
 }: {
   label: string;
-  items: { id: T; label: string; detail?: string }[];
+  items: { id: T; label: string; detail?: string; /** Holds the place of a detail that is on its way. */ room?: boolean }[];
   active: T;
   onChange: (id: T) => void;
   panelId: string;
@@ -63,6 +63,7 @@ export function Tabs<T extends string>({
             }`}
           >
             {it.detail ? `${it.label}, ${it.detail}` : it.label}
+            {it.room && !it.detail && <span aria-hidden="true" className="invisible">, 20</span>}
           </button>
         );
       })}

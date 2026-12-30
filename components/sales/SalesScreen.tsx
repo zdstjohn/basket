@@ -63,7 +63,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
 
   return (
     <section className={`flex flex-1 flex-col ${screenEndOutside}`}>
-      <ScreenHeader title={SALES_COPY.title} back={{ href: "/week", label: "Back" }} />
+      <ScreenHeader stacked title={SALES_COPY.title} back={{ href: "/week", label: "Back" }} />
 
       <div className="bk-gutter flex flex-col gap-6 pt-2">
         {hasPrices && view.checkedOn && (
