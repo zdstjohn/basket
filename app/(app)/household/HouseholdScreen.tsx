@@ -14,6 +14,7 @@ import { RemindersSection } from "@/components/household/RemindersSection";
 import { StaplesSection } from "@/components/household/StaplesSection";
 import { StoresSection } from "@/components/household/StoresSection";
 import { personLabel } from "@/lib/domain/flags";
+import { HandPicker, useHandWords } from "@/components/HandPicker";
 import { LookPicker, useLookWords } from "@/components/LookPicker";
 import { PersonRow } from "@/components/PersonRow";
 import { StorePicker, type StoreChoice } from "@/components/StorePicker";
@@ -232,6 +233,7 @@ export function HouseholdScreen({
   const rowBase = "flex min-h-13 items-center gap-3 py-2";
   const title = "font-display text-title text-ink";
   const lookWords = useLookWords();
+  const handWords = useHandWords();
   const failure = fmNotice === "failed" || fmNotice === "disconnectFailed";
 
   return (
@@ -432,6 +434,9 @@ export function HouseholdScreen({
           {pushConfigured() && <RemindersSection />}
           <Disclosure title="Light or dark" detail={lookWords}>
             <LookPicker />
+          </Disclosure>
+          <Disclosure title="Left or right handed" detail={handWords}>
+            <HandPicker />
           </Disclosure>
           <div className="flex flex-col gap-4 pt-4">
             <OfflineSavedLine />

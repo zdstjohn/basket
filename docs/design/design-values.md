@@ -13,6 +13,10 @@ The live values are in `app/globals.css`: raw values are `--bk-*`, and the `@the
 - `<html data-look="light | dark | auto">`. Light is Butter and plum, dark is Plum and gold.
 - The choice is kept on the phone and set before first paint. Nothing but color changes between them.
 
+## Left or right handed
+- `<html data-hand="right | left">`, kept on the phone and set before first paint (`lib/hand.ts`). Right until someone chooses in Household, This phone.
+- Over the photo on a dinner's page and a family recipe's, Back is on that hand's side and Save on the other (`.bk-hands`). Back stays first for the keyboard and screen readers.
+
 ## Color
 | Token | Butter and plum | Plum and gold | Use |
 |---|---|---|---|
