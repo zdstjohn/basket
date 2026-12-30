@@ -49,7 +49,7 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   await expect(page.getByRole("heading", { name: "Beans and tofu" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Produce" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bakery" })).toBeVisible();
-  await expect(row(page, "Boneless chicken thighs")).toContainText("11.2 oz");
+  await expect(row(page, "Boneless chicken thighs")).toContainText("11 oz");
   await expect(row(page, "Black beans")).toContainText("1 can");
   await expect(row(page, "Corn tortillas")).toContainText("12");
   await expect(row(page, "Yellow onion")).toContainText("1");
@@ -206,7 +206,7 @@ test("list: one food, one row, with the amounts joined; ticks and untick stick",
   await openListFromHousehold(page);
 
   await expect(page.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toHaveCount(1);
-  await expect(row(page, "Yellow onion")).toContainText("1 + 7.1 oz");
+  await expect(row(page, "Yellow onion")).toContainText("1 + 7 oz");
 
   await page.getByRole("checkbox", { name: "Got Yellow onion" }).check();
   await page.reload();

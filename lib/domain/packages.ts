@@ -156,8 +156,9 @@ export function recommend(
   const role = opts.role && parts.some((p) => p.countUnit === 'can' || p.countUnit === 'jar') ? 'pantry' : opts.role;
   const right = (c: Candidate): boolean => role === undefined || fitsFood(c, food, role);
   // The right kind of food first, so five of another kind can't push it out of the five compared.
-  const fitting = candidates.filter((c) => c.relevant && right(c));
-  const pool = poolOf(fitting.length > 0 ? fitting : candidates);
+  const fits = new Set(candidates.filter((c) => c.relevant && right(c)));
+  const pool = poolOf([...fits, ...candidates.filter((c) => !fits.has(c))]);
+  const wrong = (o: Offer): number => Number(!fits.has(o.candidate));
   const rank = new Map(candidates.map((c, i) => [c.upc, i]));
   const organicFirst = opts.preferOrganic === true;
   const cheapest = (a: Offer, b: Offer): number =>
@@ -167,6 +168,7 @@ export function recommend(
     (rank.get(a.candidate.upc) ?? 0) - (rank.get(b.candidate.upc) ?? 0);
   const avoided = (o: Offer): number => Number(opts.avoid?.(o.candidate) ?? false);
   const order = (a: Offer, b: Offer): number =>
+    (fits.size > 0 ? wrong(a) - wrong(b) : 0) ||
     avoided(a) - avoided(b) ||
     (organicFirst
       ? Number(b.candidate.inStock) - Number(a.candidate.inStock) ||
@@ -180,7 +182,7 @@ export function recommend(
 
   // Prefer no match over a wrong match: when no product has the food's words, nothing is picked for the family.
   // The unmatched products stay as options to look through; a product the family chose is still theirs.
-  const guessed = !pool.some((c) => c.relevant && right(c));
+  const guessed = fits.size === 0;
   let pick: Offer | null = guessed ? null : (offers[0] ?? null);
   let options = offers;
   if (chosen) {
@@ -193,7 +195,7 @@ export function recommend(
   }
   options = options.slice(0, OPTIONS_LIMIT);
   if (pick === null) return { pick: null, options, cheapestUpc: null, usualMissing };
-  return { pick, options, cheapestUpc: [...options].sort(cheapest)[0]?.candidate.upc ?? null, usualMissing };
+  return { pick, options, cheapestUpc: [...options].sort((a, b) => (fits.size > 0 ? wrong(a) - wrong(b) : 0) || cheapest(a, b))[0]?.candidate.upc ?? null, usualMissing };
 }
 
 /** The cheapest cents per gram, millilitre or item among the pooled candidates, by shelf price. */
