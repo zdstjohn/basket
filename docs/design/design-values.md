@@ -267,7 +267,7 @@ The screen you leave slides off like a turned leaf (460 ms, 280 ms between two t
 - A screen still fetching its words gets up to 200 ms under the old one, so what is uncovered is the page and not its grey lines. `data-waiting` marks what is fetching; only what is on the screen counts, not a section further down.
 - Where photos already travel to the next screen (building the list, *Use this week*), the leaf only fades (180 ms).
 - Week, Favorites and List show what they last showed at once and read again behind it (`lib/kept.ts`); any change made on this device drops what was kept.
-- **A tap on a tab never waits for the server.** All four are fetched ahead of the tap (`prefetch` on the links) and Favorites' dinners are read while another tab is open. They are fetched again when the household or its people change, here or on another phone (`components/TabsReady.tsx`). A tab's page may carry nothing else that goes stale.
+- **A tap on a tab never waits for the server.** All four are fetched ahead of the tap (`prefetch` on the links) and Favorites' dinners are read while another tab is open. They are fetched again when the household or its people change, here or on another phone (`components/TabsReady.tsx`), by an action and never `router.refresh()`, which loads the whole page again when its request is lost. A tab's page may carry nothing else that goes stale.
 - A tap that waits over 300 ms for its screen draws a 2 px line along the top.
 - Reduced motion: the next screen is simply there.
 

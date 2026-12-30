@@ -64,3 +64,29 @@ test("a budget changed on another phone reaches the tabs that are already here",
   await openBudget(page);
   await expect(budget(page)).toHaveValue(/432/);
 });
+
+test("a change made as the signal drops never loads the page again, and reaches the tabs once it is back", async ({ page }) => {
+  await readyHousehold(page);
+  await tab(page, "Household").click();
+  await openBudget(page);
+  await page.evaluate(() => ((window as unknown as { same: boolean }).same = true));
+  let lost = 0;
+  await page.route("http://localhost:3000/**", (route) => {
+    const r = route.request();
+    if (r.method() !== "POST" && !r.url().includes("_rsc=")) return route.continue();
+    lost++;
+    return route.abort("internetdisconnected");
+  });
+  await budget(page).fill("$654");
+  await budget(page).blur();
+  await expect.poll(() => lost).toBeGreaterThan(0);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+  await page.unrouteAll();
+  await routeFoodImages(page);
+  const back = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/household") && r.ok(), { timeout: 15_000 });
+  await back;
+  await tab(page, "Week").click();
+  await expect(page.getByRole("region", { name: "Budget" })).toContainText("$654");
+  expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true);
+});
