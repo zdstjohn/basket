@@ -122,7 +122,8 @@ test("the week and the favorites are on the page before any script runs", async 
   await still.goto("/week");
   await expect(still.getByTestId("day-row-thu")).toContainText("Chicken tacos");
   await still.goto("/favorites");
-  await expect(still.getByTestId("favorite-row")).toContainText("Chicken tacos");
+  // It leads the page until a browser has measured its small photo, and is a row from then on.
+  await expect(still.locator("[data-testid='favorite-lead'], [data-testid='favorite-row']")).toContainText("Chicken tacos");
   await context.close();
 
   // And the script takes that page over as it is, without drawing it again.
