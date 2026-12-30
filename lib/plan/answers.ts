@@ -2,7 +2,7 @@
 // is, turned into what the scorer reads. No React, no I/O. The answers shape this draft only: they never change the
 // busy nights the household saved.
 import { isLeftOut, NO_LIKES, picked, type Likes } from '@/lib/domain/likes';
-import { ALL_NEW, type NewCount, type Night, type PlanBase } from '@/lib/domain/plan';
+import { ALL_NEW, type KidPick, type NewCount, type Night, type PlanBase } from '@/lib/domain/plan';
 import { ingredientNames } from '@/lib/domain/flags';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
@@ -13,6 +13,8 @@ export interface PlanAnswers {
   nights: Partial<Record<Day, NightAnswer>>;
   /** "As little as possible": dinners that use what is there come before favorites. */
   shopLess: boolean;
+  /** The dinners the kids chose; absent when nobody was asked. */
+  picks?: KidPick[];
   /** What they like this week; a draft made before that question has none. */
   likes?: Likes;
 }
@@ -24,6 +26,7 @@ export interface AnswersDraft {
   likes: Likes;
   /** How many new recipes; null until someone chooses. */
   count: NewCount | null;
+  picks?: KidPick[];
 }
 
 export const NO_ANSWERS: AnswersDraft = { nights: {}, shopLess: null, likes: NO_LIKES, count: null };
@@ -37,7 +40,10 @@ export const shopLessOf = (a: Pick<AnswersDraft, 'shopLess'>, foods: string[]): 
 
 /** What the draft is made from: an answer for every open night, the busy ones quick unless said otherwise. */
 export function settleAnswers(a: AnswersDraft, o: { open: Day[]; busy: Day[]; foods: string[] }): PlanAnswers {
-  return { nights: Object.fromEntries(o.open.map((d) => [d, nightAnswer(a, d, o.busy)])), shopLess: shopLessOf(a, o.foods), likes: a.likes };
+  return {
+    nights: Object.fromEntries(o.open.map((d) => [d, nightAnswer(a, d, o.busy)])), shopLess: shopLessOf(a, o.foods), likes: a.likes,
+    ...(a.picks?.length ? { picks: a.picks } : {}),
+  };
 }
 
 /** A night nobody answered for (or that came open since) follows the household's busy nights. */
@@ -53,7 +59,7 @@ export function withAnswers(base: PlanBase, a: PlanAnswers): PlanBase {
     base.open.includes(d) ? nightAnswer(a, d, base.busy) === 'quick' : base.busy.includes(d));
   const avoid = a.likes?.avoid ?? [];
   const pool = avoid.length > 0 ? base.pool.filter((c) => !isLeftOut(avoid, c.meal.name, ingredientNames(c.meal))) : base.pool;
-  return { ...base, busy, pool, shopLess: a.shopLess };
+  return { ...base, busy, pool, shopLess: a.shopLess, ...(a.picks?.length ? { picks: a.picks } : {}) };
 }
 
 /** The open nights answered "Off", in week order: they stay open in the draft. */

@@ -83,7 +83,10 @@ const StoredDraftSchema = z.object({
   savedByUrl: z.record(z.string(), z.string()),
   budgetPassDone: z.boolean(),
   spent: z.array(z.string()).max(30).default([]), // drafts stored before it have none
-  answers: z.object({ nights: z.partialRecord(DaySchema, z.enum(keysOf(NIGHT_ANSWERS))), shopLess: z.boolean(), likes: LikesSchema.optional() }).optional(),
+  answers: z.object({
+    nights: z.partialRecord(DaySchema, z.enum(keysOf(NIGHT_ANSWERS))), shopLess: z.boolean(), likes: LikesSchema.optional(),
+    picks: z.array(z.object({ personId: z.string(), mealId: z.string() })).max(20).optional(),
+  }).optional(),
 });
 
 // ---------------------------------------------------------------------------------------------------------------

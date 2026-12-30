@@ -24,7 +24,7 @@ import {
   alreadyLine, ASK_COPY, countLine, everyNote, newSumLine, normalDetail, sumLine, tasteNames,
 } from "@/lib/plan/ask-words";
 import { tastePage } from "@/lib/plan/taste-photos";
-import { barBottom, ghostButton, screenTop } from "@/lib/ui";
+import { barBottom, ghostButton, screenTop, textAction } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
@@ -34,14 +34,19 @@ import { FRIDGE_COPY } from "@/lib/plan/fridge-words";
 import { FridgeCheck, PhotoButton } from "./FridgeCheck";
 import { LikesQuestion, useLikesBoxes } from "./LikesQuestion";
 import { PlanScreen } from "./PlanScreen";
+import type { FreshEntry } from "@/lib/plan/session";
+import { ageLine, allPicked, KIDS_COPY, pickedLine, turnOf } from "@/lib/plan/kids-words";
+import { KidTurn } from "./KidTurn";
 import { useFridge, type Fridge } from "./useFridge";
+import { useKids, type Kids } from "./useKids";
 import type { Asked } from "./usePlanDraft";
 
-export const QUESTIONS = ["likes", "foods", "nights", "week"] as const;
+/** The kids' question is asked only in a household with kids. */
+export const QUESTIONS = ["likes", "foods", "nights", "kids", "week"] as const;
 export type Question = (typeof QUESTIONS)[number];
 
 const TITLE: Record<Question, string> = {
-  likes: ASK_COPY.likesTitle, foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, week: ASK_COPY.weekTitle,
+  likes: ASK_COPY.likesTitle, foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, kids: KIDS_COPY.title, week: ASK_COPY.weekTitle,
 };
 /** The longest one food can be; the box itself takes several at once. */
 const FOOD_CHARS = 40;
@@ -60,12 +65,18 @@ const countOptions = (cooking: number): { id: `${NewCount}`; label: string }[] =
   { id: `${ALL_NEW}`, label: `All ${cooking}` },
 ];
 
-/** Plan my week's four questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
+/** Plan my week's questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
 export function PlanQuestions({
-  household, question, photo, answers, onAnswers, newCount, onGo, onPhoto, onBack, onDone,
+  household, question: wanted, kid, photo, answers, onAnswers, fresh, onFresh, onTurn, newCount, onGo, onPhoto, onBack, onDone,
 }: {
   household: Household;
   question: Question;
+  /** Whose turn is open over the kids' question. */
+  kid: string | null;
+  onTurn: (personId: string) => void;
+  /** New recipes found for the kids to pick from. */
+  fresh: FreshEntry[];
+  onFresh: (f: FreshEntry) => void;
   /** The fridge photo is open over the foods question. */
   photo: boolean;
   answers: AnswersDraft;
@@ -86,7 +97,12 @@ export function PlanQuestions({
   const { likes } = answers;
   const likeBoxes = useLikesBoxes(likes, (l) => onAnswers({ ...answers, likes: l }));
   const ready = u.state === "ready";
-  const no = QUESTIONS.indexOf(question);
+  const k = useKids(u, { active: wanted === "kids" && kid !== null, answers, onAnswers, fresh, onFresh });
+  const questions = QUESTIONS.filter((q) => q !== "kids" || k.kids.length > 0);
+  // The kids' question opened from a link by a household with none: the one after it shows.
+  const question: Question = ready && !questions.includes(wanted) ? "week" : wanted;
+  const no = questions.indexOf(question);
+  const turn = question === "kids" ? (k.kids.find((p) => p.id === kid) ?? null) : null;
 
   // Each question starts at its top, with a screen reader on its title. The first one is left alone: it just opened.
   const title = useRef<HTMLHeadingElement>(null);
@@ -128,7 +144,8 @@ export function PlanQuestions({
 
   const stepLine = (
     <>
-      Question {no + 1} of {QUESTIONS.length}
+      {/* How many there are is known once the household is. */}
+      {ready && no >= 0 ? `Question ${no + 1} of ${questions.length}` : "Plan my week"}
       {nextWeek && ", for next week"}
     </>
   );
@@ -148,8 +165,14 @@ export function PlanQuestions({
 
   const cooking = u.open.length - offNights(u.open, answers).length;
   const shopLess = shopLessOf(answers, u.foods);
-  const every = newCount === ALL_NEW || (cooking > 0 && newCount >= cooking);
+  // A dinner of the family's own that a kid picked keeps its night, so that night gets no new recipe.
+  const kept = k.picks.filter((p) => !p.mealId.startsWith("new:")).length;
+  const toFill = Math.max(0, cooking - kept);
+  const every = newCount === ALL_NEW || (toFill > 0 && newCount >= toFill);
   const count: NewCount = every ? ALL_NEW : newCount;
+
+  // Every kid has picked: the question becomes what they chose.
+  const finished = question === "kids" && k.kids.length > 0 && k.kids.every((p) => k.dinnerOf(p)) ? allPicked(k.kids.map(k.label)) : null;
 
   const next = async () => {
     if (question === "likes") {
@@ -158,13 +181,13 @@ export function PlanQuestions({
     } else if (question === "foods") {
       // Foods typed and not yet added count too.
       if (await box.addTyped()) onGo("nights");
-    } else if (question === "nights") onGo("week");
-    else onDone({ answers: settleAnswers(answers, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods, count });
+    } else if (question !== "week") onGo(questions[no + 1]);
+    else onDone({ fresh, answers: settleAnswers({ ...answers, picks: k.picks }, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods, count });
   };
   const note = !ready ? null
     : question === "likes" ? (likes.tastes.length > 0 ? tasteNames(likes.tastes) : picked(likes) ? null : ASK_COPY.noLikes)
     : question === "nights" && cooking === 0 ? ASK_COPY.allOff
-    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : (every ? newSumLine : sumLine)(cooking, u.foods.length))
+    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : every && toFill > 0 ? newSumLine(cooking, u.foods.length, kept) : sumLine(cooking, u.foods.length))
     : null;
 
   // The first question's left page is the cuisine picked last.
@@ -184,15 +207,16 @@ export function PlanQuestions({
 
       <header data-bk-header className={`bk-gutter ${screenTop} pb-2`}>
         <div className="flex min-h-11 items-center gap-1">
-          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
+          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(questions[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
             {stepLine}
           </p>
           <IconButton icon={X} label="Close" href={weekHref("/week")} />
         </div>
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
-          {TITLE[question]}
+          {finished?.title ?? TITLE[question]}
         </h1>
+        {question === "kids" && <p className="mt-1 text-small text-ink-soft">{finished?.sub ?? KIDS_COPY.sub}</p>}
         {question === "likes" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.likesSub}</p>}
         {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}
       </header>
@@ -221,6 +245,7 @@ export function PlanQuestions({
           />
         )}
         {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
+        {ready && question === "kids" && <KidRows k={k} onTurn={onTurn} />}
         {ready && question === "week" && (
           <>
             <Part head={ASK_COPY.shopHead} id="plan-shop">
@@ -236,22 +261,22 @@ export function PlanQuestions({
                 ]}
               />
             </Part>
-            {u.canPlan ? (
+            {toFill === 0 && cooking > 0 ? null : u.canPlan ? (
               <Part head={ASK_COPY.newHead} id="plan-new">
                 <Segmented
                   label={ASK_COPY.newHead}
-                  options={countOptions(cooking)}
+                  options={countOptions(toFill)}
                   value={`${count}`}
                   onChange={(id) => onAnswers({ ...answers, count: Number(id) as NewCount })}
                 />
                 <p className="text-small text-ink-soft">
-                  {count === 0 ? ASK_COPY.noneNote : count === ALL_NEW ? everyNote(cooking, likes.tastes) : ASK_COPY.newNote}
+                  {count === 0 ? ASK_COPY.noneNote : count === ALL_NEW ? everyNote(toFill, likes.tastes, kept > 0) : ASK_COPY.newNote}
                 </p>
               </Part>
             ) : (
               // None of the family's own to mix them with: every dinner is a new one, so there is no count to ask for.
               <Part head={ASK_COPY.allNewHead} id="plan-new">
-                <p className="text-small text-ink-soft">{likes.tastes.length > 0 ? everyNote(cooking, likes.tastes) : ASK_COPY.allNewNote}</p>
+                <p className="text-small text-ink-soft">{likes.tastes.length > 0 ? everyNote(toFill, likes.tastes, kept > 0) : ASK_COPY.allNewNote}</p>
               </Part>
             )}
           </>
@@ -280,6 +305,10 @@ export function PlanQuestions({
             </div>
           </div>
         </>
+      )}
+
+      {ready && turn && (
+        <KidTurn key={turn.id} kid={turn} k={k} offline={u.offline} onNext={(p) => onTurn(p.id)} onClose={() => onBack("kids")} />
       )}
     </div>
   );
@@ -488,6 +517,53 @@ function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; on
         ))}
       </ul>
       <p className="text-small text-ink-soft">{[already, ASK_COPY.quickNote, anyBusy && ASK_COPY.busyNote].filter(Boolean).join(" ")}</p>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The kids' question
+
+function KidRows({ k, onTurn }: { k: Kids; onTurn: (personId: string) => void }) {
+  const waiting = k.kids.filter((p) => !k.dinnerOf(p));
+  return (
+    <>
+      <ul className="divide-y divide-line border-b border-line">
+        {k.kids.map((p) => {
+          const dinner = k.dinnerOf(p);
+          const who = k.label(p);
+          return (
+            <li key={p.id} data-testid={`plan-kid-${p.id}`} className="flex min-h-[88px] items-center gap-3 py-2">
+              {dinner ? (
+                <>
+                  <Photo src={dinner.photo} name={dinner.c.meal.name} crop="thumb" className="w-24 shrink-0 aspect-[4/3]! rounded-md" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-meta font-semibold text-ink-soft">{pickedLine(who)}</span>
+                    <span className="block break-words font-display text-dish-plan text-ink">{dinner.c.meal.name}</span>
+                  </span>
+                  <button type="button" className={`${textAction} shrink-0`} onClick={() => onTurn(p.id)}>
+                    {KIDS_COPY.change}
+                    <span className="sr-only"> {who}’s dinner</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-item text-ink">{p.name}</span>
+                    <span className="block text-small text-ink-soft">{ageLine(p.age)}</span>
+                  </span>
+                  {k.room && (
+                    <Button variant="ghost" className="shrink-0" onClick={() => onTurn(p.id)}>
+                      {turnOf(who)}
+                    </Button>
+                  )}
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {waiting.length > 0 && <p className="text-small text-ink-soft">{k.room ? KIDS_COPY.skip : KIDS_COPY.full}</p>}
     </>
   );
 }

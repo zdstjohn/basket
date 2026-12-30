@@ -43,6 +43,7 @@ const wm = (id: string, week_id: string, day: string, meal_id: string, over: Rec
   meal_id,
   slot: 'dinner',
   leftover_of: null,
+  picked_by: null,
   prep_done: [],
   ...over,
 });

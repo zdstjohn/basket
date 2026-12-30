@@ -5,7 +5,7 @@ import { seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
 import { setLook } from "./helpers/look";
-import { countRadio, nextButton, onQuestion, planButton } from "./helpers/plan";
+import { countRadio, nextButton, onQuestion, planButton, skipKids } from "./helpers/plan";
 import { PLAN_MEALS } from "../lib/fixtures/plan";
 
 // "What do you like?": Plan my week's first question, and the week of new recipes it makes.
@@ -38,7 +38,7 @@ async function toLast(page: Page) {
   await nextButton(page).click();
   await expect(onQuestion.nights(page)).toBeVisible();
   await nextButton(page).click();
-  await expect(onQuestion.week(page)).toBeVisible();
+  await skipKids(page);
 }
 
 test("seven new recipes from the cuisines picked: a craving met, nothing left out, no cuisine two nights running, and Swap stays in them", async ({ page }) => {

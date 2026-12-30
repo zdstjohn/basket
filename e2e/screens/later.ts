@@ -14,6 +14,7 @@ export const SCREENS_LATER: Screen[] = [
   { name: "plan-likes", path: "/week/plan?step=likes", setup: (page) => questionReady(page, "likes") },
   { name: "plan-foods", path: "/week/plan?step=foods", setup: (page) => questionReady(page, "foods") },
   { name: "plan-nights", path: "/week/plan?step=nights", setup: (page) => questionReady(page, "nights") },
+  { name: "plan-kids", path: "/week/plan?step=kids", setup: (page) => questionReady(page, "kids") },
   { name: "plan-kind", path: "/week/plan?step=week", setup: (page) => questionReady(page, "week") },
   {
     name: "plan-week",

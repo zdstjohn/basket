@@ -1,4 +1,4 @@
-// Every sentence of Plan my week's four questions.
+// Every sentence of Plan my week's questions.
 import { TASTE_LABEL, type Taste } from '@/lib/domain/tastes';
 import type { Day } from '@/lib/domain/weeks';
 import { dayName } from '@/lib/week/format';
@@ -70,13 +70,18 @@ export const tasteNames = (tastes: Taste[]): string => {
   return joinAnd(names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names);
 };
 
-/** Under the count when every night gets one. */
-export function everyNote(cooking: number, tastes: Taste[]): string {
-  const nights = cooking === 1 ? 'One for the night you’re cooking' : `One for each of the ${cooking} nights you’re cooking`;
+/** Under the count when every night gets one. `others`: the kids picked dinners of the family's own for the rest. */
+export function everyNote(cooking: number, tastes: Taste[], others = false): string {
+  const nights = others ? (cooking === 1 ? 'One for the night the kids didn’t pick' : `One for each of the ${cooking} nights the kids didn’t pick`)
+    : cooking === 1 ? 'One for the night you’re cooking' : `One for each of the ${cooking} nights you’re cooking`;
   if (tastes.length === 0) return `${nights}.`;
   return `${nights}, ${tastes.length === 1 ? 'all' : 'shared across'} ${tasteNames(tastes)}.`;
 }
 
-/** Over the last button when every night gets a new one: "7 new recipes, around the 3 foods you have". */
-export const newSumLine = (cooking: number, foods: number): string =>
-  sumLine(cooking, foods).replace(/^\d+ dinners?/, `${cooking} new ${cooking === 1 ? 'recipe' : 'recipes'}`);
+/** Over the last button when every night gets a new one: "7 new recipes, around the 3 foods you have"; `kept` are the kids' own picks. */
+export function newSumLine(cooking: number, foods: number, kept = 0): string {
+  const fresh = cooking - kept;
+  const recipes = `${fresh} new ${fresh === 1 ? 'recipe' : 'recipes'}`;
+  const picks = kept === 0 ? '' : ` and ${kept === 1 ? 'a kid’s pick' : `${kept} kids’ picks`}`;
+  return sumLine(cooking, foods).replace(/^\d+ dinners?/, `${recipes}${picks}`);
+}

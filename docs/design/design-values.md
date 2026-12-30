@@ -94,6 +94,8 @@ Libre Caslon Condensed 500 (`font-display`) for dish names, headings and the big
 | `text-masthead` | 38 / 41 | This week and Next week, side by side on a laptop |
 | `text-week` | 25 / 27 | This week and Next week on a phone, and on the list |
 | `text-numeral` | 84 / 76 | the step number while cooking |
+| `text-picked` | 60 / 60 | the dinner a kid has just picked, on the accent; `text-picked-wide` (72 to 104) on a laptop |
+| `text-turn` | 56 / 60 | whose turn it is to pick, on a laptop |
 | `text-tonight` | 47 / 50 | tonight's dinner, under its photo |
 | `text-display` | 44 / 48 | a dinner's own page, a screen's own title |
 | `text-question` | 42 / 44 | a title that is a sentence, its lines balanced |

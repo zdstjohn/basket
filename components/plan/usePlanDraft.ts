@@ -104,7 +104,7 @@ const unlimited = (base: PlanBase): PlanBase => ({
 });
 
 /** What the questions were just answered with; null for a draft kept from earlier today. */
-export interface Asked { answers: PlanAnswers; foods: string[]; count: NewCount }
+export interface Asked { answers: PlanAnswers; foods: string[]; count: NewCount; /** New recipes already found, for the kids to pick from. */ fresh?: FreshEntry[] }
 
 export function usePlanDraft(household: Household, asked: Asked | null) {
   const pick = useWeekPick();
@@ -258,12 +258,13 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         base: unlimited(L.base),
         stored: stored && stored.weekStart === L.data.week.week_start ? stored : null,
         off: answers ? offNights(L.base.open, answers) : [],
+        fresh: asked?.fresh,
         newCount: allNew && count === 0 ? 1 : count,
         now: Date.now(),
       });
     }, 0);
     return () => clearTimeout(t);
-  }, [session, ready, stored, answers, allNew, count]);
+  }, [session, ready, stored, answers, allNew, count, asked]);
 
   // Re-read on change: the week or the pool came back with something new.
   useEffect(() => {
@@ -537,6 +538,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
         today: todayIn(household.time_zone),
         slot,
         nights,
+        picks: latest.current.base?.picks,
         fresh,
         savedByUrl: { ...s.savedByUrl, ...savedNow.current },
         onSaved: (url, mealId) => {
@@ -604,6 +606,8 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     /** The nights this draft keeps quick: as answered, else the busy ones. */
     busy: base?.busy ?? busy,
     foodUse,
+    /** The dinners the kids chose. */
+    picks: base?.picks ?? [],
     slot,
     fixed,
     weekMeals,
@@ -630,7 +634,7 @@ export function usePlanDraft(household: Household, asked: Asked | null) {
     /** Nights still without a dinner once the search is over. */
     unfilled: session && session.newState !== "finding" ? nightsToFill(session).length : 0,
     /** Nights that kept a dinner of their own because too few new recipes were found for every night. */
-    savedInstead: session ? savedInstead(session).length : 0,
+    savedInstead: session ? savedInstead(session, base?.picks).length : 0,
     likes,
     lookAgain,
     retry,

@@ -193,8 +193,11 @@ test.describe("on a phone with push", () => {
     await page.goto("/week");
     const row = card(page).getByRole("listitem").filter({ hasText: "Slow cooker stew" });
     await expect(row).toBeVisible();
+    // The row says Done before the save lands, and the cron route reads the saved one.
+    const saved = page.waitForResponse((r) => r.url().includes("/rpc/prep_mark"));
     await row.getByRole("button", { name: `Done: ${SLOW}` }).click();
     await expect(row.getByText("Done", { exact: true })).toBeVisible();
+    expect((await saved).ok()).toBe(true);
     expect((await runReminders(request, localAt(timeZone, 0, "09:30"))).sent).toBe(0);
 
     // Turning off, and it stays off.

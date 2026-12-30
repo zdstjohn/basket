@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { moveChoices, type Night } from "@/lib/domain/leftovers";
 import { moveSub } from "@/lib/week/leftover-copy";
-import { dinnerLine, tonightLine } from "@/lib/week/cover";
+import { dinnerLine, tonightParts } from "@/lib/week/cover";
 import type { Day } from "@/lib/domain/weeks";
 
 const WEEK: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -29,6 +29,6 @@ describe("the line under a dinner's name", () => {
   it("says the day, the time in words and who eats what", () => {
     expect(dinnerLine({ day: "Friday", minutes: 40, note: "Everyone vegetarian" })).toBe("Friday, 40 minutes, everyone vegetarian");
     expect(dinnerLine({ day: "Friday", minutes: null, note: "" })).toBe("Friday");
-    expect(tonightLine({ minutes: 70, note: "", busy: true })).toBe("Tonight, a busy night, 1 hour 10 minutes");
+    expect(tonightParts({ minutes: 70, note: "", busy: true })).toEqual(["a busy night", "1 hour 10 minutes"]);
   });
 });

@@ -3,7 +3,7 @@
 // Nothing here writes anything: the draft lives on the phone until "Use this week".
 import type { RecipeDraft } from '@/lib/ai/schemas';
 import {
-  ALL_NEW, budgetPass, placeNew, planWeek, planWeekTraded, spreadOut, total, tryAnother, urlKey, type NewCount, type Night, type PlanBase, type PlanInput,
+  ALL_NEW, budgetPass, placeNew, planWeek, planWeekTraded, spreadOut, total, tryAnother, urlKey, type KidPick, type NewCount, type Night, type PlanBase, type PlanInput,
 } from '@/lib/domain/plan';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
@@ -35,7 +35,7 @@ export interface Session {
 }
 
 export type SessionEvent =
-  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number; /** Nights answered "Off". */ off?: Day[] }
+  | { type: 'loaded'; base: PlanBase; stored: StoredDraft | null; newCount: Count; now: number; /** New recipes found for the kids to pick from. */ fresh?: FreshEntry[]; /** Nights answered "Off". */ off?: Day[] }
   | { type: 'reloaded'; base: PlanBase }
   | { type: 'pricesLanded'; base: PlanBase }
   | { type: 'newAsked'; base: PlanBase; epoch: number; now: number }
@@ -112,13 +112,15 @@ const settled = (s: Session): Session =>
 /** A search ended with nothing more landing, and why, when nothing new is on the draft. */
 const searched = (s: Session): Session => ({ ...settled(s), noneWhy: 'searched' });
 
+const isPick = (picks: KidPick[] | undefined, mealId: string): boolean => (picks ?? []).some((p) => p.mealId === mealId);
+
 /**
  * Nights that asked for a new recipe and kept a dinner of the family's own, once a search for every night has come up
- * short. A night the person has touched is as they want it.
+ * short. A night the person has touched is as they want it, and so is a kid's pick.
  */
-export const savedInstead = (s: Session): Day[] =>
+export const savedInstead = (s: Session, picks?: KidPick[]): Day[] =>
   s.newCount === ALL_NEW && s.newState !== 'finding'
-    ? drafts(s.nights).filter((n) => !n.isNew && !s.touched.includes(n.day)).map((n) => n.day)
+    ? drafts(s.nights).filter((n) => !n.isNew && !isPick(picks, n.mealId) && !s.touched.includes(n.day)).map((n) => n.day)
     : [];
 
 /**
@@ -139,7 +141,7 @@ function nightsToFind(base: PlanBase, s: Session, showing: Day[] = []): Day[] {
   const fill = [...s.swapping, ...nightsToFill(s)];
   const wanted = s.newCount - newNights(s.nights).length - fill.length;
   if (wanted <= 0) return fill;
-  const ok = drafts(s.nights).filter((n) => !n.isNew && (s.newCount === ALL_NEW || !base.busy.includes(n.day)) && !s.touched.includes(n.day));
+  const ok = drafts(s.nights).filter((n) => !n.isNew && !isPick(base.picks, n.mealId) && (s.newCount === ALL_NEW || !base.busy.includes(n.day)) && !s.touched.includes(n.day));
   const kept = showing.filter((d) => ok.some((n) => n.day === d));
   const more = ok
     .filter((n) => !kept.includes(n.day))
@@ -199,7 +201,7 @@ function dropSurplusNew(base: PlanBase, s: Session, n: Count): Night[] {
   const surplus = news.length - n;
   if (surplus <= 0) return s.nights;
   const order = (d: Day): number => base.days.indexOf(d);
-  const dropped = [...news].sort((a, b) => order(b.day) - order(a.day)).slice(0, surplus);
+  const dropped = news.filter((x) => !isPick(base.picks, x.mealId)).sort((a, b) => order(b.day) - order(a.day)).slice(0, surplus);
   const droppedDays = new Set(dropped.map((x) => x.day));
   const droppedIds = new Set(dropped.map((x) => x.mealId));
   const input = inputOf(base, { ...s, newCount: n });
@@ -220,7 +222,7 @@ function loaded(e: Extract<SessionEvent, { type: 'loaded' }>): Session {
     rejected: st?.rejected ?? {},
     leftOpen: st?.leftOpen ?? e.off ?? [],
     touched: st?.touched ?? [],
-    fresh: st?.fresh ?? [],
+    fresh: st?.fresh ?? e.fresh ?? [],
     newCount: e.newCount,
     newState: 'none',
     findingDays: [],

@@ -1098,6 +1098,7 @@ export type Database = {
           id: string
           leftover_of: string | null
           meal_id: string
+          picked_by: string | null
           prep_done: string[]
           servings_override: number | null
           slot: string
@@ -1111,6 +1112,7 @@ export type Database = {
           id?: string
           leftover_of?: string | null
           meal_id: string
+          picked_by?: string | null
           prep_done?: string[]
           servings_override?: number | null
           slot: string
@@ -1124,6 +1126,7 @@ export type Database = {
           id?: string
           leftover_of?: string | null
           meal_id?: string
+          picked_by?: string | null
           prep_done?: string[]
           servings_override?: number | null
           slot?: string
@@ -1150,6 +1153,13 @@ export type Database = {
             columns: ["meal_id", "household_id"]
             isOneToOne: false
             referencedRelation: "meals"
+            referencedColumns: ["id", "household_id"]
+          },
+          {
+            foreignKeyName: "week_meals_picked_by_household_id_fkey"
+            columns: ["picked_by", "household_id"]
+            isOneToOne: false
+            referencedRelation: "people"
             referencedColumns: ["id", "household_id"]
           },
           {

@@ -36,7 +36,7 @@ const pizza = row("mB", "Zucchini pizza", ["zucchini"]);
 
 function base(): Hook {
   return {
-    state: "ready", foods: ["zucchini", "brie"], recent: ["spinach"],
+    state: "ready", rows: [], base: null, foods: ["zucchini", "brie"], recent: ["spinach"],
     dinners: [{ row: brieToast, used: ["zucchini", "brie"] }, { row: pizza, used: ["zucchini"] }],
     photos: {}, people: [daughter], verdicts: [], dinnerDates: [], today: "2026-12-01",
     open: [], busy: [], planned: [], canPlan: true,

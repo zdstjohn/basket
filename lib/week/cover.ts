@@ -27,7 +27,6 @@ export function dinnerLine({ day, minutes, note }: { day: string; minutes: numbe
   return [day, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
 }
 
-/** The line over the leading dinner's name: "Tonight, 55 minutes, everyone vegetarian", or `when` "First up on Sunday". */
-export function tonightLine({ minutes, note, busy, when = "Tonight" }: { minutes: number | null; note: string; busy: boolean; when?: string }): string {
-  return [when, busy ? "a busy night" : null, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
-}
+/** The line over the leading dinner's name, after "Tonight" or "First up on Sunday": "a busy night", "55 minutes", "everyone vegetarian". */
+export const tonightParts = ({ minutes, note, busy }: { minutes: number | null; note: string; busy: boolean }): string[] =>
+  [busy ? "a busy night" : null, timeWords(minutes), ...whoParts(note)].filter((p): p is string => !!p);

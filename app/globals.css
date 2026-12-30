@@ -254,6 +254,18 @@
   --text-question--line-height: 2.75rem;
   --text-question--letter-spacing: -0.01em;
   --text-question--font-weight: 500;
+  --text-picked: 3.75rem; /* the dinner a kid has just picked, across the screen */
+  --text-picked--line-height: 3.75rem;
+  --text-picked--letter-spacing: -0.015em;
+  --text-picked--font-weight: 500;
+  --text-picked-wide: clamp(4.5rem, 7.2vw, 6.5rem); /* the same on a laptop */
+  --text-picked-wide--line-height: 1;
+  --text-picked-wide--letter-spacing: -0.015em;
+  --text-picked-wide--font-weight: 500;
+  --text-turn: 3.5rem; /* "Maya, pick a dinner" on a laptop */
+  --text-turn--line-height: 3.75rem;
+  --text-turn--letter-spacing: -0.01em;
+  --text-turn--font-weight: 500;
   --text-clock: 2.875rem; /* a running timer */
   --text-clock--line-height: 3rem;
   --text-clock--font-weight: 500;

@@ -25,6 +25,7 @@ const row = (id: string, day: string, o: Partial<WeekMeal> = {}): WeekMeal => ({
   servings_override: null,
   updated_by: null,
   leftover_of: null,
+  picked_by: null,
   prep_done: [],
   ...o,
 });

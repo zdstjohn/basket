@@ -19,13 +19,16 @@ import type { Dinner, Verdict } from "@/lib/domain/verdicts";
 import { daysOfWeek, dinnerDate, todayIn, type Day } from "@/lib/domain/weeks";
 import { singleFlight } from "@/lib/list/single-flight";
 import { plannable } from "@/lib/plan/flow";
-import { openNights } from "@/lib/plan/inputs";
+import type { PlanBase } from "@/lib/domain/plan";
+import { openNights, planBase } from "@/lib/plan/inputs";
 import { subscribeHousehold } from "@/lib/realtime";
 import { addFood, planDinner, removeFood, type PlanShow } from "@/lib/use-up/actions";
 import { nextOpen } from "@/lib/use-up/add";
 import { cachedUseUp } from "@/lib/use-up/cache";
 import { foodKey, rankByUse, recentFresh, type UseUpDinner } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
+
+const NO_ROWS: MealRow[] = [];
 
 interface Pool {
   rows: MealRow[];
@@ -39,6 +42,9 @@ export interface UseUp {
   foods: string[];
   recent: string[];
   dinners: UseUpDinner[];
+  /** Every saved dinner, and the week as Plan my week's scorer reads it (with no prices). Null until read. */
+  rows: MealRow[];
+  base: PlanBase | null;
   photos: Record<string, string | null>;
   people: Person[];
   verdicts: Verdict[];
@@ -61,6 +67,8 @@ export interface UseUp {
   plan(row: MealRow, acknowledged?: string): Promise<PlanShow>;
   retry(): void;
 }
+
+const noCost: PlanBase["cost"] = () => ({ cents: 0, unpriced: new Set() });
 
 /** This week's dinners that were cooked (not leftovers), in the week's order. */
 const cookedInOrder = (weekMeals: WeekMeal[], days: Day[]): WeekMeal[] =>
@@ -229,6 +237,17 @@ export function useUseUp(household: Household): UseUp {
         : [],
     [data, days, today, slot],
   );
+  const base = useMemo(
+    () =>
+      data && pool
+        ? planBase({
+            days, weekStart: data.week.week_start, today, slot, weekMeals: data.weekMeals, weekMealRows: data.meals, pool: pool.rows,
+            people: data.people, verdicts: pool.verdicts, dinners: pool.dinners, busy, useUp: shownFoods,
+            budget: { targetCents: 0, cushionCents: 0 }, cost: noCost,
+          })
+        : null,
+    [data, pool, days, today, slot, busy, shownFoods],
+  );
   const nextNight = data
     ? nextOpen({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot })
     : null;
@@ -315,6 +334,8 @@ export function useUseUp(household: Household): UseUp {
     foods: shownFoods,
     recent,
     dinners,
+    rows: pool?.rows ?? NO_ROWS,
+    base,
     photos: pool?.photos ?? {},
     people: data?.people ?? [],
     verdicts: pool?.verdicts ?? [],

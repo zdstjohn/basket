@@ -108,6 +108,14 @@ describe('addDraftToWeek', () => {
     expect(res.dropped).toEqual([]);
   });
 
+  it('writes whose pick a night is, and never names someone taken off the household', async () => {
+    const { sb, ops } = client();
+    const picks = [{ personId: 'p2', mealId: 'm1' }, { personId: 'gone', mealId: 'm3' }];
+    await addDraftToWeek(sb, { ...opts([draft('tue', 'm1'), draft('wed', 'm3')]), picks });
+    const rows = ops.find(isUpsert)!.payload as { day: string; picked_by?: string }[];
+    expect(rows.map((r) => [r.day, r.picked_by])).toEqual([['tue', 'p2'], ['wed', undefined]]);
+  });
+
   it('a person who gained a tree-nut allergy since the draft: that night is not written, and is dropped', async () => {
     listPeople.mockResolvedValue([person('p1'), person('p2', ['tree nuts'])]);
     const { sb, ops } = client();
