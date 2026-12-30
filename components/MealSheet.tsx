@@ -329,7 +329,7 @@ export function MealSheet({
 
   const usual = state.kind === "usual";
   return (
-    <Sheet label={meal.name} enter={enter} full onClose={onClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} sideIds={sides.map((s) => s.meal.id)} dinnerTime={dinnerTime} />}>
+    <Sheet label={meal.name} enter={enter} full onClose={onClose} onPulled={onGrownClose} footer={<StartCooking mealId={meal.id} nightId={weekMeal.id} sideIds={sides.map((s) => s.meal.id)} dinnerTime={dinnerTime} />}>
       <div className="relative">
         <div data-sheet-photo className={asTile ? "mx-4 mt-[calc(var(--bk-safe-top)+64px)] overflow-hidden rounded-md md:mt-16" : "overflow-hidden"}>
           <Photo
@@ -361,7 +361,7 @@ export function MealSheet({
 
       <div className="flex flex-col gap-4 px-4 pb-6 pt-3">
         <div>
-          <h2 className="break-words font-display text-display text-ink">{meal.name}</h2>
+          <h2 data-page-name className="break-words font-display text-display text-ink">{meal.name}</h2>
           <p data-testid="dinner-line" className="mt-0.5 text-small text-ink-soft">
             {dinnerLine({
               day: day === tonight ? "Tonight" : dayName(day),
@@ -425,7 +425,7 @@ export function MealSheet({
             <p className="text-small text-ink-soft">Scaled to {servingsText(target)}</p>
             <ul className="mt-1 grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] gap-x-3 divide-y divide-line border-b border-line">
               {scaled.map((line, i) => (
-                <li key={`${line.canonical}|${i}`} className="col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">
+                <li key={`${line.canonical}|${i}`} data-writes className="relative col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">
                   <span className="bk-price max-w-32 font-bold">
                     <Qty q={roundUpCount(line.qty)} />
                   </span>

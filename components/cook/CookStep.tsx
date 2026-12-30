@@ -1,4 +1,7 @@
-import type { ReactElement, ReactNode } from "react";
+"use client";
+
+import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
+import { turnWords } from "@/lib/motion/moves";
 import { IngredientList } from "./IngredientList";
 import { NoteBoxes } from "./NoteBoxes";
 import { COOK_COPY, cookFactor, notesFor, stepLines, usedInSeveralSteps, type CookLine } from "@/lib/cook/lines";
@@ -27,10 +30,27 @@ export function CookStep({
   const text = steps[index] ?? "";
   const scaled = cookFactor(servingsOverride ?? householdServings(people), meal.baseServings) !== 1;
   const named = stepLines(text, lines, { steps, index });
+  // The next step's words come up as the last one's go out over the top; going back, the other way round.
+  const number = useRef<HTMLSpanElement>(null);
+  const words = useRef<HTMLParagraphElement>(null);
+  const last = useRef({ index, text });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { index, text };
+    if (was.index === index) return;
+    const dir = index > was.index ? 1 : -1;
+    turnWords(
+      [
+        { el: number.current, was: String(was.index + 1) },
+        { el: words.current, was: was.text },
+      ],
+      dir,
+    );
+  }, [index, text]);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-[var(--bk-photo-gap)]">
-        <span aria-hidden="true" className="font-display text-numeral text-accent">
+    <div className="relative flex flex-col gap-4">
+      <div className="relative flex items-center gap-[var(--bk-photo-gap)]">
+        <span ref={number} aria-hidden="true" className="font-display text-numeral text-accent">
           {index + 1}
         </span>
         <h1 className="min-w-0 text-body font-normal text-ink-soft">
@@ -43,7 +63,7 @@ export function CookStep({
           <span className="block break-words">{meal.name}</span>
         </h1>
       </div>
-      <p data-testid="cook-step" className="font-display text-step text-pretty text-ink wide:text-display">
+      <p ref={words} data-testid="cook-step" className="font-display text-step text-pretty text-ink wide:text-display">
         {text}
       </p>
       {timers}

@@ -10,6 +10,21 @@ import type { Timers } from "./useTimers";
 export const TIMERS_FULL = "Six timers are already running.";
 export const TIMERS_RING_WHILE_OPEN = "Timers ring while this screen is open, on any step.";
 
+/**
+ * What is in the pot, behind the time: it simmers lower as the minutes go, and boils over when they are up. One small
+ * strip that slides sideways, and a level that moves once a second; both on the compositor.
+ */
+function Pot({ left, done }: { left: number; done: boolean }): ReactElement {
+  return (
+    <span aria-hidden="true" data-testid="pot" data-done={done ? "" : undefined} className="bk-pot">
+      <span className="bk-pot-level" style={{ transform: `translateY(${Math.round((1 - left) * 1000) / 10}%)` }}>
+        <span className="bk-pot-wave" />
+      </span>
+      <span className="bk-pot-over" />
+    </span>
+  );
+}
+
 /** One time found in a step: "Simmer, 8 minutes" with Start timer, then a row with what is left and a Stop. */
 export function TimerButton({
   mealId,
@@ -33,17 +48,19 @@ export function TimerButton({
 
   if (running) {
     const finished = isDone(running, timers.now);
+    const left = finished ? 0 : secondsLeft(running, timers.now);
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md bg-surface px-4 py-3 text-ink">
-        <div className="min-w-0">
-          <p className="break-words text-small text-ink-soft">{finished ? `${name} done` : `${name} timer`}</p>
+      <div className={`relative flex items-center justify-between gap-3 overflow-hidden rounded-md bg-surface px-4 py-3 ${finished ? "text-on-accent" : "text-ink"}`}>
+        <Pot left={Math.min(1, left / found.seconds)} done={finished} />
+        <div className="relative min-w-0">
+          <p className={`break-words text-small ${finished ? "" : "text-ink-soft"}`}>{finished ? `${name} done` : `${name} timer`}</p>
           <p className="font-display text-clock tabular-nums">
             <span className="sr-only">{finished ? "" : `${name} `}</span>
-            {finished ? "0:00" : clock(secondsLeft(running, timers.now))}
+            {finished ? "0:00" : clock(left)}
             <span className="sr-only">{finished ? "" : " left"}</span>
           </p>
         </div>
-        <Button variant="ghost" className="w-24 shrink-0" aria-label={`Stop ${name} timer`} onClick={() => timers.stop(id)}>
+        <Button variant="ghost" className={`relative w-24 shrink-0 ${finished ? "text-on-accent! ring-on-accent!" : ""}`} aria-label={`Stop ${name} timer`} onClick={() => timers.stop(id)}>
           Stop
         </Button>
       </div>

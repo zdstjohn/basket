@@ -12,8 +12,14 @@ const plain = (value: string): RollDigit[] => value.split("").map((char) => ({ c
  * An amount whose digits roll when it changes. Screen readers hear the value once (the live span);
  * the rolling characters are aria-hidden. Under reduced motion the row crossfades over 120 ms.
  */
-export function RollingNumber({ value, direction, testId }: { value: string; direction: "up" | "down"; testId?: string }) {
-  const [shown, setShown] = useState<Shown>({ value, digits: null, go: false, fade: false });
+export function RollingNumber({ value, direction, testId, from }: {
+  value: string;
+  direction: "up" | "down";
+  testId?: string;
+  /** What stood here a moment ago, on the page this one took over from: the digits roll from it. */
+  from?: string | null;
+}) {
+  const [shown, setShown] = useState<Shown>({ value: from ?? value, digits: null, go: false, fade: false });
   if (shown.value !== value) {
     if (prefersReducedMotion()) setShown({ value, digits: null, go: true, fade: true });
     else setShown({ value, digits: rollDigits(shown.value, value), go: false, fade: false });

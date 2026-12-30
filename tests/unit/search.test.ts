@@ -49,8 +49,8 @@ describe('searchSites', () => {
   it('fetches trusted hosts first, maps site names, keeps provider order, shows up to 12', async () => {
     const hosts = [
       'www.simplyrecipes.com', 'blog.random.test', 'm.halfbakedharvest.com', 'notallrecipes.com',
-      'www.seriouseats.com', 'budgetbytes.com', 'www.delish.com', 'www.tasteofhome.com',
-      'www.eatingwell.com', 'www.epicurious.com', 'www.thekitchn.com', 'www.food.com',
+      'www.recipetineats.com', 'budgetbytes.com', 'www.delish.com', 'www.tasteofhome.com',
+      'www.skinnytaste.com', 'www.epicurious.com', 'www.thekitchn.com', 'www.food.com',
     ];
     search.mockResolvedValue(hosts.map((h, i) => ({ url: `https://${h}/r${i}`, title: `T${i}` })));
     fetchPage.mockImplementation(async (url: string) => page(`R-${new URL(url).host}`));
@@ -64,8 +64,8 @@ describe('searchSites', () => {
     expect(fetchPage.mock.calls[0][1]).toMatchObject({ timeoutMs: 6000 });
     expect(options).toHaveLength(10);
     expect(options.map((o) => o.site)).toEqual([
-      'Simply Recipes', 'Half Baked Harvest', 'Serious Eats', 'Budget Bytes',
-      'Delish', 'Taste of Home', 'EatingWell', 'Epicurious', 'The Kitchn', 'Food.com',
+      'Simply Recipes', 'Half Baked Harvest', 'RecipeTin Eats', 'Budget Bytes',
+      'Delish', 'Taste of Home', 'Skinnytaste', 'Epicurious', 'The Kitchn', 'Food.com',
     ]);
     expect(options[0]).toMatchObject({
       source: 'sites', url: 'https://www.simplyrecipes.com/r0', title: 'R-www.simplyrecipes.com',
@@ -106,7 +106,7 @@ describe('searchSites', () => {
       { url: 'https://simplyrecipes.com/a', title: 'a' },
       { url: 'https://halfbakedharvest.com/b', title: 'b' },
       { url: 'https://delish.com/c', title: 'c' },
-      { url: 'https://eatingwell.com/d', title: 'd' },
+      { url: 'https://skinnytaste.com/d', title: 'd' },
       { url: 'https://thekitchn.com/e', title: 'e' },
     ]);
     fetchPage.mockImplementation(async (url: string) => {
@@ -117,7 +117,7 @@ describe('searchSites', () => {
       return page(`ok-${h}`);
     });
     const options = await searchSites('x');
-    expect(options.map((o) => o.title)).toEqual(['ok-eatingwell.com', 'ok-thekitchn.com']);
+    expect(options.map((o) => o.title)).toEqual(['ok-skinnytaste.com', 'ok-thekitchn.com']);
   });
 
   const trustedHits = (n: number, from = 0) =>
@@ -235,7 +235,7 @@ describe('searchSites', () => {
     const { ImportError } = await import('@/lib/recipes/import-url');
     search.mockResolvedValue([
       { url: 'https://www.simplyrecipes.com/a', title: 'a' },
-      { url: 'https://www.seriouseats.com/b', title: 'b' },
+      { url: 'https://www.epicurious.com/b', title: 'b' },
       { url: 'https://www.delish.com/c', title: 'c' },
     ]);
     fetchPage.mockImplementation(async (url: string) => {
@@ -247,7 +247,7 @@ describe('searchSites', () => {
     await searchSites('x', undefined, 0, report);
     expect(report.drops).toEqual({
       'simplyrecipes.com: unreadable (http 403)': 1,
-      'seriouseats.com: unreadable (too_large)': 1,
+      'epicurious.com: unreadable (too_large)': 1,
       'delish.com: unreadable (timeout)': 1,
     });
   });

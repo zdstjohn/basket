@@ -38,6 +38,7 @@ export function Photo({
   onDemote,
   onFallback,
   imgRef,
+  look,
 }: {
   src: string | null;
   name: string;
@@ -51,6 +52,8 @@ export function Photo({
   /** Called when the picture fails to load or is judged too small: the caller can stop reserving a hero for it. */
   onFallback?: () => void;
   imgRef?: Ref<HTMLImageElement>;
+  /** How the picture is held inside its frame (a transform). A change glides. Cook mode moves closer step by step. */
+  look?: string;
 }) {
   const [state, setState] = useState<PhotoState>("loading");
   const [prevSrc, setPrevSrc] = useState(src);
@@ -144,6 +147,8 @@ export function Photo({
           referrerPolicy="no-referrer"
           loading={priority ? undefined : "lazy"}
           fetchPriority={priority ? "high" : undefined}
+          style={look ? ({ "--bk-look": look } as CSSProperties) : undefined}
+          data-look={look ? "" : undefined}
           onLoad={handleLoad}
           onError={handleError}
           className={`bk-photo absolute inset-0 size-full transition-opacity duration-[var(--bk-dur-base)] ease-out motion-reduce:transition-none ${
