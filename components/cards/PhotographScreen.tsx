@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Camera, X } from "lucide-react";
 import { ApiFailure, messageFor, readCard } from "@/components/add-meal/api";
-import { toBase64 } from "@/components/add-meal/FindMyDish";
+import { toBase64 } from "@/lib/photos/upload";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";

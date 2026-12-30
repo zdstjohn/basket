@@ -23,6 +23,16 @@ export async function resizeForUpload(file: Blob, maxEdge = 1600): Promise<Blob>
   });
 }
 
+/** The photo as base64, as the photo-reading routes take it. */
+export function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /** Uploads the photos of a recipe card, in order, beside the household's meal photos. Returns their storage paths. */
 export async function uploadCardPhotos(sb: SupabaseClient<Database>, householdId: string, pages: Blob[]): Promise<string[]> {
   const card = crypto.randomUUID();

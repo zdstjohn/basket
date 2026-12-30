@@ -1,4 +1,5 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
+import type { FridgeFoods } from "@/lib/plan/fridge";
 import type { CardResult } from "@/lib/cards/card";
 import { NO_LIKES, type Likes } from "@/lib/domain/likes";
 import type { Cuisine } from "@/lib/domain/variety";
@@ -73,6 +74,9 @@ export const searchRecipes = (query: string, page = 0) =>
 /** A photo (base64 JPEG) goes in; a guess at the dish and matching recipe cards come out. */
 export const identifyDish = (image: string) =>
   post<IdentifyResult>("/api/recipes/identify", { image });
+
+/** A photo of the fridge goes in; the foods in it come out, for the person to check. */
+export const seeFridge = (image: string) => post<FridgeFoods>("/api/plan/fridge", { image });
 
 /** What Plan my week asks for. Nothing about people is sent. */
 export interface NewRecipesAsk {
