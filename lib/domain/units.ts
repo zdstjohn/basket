@@ -21,7 +21,7 @@ const VOLUME: Record<string, number> = {
   ml: 1, milliliter: 1, milliliters: 1,
   l: 1000, liter: 1000, liters: 1000, litre: 1000, litres: 1000,
   tsp: ML_PER_TSP, teaspoon: ML_PER_TSP, teaspoons: ML_PER_TSP,
-  tbsp: ML_PER_TBSP, tablespoon: ML_PER_TBSP, tablespoons: ML_PER_TBSP,
+  tbsp: ML_PER_TBSP, tablespoon: ML_PER_TBSP, tablespoons: ML_PER_TBSP, tbs: ML_PER_TBSP, tbl: ML_PER_TBSP, tblsp: ML_PER_TBSP,
   'fl oz': ML_PER_FLOZ, floz: ML_PER_FLOZ, 'fluid ounce': ML_PER_FLOZ, 'fluid ounces': ML_PER_FLOZ,
   cup: ML_PER_CUP, cups: ML_PER_CUP, c: ML_PER_CUP,
   pint: ML_PER_PINT, pints: ML_PER_PINT, pt: ML_PER_PINT,
@@ -102,9 +102,16 @@ export function formatQuantity(q: Quantity): string {
     }
     return `${num(q.amount / ML_PER_TSP)} tsp`;
   }
+  const note = noteOf(q);
+  if (note !== null) return note;
   if (!q.countUnit) return num(q.amount);
   return `${num(q.amount)} ${countWord(q.countUnit, q.amount)}`;
 }
+
+/** Sizes a recipe counts by ("1 large" onion): they say which one, not a unit. */
+export const SIZE_WORDS: ReadonlySet<string> = new Set(['large', 'medium', 'small', 'extra large', 'extra-large']);
+/** "14 ounce can": the amount is the can's weight, not how many cans. */
+const WEIGHED_CAN = /^(oz|ounces?|lbs?|pounds?|g|grams?)[ -](?:cans?|jars?|packages?|pkg|bags?|boxe?s?|bottles?|containers?)$/;
 
 /** A unit already written in the plural ("servings", "cups", "slices") is not made plural twice. */
 const isPlural = (unit: string): boolean => /[^su]s$/.test(unit) && !/(ss|is)$/.test(unit);
@@ -112,6 +119,7 @@ const singularUnit = (unit: string): string => (/(?:ch|sh|x|z|ss|o)es$/.test(uni
 
 /** The unit in the form the number wants: "clove" or "cloves", "serving" or "servings"; a plural unit is never made plural twice. */
 export function countUnitWord(unit: string, many: boolean): string {
+  if (SIZE_WORDS.has(unit) || NOTES.has(unit)) return unit; // "2 large", never "2 larges" or "2 to tastes"
   if (isPlural(unit)) return many ? unit : singularUnit(unit);
   return many ? (/(ch|sh|s|x|z)$/.test(unit) ? `${unit}es` : `${unit}s`) : unit;
 }
@@ -120,8 +128,9 @@ const countWord = (unit: string, amount: number): string => countUnitWord(unit, 
 
 /** Like toQuantity, but never drops a line: unknown units become a named count. */
 export function quantityOrCount(amount: number, unit: string): Quantity {
+  const weighed = WEIGHED_CAN.exec(tidyUnit(unit));
   return (
-    toQuantity(amount, unit) ?? {
+    toQuantity(amount, weighed ? weighed[1] : unit) ?? {
       amount,
       kind: 'count',
       base: 'each',
@@ -140,10 +149,12 @@ export function formatQuantityRoundedUp(q: Quantity): string {
   return formatQuantity(roundUpCount(q));
 }
 
-const VAGUE = new Set([
-  'to taste', 'pinch', 'pinches', 'dash', 'dashes', 'sprinkle', 'splash', 'drizzle',
-  'as needed', 'garnish', 'for garnish', 'for serving',
-]);
+/** Notes that are never counted: "to taste", never "2 to taste". */
+const NOTES = new Set(['to taste', 'as needed', 'garnish', 'for garnish', 'for serving']);
+const VAGUE = new Set([...NOTES, 'pinch', 'pinches', 'dash', 'dashes', 'sprinkle', 'splash', 'drizzle']);
+
+/** The words of a note that takes no number ("to taste"), or null for an amount. */
+export const noteOf = (q: Quantity): string | null => (q.kind === 'count' && q.countUnit !== undefined && NOTES.has(q.countUnit) ? q.countUnit : null);
 
 /** A count whose "unit" is really a note ("to taste", "a pinch"): it never needs buying on its own. */
 export function isVague(q: Quantity): boolean {
@@ -156,3 +167,42 @@ export function formatNeed(parts: Quantity[]): string {
     .map((p) => (isVague(p) && p.amount === 1 && p.countUnit ? p.countUnit : formatQuantity(p)))
     .join(' + ');
 }
+
+// Kitchen rounding.
+const CUP_PARTS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1];
+
+const nearest = (x: number, step: number): number => Math.round(x / step) * step;
+
+function nearestCups(cups: number): number {
+  const whole = Math.floor(cups);
+  let best = whole;
+  for (const part of CUP_PARTS) {
+    const c = whole + part;
+    if (Math.abs(c - cups) < Math.abs(best - cups)) best = c;
+  }
+  return best;
+}
+
+/** Rounds an amount the way a cook measures it; `Qty` then prints it with real fractions. */
+export function kitchenQty(q: Quantity): Quantity {
+  const a = q.amount;
+  if (isVague(q) || !Number.isFinite(a) || a <= 0) return q;
+  if (q.kind === 'mass') {
+    if (a >= G_PER_LB) return { ...q, amount: nearest(a / G_PER_LB, 0.25) * G_PER_LB };
+    const oz = a / G_PER_OZ;
+    const r = oz < 4 ? Math.max(0.5, nearest(oz, 0.5)) : Math.round(oz);
+    return { ...q, amount: r * G_PER_OZ };
+  }
+  if (q.kind === 'volume') {
+    if (a >= ML_PER_CUP / 4) return { ...q, amount: nearestCups(a / ML_PER_CUP) * ML_PER_CUP };
+    if (a >= ML_PER_TBSP) return { ...q, amount: nearest(a / ML_PER_TBSP, 0.5) * ML_PER_TBSP };
+    return { ...q, amount: Math.max(1 / 8, nearest(a / ML_PER_TSP, 0.25)) * ML_PER_TSP };
+  }
+  return { ...q, amount: a < 1 ? Math.max(0.25, nearest(a, 0.25)) : nearest(a, 0.5) };
+}
+
+/**
+ * What a family needs of a food, as the list and the dinner's page show it: whole things ("2 onions", never 1.9) and
+ * the measures a kitchen has ("½ cup", never "7.6 tbsp"). For showing only: packages and prices use the exact amount.
+ */
+export const shownNeed = (q: Quantity): Quantity => (q.kind === 'count' ? roundUpCount(q) : kitchenQty(q));

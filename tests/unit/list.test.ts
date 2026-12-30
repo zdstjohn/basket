@@ -67,7 +67,7 @@ describe('buildShoppingList', () => {
         sl('x', q(3, ''), 'A'),
       ],
     });
-    expect(items[0].parts.map(formatQuantity)).toEqual(['3', '1 can', '2 jars', '3.5 oz', '1 cup', '1 to taste']);
+    expect(items[0].parts.map(formatQuantity)).toEqual(['3', '1 can', '2 jars', '3.5 oz', '1 cup', 'to taste']);
   });
 
   it('joins an amount and a "to taste" from two meals into one row', () => {
@@ -77,7 +77,7 @@ describe('buildShoppingList', () => {
     });
     expect(items).toHaveLength(1);
     expect(items[0].key).toBe('kosher salt');
-    expect(items[0].parts.map(formatQuantity)).toEqual(['2.4 tsp', '1 to taste']);
+    expect(items[0].parts.map(formatQuantity)).toEqual(['2.4 tsp', 'to taste']);
     expect(items[0].qty.kind).toBe('volume');
     expect(items[0].sources).toEqual(['Meal A', 'Meal B']);
   });

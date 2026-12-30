@@ -41,6 +41,7 @@ export function reviewLines(
     if (same) {
       same.quantity += pick.count;
       same.cents += pick.totalCents;
+      same.foods = [...(same.foods ?? [same.canonical]), i.canonical];
       continue;
     }
     const line: CartLine = {

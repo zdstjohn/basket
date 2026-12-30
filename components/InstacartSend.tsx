@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ListItem } from "@/lib/domain/list";
-import { formatQuantity } from "@/lib/domain/units";
+import { formatQuantity, shownNeed } from "@/lib/domain/units";
 
 /** The route takes at most 40 characters of amount words per row. */
 const MAX_TEXT = 40;
@@ -12,8 +12,8 @@ const AFTER = "Opened Instacart. Pick Safeway there, then check your cart before
 
 /** The row's amount words: every part, joined with " + ", or the main amount when that would be too long. */
 function amountText(item: ListItem): string {
-  const all = item.parts.map(formatQuantity).join(" + ");
-  return (all.length <= MAX_TEXT ? all : formatQuantity(item.qty)).slice(0, MAX_TEXT);
+  const all = item.parts.map((p) => formatQuantity(shownNeed(p))).join(" + ");
+  return (all.length <= MAX_TEXT ? all : formatQuantity(shownNeed(item.qty))).slice(0, MAX_TEXT);
 }
 
 /**

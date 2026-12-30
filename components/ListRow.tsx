@@ -8,8 +8,10 @@ import type { ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { isOrganic } from "@/lib/domain/organic";
 import type { Recommendation } from "@/lib/domain/packages";
-import type { Quantity } from "@/lib/domain/types";
-import { isVague } from "@/lib/domain/units";
+import type { Person, Quantity } from "@/lib/domain/types";
+import { FlagLines } from "@/components/flags/FlagLines";
+import { productFlags } from "@/lib/list/product-flags";
+import { isVague, shownNeed } from "@/lib/domain/units";
 import { STORE_NAMES, storeSearchUrl, type PriceRow, type PriceSource } from "@/lib/list/prices";
 import { quietLink } from "@/lib/ui";
 
@@ -22,7 +24,7 @@ export function Need({ parts }: { parts: Quantity[] }) {
       {parts.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && " + "}
-          {isVague(p) && p.amount === 1 && p.countUnit ? p.countUnit : <Qty q={p} />}
+          {isVague(p) && p.amount === 1 && p.countUnit ? p.countUnit : <Qty q={shownNeed(p)} />}
         </Fragment>
       ))}
     </>
@@ -32,6 +34,7 @@ export function Need({ parts }: { parts: Quantity[] }) {
 /** One thing to buy: a "got it" check, and the rest of the row opens its actions. */
 export function ListRow({
   item,
+  people = [],
   checked,
   source,
   detail,
@@ -44,6 +47,8 @@ export function ListRow({
   onOpen,
 }: {
   item: ListItem;
+  /** The family, for allergies the food or its product gives away. */
+  people?: Person[];
   checked: boolean;
   source: PriceSource | undefined;
   /** For a Fred Meyer shelf price: the product it came from. */
@@ -132,6 +137,8 @@ export function ListRow({
           ) : (
             shelf?.productName && <span className="line-clamp-1 block text-label text-ink-soft">{shelf.productName}</span>
           )}
+          {offer && !offer.candidate.inStock && !checked && <span className="block text-label font-semibold text-ink">Out of stock today</span>}
+          {!skipped && !checked && <FlagLines flags={productFlags([item.canonical, offer?.candidate.name], people, { sure: true })} people={people} />}
           {offer?.unsure && !checked && <span className="block text-label font-semibold text-ink">Check the amount</span>}
           {real && !skipped && product?.usualMissing && (
             <span className="block text-label text-ink">Your usual isn’t on the shelf today</span>

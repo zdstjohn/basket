@@ -113,7 +113,7 @@ describe("InstacartSend", () => {
       { amount: 200, kind: "mass", base: "g" },
     ];
     show([item("onion", { parts, qty: parts[0] })]);
-    expect((sent()[0] as { text: string }).text).toBe("2 + 7.1 oz");
+    expect((sent()[0] as { text: string }).text).toBe("2 + 7 oz");
     const many = Array.from({ length: 12 }, (_, i) => ({ amount: i + 1, kind: "count" as const, base: "each" as const, countUnit: `u${i}` }));
     show([item("onion", { parts: many, qty: many[0] })]);
     expect((sent()[0] as { text: string }).text.length).toBeLessThanOrEqual(40);

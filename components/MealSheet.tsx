@@ -38,7 +38,7 @@ import { cookState, defaultChoice, doubleServings, moveChoices, nightChoices } f
 import { householdServings } from "@/lib/domain/portions";
 import type { Side } from "@/lib/domain/sides";
 import { scaleMeal } from "@/lib/domain/scaling";
-import { roundUpCount } from "@/lib/domain/units";
+import { shownNeed } from "@/lib/domain/units";
 import type { Person, PersonChange } from "@/lib/domain/types";
 import { latestAnswer, verdictWords, type Verdict, type Vote } from "@/lib/domain/verdicts";
 import type { Day } from "@/lib/domain/weeks";
@@ -427,7 +427,7 @@ export function MealSheet({
               {scaled.map((line, i) => (
                 <li key={`${line.canonical}|${i}`} data-writes className="relative col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">
                   <span className="bk-price max-w-32 font-bold">
-                    <Qty q={roundUpCount(line.qty)} />
+                    <Qty q={shownNeed(line.qty)} />
                   </span>
                   <span className="min-w-0 break-words">{line.canonical}</span>
                 </li>

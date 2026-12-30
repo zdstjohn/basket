@@ -18,7 +18,7 @@ import { flagAmount, mealFlags, type Flag } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, PersonChange } from "@/lib/domain/types";
-import { roundUpCount } from "@/lib/domain/units";
+import { shownNeed } from "@/lib/domain/units";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
 import { servingsText } from "@/lib/text/typography";
 import { ghostButton, quietLink } from "@/lib/ui";
@@ -259,7 +259,7 @@ export function RecipePage({
                           </span>
                         </span>
                         <span className="bk-price shrink-0 whitespace-nowrap text-right">
-                          <Qty q={roundUpCount(l.qty)} />
+                          <Qty q={shownNeed(l.qty)} />
                         </span>
                       </li>
                     );

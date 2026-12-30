@@ -19,7 +19,7 @@ import { mealFlags } from "@/lib/domain/flags";
 import { householdServings } from "@/lib/domain/portions";
 import { scaleMeal } from "@/lib/domain/scaling";
 import type { Person } from "@/lib/domain/types";
-import { roundUpCount } from "@/lib/domain/units";
+import { shownNeed } from "@/lib/domain/units";
 import type { Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
@@ -224,7 +224,7 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
             {lines.map((l, i) => (
               <li key={`${l.canonical}|${i}`} className="col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">
                 <span className="bk-price max-w-32 font-bold">
-                  <Qty q={roundUpCount(l.qty)} />
+                  <Qty q={shownNeed(l.qty)} />
                 </span>
                 <span className="min-w-0 break-words">{l.canonical}</span>
               </li>

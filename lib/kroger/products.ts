@@ -1,4 +1,6 @@
 import 'server-only';
+import { eachGramsKnown } from '@/lib/domain/density';
+import { saysFood } from '@/lib/domain/food-match';
 import type { Candidate } from '@/lib/domain/packages';
 import { isNonFoodCategory } from '@/lib/domain/non-food';
 import { krogerImageUrl } from '@/lib/list/prices';
@@ -25,17 +27,6 @@ export interface KrogerProduct {
 
 const MAX_CANDIDATES = 10;
 const UPC = /^\d{13}$/;
-
-const words = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-
-/** A word as itself, without a plural "s", and without a plural "es". */
-const forms = (w: string): string[] => [w, ...(w.endsWith('s') ? [w.slice(0, -1)] : []), ...(w.endsWith('es') ? [w.slice(0, -2)] : [])];
-const sameWord = (a: string, b: string): boolean => forms(a).some((x) => forms(b).includes(x));
-
-const hasEveryWord = (description: string, canonical: string): boolean => {
-  const have = words(description);
-  return words(canonical).every((w) => have.some((h) => sameWord(w, h)));
-};
 
 /** The product's featured front photo: small, else thumbnail; only https on www.kroger.com. */
 function imageOf(p: KrogerProduct): string | null {
@@ -66,12 +57,12 @@ export function toCandidates(products: KrogerProduct[], term: string): Candidate
       name: p.description,
       brand: p.brand ?? null,
       sizeText: item.size ?? '',
-      size: item.size ? parseSize(item.size) : null,
+      size: item.size ? parseSize(item.size, eachGramsKnown(term)) : null,
       soldBy: item.soldBy === 'WEIGHT' ? 'WEIGHT' : 'UNIT',
       regularCents: regular,
       promoCents: promo > 0 && promo < regular ? promo : null,
       imageUrl: imageOf(p),
-      relevant: hasEveryWord(p.description, term),
+      relevant: saysFood(p.description, term),
       inStock: item.inventory?.stockLevel !== 'TEMPORARILY_OUT_OF_STOCK',
       ...(Array.isArray(p.categories) ? { categories: p.categories.filter((c): c is string => typeof c === 'string').slice(0, 5) } : {}),
     });

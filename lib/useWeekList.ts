@@ -47,6 +47,7 @@ import {
 } from "@/lib/list/prices";
 import { subscribeHousehold } from "@/lib/realtime";
 import { coveringFoods } from "@/lib/use-up/match";
+import { productFlags } from "@/lib/list/product-flags";
 import { putBack, OfflineError } from "@/lib/use-up/put-back";
 import { isNextWeek, weekStartOf } from "@/lib/week/pick";
 
@@ -82,6 +83,8 @@ export interface ListInputs {
 export function rawForWeek(raw: ListInputs | null, weekId: string | null): ListInputs | null {
   return raw && weekId && raw.weekId === weekId ? raw : null;
 }
+
+const NOBODY: Person[] = [];
 
 const matchKey = (locationId: string, canonical: string): string => `${locationId}|${canonical}`;
 
@@ -216,6 +219,9 @@ export function buildList(raw: ListInputs) {
       rec = recommend(i.canonical, i.parts, row.candidates, {
         chosenUpc: choice?.upc ?? null,
         count: state[i.key]?.pack_count ?? null,
+        role: choice?.searchTerm ? undefined : i.role,
+        // A product with one of the family's allergies in its name is never picked while there is another.
+        avoid: (c) => productFlags([c.name], raw.people).length > 0,
         // The household's own search words are left as they are.
         preferOrganic: raw.preferOrganic === true && ORGANIC_ROLES.has(i.role) && !choice?.searchTerm,
       });
@@ -748,6 +754,8 @@ export function useWeekList(household: Household, weekId: string | null) {
     productMode,
     /** "Prefer organic" is on: organic picks wear an "Organic" tag. */
     preferOrganic: raw?.preferOrganic === true,
+    /** The family this list is for. */
+    people: raw?.people ?? NOBODY,
     stalePrices,
     update,
     updateMany,

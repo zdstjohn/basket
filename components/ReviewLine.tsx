@@ -9,6 +9,10 @@ import type { ListItem } from "@/lib/domain/list";
 import { isOrganic } from "@/lib/domain/organic";
 import type { Offer } from "@/lib/domain/packages";
 import { formatMoney } from "@/lib/domain/money-input";
+import type { Person } from "@/lib/domain/types";
+import { FlagLines } from "@/components/flags/FlagLines";
+import { saleText, unitPrice } from "@/components/SwapSheet";
+import { productFlags } from "@/lib/list/product-flags";
 import { krogerImageUrl } from "@/lib/list/prices";
 import { ghostButton } from "@/lib/ui";
 
@@ -19,6 +23,7 @@ export function ReviewLine({
   line,
   item,
   pick,
+  people = [],
   organicTag = false,
   ownCount,
   chip,
@@ -31,6 +36,8 @@ export function ReviewLine({
   /** The first food that picked this product. */
   item: ListItem;
   pick: Offer;
+  /** The family, for allergies the food or its product gives away. */
+  people?: Person[];
   /** "Prefer organic" is on: an organic pick wears an "Organic" tag. */
   organicTag?: boolean;
   /** How many packages that food alone asks for (a line made of two foods adds both). */
@@ -57,13 +64,16 @@ export function ReviewLine({
           <p data-testid="review-name" className="break-words text-small font-semibold text-ink">
             {line.name}
           </p>
-          {(organic || pick.candidate.sizeText) && (
+          {(organic || pick.candidate.sizeText || unitPrice(pick)) && (
             <p className="flex items-baseline gap-1 text-label text-ink-soft">
               {organic && <OrganicTag />}
-              {pick.candidate.sizeText}
+              {[pick.candidate.sizeText, unitPrice(pick)].filter(Boolean).join(" · ")}
             </p>
           )}
-          <p className="text-label text-ink-soft">For {food}</p>
+          <p className="text-label text-ink-soft">For {(line.foods ?? [item.canonical]).map((f, i) => (i === 0 ? displayName(f) : f)).join(", ")}</p>
+          {saleText(pick) && <p className="text-label font-semibold text-sale">{saleText(pick)}</p>}
+          {!pick.candidate.inStock && <p className="text-label font-semibold text-ink">Out of stock today</p>}
+          <FlagLines flags={productFlags([...(line.foods ?? [item.canonical]), line.name], people)} people={people} />
           {pick.unsure && (
             <p className="text-label font-semibold text-ink">
               Check the amount: you need <Need parts={item.parts} />
@@ -83,6 +93,7 @@ export function ReviewLine({
           )}
         </div>
         <p data-testid="review-total" className="bk-price shrink-0 whitespace-nowrap text-small font-semibold text-ink">
+          {pick.approx ? "about " : ""}
           {formatMoney(line.cents)}
         </p>
       </div>

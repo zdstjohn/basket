@@ -6,9 +6,11 @@ const AMOUNT = String.raw`\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?|\.\d+`;
 const SIZE = new RegExp(String.raw`^(?:(\d+(?:\.\d+)?)\s*x\s*)?(${AMOUNT})\s*([a-z][a-z ]*?)\.?$`, 'i');
 // "6 ct / 16.9 fl oz": a pack count, then the size of each.
 const PACK = new RegExp(String.raw`^(\d+(?:\.\d+)?)\s*(?:ct|count|pk|pack)\s*/\s*(.+)$`, 'i');
+// "4 sticks / 16 oz", "8 slices / 7 oz": pieces of one package, and the weight of all of it.
+const PIECES = /^\d+(?:\.\d+)?\s*(?:sticks?|slices?|pieces?|links?|patties)\s*\/\s*(.+)$/i;
 const COUNT_UNITS = new Set(['ct', 'count', 'each', 'ea']);
 // Kroger's short forms that the shared unit table doesn't know.
-const ALIASES: Record<string, string> = { gal: 'gallon', qt: 'quart', pt: 'pint', ltr: 'liter' };
+const ALIASES: Record<string, string> = { gal: 'gallon', qt: 'quart', pt: 'pint', ltr: 'liter', onz: 'oz', fo: 'fl oz', floz: 'fl oz' };
 // A trailing container word ("5 lb bag") says nothing about the size.
 const CONTAINER = /\s+(?:bag|box|bottle|carton|jar|can|pouch|tub|container|pkg|package|tray)s?$/i;
 
@@ -20,15 +22,24 @@ function amountOf(text: string): number {
   return Number(text);
 }
 
-/** A Kroger package size as a quantity (grams, millilitres or items); null when it can't be read. */
-export function parseSize(size: string): Quantity | null {
-  const text = size.trim().toLowerCase();
+/**
+ * A Kroger package size as a quantity (grams, millilitres or items); null when it can't be read.
+ * `eachGrams` is what one of the food weighs, when known: "8 ct / 12 oz" of buns is 12 oz in all, while
+ * "3 ct / 1 lb" of beef is a pound each, and only the food's own weight tells the two apart.
+ */
+export function parseSize(size: string, eachGrams: number | null = null): Quantity | null {
+  const text = size.trim().toLowerCase().replace(/^net\s*wt\.?\s*/, '').replace(/\s*\([^)]*\)\s*$/, '');
   if (text === 'each' || text === 'ea') return { amount: 1, kind: 'count', base: 'each' };
+  const pieces = PIECES.exec(text);
+  if (pieces) return parseSize(pieces[1]);
   const pack = PACK.exec(text);
   if (pack) {
     const inner = parseSize(pack[2]);
     const n = Number(pack[1]);
-    return inner && inner.kind !== 'count' && n > 0 ? { ...inner, amount: inner.amount * n } : null;
+    if (!inner || inner.kind === 'count' || !(n > 0)) return null;
+    const off = (grams: number): number => Math.abs(Math.log(grams / (eachGrams as number)));
+    const inAll = eachGrams !== null && inner.kind === 'mass' && off(inner.amount / n) < off(inner.amount);
+    return inAll ? inner : { ...inner, amount: inner.amount * n };
   }
   const m = SIZE.exec(text.replace(CONTAINER, ''));
   if (!m) return null;

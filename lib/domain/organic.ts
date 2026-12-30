@@ -1,3 +1,4 @@
+import { storeFoodName } from './food-match';
 import type { Candidate } from './packages';
 import type { Role } from './types';
 
@@ -14,10 +15,10 @@ export const organicTerm = (name: string): string => `organic ${name}`;
 
 /**
  * The wording a food is searched with: the household's own words as they are, else the organic wording when
- * the food is searched organic-first, else the food's own name.
+ * the food is searched organic-first, else the food's name as stores say it.
  */
 export const searchTermFor = (canonical: string, ownTerm: string | null | undefined, organic: boolean): string =>
-  ownTerm || (organic ? organicTerm(canonical) : canonical);
+  ownTerm || (organic ? organicTerm(storeFoodName(canonical)) : storeFoodName(canonical));
 
 /**
  * A saved search answers the wording the food is searched with now. A fallback row (organic-first found no

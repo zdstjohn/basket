@@ -1,5 +1,5 @@
 import type { Quantity } from "@/lib/domain/types";
-import { countUnitWord, formatQuantity } from "@/lib/domain/units";
+import { countUnitWord, formatQuantity, noteOf } from "@/lib/domain/units";
 
 /**
  * Straight quotes and apostrophes become curly; `3-4` gets an en dash; `...` becomes one character.
@@ -85,6 +85,8 @@ function pluralize(unit: string, value: number): string {
  * Snaps from the unrounded amount. Anything it cannot snap reads as `formatQuantity` writes it.
  */
 export function quantityParts(q: Quantity): QuantityParts {
+  const note = noteOf(q);
+  if (note !== null) return { lead: note, built: null, rest: "" };
   const p = pick(q);
   if (!p) return fallback(q);
   const { value } = p;
