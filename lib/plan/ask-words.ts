@@ -13,6 +13,7 @@ export const ASK_COPY = {
   craveFull: 'That’s three, which is plenty for one week.',
   avoidHead: 'Not this week',
   avoidLabel: 'Leave out',
+  avoidAdd: 'Add to leave out',
   avoidHint: 'a food or a dish',
   avoidFull: 'That’s as many as we can leave out at once.',
   likesNote: 'We’ll remember your cuisines next time. Allergies are always checked.',

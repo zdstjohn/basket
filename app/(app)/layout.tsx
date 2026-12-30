@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { StoreSetupProvider } from "@/components/StoreSetup";
 import { cartChains } from "@/lib/kroger/cart-chains";
 import { isInstacartConfigured } from "@/lib/instacart/config";
+import { ghostButton } from "@/lib/ui";
 import { BottomNav } from "@/components/BottomNav";
 import { PageTurn } from "@/components/PageTurn";
 import { TopNav } from "@/components/TopNav";
@@ -24,6 +25,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           and on a page with a photo pane (data-split) everything else sits on the right-hand page (.bk-shell in globals.css). */}
       <div className="bk-shell flex w-full flex-1 flex-col">
         <div className="flex w-full min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-[1160px] wide:pb-[var(--bk-safe-bottom)]">
+          <a href="#page" className={`${ghostButton} bk-skip bg-ground!`}>
+            Skip to the page
+          </a>
           <TopNav />
           <PageTurn>{children}</PageTurn>
           <BottomNav />

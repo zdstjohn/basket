@@ -1,12 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db/types';
 import type { MealRow } from '@/lib/db/rows';
-import { PersonChangeSchema, type RecipeDraft } from '@/lib/ai/schemas';
+import type { RecipeDraft } from '@/lib/ai/schemas';
 import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/flags';
 import { cleanFacts, cleanMinutes, cleanSteps, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 import { matchFood } from '@/lib/domain/families';
 import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
+import { readPersonChange } from '@/lib/domain/person-change';
 import { cleanPrep, findPrep, type PrepItem } from '@/lib/domain/prep';
 import { mealTag } from '@/lib/week/note';
 
@@ -31,17 +32,25 @@ function freshLink(path: string): string | null {
   const hit = signedLinks.get(path);
   return hit && Date.now() - hit.at <= REUSE_MS ? hit.url : null;
 }
+/** Links signed by the server for the page a visit opens on: kept, so the first read here does not sign new ones and load each photo twice. */
+export function rememberLinks(meals: Pick<MealRow, 'id' | 'photo_path' | 'photo_url'>[], photos: Record<string, string | null>): void {
+  for (const m of meals) {
+    const link = photos[m.id];
+    // A link that could not be signed is the recipe's own photo, which is not this path's.
+    if (m.photo_path && link && link !== m.photo_url) rememberLink(m.photo_path, link);
+  }
+}
 function rememberLink(path: string, url: string): void {
   if (!canReuseLinks()) return;
   signedLinks.set(path, { url, at: Date.now() });
 }
 
-/** Reads the saved changes one by one: an entry that fails the schema is dropped, never the whole list. */
+/** Reads the saved changes one by one: an entry that does not check out is dropped, never the whole list. */
 function parseChanges(raw: unknown): PersonChange[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
-    const r = PersonChangeSchema.safeParse(entry);
-    return r.success ? [r.data] : [];
+    const change = readPersonChange(entry);
+    return change ? [change] : [];
   });
 }
 
@@ -300,7 +309,11 @@ export function withoutChange(changes: PersonChange[], personId: string, food: s
  * an allergy is never left out or swapped, only warned about. So is a swap that brings in anyone's allergy.
  */
 export async function setPersonChanges(sb: Sb, mealId: string, changes: PersonChange[]): Promise<MealRow> {
-  const clean = changes.map((c) => PersonChangeSchema.parse(c));
+  const clean = changes.map((c) => {
+    const change = readPersonChange(c);
+    if (!change) throw new Error('Not a change to a dinner');
+    return change;
+  });
   // Only what this save changes is checked as a new choice; what was saved before is checked for what has changed since.
   const { data: current, error } = await sb.from('meals').select('person_changes').eq('id', mealId).maybeSingle();
   if (error) throw new Error(error.message);

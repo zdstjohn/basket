@@ -8,7 +8,8 @@ import type { Household } from "@/lib/db/rows";
 import type { Database } from "@/lib/db/types";
 import { dinnerClock } from "@/lib/domain/prep";
 import { fillPrep } from "@/lib/list/prep-client";
-import { localNow, type PrepDinner } from "@/lib/reminders/due";
+import { localNow } from "@/lib/reminders/clock";
+import type { PrepDinner } from "@/lib/reminders/due";
 import { cardRows, type CardRow } from "@/lib/reminders/message";
 
 type Sb = SupabaseClient<Database>;

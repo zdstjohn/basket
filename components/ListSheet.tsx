@@ -104,7 +104,7 @@ function ListSheetBody(props: Props) {
             <div className="flex items-center gap-3 py-2">
               <Packshot src={photo} alt={product.candidate.name} size={64} />
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-small font-semibold text-ink">{product.candidate.name}</p>
+                <p className="break-words text-small font-semibold text-ink">{product.candidate.name}</p>
                 {product.candidate.sizeText && <p className="text-label text-ink-soft">{product.candidate.sizeText}</p>}
                 <p className="bk-price whitespace-nowrap text-label text-ink-soft">{offerLine(product)}</p>
               </div>

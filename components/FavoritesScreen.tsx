@@ -8,12 +8,14 @@ import { Icon } from "@/components/ui/Icon";
 import { Toast } from "@/components/ui/Toast";
 import { createBrowserClient } from "@/lib/db/client";
 import type { Household, MealRow } from "@/lib/db/rows";
+import type { Favorites } from "@/lib/favorites-read";
+import type { First } from "@/lib/first";
 import { markSettle } from "@/lib/motion/settle";
 import { dayName } from "@/lib/week/format";
 import { barAboveNav } from "@/lib/ui";
 import { addToNextOpenNight } from "@/lib/week/next-night";
 
-export function FavoritesScreen({ household }: { household: Household }) {
+export function FavoritesScreen({ household, first = null }: { household: Household; first?: First<Favorites> | null }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
 
@@ -41,6 +43,7 @@ export function FavoritesScreen({ household }: { household: Household }) {
       {message && <Toast message={message.text} tone={message.bad ? "bad" : "ok"} onDone={() => setMessage(null)} />}
       <FavoritesBrowser
         household={household}
+        sent={first}
         title="Favorites"
         addLabel={(m) => `Add ${m.name} to this week`}
         onAdd={addToWeek}

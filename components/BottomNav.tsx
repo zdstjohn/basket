@@ -67,7 +67,7 @@ export function BottomNav() {
                   ink(e.currentTarget.querySelector("svg"));
                 }
               }}
-              className={`flex min-h-[51px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-nav no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
+              className={`flex min-h-[51px] min-w-fit flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-nav no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
                 lit ? "font-bold text-accent" : "text-ink-soft"
               }`}
             >

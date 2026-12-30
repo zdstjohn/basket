@@ -1,6 +1,8 @@
 import { createBrowserClient } from '@/lib/db/client';
 
 const COALESCE_MS = 150;
+/** How long a new connection waits for the database side to say it is listening before reading anyway. */
+const LISTENING_MS = 1500;
 /** A phone coming back to the foreground within this long of a refetch does not ask for another. */
 const VISIBLE_QUIET_MS = 2000;
 
@@ -8,7 +10,7 @@ const VISIBLE_QUIET_MS = 2000;
  * Calls `onChange` whenever one of `tables` changes for this household.
  * Deletes cannot be filtered by household, so a delete anywhere also triggers it;
  * the caller refetches, and never trusts the event's contents.
- * `onStatus(true)` fires once the connection is live (the caller should refetch then too).
+ * `onStatus(true)` fires once the connection is live; `onChange` follows when the database side is listening too.
  * Coming back to the foreground refetches too, unless one just ran (a quick app switch is not news).
  * Returns the function that stops listening.
  */
@@ -20,6 +22,7 @@ export function subscribeHousehold(
 ): () => void {
   const sb = createBrowserClient();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let listening: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let lastRan = Date.now();
   const fire = () => {
@@ -46,15 +49,18 @@ export function subscribeHousehold(
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table }, fire);
   }
   // The channel says SUBSCRIBED up to a couple of seconds before the database side is listening, and a change made in
-  // between is never sent. This message marks the moment it does listen, so read once more then.
+  // between is never sent. This message marks the moment it does listen, so that is when to read again: once, not at both.
   channel = channel.on('system', {}, (msg: { extension?: string; status?: string }) => {
-    if (msg.extension === 'postgres_changes' && msg.status === 'ok') fire();
+    if (msg.extension !== 'postgres_changes' || msg.status !== 'ok') return;
+    clearTimeout(listening);
+    fire();
   });
   channel.subscribe((status) => {
     if (stopped) return;
     if (status === 'SUBSCRIBED') {
       onStatus?.(true);
-      fire();
+      clearTimeout(listening);
+      listening = setTimeout(fire, LISTENING_MS);
     } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
       onStatus?.(false);
     }
@@ -69,6 +75,7 @@ export function subscribeHousehold(
   return () => {
     stopped = true;
     if (timer) clearTimeout(timer);
+    clearTimeout(listening);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', fire);
     void sb.removeChannel(channel);

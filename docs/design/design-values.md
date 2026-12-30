@@ -272,3 +272,21 @@ The screen you leave slides off like a turned leaf (460 ms, `ease-snap`) and the
 - What is still loading keeps the room it will need: the total's two lines, the count on a store's tab, the note above a button.
 - A rolling digit takes the new digit's width from the start.
 - On a laptop the list is two columns, each its own length, cut where they come out closest; ticking never moves an aisle to the other one.
+
+## Large text, small windows and the keyboard (Dec 2026)
+Checked with the text at twice its size on a 412 px phone, at 320 px wide, and on a phone held sideways.
+
+- **Words on the left, their action on the right** (`.bk-split`): the words keep at least 7rem. When large text leaves less, the action drops under them. A name is never squeezed to a letter a line.
+- **A choice of a few** (`Segmented`) stands side by side while its words fit and one under the other when they don't (`.bk-seg`, measured on its own box, not the screen).
+- **Dinners as cards** (`cardColumns`): two across, one when a card would be narrower than 8rem.
+- **Pinned bars let go** (`--bk-unpin`) when the screen is under 18rem wide or 30rem high in the reader's own text size. They would cover half of it. The four tabs stay.
+- **The largest words** (display, tonight, question, lead, step) stop growing at 14 to 15% of the screen's width, so a long word is never broken. At the usual text size nothing changes.
+- **A name on a plum cover** is held by the cover's height as well as its width (`coverFont`), and starts at the page's own margin.
+- **Product names** are written in full wherever one is being chosen or checked: the item's sheet, Swap, Review. Only the list's own rows keep them to one line.
+- **Keyboard**: the first stop is "Skip to the page". What has focus is scrolled clear of the pinned bar (`scroll-padding-bottom`).
+- **Increase contrast**: soft words take the ink color and hairlines the strong line. **Contrast themes** on Windows: buttons get an outline, the chosen one is filled, and only the current tab keeps its line.
+
+## The first screen (Dec 2026)
+- On a phone, Week and Favorites arrive with their words and photo links in the page (`lib/first-server.ts`), so dinners show before any script runs. The server waits at most 700 ms for them, then sends the page without.
+- That is for opening the app only. Moving between tabs uses what the phone already has.
+- The four tabs, Cook and Review never load zod: `tests/unit/browser-weight.test.ts` fails if one does.

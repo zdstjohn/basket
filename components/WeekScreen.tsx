@@ -26,7 +26,9 @@ import { TonightPhoto } from "@/components/week/TonightPhoto";
 import { AddedLine } from "@/components/plan/AddedLine";
 import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { SalesLine } from "@/components/sales/SalesLine";
-import { useWeekData, type WeekData } from "@/components/useWeekData";
+import { useWeekData } from "@/components/useWeekData";
+import type { First } from "@/lib/first";
+import type { WeekData } from "@/lib/week/read";
 import { useShownWeek, useWeekHref } from "@/components/useWeekPick";
 import { useHeldWeeks, useNextWeek, useSayWeek } from "@/components/week/WeekScope";
 import { useTurnByHand } from "@/components/week/useTurnByHand";
@@ -84,15 +86,15 @@ const lastTotals = new Map<string, { totalCents: number; missingEstimates: numbe
 const photoBoxOf = (d: Day, from?: HTMLElement | null): HTMLElement | null =>
   (from?.isConnected ? from : document.querySelector(`[data-testid="day-row-${d}"]`))?.querySelector<HTMLElement>("[data-photo-state]") ?? null;
 
-const weekdayOf = (ymd: string): string =>
-  new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+const weekdayOf = (ymd: string): string => WEEKDAY.format(new Date(`${ymd}T00:00:00Z`));
 
-export function WeekScreen({ household }: { household: Household }) {
+export function WeekScreen({ household, first = null }: { household: Household; first?: First<WeekData> | null }) {
   const { weekStart: shownStart } = useShownWeek(household);
   const nextWeek = useNextWeek();
   const sayWeek = useSayWeek();
   const weekHref = useWeekHref();
-  const { sb, data, error, live, changes, ahead, reload } = useWeekData(household);
+  const { sb, data, error, live, changes, ahead, reload } = useWeekData(household, first);
   const heldWeeks = useHeldWeeks();
   // The dinner card loads on its own and fails quietly: it is never part of the week's load.
   const { ask, reload: reloadAsk } = useDinnerToAsk(household, sb, changes);
@@ -115,7 +117,10 @@ export function WeekScreen({ household }: { household: Household }) {
   const [grown, setGrown] = useState(false);
   const openedFrom = useRef<HTMLElement | null>(null); // what was tapped, so the page closes back into it and focus returns there
   // Days that play the open reveal, with their place in the stagger; emptied as each finishes.
-  const [reveal, setReveal] = useState<ReadonlyMap<string, number>>(new Map());
+  // A week drawn in the page itself plays it from there, without waiting for the app to start.
+  const [reveal, setReveal] = useState<ReadonlyMap<string, number>>(
+    () => new Map(data && !revealedThisSession && first?.drawn ? daysOfWeek(household.week_start as Day).map((d, i) => [d, i]) : []),
+  );
   // Days whose tile is settling into place right now.
   const [settling, setSettling] = useState<ReadonlySet<string>>(new Set());
   const filledBefore = useRef<string[] | null>(null);
@@ -813,7 +818,7 @@ export function WeekScreen({ household }: { household: Household }) {
           {data && (
             <div className={`${wide ? "" : "mt-2"} border-t border-line pt-2`}>
               {nightLines}
-              <div className="flex min-h-11 items-center justify-between gap-2 text-small">
+              <div className="bk-split min-h-11 items-center text-small">
                 <p className="min-w-0 text-ink-soft">{servings !== null && `Feeds about ${servings}`}</p>
                 <Link href="/household" className={`${quietLink} shrink-0 pl-2`}>
                   Who’s eating

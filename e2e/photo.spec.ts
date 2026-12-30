@@ -34,7 +34,8 @@ test("a photo still loading holds the tile's size, then fades in", async ({ page
     await gate;
     await route.fulfill({ status: 200, contentType: "image/jpeg", body: readFileSync(FOOD_JPG) });
   });
-  await page.reload();
+  // The dinners come with the page, photos and all, so "load" would wait for the photo held back here.
+  await page.reload({ waitUntil: "domcontentloaded" });
   const held = page.getByTestId("day-row-thu");
   const loaded = page.getByTestId("day-row-fri");
   await expect(loaded.locator("[data-photo-state='ready']")).toBeVisible();

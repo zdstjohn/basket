@@ -1,5 +1,6 @@
 "use client";
 
+import { cardColumns } from "@/lib/ui";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { HiddenLine } from "@/components/busy/HiddenLine";
 import { MadeLine } from "@/components/FavoritesBrowser";
@@ -114,7 +115,7 @@ export function FamilyLiked({
       </div>
     );
   }
-  const grid = "mt-2 grid grid-cols-2 items-start gap-x-[var(--bk-photo-gap)] gap-y-[var(--bk-card-gap)] md:grid-cols-3 wide:grid-cols-4";
+  const grid = `${cardColumns} mt-2 items-start gap-x-[var(--bk-photo-gap)] gap-y-[var(--bk-card-gap)] md:grid-cols-3 wide:grid-cols-4`;
   if (!rows || people === null || history === undefined) {
     return (
       <div className="bk-gutter mt-4">

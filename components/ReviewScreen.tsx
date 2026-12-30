@@ -422,7 +422,7 @@ export function ReviewScreen({
                 <h2 className={sectionTitle}>Not in this order</h2>
                 <ul className="divide-y divide-line">
                   {unmatched.map((i: ListItem) => (
-                    <li key={i.key} className="flex min-h-13 items-center justify-between gap-2 py-2">
+                    <li key={i.key} className="bk-split min-h-13 items-center py-2">
                       <span className="min-w-0 text-small font-semibold text-ink">{displayName(i.canonical)}</span>
                       <button
                         type="button"
@@ -444,7 +444,7 @@ export function ReviewScreen({
               </p>
             )}
 
-            <div className="mt-6 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+            <div className="bk-split mt-6 items-baseline border-t border-line pt-3">
               <p className="text-body text-ink">{name} total</p>
               <p data-testid="fm-total" className="bk-price whitespace-nowrap text-heading text-ink">
                 {formatMoney(fmTotal)}

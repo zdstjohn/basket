@@ -21,8 +21,8 @@ const utc = (ymd: string): Date => new Date(`${ymd}T00:00:00Z`);
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
 export const addDays = (ymd: string, n: number): string => iso(new Date(utc(ymd).getTime() + n * 86_400_000));
 
-const monthDay = (d: Date): string =>
-  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(d);
+const MONTH_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const monthDay = (d: Date): string => MONTH_DAY.format(d);
 
 /** "Nov 29 – Dec 5", or "Nov 22 – 28" inside one month. */
 export function formatWeekRange(weekStart: string): string {

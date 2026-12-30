@@ -512,9 +512,9 @@ function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; on
     <>
       <ul className="divide-y divide-line border-b border-line">
         {u.open.map((day) => (
-          <li key={day} data-testid={`plan-ask-${day}`} className="flex items-center gap-3 py-2">
+          <li key={day} data-testid={`plan-ask-${day}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="w-24 shrink-0 text-small font-semibold text-ink">{dayName(day)}</span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 grow basis-40">
               <Segmented
                 label={dayName(day)}
                 options={NIGHT_OPTIONS}
@@ -542,11 +542,11 @@ function KidRows({ k, onTurn }: { k: Kids; onTurn: (personId: string) => void })
           const dinner = k.dinnerOf(p);
           const who = k.label(p);
           return (
-            <li key={p.id} data-testid={`plan-kid-${p.id}`} className="flex min-h-[88px] items-center gap-3 py-2">
+            <li key={p.id} data-testid={`plan-kid-${p.id}`} className="flex min-h-[88px] flex-wrap items-center gap-x-3 gap-y-2 py-2">
               {dinner ? (
                 <>
                   <Photo src={dinner.photo} name={dinner.c.meal.name} crop="thumb" className="w-24 shrink-0 aspect-[4/3]! rounded-md" />
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 grow basis-24">
                     <span className="block text-meta font-semibold text-ink-soft">{pickedLine(who)}</span>
                     <span className="block break-words font-display text-dish-plan text-ink">{dinner.c.meal.name}</span>
                   </span>
@@ -557,7 +557,7 @@ function KidRows({ k, onTurn }: { k: Kids; onTurn: (personId: string) => void })
                 </>
               ) : (
                 <>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 grow basis-24">
                     <span className="block break-words text-item text-ink">{p.name}</span>
                     <span className="block text-small text-ink-soft">{ageLine(p.age)}</span>
                   </span>

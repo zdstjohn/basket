@@ -570,7 +570,8 @@ test("a photo of unknown width never moves the page as it is measured", async ({
     await gate;
     await route.fulfill({ status: 200, contentType: "image/jpeg", body: readFileSync(FOOD_JPG) });
   });
-  await page.reload();
+  // The dinners come with the page, photos and all, so "load" would wait for the photo held back here.
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("day-row-wed").locator("[data-photo-state='loading']")).toBeVisible();
   const before = await boxOf(cover(page));
 

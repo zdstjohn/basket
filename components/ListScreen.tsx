@@ -359,7 +359,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         ) : (
           <>
             {unmatched.length > 0 && (
-              <div data-testid="need-product" className="mt-4 flex items-center justify-between gap-3 rounded-md bg-surface px-[var(--bk-photo-gap)] py-2">
+              <div data-testid="need-product" className="bk-split mt-4 items-center rounded-md bg-surface px-[var(--bk-photo-gap)] py-2">
                 <p className="min-w-0 text-small text-ink">
                   <strong className="block font-bold">
                     {unmatched.length} {unmatched.length === 1 ? "item needs" : "items need"} a product

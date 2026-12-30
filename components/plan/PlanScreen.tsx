@@ -201,7 +201,7 @@ export function PlanScreen({
         back={{ href: weekHref("/week"), label: "Close", icon: "close" }}
         below={
           state === "ready" || state === "loading" ? (
-            <div className="flex items-start justify-between gap-3">
+            <div className="bk-split items-start">
               <div className="min-w-0 pt-1">
                 {kidsLine && <p className="text-small font-semibold text-ink">{kidsLine}</p>}
                 {under && <p className="text-small font-semibold text-ink">{under}</p>}

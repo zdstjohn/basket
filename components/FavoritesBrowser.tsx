@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { isFamilyRecipe } from "@/lib/cards/card";
 import { roundButton, roundButtonSolid, tabWord } from "@/lib/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Check, Plus, Search } from "lucide-react";
 import { hopToWeek } from "@/lib/motion/favorite-hop";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
@@ -22,14 +22,14 @@ import { EmptyState, ErrorBanner, Loading, SkeletonLines } from "@/components/ui
 import { createBrowserClient } from "@/lib/db/client";
 import { writesSoFar } from "@/lib/db/writes";
 import { kept } from "@/lib/kept";
-import { listPeople } from "@/lib/db/queries/household";
 import { listItemStores, listPrices } from "@/lib/db/queries/list";
-import { filterFavorites, listFavorites, mealPhotoSrcs, toMeal, type FavoriteFilter } from "@/lib/db/queries/meals";
-import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
+import { filterFavorites, rememberLinks, toMeal, type FavoriteFilter } from "@/lib/db/queries/meals";
+import { readHistory, readMeals, type Favorites, type History } from "@/lib/favorites-read";
+import { useFirst, type First } from "@/lib/first";
 import type { Household, MealRow } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
 import { scaleMeal } from "@/lib/domain/scaling";
-import { lastHad, latestAnswer, mealLine, orderFavorites, type Dinner, type Verdict } from "@/lib/domain/verdicts";
+import { lastHad, latestAnswer, mealLine, orderFavorites } from "@/lib/domain/verdicts";
 import { todayIn } from "@/lib/domain/weeks";
 import type { Person } from "@/lib/domain/types";
 import { favoritesCosts, storeFor, toPriceMap, type PriceRow } from "@/lib/list/prices";
@@ -55,11 +55,6 @@ interface Pricing {
   prices: PriceRow[];
 }
 
-interface History {
-  verdicts: Verdict[];
-  dinners: Dinner[];
-}
-
 /** "Everyone liked it · last had Nov 22": quiet words, with the date kept on one line. */
 export function MadeLine({ strong, rest, minutes = null }: { strong: string; rest: string | null; minutes?: number | null }) {
   return (
@@ -78,8 +73,7 @@ export function MadeLine({ strong, rest, minutes = null }: { strong: string; res
   );
 }
 
-type Kept = { rows: MealRow[]; people: Person[]; photos: Record<string, string | null>; history: History | null };
-const keptFavorites = kept<Kept>();
+const keptFavorites = kept<Favorites>();
 
 /** The household's saved meals: search, filter chips and a "+" on every row. The most made one leads the page with its photo. */
 export function FavoritesBrowser({
@@ -89,6 +83,7 @@ export function FavoritesBrowser({
   onAdd,
   emptyAction,
   title,
+  sent = null,
 }: {
   household: Household;
   addLabel: (meal: MealRow) => string;
@@ -100,10 +95,13 @@ export function FavoritesBrowser({
   emptyAction?: { label: string; href: string };
   /** The screen's name: a heading over the list, or for a screen reader only once a photo leads the page. */
   title: string;
+  /** The list as it came with the page, when the visit opened on it. */
+  sent?: First<Favorites> | null;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
   // Opens on what it showed a moment ago, and reads it all again.
-  const [last] = useState(() => keptFavorites.get(household.id));
+  const first = useFirst(sent, () => true);
+  const [last] = useState(() => keptFavorites.get(household.id) ?? (first?.drawn ? first.what : null));
   const [rows, setRows] = useState<MealRow[] | null>(last?.rows ?? null);
   const [photos, setPhotos] = useState<Record<string, string | null>>(last?.photos ?? {});
   const [error, setError] = useState(false);
@@ -125,14 +123,28 @@ export function FavoritesBrowser({
   // The household's first slot is its dinner, as on the week's card.
   const slot = household.slots?.[0] ?? "dinner";
 
+  // A list that came with the page, on a screen that could not be drawn in it: here before the app's first paint.
+  useLayoutEffect(() => {
+    if (!first) return;
+    const { rows: all, people: who, photos: links, history: went } = first.what;
+    rememberLinks(all, links);
+    keptFavorites.set(household.id, first.what, writesSoFar());
+    /* eslint-disable react-hooks/set-state-in-effect -- one draw, before the first paint */
+    setRows((r) => r ?? all);
+    setPeople(who);
+    setPhotos(links);
+    setHistory((h) => h ?? went);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [first, household.id]);
+
   useEffect(() => {
     let alive = true;
-    Promise.all([listVerdicts(sb, household.id), listDinnerDates(sb, household.id, { slot })])
-      .then(([verdicts, dinners]) => {
+    readHistory(sb, household)
+      .then((went) => {
         if (!alive) return;
-        setHistory({ verdicts, dinners });
+        setHistory(went);
         const now = keptFavorites.get(household.id);
-        if (now) keptFavorites.set(household.id, { ...now, history: { verdicts, dinners } }, writesSoFar());
+        if (now) keptFavorites.set(household.id, { ...now, history: went }, writesSoFar());
       })
       .catch(() => {
         // The rows simply say what they said before.
@@ -144,6 +156,8 @@ export function FavoritesBrowser({
       alive = false;
       clearTimeout(enough);
     };
+    // `household` is read for its id and first slot, which do not change while the screen is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sb, household.id, slot, attempt]);
 
   // One load at a time (as on the week): changes that arrive while one is out make one more load, not one each.
@@ -156,9 +170,7 @@ export function FavoritesBrowser({
       let shown: MealRow[] | null = null;
       const before = writesSoFar();
       try {
-        // People come with the rows, so a row is never drawn without its flags.
-        const [all, loadedPeople] = await Promise.all([listFavorites(sb, household.id), listPeople(sb, household.id)]);
-        const urls = await mealPhotoSrcs(sb, all);
+        const { rows: all, people: loadedPeople, photos: urls } = await readMeals(sb, household.id);
         if (mine !== run) return;
         setRows(all);
         setPeople(loadedPeople);
@@ -400,16 +412,16 @@ export function FavoritesBrowser({
             const tag = mealTag(toMeal(m), m.source_url);
             const line = lineOf(m);
             return (
-              <li key={m.id} data-testid="favorite-row" className="flex items-center gap-[var(--bk-photo-gap)] border-b border-line py-2.5">
+              <li key={m.id} data-testid="favorite-row" className="flex flex-wrap items-center gap-x-[var(--bk-photo-gap)] gap-y-2 border-b border-line py-2.5">
                 <Photo
                   src={photos[m.id] ?? null}
                   name={m.name}
                   crop="thumb"
                   preview={m.photo_preview}
                   width={m.photo_width}
-                  className="w-26 shrink-0 aspect-[4/3]! rounded-md"
+                  className="w-[min(6.5rem,29vw)] shrink-0 aspect-[4/3]! rounded-md"
                 />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 grow basis-28">
                   {isFamilyRecipe(m) ? (
                     // A family recipe opens on its own page, card and all.
                     <Link href={`/favorites/recipe?meal=${m.id}`} className="flex min-h-11 items-center break-words font-display text-dish-row text-ink no-underline">

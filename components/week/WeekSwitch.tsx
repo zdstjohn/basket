@@ -39,7 +39,7 @@ export function WeekSwitch({ household, as: Heading = "span", big = false }: {
     if (turning()) glideLine(group.current);
   }, []);
   return (
-    <div ref={group} role="group" aria-label="Which week" data-testid="week-switch" className={`flex ${big ? "gap-6" : "gap-4"}`}>
+    <div ref={group} role="group" aria-label="Which week" data-testid="week-switch" className={`flex flex-wrap ${big ? "gap-x-6" : "gap-x-4"}`}>
       {weeks.map(({ label, start, pick, on }) => {
         const Word = on ? Heading : "span";
         return (

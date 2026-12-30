@@ -1,6 +1,5 @@
 // What "Use this week" did, handed to the week for one minute (sessionStorage), so it can say it and offer Undo.
 // Every storage call is wrapped: private mode or a full disk never breaks either screen.
-import { z } from 'zod';
 import type { AddResult } from '@/lib/db/queries/plan';
 import type { Night } from '@/lib/domain/plan';
 import { addedLine, notSavedLine, PLAN_COPY } from '@/lib/domain/plan-words';
@@ -21,15 +20,20 @@ export interface AddedNote {
   at: number;
 }
 
-const DaySchema = z.enum(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
-const NoteSchema = z.object({
-  weekStart: z.string().min(1),
-  added: z.array(z.object({ id: z.string().min(1), day: DaySchema, mealId: z.string().min(1) })).max(7),
-  skipped: z.array(DaySchema).max(7),
-  alreadyPlanned: z.array(DaySchema).max(7),
-  dropped: z.array(DaySchema).max(7),
-  at: z.number(),
-});
+const DAYS: readonly unknown[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] satisfies Day[];
+const isDays = (v: unknown): v is Day[] => Array.isArray(v) && v.length <= 7 && v.every((d) => DAYS.includes(d));
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isAdded = (v: unknown): v is AddedNote['added'] =>
+  Array.isArray(v) && v.length <= 7 && v.every((a) => !!a && isText(a.id) && isText(a.mealId) && DAYS.includes(a.day));
+
+/** The stored note, checked by hand: the week opens with this file, and a validation library is a lot to send for one note. */
+function readNote(v: unknown): AddedNote | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { weekStart, added, skipped, alreadyPlanned, dropped, at } = v as Record<string, unknown>;
+  if (!isText(weekStart) || !isAdded(added) || typeof at !== 'number' || !Number.isFinite(at)) return null;
+  if (!isDays(skipped) || !isDays(alreadyPlanned) || !isDays(dropped)) return null;
+  return { weekStart, added: added.map(({ id, day, mealId }) => ({ id, day, mealId })), skipped, alreadyPlanned, dropped, at };
+}
 
 function pick(storage: Storage | null | undefined): Storage | null {
   if (storage !== undefined) return storage;
@@ -76,13 +80,13 @@ export function readAdded(storage?: Storage | null, now: number = Date.now()): A
   } catch {
     value = undefined;
   }
-  const parsed = NoteSchema.safeParse(value);
+  const note = readNote(value);
   // A note from the future (the clock moved back) counts as old: it is never kept for ever.
-  if (!parsed.success || now - parsed.data.at >= ADDED_MS || parsed.data.at > now) {
+  if (!note || now - note.at >= ADDED_MS || note.at > now) {
     clearAdded(s);
     return null;
   }
-  return parsed.data;
+  return note;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

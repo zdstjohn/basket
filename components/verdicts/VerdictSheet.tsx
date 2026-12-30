@@ -62,7 +62,7 @@ export function VerdictSheet({
           return (
             <div key={p.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="text-body text-ink">{label}</p>
-              <div className="min-w-72 flex-1">
+              <div className="min-w-[min(18rem,100%)] flex-1">
                 <Segmented<Vote | "">
                   label={label}
                   options={CHOICES}

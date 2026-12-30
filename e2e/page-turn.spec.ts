@@ -107,3 +107,23 @@ test("less motion: the next screen is simply there", async ({ page }) => {
   await expect(page.getByTestId("tonight-name")).toHaveText(HYPHENS);
   expect(await page.evaluate(() => window.__turns)).toBe(0);
 });
+
+test("the line for a slow screen leaves when the screen comes, and is not there on the way back", async ({ page }) => {
+  await createHousehold(page);
+  await page.waitForLoadState("networkidle");
+  // A screen that takes 800 ms to come: the line draws after 300. Only the tapped tab is slow.
+  await page.route(/\/household(\?|$)/, async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  const line = page.locator(".bk-waiting");
+  const tab = (name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+  await tab("Household").click();
+  await expect(line).toBeVisible();
+  await expect(page).toHaveURL(/\/household$/);
+  await expect(line).toHaveCount(0);
+  await tab("Week").click();
+  await expect(page).toHaveURL(/\/week$/);
+  await expect(page.locator(".bk-turn")).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+});

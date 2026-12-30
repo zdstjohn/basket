@@ -137,7 +137,7 @@ export function RecipePage({
         />
       </div>
 
-      <div className="bk-gutter mt-3 flex items-start justify-between gap-3">
+      <div className="bk-gutter bk-split mt-3 items-start gap-y-2">
         <h2 className="min-w-0 break-words font-display text-display">{name}</h2>
         <Button variant="ghost" onClick={onDismiss} className="shrink-0">
           Not this one
@@ -155,7 +155,7 @@ export function RecipePage({
         </div>
       ) : (
         <>
-          <div className="bk-gutter mt-2 flex items-center justify-between gap-3">
+          <div className="bk-gutter bk-split mt-2 items-center">
             <p className="min-w-0 break-words text-label text-ink-soft">{credit}</p>
             <label className={`${ghostButton} bk-focus-within shrink-0 cursor-pointer`}>
               Change photo
@@ -239,7 +239,7 @@ export function RecipePage({
               />
             ) : (
               <>
-                <div className="flex items-baseline justify-between gap-3">
+                <div className="bk-split items-baseline">
                   <h3 className="font-display text-title">What you need</h3>
                   {servings > 0 && <span className="text-small text-ink-soft">Scaled to {servingsText(servings)}</span>}
                 </div>
@@ -249,7 +249,7 @@ export function RecipePage({
                     const isSwap = !!draft.vegSwap && skipping.length > 0 && i === lines.length - 1;
                     const allergen = allergyLabel(l.canonical, allergies);
                     return (
-                      <li key={`${l.canonical}-${i}`} className="flex justify-between gap-3 py-2 text-body">
+                      <li key={`${l.canonical}-${i}`} className="bk-split py-2 text-body">
                         <span className={`flex min-w-0 items-start gap-2 ${allergen ? "font-semibold text-error" : ""}`}>
                           {allergen && <Icon icon={TriangleAlert} size={18} label="Allergy" className="mt-1" />}
                           <span className="min-w-0 break-words">
