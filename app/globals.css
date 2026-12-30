@@ -343,6 +343,10 @@
 html { background: var(--bk-ground); scroll-padding-bottom: calc(var(--bk-nav-h) + 8px); }
 /* What the keyboard reaches is scrolled clear of the pinned bar, never left under it. */
 html:has(.bk-bar) { scroll-padding-bottom: calc(var(--bk-nav-h) + 10.5rem); }
+/* Back, then the other round button over a photo. Back is on the side of the hand that holds the phone: right unless the
+   device says left (lib/hand.ts). */
+.bk-hands { display: flex; flex-direction: row-reverse; justify-content: space-between; }
+[data-hand="left"] .bk-hands { flex-direction: row; }
 /* Words on the left, their action or number on the right. When large text leaves the words too little room, the action drops under them. */
 .bk-split { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 0.75rem; }
 .bk-split > :first-child { flex: 1 1 7rem; min-width: 0; }
