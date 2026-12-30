@@ -1,4 +1,5 @@
 import { personLabel } from '@/lib/domain/flags';
+import { hiddenLines, potSwaps, potWords } from '@/lib/domain/hidden-meat';
 import { householdServings } from '@/lib/domain/portions';
 import { hasChange, liveChanges, meatSkippers } from '@/lib/domain/scaling';
 import type { Meal, Person, Role } from '@/lib/domain/types';
@@ -34,6 +35,11 @@ export function changeNotes(meal: Meal, people: Person[]): string[] {
   });
 }
 
+/** The people who do not eat something the pot hides (chicken broth, Worcestershire) and have no change on it. */
+export function hiddenFor(meal: Meal, people: Person[]): Person[] {
+  return people.filter((p) => potSwaps(meal, [p], (who, food) => hasChange(meal, who, food)).length > 0);
+}
+
 /**
  * The line under a meal on the week: who eats something else, and leftovers. `sourceUrl` is the meal's link: a meal
  * typed by hand with a line still "Other" may be meat, so it gets no vegetarian line (see `unsureVegetarian`).
@@ -48,7 +54,8 @@ export function dayNote(
 ): string {
   let main: string | null;
   if (!hasMeatOrFish(meal)) {
-    main = unsureVegetarian(meal, sourceUrl) ? null : 'Everyone vegetarian';
+    // Chicken broth is no meat line, but nobody can call the dinner vegetarian.
+    main = unsureVegetarian(meal, sourceUrl) ? null : hiddenLines(meal.ingredients).length > 0 ? 'Everyone eats this' : 'Everyone vegetarian';
   } else {
     const all = swapPeople(meal, people);
     const swapFood = meal.vegSwap?.canonical;
@@ -61,13 +68,17 @@ export function dayNote(
     else if (meal.vegSwap) main = `${joinNames(skipping)}: ${meal.vegSwap.canonical} instead`;
     else main = `${joinNames(skipping)}: no swap yet`;
   }
+  // "Mom: use vegetable broth": what the pot needs for the people who eat no meat. Said in place of "Everyone eats this".
+  const wanted = potWords(potSwaps(meal, people, (p, food) => hasChange(meal, p, food)));
+  const pot = wanted === null ? null : hasMeatOrFish(meal) && main !== null && main !== 'Everyone eats this' ? wanted : `${joinNames(hiddenFor(meal, people))}: ${wanted}`;
+  if (pot !== null && main === 'Everyone eats this') main = null;
   const household = householdServings(people);
   const isDouble =
     household > 0 &&
     (double || (servingsOverride !== null && Math.abs(servingsOverride - 2 * household) <= 0.06));
   const extra = servingsOverride === null ? 0 : Math.round((servingsOverride - household) * 10) / 10;
   const servingsNote = isDouble ? ['cooking double'] : extra > 0 ? [`+${num(extra)} for leftovers`] : [];
-  const parts = [...(main === null ? [] : [main]), ...servingsNote, ...changeNotes(meal, people)];
+  const parts = [...(main === null ? [] : [main]), ...(pot === null ? [] : [pot]), ...servingsNote, ...changeNotes(meal, people)];
   return parts.join(' · ');
 }
 
@@ -81,6 +92,6 @@ export function unsureVegetarian(meal: Meal, sourceUrl: string | null | undefine
 
 /** The Favorites tag: Vegetarian, or Veg swap when meat/fish comes with a swap. */
 export function mealTag(meal: Meal, sourceUrl: string | null = null): 'vegetarian' | 'swap' | null {
-  if (!hasMeatOrFish(meal)) return unsureVegetarian(meal, sourceUrl) ? null : 'vegetarian';
+  if (!hasMeatOrFish(meal)) return unsureVegetarian(meal, sourceUrl) || hiddenLines(meal.ingredients).length > 0 ? null : 'vegetarian';
   return meal.vegSwap ? 'swap' : null;
 }

@@ -3,6 +3,7 @@ import { fakeOn } from '@/lib/fake';
 import type { IngredientLine, Role } from '@/lib/domain/types';
 import type { Taste } from '@/lib/domain/tastes';
 import type { Cuisine } from '@/lib/domain/variety';
+import { cleanFoodName } from '@/lib/domain/food-name';
 import { bestPhotoUrl } from '@/lib/photos/best-url';
 import { httpUrl, isSpoonacularUrl } from '../url';
 import { clampOption } from './clamp';
@@ -47,8 +48,28 @@ export function roleFromAisle(aisle: unknown): Role {
   return 'pantry';
 }
 
+/** Words that make it another food to buy, which Spoonacular's short names leave out: "smoked salmon" comes back as "salmon". */
+const KIND_WORDS = ['smoked', 'canned', 'dried', 'dry', 'cooked', 'condensed'];
+
+/** Spoonacular's name for a line, put right from the line as the recipe wrote it. */
+function nameOf(i: SpoonIngredient): string | null {
+  const name = str(i.name);
+  const written = str(i.original);
+  if (!name || !written) return name;
+  // "125 grams smoked bacon, cut into strips" is sometimes named "into strips": the written line still says what it is.
+  if (cleanFoodName(name) === null) return cleanFoodName(written) ?? name;
+  const said = written.toLowerCase().split(/[^a-z]+/);
+  if (said.includes('or')) return name; // "fresh or dried"
+  const have = name.toLowerCase().split(/[^a-z]+/);
+  const at = said.indexOf(have.find((w) => said.includes(w)) ?? '');
+  const lost = KIND_WORDS.filter((w) => !have.includes(w) && said.includes(w) && said.indexOf(w) < at);
+  // "dry white wine" and "dry mustard" keep their own name; a dry herb is a dried one.
+  const kind = lost.map((w) => (w === 'dry' ? 'dried' : w)).filter((w) => w !== 'dried' || roleFromAisle(i.aisle) === 'produce' || /spice/i.test(String(i.aisle ?? '')));
+  return kind.length > 0 ? `${kind[0]} ${name}` : name;
+}
+
 function toLine(i: SpoonIngredient): IngredientLine | null {
-  const canonical = str(i.name);
+  const canonical = nameOf(i);
   if (!canonical) return null;
   const amount = typeof i.amount === 'number' && Number.isFinite(i.amount) ? i.amount : 1;
   if (amount <= 0) return null; // "to taste" and the like

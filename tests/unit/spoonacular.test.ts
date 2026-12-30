@@ -371,3 +371,22 @@ describe('weekOffset', () => {
     expect(weekOffset('2026-01-12')).toBe(20);
   });
 });
+
+describe('the words Spoonacular’s short names leave out', () => {
+  const lineFor = async (ing: Record<string, unknown>) => {
+    process.env.SPOONACULAR_API_KEY = 'k';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      results: [{ title: 'Dish', image: 'https://i.example.test/a.jpg', sourceUrl: 'https://x.example.test/a', extendedIngredients: [{ amount: 1, unit: 'cup', ...ing }] }],
+    }))));
+    return (await searchSpoonacular('dish'))[0].structured?.[0].canonical;
+  };
+  it.each([
+    ['salmon', 'Seafood', '3/4 cup chopped smoked salmon', 'smoked salmon'],
+    ['brown rice', 'Pasta and Rice', '2 cup cooked, cooled brown rice', 'cooked brown rice'],
+    ['basil', 'Produce', '1/2 teaspoon Dry Basil', 'dried basil'],
+    ['white wine', 'Alcoholic Beverages', '1 cup dry white wine', 'white wine'],
+    ['thyme', 'Produce', '1 tsp fresh or dried thyme', 'thyme'],
+    ['into strips', 'Meat', '125 grams smoked bacon, cut into strips', 'smoked bacon'],
+    ['rice', 'Pasta and Rice', '1 cup rice, cooked', 'rice'],
+  ])('%s', async (name, aisle, original, want) => expect(await lineFor({ name, aisle, original })).toBe(want));
+});

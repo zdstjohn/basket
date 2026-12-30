@@ -1,5 +1,6 @@
 import { personLabel } from '@/lib/domain/flags';
 import { matchFood } from '@/lib/domain/families';
+import { potSwaps, potWords } from '@/lib/domain/hidden-meat';
 import { normFood } from '@/lib/domain/list';
 import { householdServings } from '@/lib/domain/portions';
 import { eatersOf, hasChange, liveChanges, meatSkippers, scaleMeal, swapCovers } from '@/lib/domain/scaling';
@@ -7,7 +8,7 @@ import type { Meal, Person, Quantity, Role } from '@/lib/domain/types';
 export { kitchenQty } from '@/lib/domain/units';
 import { rawWords, words } from '@/lib/domain/words';
 import { servingsText } from '@/lib/text/typography';
-import { changeNotes, joinNames } from '@/lib/week/note';
+import { changeNotes, hiddenFor, joinNames } from '@/lib/week/note';
 
 // Pure: the cook list and what each step says about who eats what. No React, Next or database here.
 
@@ -328,6 +329,12 @@ export function notesFor(at: { steps: string[]; index: number } | null, meal: Me
       if (!swapCovers(meal, p, people)) notes.push({ tone: 'change', who: personLabel(p, people), text: COOK_COPY.noSwap });
     }
   }
+
+  // Broth made from meat, or sauce made from fish, on the steps that use it: it goes in the pot, so everyone gets the other one.
+  const inStep = new Set(matched.map((m) => m.line.canonical));
+  const here = { ...meal, ingredients: meal.ingredients.filter((i) => inStep.has(normFood(i.canonical))) };
+  const wanted = potWords(potSwaps(here, people, (p, food) => hasChange(meal, p, food)));
+  if (wanted !== null) notes.push({ tone: 'change', who: joinNames(hiddenFor(here, people)), text: wanted });
 
   // A person's own swap is on the steps `swapSteps` gives it (never on none). Where that step is about the meat and
   // the swap is their main in its place, it reads like the vegetarian swap; otherwise as their change.

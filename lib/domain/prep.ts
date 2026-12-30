@@ -1,3 +1,4 @@
+import { offersChoice } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine } from '@/lib/domain/types';
 
 /*
@@ -149,6 +150,13 @@ function slowHours(steps: string[], totalMinutes: number | null): { hours: numbe
     }
     return null;
   };
+  // "on high for 1 hour, then on low for 5 to 6 hours" is both, one after the other.
+  const all = steps.join(' ');
+  const both = new RegExp(String.raw`\bhigh\s+(?:for\s+)?(?:about\s+)?(${NUM})\s*-?\s*(?:hours?|hrs?)\b([^.]{0,40}[.;,]?[^.]{0,60}?)\blow\b[^.]{0,40}?(${NUM}(?:\s*(?:to|-|–|—)\s*${NUM})?\s*-?\s*(?:hours?|hrs?))\b`, 'i').exec(all);
+  if (both && /\b(?:then|reduce|turn|lower)\b/i.test(both[2]) && !/\bor\b/i.test(both[2])) {
+    const at = steps.findIndex((s) => /\blow\b/i.test(s) && hoursIn(s).length > 0);
+    return { hours: Math.min(12, Math.max(2, halfUp(readNumber(both[1]) + Math.max(...hoursIn(both[3]))))), step: at < 0 ? null : at };
+  }
   const lead = String.raw`\s+(?:for\s+)?(?:(?:about|at least|up to)\s+)?`;
   const tail = String.raw`(?:\s*(?:to|-|–|—)\s*${NUM})?\s*-?\s*(?:hours?|hrs?)\b`;
   const found = at(new RegExp(String.raw`\blow${lead}${NUM}${tail}`, 'i')) ?? at(new RegExp(String.raw`\bhigh${lead}${NUM}${tail}`, 'i'));
@@ -213,8 +221,8 @@ export function findPrep(r: {
     break;
   }
 
-  // slow cooker.
-  if (r.method === 'slow_cooker' || SLOW_RE.test(r.name) || steps.some((s) => SLOW_RE.test(s))) {
+  // slow cooker. One way among several ("microwave, or slow cooker, or oven") is no reason to start one.
+  if (r.method === 'slow_cooker' || SLOW_RE.test(r.name) || steps.some((s) => SLOW_RE.test(s) && !offersChoice(s))) {
     const { hours, step } = slowHours(steps, r.totalMinutes);
     if (step !== null) used.add(step);
     out.push(item('slow', 'slow_cooker', 'Start the slow cooker', { when: 'hours_before', hours }));

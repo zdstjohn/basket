@@ -17,8 +17,12 @@ const STORE_NAMES: Record<string, string> = {
   'bowtie pasta': 'farfalle pasta', 'bow tie pasta': 'farfalle pasta',
 };
 
+/** A recipe's "cooked white rice" is cooked at home: the store sells the dry kind, never a pouch of the other. */
+const COOKED_AT_HOME = /^cooked\s+(?=.*\b(?:rice|quinoa|pasta|noodles|couscous|lentils)$)/i;
+
 /** What to call this food at the store: its own name unless stores call it something else. */
-export const storeFoodName = (canonical: string): string => STORE_NAMES[canonical.trim().toLowerCase()] ?? canonical;
+export const storeFoodName = (canonical: string): string =>
+  STORE_NAMES[canonical.trim().toLowerCase()] ?? canonical.replace(COOKED_AT_HOME, '');
 
 /** Lower case with the accents off: "Jalapeño" and "Jalapeno" are one word. */
 const fold = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

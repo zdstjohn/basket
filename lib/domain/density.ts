@@ -29,13 +29,23 @@ const DENSITY: Record<string, number> = {
   'peanut butter': 1.1, 'almond butter': 1.1, 'nut butter': 1.1, tahini: 1.05,
   // grains and dry goods
   rice: 0.8, oats: 0.38, oatmeal: 0.38, quinoa: 0.72, lentils: 0.85, 'dried beans': 0.8, couscous: 0.7,
+  // cooked grains are bought dry: a cup of cooked rice starts as a third of a cup, a cup of cooked pasta as 2 ounces
+  'cooked rice': 0.27, 'cooked white rice': 0.27, 'cooked brown rice': 0.27, 'cooked jasmine rice': 0.27, 'cooked basmati rice': 0.27,
+  'cooked long grain rice': 0.27, 'cooked quinoa': 0.24, 'cooked pasta': 0.24, 'cooked noodles': 0.24, 'cooked couscous': 0.29, 'cooked lentils': 0.33,
   raisins: 0.65, 'chocolate chips': 0.7, 'shredded coconut': 0.35, panko: 0.25,
   // light, airy foods (I2)
   spinach: 0.13, arugula: 0.13, lettuce: 0.13, romaine: 0.13, 'salad greens': 0.13, 'mixed greens': 0.13,
   kale: 0.15, chard: 0.15, cabbage: 0.3, basil: 0.25, parsley: 0.25, cilantro: 0.25, mint: 0.25,
   'shredded cheese': 0.47, cheese: 0.47, cheddar: 0.47, mozzarella: 0.47, parmesan: 0.4,
+  // cut-up vegetables: a cup of them is mostly air, so counted as water a cup of green beans bought a pound for two cups
+  greens: 0.13, 'green bean': 0.45, mushroom: 0.35, onion: 0.68, 'green onion': 0.42, scallion: 0.42, shallot: 0.68, leek: 0.38,
+  carrot: 0.54, celery: 0.43, 'bell pepper': 0.63, zucchini: 0.52, eggplant: 0.35, broccoli: 0.38, cauliflower: 0.45, squash: 0.6,
+  peas: 0.61, 'split peas': 0.83, 'frozen corn': 0.65, 'corn kernels': 0.65, avocado: 0.63, garlic: 0.58, ginger: 0.4, 'bean sprout': 0.4,
+  'cooked chicken': 0.6,
+  // the same words in something poured
+  soup: 1, 'mushroom soup': 1, 'onion soup': 1, 'celery soup': 1, 'broccoli cheese soup': 1, 'squash soup': 1, 'carrot juice': 1.04, 'avocado oil': 0.92,
   breadcrumbs: 0.45, 'bread crumbs': 0.45,
-  walnuts: 0.5, pecans: 0.45, almonds: 0.45, nuts: 0.5, peanuts: 0.6, cashews: 0.5,
+  walnuts: 0.5, pecans: 0.45, almonds: 0.45, 'almond meal': 0.4, 'almond flour': 0.4, 'pine nuts': 0.57, pepitas: 0.55, 'pumpkin seeds': 0.55, nuts: 0.5, peanuts: 0.6, cashews: 0.5,
   pasta: 0.45, macaroni: 0.45, spaghetti: 0.45, penne: 0.45, noodles: 0.4,
   berries: 0.6, blueberries: 0.63, strawberries: 0.65, raspberries: 0.52, blackberries: 0.6,
 };
@@ -94,6 +104,7 @@ const PIECES: { food: RegExp; unit: RegExp; grams: number }[] = [
   { food: /(?:^|[^a-z])garlic$/, unit: /^cloves?$/, grams: 5 },
   { food: /(?:^|[^a-z])celery$/, unit: /^(?:stalk|rib)s?$/, grams: 45 },
   { food: /(?:^|[^a-z])bacon$/, unit: /^(?:slice|strip)s?$/, grams: 28 },
+  { food: /(?:^|[^a-z])(?:ham|deli ham|cooked ham|sliced turkey)$/, unit: /^slices?$/, grams: 28 },
 ];
 
 /** Typical grams of one clove, stalk or slice of this food, or null when it is not one we know. */
