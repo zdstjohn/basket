@@ -3,6 +3,7 @@ import { Schibsted_Grotesk } from "next/font/google";
 import localFont from "next/font/local";
 import { ClientBoot } from "@/components/ClientBoot";
 import { EARLY_TYPING_SCRIPT } from "@/lib/early-typing";
+import { HAND_BOOT_SCRIPT } from "@/lib/hand";
 import { LOOK_BOOT_SCRIPT, THEME_COLOR } from "@/lib/look";
 import { startupImage } from "@/lib/splash";
 import "./globals.css";
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${display.variable} ${sans.variable}`} data-look="auto" suppressHydrationWarning>
       <head>
         <script data-look-boot dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />
+        <script data-hand-boot dangerouslySetInnerHTML={{ __html: HAND_BOOT_SCRIPT }} />
         <script data-early-typing dangerouslySetInnerHTML={{ __html: EARLY_TYPING_SCRIPT }} />
       </head>
       <body className="min-h-dvh flex flex-col">

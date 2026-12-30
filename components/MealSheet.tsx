@@ -343,7 +343,7 @@ export function MealSheet({
             className={asTile ? "rounded-md" : "max-md:aspect-auto! max-md:h-[33.2svh] max-md:min-h-52"}
           />
         </div>
-        <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+0.5rem)] flex justify-between md:top-3">
+        <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+0.5rem)] bk-hands md:top-3">
           <CloseButton onGrownClose={onGrownClose} />
           <IconButton
             onPhoto
@@ -534,7 +534,7 @@ export function MealSheet({
   );
 }
 
-/** The way back over the photo's top-left corner. It lives inside the Sheet so it can use the sheet's own exit. */
+/** The way back over the photo's top corner, on the side of the hand that holds the phone (.bk-hands). It lives inside the Sheet so it can use the sheet's own exit. */
 function CloseButton({ onGrownClose }: { onGrownClose?: () => void }) {
   const close = useSheetClose();
   return <IconButton onPhoto size={22} icon={ChevronLeft} label="Close" onClick={onGrownClose ?? close} />;

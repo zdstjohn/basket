@@ -168,7 +168,7 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
             {meal.name}
           </p>
         )}
-        <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+8px)] flex justify-between wide:inset-x-6 wide:top-6">
+        <div className="absolute inset-x-4 top-[calc(var(--bk-safe-top)+8px)] bk-hands wide:inset-x-6 wide:top-6">
           <IconButton onPhoto icon={ChevronLeft} size={22} label="Back to Favorites" href="/favorites" />
           <IconButton
             onPhoto
