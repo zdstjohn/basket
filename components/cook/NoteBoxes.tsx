@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Qty } from "@/components/ui/Qty";
-import { kitchenQty, type StepNote } from "@/lib/cook/lines";
+import type { StepNote } from "@/lib/cook/lines";
+import { kitchenQty } from "@/lib/domain/units";
 
 /** Who eats what differently: a swap in a quiet box, a change in a bordered one. */
 export function NoteBoxes({ notes }: { notes: StepNote[] }): ReactElement | null {

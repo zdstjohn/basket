@@ -231,7 +231,7 @@ describe('a unit already in the plural is not made plural twice', () => {
     [3, 'cloves', '3 cloves'],
     [1, 'cloves', '1 clove'],
     [2, 'bunch', '2 bunches'],
-    [2, 'large', '2 larges'],
+    [2, 'large', '2 large'],
   ])('%s %s reads %s', (amount, unit, shown) => {
     expect(formatQuantity({ amount, kind: 'count', base: 'each', countUnit: unit })).toBe(shown);
   });

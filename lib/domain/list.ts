@@ -1,6 +1,6 @@
 import type { ScaledLine } from './scaling';
 import type { IngredientLine, Quantity, Role } from './types';
-import { addQuantities, isVague, quantityOrCount } from './units';
+import { addQuantities, isVague, quantityOrCount, SIZE_WORDS } from './units';
 
 /** Safeway is shopped through an Instacart link; it is a store only while Instacart is set up. */
 export type Store = 'fred_meyer' | 'amazon' | 'costco' | 'safeway';
@@ -49,6 +49,19 @@ const comparePart = (a: Quantity, b: Quantity): number =>
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** "Salt and pepper" on one recipe line. */
+const SALT_AND_PEPPER = /^((?:(?:kosher|sea|table|fine|coarse)\s+)*salt)\s*(?:and|&)\s*(?:(?:freshly|ground|cracked|black)\s+)*pepper$/;
+const TO_TASTE: Quantity = { amount: 1, kind: 'count', base: 'each', countUnit: 'to taste' };
+
+/** A dinner's line as things to buy: salt and pepper are two foods, and "1 large" onion is one onion. */
+function toBuy(line: ScaledLine): ScaledLine[] {
+  const both = SALT_AND_PEPPER.exec(norm(line.canonical));
+  // One shared amount can't be split between them, and either jar holds far more than a dinner needs.
+  if (both) return [{ ...line, canonical: both[1], qty: TO_TASTE }, { ...line, canonical: 'black pepper', qty: TO_TASTE }];
+  const { countUnit, ...plain } = line.qty;
+  return [countUnit !== undefined && SIZE_WORDS.has(countUnit) ? { ...line, qty: plain } : line];
+}
+
 export function buildShoppingList(input: {
   scaled: ScaledLine[];
   staples: IngredientLine[];
@@ -61,7 +74,7 @@ export function buildShoppingList(input: {
   userCents?(canonical: string, qty: Quantity, store: Store): number | null;
 }): ListItem[] {
   const lines: ScaledLine[] = [
-    ...input.scaled,
+    ...input.scaled.flatMap(toBuy),
     ...input.staples.map((s) => ({
       canonical: s.canonical,
       qty: quantityOrCount(s.amount, s.unit),

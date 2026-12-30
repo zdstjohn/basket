@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/lib/db/types';
+import { storeFoodName } from '@/lib/domain/food-match';
 import { answersWording, isOrganic, searchTermFor } from '@/lib/domain/organic';
 import { poolOf, type Candidate } from '@/lib/domain/packages';
 import { MATCH_MAX_AGE_MS, type MatchRow } from '@/lib/list/matches';
@@ -84,7 +85,7 @@ export async function getMatches(
   const organicFirst = (n: string): boolean => !own.has(n) && (ctx.organicFor?.has(n) ?? false);
   const termOf = new Map(names.map((n) => [n, searchTermFor(n, own.get(n), organicFirst(n))]));
   // Products are judged relevant against the food (or the own words), never the added "organic".
-  const relevanceOf = (n: string): string => own.get(n) ?? n;
+  const relevanceOf = (n: string): string => own.get(n) ?? storeFoodName(n);
 
   const now = Date.now();
   const stale = names.filter((n) => {
@@ -153,7 +154,7 @@ export async function getMatches(
     if (misses.length > 0) {
       const paid = new Set(await charge(misses.map((r) => r.canonical)));
       await mapLimit(misses.filter((r) => paid.has(r.canonical)), PARALLEL, async (r) => {
-        const plain = await lookUp(r.canonical, r.canonical);
+        const plain = await lookUp(r.canonical, storeFoodName(r.canonical));
         if (!plain) return;
         r.candidates = plain;
         r.organicFallback = true;

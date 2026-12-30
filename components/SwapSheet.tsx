@@ -11,12 +11,30 @@ import { Loading } from "@/components/ui/states";
 import { formatMoney } from "@/lib/domain/money-input";
 import type { ListItem } from "@/lib/domain/list";
 import type { Offer, Recommendation } from "@/lib/domain/packages";
+import type { Person } from "@/lib/domain/types";
+import { FlagLines } from "@/components/flags/FlagLines";
+import { productFlags } from "@/lib/list/product-flags";
 import { searchMessage } from "@/lib/list/match-requests";
 import { krogerImageUrl } from "@/lib/list/prices";
 import { quietLink } from "@/lib/ui";
 
 /** The words typed for a search: 2 to 80 letters once trimmed (the database holds the same limit). */
 export const validSearchTerm = (t: string): boolean => t.trim().length >= 2 && t.trim().length <= 80;
+
+/** "$2.50 a lb", "31¢ an oz", "7¢ a fl oz", "42¢ each": what one costs, to compare sizes. Null when the size is unknown or is one. */
+export function unitPrice(o: Offer): string | null {
+  const { size, soldBy } = o.candidate;
+  if (soldBy === "WEIGHT") return `${formatMoney(o.unitCents)} a lb`;
+  if (!size || !(size.amount > 0)) return null;
+  const [amount, per] =
+    size.kind === "mass" ? [size.amount / 28.349523125, "an oz"] : size.kind === "volume" ? [size.amount / 29.5735296, "a fl oz"] : [size.amount, "each"];
+  if (size.kind === "count" && size.amount <= 1) return null;
+  const cents = o.unitCents / amount;
+  return cents >= 100 ? `${formatMoney(Math.round(cents))} ${per}` : `${cents < 10 ? Math.round(cents * 10) / 10 : Math.round(cents)}¢ ${per}`;
+}
+
+/** "On sale, regular $4.99" for the store's own tag; null when there is none. */
+export const saleText = (o: Offer): string | null => (o.onSale ? `On sale, regular ${formatMoney(o.candidate.regularCents)}` : null);
 
 /** "1 package · $3.99", "2 × $1.25 · $2.50" or, sold by the pound, "about $3.99 · 1 lb". */
 export function offerLine(o: Offer): string {
@@ -28,6 +46,8 @@ export function offerLine(o: Offer): string {
 
 type Props = {
   item: ListItem;
+  /** The family, for allergies a product's name gives away. */
+  people?: Person[];
   /** What the household's Kroger store is called. */
   storeName: string;
   rec: Recommendation;
@@ -55,6 +75,7 @@ export function SwapSheet(props: Props) {
 }
 
 function SwapBody({
+  people = [],
   storeName,
   rec,
   searchTerm,
@@ -125,8 +146,12 @@ function SwapBody({
                       <span data-testid="swap-name" className="block min-w-0 flex-1 break-words text-small font-semibold text-ink">{c.name}</span>
                       {chosen && <Icon icon={Check} className="mt-0.5 text-ink" />}
                     </span>
-                    {c.sizeText && <span className="block text-label text-ink-soft">{c.sizeText}</span>}
+                    {(c.sizeText || unitPrice(o)) && (
+                      <span className="block text-label text-ink-soft">{[c.sizeText, unitPrice(o)].filter(Boolean).join(" · ")}</span>
+                    )}
+                    <FlagLines flags={productFlags([c.name], people)} people={people} />
                     <span className="flex flex-wrap gap-x-2 text-label font-semibold">
+                      {saleText(o) && <span className="text-sale">{saleText(o)}</span>}
                       {c.upc === shown.cheapestUpc && c.inStock && <span className="text-ink">Cheapest</span>}
                       {c.upc === usualUpc && <span className="text-ink">Your usual</span>}
                       {!c.inStock && <span className="font-semibold text-ink-soft">Out of stock</span>}

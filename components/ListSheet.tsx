@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { displayName, Need } from "@/components/ListRow";
-import { offerLine } from "@/components/SwapSheet";
+import { offerLine, saleText, unitPrice } from "@/components/SwapSheet";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -12,6 +12,9 @@ import { Packshot } from "@/components/ui/Packshot";
 import type { ListItem, Store } from "@/lib/domain/list";
 import { parseMoneyToCents } from "@/lib/domain/money-input";
 import type { Offer } from "@/lib/domain/packages";
+import type { Person } from "@/lib/domain/types";
+import { FlagLines } from "@/components/flags/FlagLines";
+import { productFlags } from "@/lib/list/product-flags";
 import type { KrogerStore } from "@/lib/kroger/banner";
 import { useStoreSetup } from "@/components/StoreSetup";
 import { shownStores, storeLabel, krogerImageUrl } from "@/lib/list/prices";
@@ -21,6 +24,8 @@ const action = "flex min-h-12 w-full items-center justify-between gap-3 py-2 tex
 
 type Props = {
   item: ListItem;
+  /** The family, for allergies the food or its product gives away. */
+  people?: Person[];
   /** The household's Kroger store: it names the first store here. */
   kroger: KrogerStore;
   /** Called once the sheet has finished closing, however it was closed. */
@@ -60,7 +65,7 @@ function ListSheetBody(props: Props) {
   // Once an action is chosen the sheet keeps showing what it showed, so the labels don't flip while it leaves.
   const [leaving, setLeaving] = useState<Pick<Props, "item" | "hasProduct" | "canSwap" | "canFind" | "product"> | null>(null);
   const { onHave, onNeed, onMove, onPrice, onBudget, onSwap } = props;
-  const { kroger } = props;
+  const { kroger, people = [] } = props;
   const { item, hasProduct = false, canSwap = false, canFind = false, product = null } = leaving ?? props;
   const go = (act: () => void) => {
     setLeaving({ item: props.item, hasProduct: props.hasProduct, canSwap: props.canSwap, canFind: props.canFind, product: props.product });
@@ -97,6 +102,12 @@ function ListSheetBody(props: Props) {
       <p className="text-small text-ink-soft">
         <Need parts={item.parts} /> · {storeLabel(item.store, kroger)}
       </p>
+      {item.sources.length > 0 && (
+        <p data-testid="sheet-for" className="break-words text-small text-ink-soft">
+          For {item.sources.join(", ")}
+        </p>
+      )}
+      <FlagLines flags={productFlags([item.canonical, product?.candidate.name], people)} people={people} />
 
       {view === "menu" ? (
         <>
@@ -105,8 +116,12 @@ function ListSheetBody(props: Props) {
               <Packshot src={photo} alt={product.candidate.name} size={64} />
               <div className="min-w-0 flex-1">
                 <p className="break-words text-small font-semibold text-ink">{product.candidate.name}</p>
-                {product.candidate.sizeText && <p className="text-label text-ink-soft">{product.candidate.sizeText}</p>}
+                {(product.candidate.sizeText || unitPrice(product)) && (
+                  <p className="text-label text-ink-soft">{[product.candidate.sizeText, unitPrice(product)].filter(Boolean).join(" · ")}</p>
+                )}
                 <p className="bk-price whitespace-nowrap text-label text-ink-soft">{offerLine(product)}</p>
+                {saleText(product) && <p className="text-label font-semibold text-sale">{saleText(product)}</p>}
+                {!product.candidate.inStock && <p className="text-label font-semibold text-ink">Out of stock today</p>}
               </div>
             </div>
           )}

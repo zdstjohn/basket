@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ListRow } from "@/components/ListRow";
 import type { ListItem } from "@/lib/domain/list";
 import type { Offer, Recommendation } from "@/lib/domain/packages";
-import { formatNeed } from "@/lib/domain/units";
 import type { Quantity } from "@/lib/domain/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,11 +56,11 @@ const row = (props: Partial<Parameters<typeof ListRow>[0]> = {}) =>
   );
 
 describe("ListRow", () => {
-  it("says the amount in the same words as formatNeed, one Qty per part", () => {
+  it("says the amount in kitchen measures, one Qty per part", () => {
     const parts = [each(1), grams(200)];
     row({ item: item({ parts, qty: parts[0] }), product: rec(offer()) });
-    const amount = [...host.querySelectorAll("span")].find((s) => s.textContent?.startsWith(formatNeed(parts)));
-    expect(amount?.textContent).toBe(formatNeed(parts));
+    const amount = [...host.querySelectorAll("span")].find((s) => s.textContent?.startsWith("1 + 7 oz"));
+    expect(amount?.textContent).toBe("1 + 7 oz");
   });
 
   it("keeps a space between the name and the amount, so a reader never runs them together", () => {

@@ -73,7 +73,7 @@ describe('cleanLines', () => {
 describe('the suspicious rows found in production (canonical | unit), read the way the list reads them', () => {
   const rows: [string, string, string | null, string][] = [
     ['into strips', 'gr', null, ''],
-    ['tomatoes into 8ths', 'large', 'tomatoes', '2 larges'],
+    ['tomatoes into 8ths', 'large', 'tomatoes', '2 large'],
     ['some parmesan to serve', 'servings', 'parmesan', '2 servings'],
     ['pasta', 'servings', 'pasta', '2 servings'],
     ['balsamic reduction', 'servings', 'balsamic reduction', '2 servings'],

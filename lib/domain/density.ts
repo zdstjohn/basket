@@ -54,6 +54,7 @@ const EACH: Record<string, number> = {
   mushroom: 18, portobello: 85, 'cherry tomato': 17, 'grape tomato': 10, radish: 15, beet: 110, parsnip: 120,
   leek: 200, celery: 450, eggplant: 450, broccoli: 350, cauliflower: 800, cabbage: 900, 'brussels sprout': 20,
   'butternut squash': 1000, 'yellow squash': 200, peach: 150, pear: 180, mango: 330, kiwi: 75,
+  'bay leaf': 0.2, 'bay leaves': 0.2,
   bagel: 100, waffle: 35, tortilla: 45, pita: 60, 'string cheese': 28, 'granola bar': 24, 'fruit leather': 14,
 };
 
@@ -68,9 +69,11 @@ function compile(table: Record<string, number>): { re: RegExp; value: number; le
 const DENSITY_RULES = compile(DENSITY);
 const EACH_RULES = compile(EACH);
 
+/** Lower case, accents off: "jalapeño" is "jalapeno" here. */
+const plainName = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const findRule = (rules: ReturnType<typeof compile>, name: string) => rules.find((r) => r.re.test(name));
 const find = (rules: ReturnType<typeof compile>, canonical: string): number | null =>
-  findRule(rules, canonical.toLowerCase())?.value ?? null;
+  findRule(rules, plainName(canonical))?.value ?? null;
 
 /** Grams in one millilitre of this food; 1 (water) when unknown. */
 export function gramsPerMl(canonical: string): number {
@@ -79,7 +82,7 @@ export function gramsPerMl(canonical: string): number {
 
 /** Typical grams of one loose item of this food, or null when we have no idea. */
 export function eachGramsKnown(canonical: string): number | null {
-  const name = canonical.toLowerCase();
+  const name = plainName(canonical);
   const each = findRule(EACH_RULES, name);
   // "tomato paste" or "orange juice" is a liquid or sauce, not a loose tomato or orange.
   if (!each || (findRule(DENSITY_RULES, name)?.len ?? 0) > each.len) return null;
@@ -95,7 +98,7 @@ const PIECES: { food: RegExp; unit: RegExp; grams: number }[] = [
 
 /** Typical grams of one clove, stalk or slice of this food, or null when it is not one we know. */
 export function pieceGrams(canonical: string, unit: string): number | null {
-  const name = canonical.toLowerCase();
+  const name = plainName(canonical);
   return PIECES.find((p) => p.unit.test(unit) && p.food.test(name))?.grams ?? null;
 }
 

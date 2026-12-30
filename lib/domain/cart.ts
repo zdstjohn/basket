@@ -4,6 +4,8 @@ export type Modality = 'PICKUP' | 'DELIVERY';
 export interface CartLine {
   key: string;
   canonical: string;
+  /** Every food this product is bought for, in list order; missing means just `canonical`. */
+  foods?: string[];
   upc: string;
   name: string;
   quantity: number;

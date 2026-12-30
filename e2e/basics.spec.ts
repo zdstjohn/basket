@@ -403,7 +403,7 @@ test("a breakfast slot dinner adds nothing to the list yet", async ({ page }) =>
 
   // The breakfast copy of the tacos adds nothing: the chicken is still the one dinner's 11.2 oz.
   await gotoList(page);
-  expect(await listAmount(page, "Boneless chicken thighs")).toMatch(/^11\.2 oz$/m);
+  expect(await listAmount(page, "Boneless chicken thighs")).toMatch(/^11 oz$/m);
 });
 
 /** Waits for a sheet's growing animation to end before measuring where controls rest. */

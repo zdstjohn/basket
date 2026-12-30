@@ -4,7 +4,7 @@ import { normFood } from '@/lib/domain/list';
 import { householdServings } from '@/lib/domain/portions';
 import { eatersOf, hasChange, liveChanges, meatSkippers, scaleMeal, swapCovers } from '@/lib/domain/scaling';
 import type { Meal, Person, Quantity, Role } from '@/lib/domain/types';
-import { isVague } from '@/lib/domain/units';
+export { kitchenQty } from '@/lib/domain/units';
 import { rawWords, words } from '@/lib/domain/words';
 import { servingsText } from '@/lib/text/typography';
 import { changeNotes, joinNames } from '@/lib/week/note';
@@ -150,44 +150,6 @@ export function cookLinesWith(meal: Meal, people: Person[], servingsOverride: nu
 
 export function cookLines(meal: Meal, people: Person[], servingsOverride: number | null): CookLine[] {
   return cookLinesWith(meal, people, servingsOverride).lines;
-}
-
-// Kitchen rounding.
-const G_PER_OZ = 28.349523125;
-const G_PER_LB = 453.59237;
-const ML_PER_TSP = 4.92892159;
-const ML_PER_TBSP = 14.78676478;
-const ML_PER_CUP = 236.5882365;
-const CUP_PARTS = [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1];
-
-const nearest = (x: number, step: number): number => Math.round(x / step) * step;
-
-function nearestCups(cups: number): number {
-  const whole = Math.floor(cups);
-  let best = whole;
-  for (const part of CUP_PARTS) {
-    const c = whole + part;
-    if (Math.abs(c - cups) < Math.abs(best - cups)) best = c;
-  }
-  return best;
-}
-
-/** Rounds an amount the way a cook measures it; `Qty` then prints it with real fractions. */
-export function kitchenQty(q: Quantity): Quantity {
-  const a = q.amount;
-  if (isVague(q) || !Number.isFinite(a) || a <= 0) return q;
-  if (q.kind === 'mass') {
-    if (a >= G_PER_LB) return { ...q, amount: nearest(a / G_PER_LB, 0.25) * G_PER_LB };
-    const oz = a / G_PER_OZ;
-    const r = oz < 4 ? Math.max(0.5, nearest(oz, 0.5)) : Math.round(oz);
-    return { ...q, amount: r * G_PER_OZ };
-  }
-  if (q.kind === 'volume') {
-    if (a >= ML_PER_CUP / 4) return { ...q, amount: nearestCups(a / ML_PER_CUP) * ML_PER_CUP };
-    if (a >= ML_PER_TBSP) return { ...q, amount: nearest(a / ML_PER_TBSP, 0.5) * ML_PER_TBSP };
-    return { ...q, amount: Math.max(1 / 8, nearest(a / ML_PER_TSP, 0.25)) * ML_PER_TSP };
-  }
-  return { ...q, amount: a < 1 ? Math.max(0.25, nearest(a, 0.25)) : nearest(a, 0.5) };
 }
 
 // Word matching (no AI): which lines a step's words name.

@@ -254,6 +254,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
     <ListRow
       key={i.key}
       item={i}
+      people={list.people}
       checked={checked.has(i.key)}
       source={priceSource[i.key]}
       detail={priceDetail[i.key]}
@@ -475,6 +476,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
       {open && (
         <ListSheet
           item={open}
+          people={list.people}
           kroger={kroger}
           onClose={() => {
             setOpenKey(null);
@@ -500,6 +502,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
       {swapping && (
         <SwapSheet
           item={swapping}
+          people={list.people}
           storeName={kroger.name}
           rec={products[swapping.key] ?? { pick: null, options: [], cheapestUpc: null, usualMissing: false }}
           searchTerm={choiceOf(swapping.canonical)?.searchTerm ?? null}

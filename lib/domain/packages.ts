@@ -1,7 +1,8 @@
 import { eachGrams, eachGramsKnown, gramsPerMl, pieceGrams } from './density';
+import { fitsFood, storeFoodName } from './food-match';
 import { isNonFoodCategory } from './non-food';
 import { isOrganic } from './organic';
-import type { Quantity } from './types';
+import type { Quantity, Role } from './types';
 import { isVague } from './units';
 
 export interface Candidate {
@@ -47,7 +48,7 @@ const OPTIONS_LIMIT = 5;
 const NOTHING = new Set(['clove', 'cloves', 'slice', 'slices', 'sprig', 'sprigs', 'leaf', 'leaves', 'stalk', 'stalks', 'serving', 'servings']);
 /** Count units that are whole packages (singular or plural). */
 const CONTAINERS = new Set(
-  ['can', 'jar', 'pack', 'package', 'bunch', 'head', 'bottle', 'bag', 'box', 'carton', 'loaf', 'container']
+  ['can', 'jar', 'pack', 'package', 'bunch', 'head', 'bottle', 'bag', 'box', 'carton', 'loaf', 'container', 'packet', 'envelope']
     .flatMap((u) => [u, `${u}s`, `${u}es`]),
 );
 
@@ -145,10 +146,19 @@ export function recommend(
   parts: Quantity[],
   candidates: Candidate[],
   /** preferOrganic: among products in stock, organic ones come first ("Prefer organic", for the kinds it applies to). */
-  opts: { chosenUpc?: string | null; count?: number | null; preferOrganic?: boolean } = {},
+  /** role: the kind of food, so a product from another aisle is never picked for it (it stays an option). */
+  /** avoid: products someone in the family is allergic to; one is picked only when there is no other. */
+  opts: { chosenUpc?: string | null; count?: number | null; preferOrganic?: boolean; role?: Role; avoid?: (c: Candidate) => boolean } = {},
 ): Recommendation {
   const chosenUpc = opts.chosenUpc || null;
-  const pool = poolOf(candidates);
+  const food = storeFoodName(canonical);
+  // "2 cans" of green chiles are not in the produce aisle, whatever kind of food the recipe called them.
+  const role = opts.role && parts.some((p) => p.countUnit === 'can' || p.countUnit === 'jar') ? 'pantry' : opts.role;
+  const right = (c: Candidate): boolean => role === undefined || fitsFood(c, food, role);
+  // The right kind of food first, so five of another kind can't push it out of the five compared.
+  const fits = new Set(candidates.filter((c) => c.relevant && right(c)));
+  const pool = poolOf([...fits, ...candidates.filter((c) => !fits.has(c))]);
+  const wrong = (o: Offer): number => Number(!fits.has(o.candidate));
   const rank = new Map(candidates.map((c, i) => [c.upc, i]));
   const organicFirst = opts.preferOrganic === true;
   const cheapest = (a: Offer, b: Offer): number =>
@@ -156,7 +166,10 @@ export function recommend(
     a.totalCents - b.totalCents ||
     Number(b.onSale) - Number(a.onSale) ||
     (rank.get(a.candidate.upc) ?? 0) - (rank.get(b.candidate.upc) ?? 0);
+  const avoided = (o: Offer): number => Number(opts.avoid?.(o.candidate) ?? false);
   const order = (a: Offer, b: Offer): number =>
+    (fits.size > 0 ? wrong(a) - wrong(b) : 0) ||
+    avoided(a) - avoided(b) ||
     (organicFirst
       ? Number(b.candidate.inStock) - Number(a.candidate.inStock) ||
         Number(isOrganic(b.candidate)) - Number(isOrganic(a.candidate))
@@ -169,7 +182,7 @@ export function recommend(
 
   // Prefer no match over a wrong match: when no product has the food's words, nothing is picked for the family.
   // The unmatched products stay as options to look through; a product the family chose is still theirs.
-  const guessed = !pool.some((c) => c.relevant);
+  const guessed = fits.size === 0;
   let pick: Offer | null = guessed ? null : (offers[0] ?? null);
   let options = offers;
   if (chosen) {
@@ -182,7 +195,7 @@ export function recommend(
   }
   options = options.slice(0, OPTIONS_LIMIT);
   if (pick === null) return { pick: null, options, cheapestUpc: null, usualMissing };
-  return { pick, options, cheapestUpc: [...options].sort(cheapest)[0]?.candidate.upc ?? null, usualMissing };
+  return { pick, options, cheapestUpc: [...options].sort((a, b) => (fits.size > 0 ? wrong(a) - wrong(b) : 0) || cheapest(a, b))[0]?.candidate.upc ?? null, usualMissing };
 }
 
 /** The cheapest cents per gram, millilitre or item among the pooled candidates, by shelf price. */

@@ -61,7 +61,7 @@ describe('reviewLines', () => {
     const items = [item('milk'), item('whole milk')];
     const products = { milk: rec(offer('9', 1, 349)), 'whole milk': rec(offer('9', 2, 698)) };
     const out = reviewLines(items, products);
-    expect(out.lines).toEqual([{ key: 'milk', canonical: 'milk', upc: '9', name: 'Product 9', quantity: 3, cents: 1047 }]);
+    expect(out.lines).toEqual([{ key: 'milk', canonical: 'milk', foods: ['milk', 'whole milk'], upc: '9', name: 'Product 9', quantity: 3, cents: 1047 }]);
   });
 });
 
@@ -139,7 +139,7 @@ describe('reviewLines cap', () => {
     const items = [item('milk'), item('whole milk')];
     const products = { milk: rec(offer('9', 60, 6000, 'Milk')), 'whole milk': rec(offer('9', 60, 6000, 'Milk')) };
     const out = reviewLines(items, products);
-    expect(out.lines).toEqual([{ key: 'milk', canonical: 'milk', upc: '9', name: 'Milk', quantity: 99, cents: 9900 }]);
+    expect(out.lines).toEqual([{ key: 'milk', canonical: 'milk', foods: ['milk', 'whole milk'], upc: '9', name: 'Milk', quantity: 99, cents: 9900 }]);
     expect(out.capped).toEqual(['Milk']);
   });
   it('caps nothing at or under 99', () => {

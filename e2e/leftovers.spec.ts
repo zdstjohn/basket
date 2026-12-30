@@ -48,18 +48,22 @@ async function readList(page: Page): Promise<{ rows: number; amount: (food: stri
     amount: async (food) => {
       // How much the week needs, beside the name.
       const need = await rows.filter({ hasText: food }).first().getByTestId("row-need").innerText();
-      const m = /([\d.]+)\s*(oz|lb|g|kg)?/.exec(need);
-      if (!m) throw new Error(`no amount in "${need}"`);
-      const n = Number(m[1]);
-      return m[2] === "lb" ? n * 16 : m[2] === "kg" ? n * 1000 : n;
+      // "11 oz", "1½ lb", "¼ lb": amounts are written with kitchen fractions.
+      const m = /(\d*)([¼½¾]?)\s*(oz|lb|g|kg)?/.exec(need.trim());
+      if (!m || !(m[1] || m[2])) throw new Error(`no amount in "${need}"`);
+      const n = Number(m[1]) + ({ "¼": 0.25, "½": 0.5, "¾": 0.75 }[m[2]] ?? 0);
+      return m[3] === "lb" ? n * 16 : m[3] === "kg" ? n * 1000 : n;
     },
   };
 }
 
+/** Two dinners' chicken is 22.4 oz, shown as 1½ lb. */
+const QUARTER_POUND = 0.1;
+
 type ListReading = Awaited<ReturnType<typeof readList>>;
-/** Waits for the list to show `want` (within 2%) for this food. */
-async function expectAmount(list: ListReading, food: string, want: number) {
-  await expect.poll(async () => Math.abs((await list.amount(food)) / want - 1), { timeout: 10_000 }).toBeLessThan(0.02);
+/** Waits for the list to show `want` for this food, within 2%. Pass more for a weight over a pound: those are shown to the quarter pound. */
+async function expectAmount(list: ListReading, food: string, want: number, within = 0.02) {
+  await expect.poll(async () => Math.abs((await list.amount(food)) / want - 1), { timeout: 10_000 }).toBeLessThan(within);
 }
 
 async function backToWeek(page: Page) {
@@ -128,7 +132,7 @@ test("cook double, move it, take it off: the week, the sheet and the list agree"
 
   const doubled = await readList(page);
   // The list may show the copy it kept from the last visit for a moment, so read until it has caught up.
-  await expectAmount(doubled, "chicken", 2 * chicken0);
+  await expectAmount(doubled, "chicken", 2 * chicken0, QUARTER_POUND);
   // Counts are bought whole: 12 tortillas for one dinner is 11.4 rounded up; twice that is 22.8, so 23.
   expect(tortillas0).toBe(12);
   await expectAmount(doubled, "tortillas", 23);
@@ -179,7 +183,7 @@ test("cook double with no set night, and back to the usual amount", async ({ pag
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByTestId("day-row-wed")).toContainText("cooking double");
   await expect(page.locator('[data-testid^="day-row-"]').filter({ hasText: "Leftovers" })).toHaveCount(0);
-  await expectAmount(await readList(page), "chicken", 2 * before);
+  await expectAmount(await readList(page), "chicken", 2 * before, QUARTER_POUND);
   await backToWeek(page);
 
   await open(page, "wed");

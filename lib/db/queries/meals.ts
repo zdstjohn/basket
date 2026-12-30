@@ -6,7 +6,7 @@ import { isAllergyChange, personLabel, swapAllergyFlags } from '@/lib/domain/fla
 import { cleanFacts, cleanMinutes, cleanSteps, METHOD_LABEL } from '@/lib/domain/method';
 import type { CookMethod, IngredientLine, Meal, MealFacts, Person, PersonChange, VegSwap } from '@/lib/domain/types';
 import { matchFood } from '@/lib/domain/families';
-import { cleanFoodName, cleanLines } from '@/lib/domain/food-name';
+import { cleanFoodName, cleanLines, readLine } from '@/lib/domain/food-name';
 import { readPersonChange } from '@/lib/domain/person-change';
 import { cleanPrep, findPrep, type PrepItem } from '@/lib/domain/prep';
 import { mealTag } from '@/lib/week/note';
@@ -60,7 +60,9 @@ export function toMeal(row: MealRow): Meal {
     id: row.id,
     name: row.name,
     baseServings: Number(row.base_servings),
-    ingredients: row.ingredients as unknown as IngredientLine[],
+    // Dinners saved before the names were tidied are read the way a new one would be saved. A line that is only prep
+    // words ("into strips") keeps its words: dropping it here would hide that the dinner has meat in it.
+    ingredients: Array.isArray(row.ingredients) ? (row.ingredients as unknown as IngredientLine[]).map((l) => (typeof l?.canonical === 'string' ? readLine(l) : l)) : [],
     vegSwap: (row.veg_swap as unknown as VegSwap | null) ?? null,
     everyoneVegetarian: row.everyone_vegetarian,
     isFavorite: row.is_favorite,

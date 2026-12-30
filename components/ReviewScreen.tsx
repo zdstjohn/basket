@@ -265,6 +265,7 @@ export function ReviewScreen({
         line={l}
         item={item}
         pick={pick}
+        people={list.people}
         organicTag={list.preferOrganic}
         ownCount={pick.count}
         chip={sentUpcs.has(l.upc) ? "sent" : notAdded.has(l.key) ? "not_added" : undefined}
@@ -586,6 +587,7 @@ export function ReviewScreen({
       {swapping && (
         <SwapSheet
           item={swapping}
+          people={list.people}
           storeName={kroger.name}
           rec={products[swapping.key] ?? { pick: null, options: [], cheapestUpc: null, usualMissing: false }}
           searchTerm={choiceOf(swapping.canonical)?.searchTerm ?? null}

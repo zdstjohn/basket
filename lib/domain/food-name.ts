@@ -33,6 +33,11 @@ const PREP_WORDS = new Set(
 const ORDINAL = /^\d+(?:st|nd|rd|th)s?$/;
 const LEADING = /^(?:some|a\s+(?:little|few|handful\s+of|bit\s+of|pinch\s+of|splash\s+of)|a\s+few)\s+/i;
 
+/** An amount left at the front of a name: ".5 oz. macaroni". Percentages ("2% milk") and counts of a kind ("80/20 beef") stay. */
+const LEFT_AMOUNT = /^(?:\d+(?:[.,/]\d+)?|[.]\d+|[¼½¾⅓⅔])\s*(?:oz|ounces?|lbs?|pounds?|g|gr|grams?|kg|ml|cups?|tbsp|tsp|tablespoons?|teaspoons?)\.?\s+(?:of\s+)?/i;
+/** "juice of 2 lemons": you buy the lemons. */
+const JUICE_OF = /^(?:the\s+)?(?:juice|zest)(?:\s+(?:and|&)\s+(?:juice|zest))?\s+of\s+(?:an?\s+|\d+\s+|half\s+an?\s+)?/i;
+
 /** Foods made only of words that read as prep: never dropped. */
 const REAL_FOOD = /\bhalf[\s-]*(?:and|&|n)[\s-]*half\b/i;
 
@@ -44,7 +49,7 @@ export function cleanFoodName(raw: string): string | null {
   let s = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
   for (const re of PREP_PHRASES) s = s.replace(re, ' ');
   s = s.replace(/,\s*(?=\()/g, ' ').replace(/\(\s*\)/g, ' '); // a bracket that held only prep; other bracketed words are kept as written
-  s = s.replace(LEADING, '').replace(/\s+/g, ' ');
+  s = s.trim().replace(LEFT_AMOUNT, '').replace(JUICE_OF, '').replace(LEADING, '').replace(/\s+/g, ' ');
   const parts = s
     .split(',')
     .map((p) => p.replace(LEADING, '').replace(/^[^\w(]+|[^\w)]+$/g, '').trim())
@@ -54,10 +59,26 @@ export function cleanFoodName(raw: string): string | null {
   return food === '' ? null : food;
 }
 
+type Line = { canonical: string; amount?: number; unit?: string };
+
+const isSeasoning = (name: string): boolean =>
+  /^(?:(?:kosher|sea|table|fine|coarse|ground|black|white|freshly|cracked)\s+)*(?:salt|pepper)(?:\s*(?:and|&)\s*(?:(?:ground|black|white|freshly|cracked)\s+)*pepper)?$/i.test(name);
+
+/**
+ * A line's name and amount said the way the kitchen says them. Recipe sites drop the word "cloves", so "8 garlic"
+ * would read, and be bought, as 8 whole heads; and "4 servings salt" is salt to taste.
+ */
+export function readLine<T extends Line>(line: T): T {
+  const canonical = cleanFoodName(line.canonical) ?? line.canonical;
+  const unit = (line.unit ?? '').trim().toLowerCase();
+  if (/^(?:fresh\s+)?garlic(?:\s+cloves?)?$/i.test(canonical) && line.unit !== undefined && (unit === '' || unit === 'each' || unit === 'whole' || /^(?:large|medium|small)?\s*cloves?$/.test(unit))) {
+    return { ...line, canonical: canonical.replace(/\s+cloves?$/i, ''), unit: 'clove' };
+  }
+  if (/^servings?$/.test(unit) && isSeasoning(canonical)) return { ...line, canonical, amount: 1, unit: 'to taste' };
+  return { ...line, canonical };
+}
+
 /** Lines with their names cleaned; a line whose name is only prep words is dropped, not saved as a food. */
-export function cleanLines<T extends { canonical: string }>(lines: T[]): T[] {
-  return lines.flatMap((l) => {
-    const canonical = cleanFoodName(l.canonical);
-    return canonical === null ? [] : [{ ...l, canonical: canonical.slice(0, 80) }];
-  });
+export function cleanLines<T extends Line>(lines: T[]): T[] {
+  return lines.flatMap((l) => (cleanFoodName(l.canonical) === null ? [] : [readLine({ ...l, canonical: l.canonical })])).map((l) => ({ ...l, canonical: l.canonical.slice(0, 80) }));
 }

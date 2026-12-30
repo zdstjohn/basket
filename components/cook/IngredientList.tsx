@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { Qty } from "@/components/ui/Qty";
-import { COOK_COPY, kitchenQty, type CookLine } from "@/lib/cook/lines";
-import { isVague } from "@/lib/domain/units";
+import { COOK_COPY, type CookLine } from "@/lib/cook/lines";
+import { isVague, kitchenQty } from "@/lib/domain/units";
 
 /** One row per line: the amount, the name, and a small line with the note, who it is for, and "in all". */
 export function IngredientList({ lines, inAll }: { lines: CookLine[]; inAll?: ReadonlySet<string> }): ReactElement {
