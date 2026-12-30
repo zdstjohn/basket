@@ -8,7 +8,7 @@ import { familyOfFive } from '@/lib/fixtures/household';
 import { chili, eggScramble, falafel, jambalaya, pilaf, ratatouille, soup } from '@/lib/fixtures/plan';
 import type { MatchRow } from '@/lib/list/matches';
 import {
-  ASK_GAP_MS, decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, stopsDrafting, topCuisines,
+  ASK_GAP_MS, decideAsk, excludeKeys, freshLeads, matchKey, plannable, screenState, stillWanted, topCuisines,
   withMatches,
 } from '@/lib/plan/flow';
 import { freshFoods } from '@/lib/plan/inputs';
@@ -86,12 +86,6 @@ describe('small helpers', () => {
   it('topCuisines: at most three, most first', () => {
     expect(topCuisines(POOL).length).toBeLessThanOrEqual(3);
     expect(topCuisines([])).toEqual([]);
-  });
-
-  it('stopsDrafting on the cap and the limits, not on a page that would not read', () => {
-    expect(['cap', 'slow', 'busy', 'source_limit', 'unauthorized'].every(stopsDrafting)).toBe(true);
-    expect(stopsDrafting('unreadable')).toBe(false);
-    expect(stopsDrafting('other')).toBe(false);
   });
 });
 

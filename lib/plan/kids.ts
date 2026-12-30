@@ -22,7 +22,7 @@ export interface KidDinner { c: PlanCandidate; photo: string }
 export function kidDinners(
   list: { c: PlanCandidate; photo: string | null; width: number | null }[], base: PlanBase, broken: ReadonlySet<string>,
 ): KidDinner[] {
-  const input = { ...base, fresh: [], newCount: 0, rejected: {}, leftOpen: [] };
+  const input = { ...base, fresh: [], newCount: 0 as const, rejected: {}, leftOpen: [] };
   const seen = new Set<string>();
   return list.flatMap(({ c, photo, width }) => {
     if (!photo || photoVerdict('tile', width) !== 'ok' || broken.has(c.meal.id) || seen.has(c.meal.id) || !inRunning(c, input)) return [];

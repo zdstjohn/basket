@@ -12,16 +12,17 @@ type Sb = SupabaseClient<Database>;
  * Named, never `*`, so a new column is a choice here rather than an accident.
  */
 export const PLAN_COLUMNS =
-  'id, created_at, household_id, name, base_servings, ingredients, veg_swap, everyone_vegetarian, is_favorite, is_regular, ' +
-  'photo_credit, photo_credit_url, photo_path, photo_preview, photo_url, photo_width, source_url, times_planned, ' +
+  'id, created_at, household_id, name, base_servings, ingredients, veg_swap, everyone_vegetarian, is_favorite, is_regular, is_side, side_key, ' +
+  'photo_credit, photo_credit_url, photo_path, photo_preview, photo_url, photo_width, recipe_from, card_note, card_paths, source_url, times_planned, ' +
   'facts_checked_at, likes, make_ahead, method, person_changes, prep, prep_by_hand, rating, rating_count, total_minutes';
 
-/** Every saved meal that could be planned: favorites and any meal planned before. Named columns, never `steps`. Newest first, at most 500. */
+/** Every saved meal that could be planned: favorites and any meal planned before, never a side. Named columns, never `steps`. Newest first, at most 500. */
 export async function listPlanMeals(sb: Sb, householdId: string): Promise<MealRow[]> {
   const { data, error } = await sb
     .from('meals')
     .select(PLAN_COLUMNS as '*')
     .eq('household_id', householdId)
+    .eq('is_side', false)
     .or('is_favorite.eq.true,times_planned.gt.0')
     .order('created_at', { ascending: false })
     .limit(500);

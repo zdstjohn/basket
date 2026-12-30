@@ -3,18 +3,18 @@
 // The kids' picks: thin wiring around lib/plan/kids.ts. It finds a few new recipes only when the household has too few
 // dinners with photos for every kid to choose from three; what it finds goes on to the draft, so it is not found twice.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ApiFailure, draftFromOption, newRecipes } from "@/components/add-meal/api";
+import { newRecipes } from "@/components/add-meal/api";
 import type { UseUp } from "@/components/use-up/useUseUp";
-import { mealFlags, personLabel } from "@/lib/domain/flags";
+import { ingredientNames, mealFlags, personLabel } from "@/lib/domain/flags";
+import { isLeftOut } from "@/lib/domain/likes";
 import { urlKey, type KidPick } from "@/lib/domain/plan";
 import type { Person } from "@/lib/domain/types";
 import { SEARCH_FOODS, type AnswersDraft } from "@/lib/plan/answers";
-import { excludeKeys, stopsDrafting, topCuisines } from "@/lib/plan/flow";
+import { excludeKeys, topCuisines } from "@/lib/plan/flow";
 import { draftMeal, newCandidate } from "@/lib/plan/inputs";
 import { kidDinners, kidsOf, offerFor, roomFor, standing, toFind, type KidDinner } from "@/lib/plan/kids";
 import type { FreshEntry } from "@/lib/plan/session";
 
-const DRAFTS_AT_ONCE = 3;
 const NONE: ReadonlySet<string> = new Set();
 
 export interface Kids {
@@ -43,6 +43,7 @@ export function useKids(u: UseUp, o: {
   fresh: FreshEntry[]; onFresh: (add: FreshEntry) => void;
 }): Kids {
   const { active, answers, onAnswers, fresh, onFresh } = o;
+  const { likes } = answers;
   const { base, rows, photos, people, foods, offline } = u;
   const ready = u.state === "ready" && base !== null;
   const kids = useMemo(() => kidsOf(people), [people]);
@@ -53,8 +54,8 @@ export function useKids(u: UseUp, o: {
     return kidDinners([
       ...base.pool.map((c) => ({ c, photo: photos[c.meal.id] ?? null, width: rows.find((r) => r.id === c.meal.id)?.photo_width ?? null })),
       ...fresh.map((f) => ({ c: newCandidate(f.option, f.draft), photo: f.draft.photo?.url ?? (f.option.image || null), width: null })),
-    ], base, NONE);
-  }, [base, rows, photos, fresh]);
+    ], base, NONE).filter((d) => !isLeftOut(likes.avoid, d.c.meal.name, ingredientNames(d.c.meal)));
+  }, [base, rows, photos, fresh, likes.avoid]);
   const dinners = useMemo(() => all.filter((d) => !broken.has(d.c.meal.id)), [all, broken]);
 
   const { nights } = answers;
@@ -77,9 +78,9 @@ export function useKids(u: UseUp, o: {
     };
   }, []);
   const { want, quick } = toFind(kids.length, dinners, room);
-  const latest = useRef({ base, fresh, foods, people, onFresh, want, quick });
+  const latest = useRef({ base, fresh, foods, people, likes, onFresh, want, quick });
   useLayoutEffect(() => {
-    latest.current = { base, fresh, foods, people, onFresh, want, quick };
+    latest.current = { base, fresh, foods, people, likes, onFresh, want, quick };
   });
 
   const find = useCallback(async () => {
@@ -88,27 +89,19 @@ export function useKids(u: UseUp, o: {
     busy.current = true;
     setFinding(true);
     try {
-      const { options } = await newRecipes(topCuisines(L.base.pool), L.want, excludeKeys({ fresh: L.fresh, spent: [] }), L.foods.slice(0, SEARCH_FOODS), L.quick);
-      const queue = [...options];
       let got = 0;
-      let stopped = false;
-      const work = async (): Promise<void> => {
-        for (;;) {
-          const option = stopped || !alive.current || got >= L.want ? undefined : queue.shift();
-          if (!option) return;
-          try {
-            const draft = await draftFromOption(option);
-            if (!alive.current) return;
-            const meal = draftMeal(draft, `new:${urlKey(option.url)}`);
-            if (mealFlags(meal, latest.current.people).some((f) => f.kind === "allergy")) continue;
-            got++;
-            latest.current.onFresh({ option, draft });
-          } catch (e) {
-            if (e instanceof ApiFailure && stopsDrafting(e.kind)) stopped = true;
-          }
-        }
+      const ask = {
+        cuisines: topCuisines(L.base.pool), want: L.want, quick: L.quick, likes: L.likes,
+        exclude: excludeKeys({ fresh: L.fresh, spent: [] }), foods: L.foods.slice(0, SEARCH_FOODS),
       };
-      await Promise.all(Array.from({ length: DRAFTS_AT_ONCE }, work));
+      await newRecipes(ask, (entry) => {
+        if (!alive.current) return false;
+        const meal = draftMeal(entry.draft, `new:${urlKey(entry.option.url)}`);
+        if (mealFlags(meal, latest.current.people).some((f) => f.kind === "allergy")) return true;
+        got++;
+        latest.current.onFresh(entry);
+        return got < L.want;
+      });
     } catch {
       // What the household has is still offered, and with nothing at all the kid's screen says so.
     } finally {

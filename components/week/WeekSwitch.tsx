@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
 import { useShownWeek } from "@/components/useWeekPick";
+import { glideLine, leave, turning } from "@/lib/motion/week-turn";
 import { formatWeekRange } from "@/lib/week/format";
 import { nextWeekStart, thisWeekStart, type WeekClock } from "@/lib/week/pick";
 
@@ -31,8 +33,13 @@ export function WeekSwitch({ household, as: Heading = "span", big = false }: {
     const s = q.toString();
     return s ? `${pathname}?${s}` : pathname;
   };
+  // The screen starts afresh with the week, so the line under the chosen one glides over from the other as it appears.
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (turning()) glideLine(group.current);
+  }, []);
   return (
-    <div role="group" aria-label="Which week" data-testid="week-switch" className={`flex ${big ? "gap-6" : "gap-4"}`}>
+    <div ref={group} role="group" aria-label="Which week" data-testid="week-switch" className={`flex ${big ? "gap-6" : "gap-4"}`}>
       {weeks.map(({ label, start, pick, on }) => {
         const Word = on ? Heading : "span";
         return (
@@ -46,14 +53,17 @@ export function WeekSwitch({ household, as: Heading = "span", big = false }: {
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();
-              if (!on) window.history.replaceState(null, "", hrefFor(pick));
+              if (on) return;
+              leave(pick ? 1 : -1);
+              window.history.replaceState(null, "", hrefFor(pick));
             }}
-            className={`flex min-h-11 flex-col justify-center border-b-[2.5px] pb-1 no-underline bk-press ${on ? "border-b-accent text-accent" : "border-b-transparent text-ink-soft"}`}
+            className={`relative flex min-h-11 flex-col justify-center border-b-[2.5px] border-b-transparent pb-1 no-underline bk-press ${on ? "text-accent" : "text-ink-soft"}`}
           >
             <Word className={`block whitespace-nowrap font-display ${big ? "text-masthead" : "text-week"}`}>{label}</Word>
             <span data-testid={on ? "week-range" : undefined} className="block whitespace-nowrap text-label">
               {formatWeekRange(start)}
             </span>
+            {on && <span aria-hidden="true" data-week-line className="absolute inset-x-0 -bottom-[2.5px] h-[2.5px] origin-left bg-accent" />}
           </Link>
         );
       })}

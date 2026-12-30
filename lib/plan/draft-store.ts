@@ -3,7 +3,9 @@
 import { z } from 'zod';
 import { RecipeDraftSchema, RecipeOptionSchema } from '@/lib/ai/schemas';
 import { QUICK_LABEL, type QuickReason } from '@/lib/domain/busy';
-import type { Night, OpenWhy, PlanInput, PointKey } from '@/lib/domain/plan';
+import { ALL_NEW, type NewCount, type Night, type OpenWhy, type PlanInput, type PointKey } from '@/lib/domain/plan';
+import { LIKE_CHARS, MAX_AVOID, MAX_CRAVINGS, NO_LIKES, type Likes } from '@/lib/domain/likes';
+import { TASTES } from '@/lib/domain/tastes';
 import { CUISINES, PROTEIN_LABEL, type Cuisine, type Protein } from '@/lib/domain/variety';
 import type { Day } from '@/lib/domain/weeks';
 import { clearDraft, saveDraft } from '@/lib/drafts';
@@ -11,7 +13,7 @@ import type { NightAnswer, PlanAnswers } from './answers';
 import type { FreshEntry } from './session';
 
 export interface StoredDraft {
-  v: 1; weekStart: string; madeOn: string; newCount: number; nights: Night[];
+  v: 1; weekStart: string; madeOn: string; newCount: NewCount; nights: Night[];
   rejected: PlanInput['rejected']; leftOpen: Day[]; touched: Day[]; fresh: FreshEntry[]; savedByUrl: Record<string, string>;
   budgetPassDone: boolean;
   /** New recipes the budget pass traded away: never offered again in this draft. */
@@ -49,6 +51,7 @@ const PointSchema = z.object({
   cents: z.number().optional(),
   protein: z.enum(keysOf<Protein>(PROTEIN_LABEL)).optional(),
   cuisine: z.enum(CUISINES as [Cuisine, ...Cuisine[]]).optional(),
+  taste: z.enum(TASTES).optional(),
   side: z.enum(['before', 'after']).optional(),
   quick: z.enum(keysOf<QuickReason>(QUICK_LABEL)).optional(),
   lastHad: z.string().nullable().optional(),
@@ -61,11 +64,17 @@ const NightSchema = z.discriminatedUnion('kind', [
   z.object({ day: DaySchema, kind: z.literal('open'), why: z.enum(keysOf(OPEN_WHY)) }),
 ]);
 
+const LikesSchema = z.object({
+  tastes: z.array(z.enum(TASTES)).max(TASTES.length),
+  cravings: z.array(z.string().min(1).max(LIKE_CHARS)).max(MAX_CRAVINGS),
+  avoid: z.array(z.string().min(1).max(LIKE_CHARS)).max(MAX_AVOID),
+});
+
 const StoredDraftSchema = z.object({
   v: z.literal(1),
   weekStart: z.string(),
   madeOn: z.string(),
-  newCount: z.number().int().min(0).max(3),
+  newCount: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(ALL_NEW)]),
   nights: z.array(NightSchema).max(7),
   rejected: z.partialRecord(DaySchema, z.array(z.string())),
   leftOpen: z.array(DaySchema).max(7),
@@ -74,7 +83,8 @@ const StoredDraftSchema = z.object({
   savedByUrl: z.record(z.string(), z.string()),
   budgetPassDone: z.boolean(),
   spent: z.array(z.string()).max(30).default([]), // drafts stored before it have none
-  answers: z.object({ nights: z.partialRecord(DaySchema, z.enum(keysOf(NIGHT_ANSWERS))), shopLess: z.boolean(),
+  answers: z.object({
+    nights: z.partialRecord(DaySchema, z.enum(keysOf(NIGHT_ANSWERS))), shopLess: z.boolean(), likes: LikesSchema.optional(),
     picks: z.array(z.object({ personId: z.string(), mealId: z.string() })).max(20).optional(),
   }).optional(),
 });
@@ -139,19 +149,44 @@ export function clearStored(householdId: string, weekStart: string): void {
   clearDraft(draftKey(householdId, weekStart));
 }
 
-/** How many new recipes the household last asked for on this phone: '0'…'3', 1 when unset or not a count. */
-export function readNewCount(storage?: Storage | null): 0 | 1 | 2 | 3 {
+/** How many new recipes the household last asked for on this phone: '0'…'3' or '7' (every night), 1 when unset or not a count. */
+export function readNewCount(storage?: Storage | null): NewCount {
   try {
     const raw = pick(storage)?.getItem(NEW_COUNT_KEY);
-    return raw === '0' ? 0 : raw === '2' ? 2 : raw === '3' ? 3 : 1;
+    return raw === '0' ? 0 : raw === '2' ? 2 : raw === '3' ? 3 : raw === String(ALL_NEW) ? ALL_NEW : 1;
   } catch {
     return 1;
   }
 }
 
-export function writeNewCount(n: 0 | 1 | 2 | 3, storage?: Storage | null): void {
+export function writeNewCount(n: NewCount, storage?: Storage | null): void {
   try {
     pick(storage)?.setItem(NEW_COUNT_KEY, String(n));
+  } catch {
+    // Not saving is fine.
+  }
+}
+
+/** What this household last said it likes, on this phone. Signing out removes it, as it does the count. */
+export const likesKey = (householdId: string): string => `basket:plan-likes:${householdId}`;
+
+const KeptLikesSchema = LikesSchema.extend({ weekStart: z.string() });
+
+/** The cuisines picked last time; the cravings and what was left out too, while it is still the same week. */
+export function readLikes(householdId: string, weekStart: string, storage?: Storage | null): Likes {
+  try {
+    const kept = KeptLikesSchema.safeParse(JSON.parse(pick(storage)?.getItem(likesKey(householdId)) ?? 'null'));
+    if (!kept.success) return NO_LIKES;
+    const { tastes, cravings, avoid } = kept.data;
+    return kept.data.weekStart === weekStart ? { tastes, cravings, avoid } : { ...NO_LIKES, tastes };
+  } catch {
+    return NO_LIKES;
+  }
+}
+
+export function writeLikes(householdId: string, weekStart: string, likes: Likes, storage?: Storage | null): void {
+  try {
+    pick(storage)?.setItem(likesKey(householdId), JSON.stringify({ ...likes, weekStart }));
   } catch {
     // Not saving is fine.
   }

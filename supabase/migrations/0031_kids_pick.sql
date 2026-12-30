@@ -41,6 +41,5 @@ end;
 $$;
 revoke execute on function public.week_meals_pick_reset() from public, anon, authenticated;
 
-drop trigger if exists week_meals_pick_reset on public.week_meals;
-create trigger week_meals_pick_reset before update of meal_id on public.week_meals
+create or replace trigger week_meals_pick_reset before update of meal_id on public.week_meals
   for each row execute function public.week_meals_pick_reset();

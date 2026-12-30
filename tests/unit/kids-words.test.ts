@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allPicked, picksIn, turnOf, turnTitle } from '@/lib/plan/kids-words';
+import { everyNote, newSumLine } from '@/lib/plan/ask-words';
 import { whyLists } from '@/lib/domain/plan-words';
 
 describe('the words of the kids’ pick', () => {
@@ -22,5 +23,11 @@ describe('the words of the kids’ pick', () => {
   it('lead Why this dinner', () => {
     const ctx = { day: 'mon' as const, people: [], verdict: null, lastHad: null, minutes: null, loved: null, drafted: 1, priciest: false, pickedBy: 'Maya' };
     expect(whyLists([{ key: 'favorite', points: 12 }], ctx).forIt[0]).toBe('Maya picked it');
+  });
+  it('count their dinners apart from the new recipes', () => {
+    expect(newSumLine(7, 0, 2)).toBe('5 new recipes and 2 kids’ picks');
+    expect(newSumLine(7, 3, 1)).toBe('6 new recipes and a kid’s pick, around the 3 foods you have');
+    expect(newSumLine(7, 0)).toBe('7 new recipes');
+    expect(everyNote(5, [], true)).toBe('One for each of the 5 nights the kids didn’t pick.');
   });
 });

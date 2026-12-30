@@ -26,9 +26,10 @@ import { TonightPhoto } from "@/components/week/TonightPhoto";
 import { AddedLine } from "@/components/plan/AddedLine";
 import { UseUpLine } from "@/components/use-up/UseUpLine";
 import { SalesLine } from "@/components/sales/SalesLine";
-import { useWeekData } from "@/components/useWeekData";
+import { useWeekData, type WeekData } from "@/components/useWeekData";
 import { useShownWeek, useWeekHref } from "@/components/useWeekPick";
-import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { useHeldWeeks, useNextWeek, useSayWeek } from "@/components/week/WeekScope";
+import { useTurnByHand } from "@/components/week/useTurnByHand";
 import { WeekSwitch } from "@/components/week/WeekSwitch";
 import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
@@ -42,6 +43,7 @@ import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
 import { allergyNames, findFlags, personLabel } from "@/lib/domain/flags";
 import { cookNightOf, cookState, isLeftover } from "@/lib/domain/leftovers";
+import { sidesFor, withSides } from "@/lib/domain/sides";
 import { householdServings } from "@/lib/domain/portions";
 import { dinnerClock } from "@/lib/domain/prep";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
@@ -50,6 +52,10 @@ import { tick } from "@/lib/motion/haptics";
 import { DUR, prefersReducedMotion } from "@/lib/motion/motion";
 import { newlyFilled, takeSettle } from "@/lib/motion/settle";
 import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
+import { arrivePage, nameAt } from "@/lib/motion/dinner-page";
+import { putDown } from "@/lib/motion/leaf";
+import { sendToList } from "@/lib/motion/list-write";
+import { arrive, totalLeft } from "@/lib/motion/week-turn";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { ghostButton, quietLink } from "@/lib/ui";
@@ -59,12 +65,13 @@ import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
 import { dayName, formatMinutes } from "@/lib/week/format";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
-import { dayNote } from "@/lib/week/note";
+import { dayNote, hasMeatOrFish } from "@/lib/week/note";
 import { slowNote } from "@/lib/recipes/search/quick";
 import { pickOf } from "@/lib/plan/kids-words";
 import { undoneLine } from "@/lib/domain/plan-words";
 import { readAdded, type AddedNote } from "@/lib/plan/added";
 import { openNights } from "@/lib/plan/inputs";
+import { nextWeekStart, thisWeekStart, withWeek } from "@/lib/week/pick";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
@@ -87,7 +94,8 @@ export function WeekScreen({ household }: { household: Household }) {
   const nextWeek = useNextWeek();
   const sayWeek = useSayWeek();
   const weekHref = useWeekHref();
-  const { sb, data, error, live, changes, reload } = useWeekData(household);
+  const { sb, data, error, live, changes, ahead, reload } = useWeekData(household);
+  const heldWeeks = useHeldWeeks();
   // The dinner card loads on its own and fails quietly: it is never part of the week's load.
   const { ask, reload: reloadAsk } = useDinnerToAsk(household, sb, changes);
   // The card the family just answered stays up while "Saved." shows, though the dinner no longer needs asking.
@@ -95,6 +103,15 @@ export function WeekScreen({ household }: { household: Household }) {
   const offline = useOffline();
   const card = held ?? ask;
   const list = useWeekList(household, data?.week.id ?? null);
+  // A week seen a moment ago keeps its total while its list is worked out again, rather than starting over from $0.
+  const totalKey = `total:${shownStart}`;
+  const keptTotal = heldWeeks?.get(totalKey) as { totalCents: number; missingEstimates: number } | undefined;
+  const totals = list.loading && keptTotal ? keptTotal : list.totals;
+  const [rollFrom] = useState(() => (keptTotal ? totalLeft() : null));
+  const { totalCents, missingEstimates } = list.totals;
+  useEffect(() => {
+    if (!list.loading) heldWeeks?.set(totalKey, { totalCents, missingEstimates });
+  }, [heldWeeks, totalKey, list.loading, totalCents, missingEstimates]);
   const [openDay, setOpenDay] = useState<Day | null>(null);
   // The sheet opened by its photo growing, so it does not also slide in, and Close shrinks the photo back.
   const [grown, setGrown] = useState(false);
@@ -206,13 +223,19 @@ export function WeekScreen({ household }: { household: Household }) {
   const today = todayIn(household.time_zone);
   const tonight = data ? (days.find((d) => dinnerDate(data.week.week_start, d) === today) ?? null) : null;
 
+  /** What goes beside a night's dinner, with its meals (one that did not load is left out). */
+  const besideOf = (wm: { id: string; meal_id: string }) =>
+    data ? sidesFor(data.sides, wm).flatMap((side) => (data.meals.has(side.mealId) ? [{ side, meal: data.meals.get(side.mealId) as MealRow }] : [])) : [];
+
   /** What a day shows: its name, the allergy lines to keep in view, the note and the photo. A leftovers night is named "Leftovers". */
   const dayInfo = (d: Day) => {
     const wm = forDay(d);
     const meal = wm && data ? data.meals.get(wm.meal_id) : null;
     if (!wm || !meal || !data) return null;
     const domain = toMeal(meal);
-    const flags = data.people.length > 0 ? findFlags(allergyNames(domain), data.people).filter((f) => f.kind === "allergy") : [];
+    const beside = isLeftover(wm) ? [] : besideOf(wm).map((s) => toMeal(s.meal));
+    // A side's allergy counts as the dinner's own: it is on the same table.
+    const flags = data.people.length > 0 ? findFlags([domain, ...beside].flatMap((m) => allergyNames(m)), data.people).filter((f) => f.kind === "allergy") : [];
     const lines = flags.length > 0 ? <FlagLines flags={flags} people={data.people} onPhoto={false} /> : null;
     const photo = data.photos[meal.id] ?? null;
     const picker = wm.picked_by ? data.people.find((p) => p.id === wm.picked_by) : undefined;
@@ -227,7 +250,13 @@ export function WeekScreen({ household }: { household: Household }) {
     const double = cookState(wm, data.weekMeals, servings ?? 0).kind === "double";
     // A slow dinner on a busy night says how long it takes. No warning (no nagging): just the time.
     const slow = slowNote(meal, busyDays.includes(d));
-    const who = dayNote(domain, data.people, servingsOverride, meal.source_url, double);
+    const who = [
+      ...dayNote(domain, data.people, servingsOverride, meal.source_url, double)
+        .split(" · ")
+        // Said of the whole table, so not when a side has meat or fish.
+        .filter((part) => part !== "" && !(part === "Everyone vegetarian" && beside.some(hasMeatOrFish))),
+      ...(beside.length > 0 ? [withSides(beside.map((m) => m.name))] : []),
+    ].join(" · ");
     const note = [who, slow].filter(Boolean).join(" · ");
     return {
       meal,
@@ -251,6 +280,9 @@ export function WeekScreen({ household }: { household: Household }) {
   const lead = tonight ?? (nextWeek && data ? (days.find((d) => forDay(d) !== null) ?? null) : null);
   const leadInfo = lead ? dayInfo(lead) : null;
   const leadWhen = tonight || !lead ? "Tonight" : `First up on ${dayName(lead)}`;
+  const leadParts = leadInfo
+    ? tonightParts({ minutes: leadInfo.minutes, note: tonight ? leadInfo.who : leadInfo.tileNote, busy: tonight !== null && busyDays.includes(tonight) })
+    : [];
   // Next week with nothing on it yet: the page is about planning it.
   const allOpen = nextWeek && !!data && lead === null;
   const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
@@ -299,6 +331,52 @@ export function WeekScreen({ household }: { household: Household }) {
     }
   }, [hasData, filledKey, orderKey]);
 
+  // The week that was just turned away from slides out from under this one, before the first paint.
+  useLayoutEffect(() => {
+    if (!hasData) return;
+    arrive();
+    // Dinners just taken from the plan fly to their days: the small photos on a phone, the rows on a laptop.
+    putDown((d) => {
+      const i = orderKey.split(",").indexOf(d);
+      return document.querySelector<HTMLElement>(`[data-testid="day-strip"] li:nth-child(${i + 1}) [data-photo-state]`) ?? photoBoxOf(d as Day);
+    });
+    // Once, as the week appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasData]);
+
+  // The other week's leading photo, ready to come over with a finger.
+  const heroRef = useRef<HTMLDivElement>(null);
+  const aheadPhoto = useRef<HTMLImageElement | null>(null);
+  const otherPick = nextWeek ? null : nextWeekStart(household);
+  useTurnByHand(
+    heroRef,
+    nextWeek ? -1 : 1,
+    () => (aheadPhoto.current?.complete && aheadPhoto.current.naturalWidth > 0 ? aheadPhoto.current : null),
+    () => window.history.replaceState(null, "", withWeek("/week", otherPick)),
+    !wide && hasData,
+  );
+  // One photo ahead of time, once the other week has been read; the rest wait until they are asked for.
+  useEffect(() => {
+    if (ahead > 0) loadAhead();
+    // Only a fresh read of the other week asks for its photo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ahead]);
+  function loadAhead() {
+    const other = heldWeeks?.get(otherPick ?? thisWeekStart(household)) as WeekData | undefined;
+    if (!other) return;
+    const night = otherPick ? days.find((d) => other.weekMeals.some((m) => m.day === d && m.slot === slot)) : days.find((d) => dinnerDate(other.week.week_start, d) === today);
+    const meal = other.meals.get(other.weekMeals.find((m) => m.day === night && m.slot === slot)?.meal_id ?? "");
+    const src = meal && photoVerdict("hero", meal.photo_width) === "ok" ? other.photos[meal.id] : null;
+    if (!src) {
+      aheadPhoto.current = null;
+      return;
+    }
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.src = src;
+    aheadPhoto.current = img;
+  }
+
   const endReveal = (key: string) => (e: React.AnimationEvent) => {
     if (e.target !== e.currentTarget) return;
     setReveal((prev) => {
@@ -331,6 +409,7 @@ export function WeekScreen({ household }: { household: Household }) {
       return;
     }
     const id = ++flight.current;
+    const name = nameAt(tapped ?? null);
     pending.current = true;
     opening.current = true;
     try {
@@ -342,6 +421,7 @@ export function WeekScreen({ household }: { household: Household }) {
             setGrown(true);
             setOpenDay(d);
           });
+          arrivePage(name);
           pending.current = false;
         },
       });
@@ -366,6 +446,9 @@ export function WeekScreen({ household }: { household: Household }) {
     }
     const id = ++flight.current;
     pending.current = true;
+    // The page fades away under its photo, which goes back into its day.
+    const page = document.querySelector<HTMLElement>('dialog[open] [data-testid="sheet-panel"]');
+    if (page && supportsViewTransitions() && !prefersReducedMotion()) page.style.viewTransitionName = "meal-page";
     try {
       await morph({
         from: document.querySelector<HTMLElement>("[data-sheet-photo]"),
@@ -484,15 +567,16 @@ export function WeekScreen({ household }: { household: Household }) {
   const budget = (
     <>
       <BudgetSentence
-        totalCents={list.totals.totalCents}
+        totalCents={totals.totalCents}
         targetCents={household.budget_cents}
         cushionCents={household.cushion_cents}
         exact={!!household.kroger_location_id && list.safewayCounted === 0}
-        missing={list.totals.missingEstimates}
+        missing={totals.missingEstimates}
+        rollFrom={rollFrom}
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href={weekHref("/list")} className="wide:w-[270px]! wide:shrink-0">
+      <ButtonLink variant="main" href={weekHref("/list")} onClick={sendToList} className="wide:w-[270px]! wide:shrink-0">
         Build shopping list
       </ButtonLink>
     </>
@@ -509,6 +593,8 @@ export function WeekScreen({ household }: { household: Household }) {
   return (
     <section data-live={live ? "on" : undefined} data-split className="flex flex-1 flex-col">
       <TonightPhoto
+        ref={heroRef}
+        onTouch={loadAhead}
         name={leadInfo ? (leadInfo.leftover ? `Leftovers: ${leadInfo.meal.name}` : leadInfo.name) : null}
         loading={!data && !error}
         photo={leadInfo?.photo ?? null}
@@ -644,13 +730,16 @@ export function WeekScreen({ household }: { household: Household }) {
             {leadInfo ? (
               <>
                 <div>
-                  <p className="text-small text-ink-soft">
-                    {leadInfo.pick ? <strong className="font-bold text-accent">{`${leadWhen}, ${leadInfo.pick}`}</strong> : leadWhen}
-                    {tonightParts({
-                      minutes: leadInfo.minutes,
-                      note: tonight ? leadInfo.who : leadInfo.tileNote,
-                      busy: tonight !== null && busyDays.includes(lead),
-                    }).map((part) => `, ${part}`)}
+                  <p data-testid="tonight-line" className="text-small text-ink-soft">
+                    {/* With no pick this is one string, never pieces: the week turn takes plain text apart and puts it back. */}
+                    {leadInfo.pick ? (
+                      <>
+                        <strong className="font-bold text-accent">{`${leadWhen}, ${leadInfo.pick}`}</strong>
+                        {leadParts.map((part) => `, ${part}`).join("")}
+                      </>
+                    ) : (
+                      [leadWhen, ...leadParts].join(", ")
+                    )}
                   </p>
                   {!cover && (
                     <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
@@ -797,6 +886,8 @@ export function WeekScreen({ household }: { household: Household }) {
           photo={data.photos[openMeal.id] ?? null}
           people={data.people}
           nights={data.weekMeals}
+          sides={besideOf(open)}
+          photos={data.photos}
           mealNames={mealNames}
           weekDays={days}
           busyDays={busyDays}

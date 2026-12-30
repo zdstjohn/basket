@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Bookmark, Calendar, ListChecks, Users } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
+import { ink } from "@/lib/motion/moves";
 
 /** The four tabs, shared by the bottom bar (phones, iPad portrait) and the top menu (iPad landscape, laptops). */
 export const NAV_ITEMS = [
@@ -24,8 +25,8 @@ export function navOffline(href: string, assign: (url: string) => void = (url) =
   return true;
 }
 
-// Add a meal, Plan my week, Use it up, the sales and Cook mode are full screens of their own: a close or back button and their own end.
-const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales"];
+// Add a meal, Plan my week, Use it up, the sales, the family cookbook's own pages and Cook mode are full screens of their own: a close or back button and their own end.
+const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales", "/favorites/photograph", "/favorites/recipe"];
 export const isOwnScreen = (pathname: string): boolean =>
   OWN_SCREENS.some((p) => pathname.startsWith(p)) || pathname === "/cook";
 
@@ -60,7 +61,10 @@ export function BottomNav() {
               aria-current={active ? "page" : undefined}
               onClick={(e) => {
                 if (navOffline(href)) e.preventDefault();
-                else if (!active) choose(href);
+                else if (!active) {
+                  choose(href);
+                  ink(e.currentTarget.querySelector("svg"));
+                }
               }}
               className={`flex min-h-[51px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-pill text-nav no-underline transition-colors duration-[var(--bk-dur-fast)] ease-out bk-press ${
                 lit ? "font-bold text-accent" : "text-ink-soft"

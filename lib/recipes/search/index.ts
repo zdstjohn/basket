@@ -2,11 +2,12 @@ import 'server-only';
 import { fakeOn } from '@/lib/fake';
 import { fetchRecipePageAt, ImportError } from '../import-url';
 import { extractRecipeJsonLd, whyNoRecipeCard, type NoCardReason } from '../jsonld';
-import { isBlockedHost, refusesServers, siteForHost } from '../sites';
+import { givesNothing, isBlockedHost, siteForHost } from '../sites';
 import { sortByLoved } from './loved';
 import { clampOption } from './clamp';
 import { settleEarly } from './early';
 import { fakeSiteOptions } from './fake';
+import { optionQuick } from './quick';
 import { getWebSearch, type RecipeOption, type SearchMeter } from './provider';
 import { searchSpoonacularPage, SPOON_PER_PAGE } from './spoonacular';
 
@@ -34,7 +35,8 @@ type Drop =
   | 'no photo'
   | 'too thin'
   | 'bad link'
-  | 'skipped (blocks servers)';
+  | 'skipped (blocks servers)'
+  | 'skipped (no recipe cards)';
 
 /** Why a page could not be read: its HTTP status, or the reader's code (too_large, timeout, ...). Never a message. */
 function unreadable(e: unknown): Drop {
@@ -79,8 +81,8 @@ async function toOption(
 type Candidate = { hit: { url: string; title: string }; site: string; open: boolean; host: string };
 
 /** The pages worth reading from some search hits: trusted sites first, in the search's order; then the open web
- *  (never a blocked host, at most two per host, none already read). A site that refuses servers is never read and
- *  takes no slot; each one is counted in `skipped` by host. */
+ *  (never a blocked host, at most two per host, none already read). A site that gives a server nothing is never read
+ *  and takes no slot; each one is counted in `skipped` by host and why. */
 function candidatesOf(hits: { url: string; title: string }[], seen: Set<string>, skipped?: Map<string, number>): Candidate[] {
   const trusted: Candidate[] = [];
   const open: Candidate[] = [];
@@ -96,8 +98,10 @@ function candidatesOf(hits: { url: string; title: string }[], seen: Set<string>,
     }
     if (seen.has(hit.url)) continue;
     const bare = host.replace(/^www\./, '');
-    if (refusesServers(host)) {
-      skipped?.set(bare, (skipped.get(bare) ?? 0) + 1);
+    const why = givesNothing(host);
+    if (why) {
+      const key = `${bare}: skipped (${why})`;
+      skipped?.set(key, (skipped.get(key) ?? 0) + 1);
       continue;
     }
     const site = siteForHost(host);
@@ -142,8 +146,7 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
     const skipped = new Map<string, number>();
     const candidates = candidatesOf(hits, seen, skipped);
     if (report) {
-      for (const [host, n] of skipped) {
-        const key = `${host}: skipped (blocks servers)`;
+      for (const [key, n] of skipped) {
         report.drops[key] = (report.drops[key] ?? 0) + n;
       }
     }
@@ -169,6 +172,45 @@ export async function searchSites(query: string, meter?: SearchMeter, page = 0, 
   }
   if (report) report.more = more;
   return options.slice(0, MAX_OPTIONS);
+}
+
+/** Pages read for one dish: enough for one to be unreadable and one to hold an allergen. */
+const DISH_READS = 3;
+/** A dish for a quick night waits this long for a page that is quick, once another will do. */
+const QUICK_WAIT_MS = 1500;
+
+/**
+ * One dish by its name, for Plan my week when the page Spoonacular gave cannot be read: one web search, then its first
+ * few pages, as a typed search reads them. The first card in that passes `ok`, so one slow page holds nothing up; with
+ * `quick`, a quick one when it comes soon enough. Null when there is none. Only the dish's name is sent.
+ */
+export async function findDish(
+  title: string,
+  opts: { ok: (o: RecipeOption) => boolean; quick?: boolean; meter?: SearchMeter; drops?: Record<string, number> },
+): Promise<RecipeOption | null> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return null; // the fixtures' own pages always read
+  const web = await getWebSearch();
+  const candidates = candidatesOf(await web.search(`${title} recipe`, HITS, opts.meter), new Set()).slice(0, DISH_READS);
+  const pages = candidates.map(async (c) => {
+    const card = await toOption(c.hit, c.site, c.open);
+    if (typeof card === 'string' && opts.drops) opts.drops[`${c.host}: ${card}`] = (opts.drops[`${c.host}: ${card}`] ?? 0) + 1;
+    return card;
+  });
+  const good = (card: RecipeOption | Drop): card is RecipeOption => typeof card !== 'string' && opts.ok(card);
+  /** The first card in that will do. */
+  const first = async (will: (card: RecipeOption | Drop) => card is RecipeOption): Promise<RecipeOption | null> => {
+    for (const c of await settleEarly(pages, will, { enough: 1, softMs: 0, have: 0 })) {
+      if (c.status === 'fulfilled' && will(c.value)) return c.value;
+    }
+    return null;
+  };
+  if (opts.quick) {
+    const isQuick = (card: RecipeOption | Drop): card is RecipeOption => good(card) && optionQuick(card) !== null;
+    const wait = new Promise<null>((r) => { setTimeout(() => r(null), QUICK_WAIT_MS); });
+    const quick = await Promise.race([first(isQuick), wait]);
+    if (quick) return quick;
+  }
+  return first(good);
 }
 
 export interface SearchResult {

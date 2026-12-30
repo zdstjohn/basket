@@ -3,6 +3,7 @@
 import type { QuickReason } from './busy';
 import { ingredientNames, mealFlags, type Flag } from './flags';
 import { hasChange, meatSkippers, swapCovers } from './scaling';
+import type { Taste } from './tastes';
 import type { Meal, Person } from './types';
 import { cuisineOf, mainProtein, type Cuisine, type Protein } from './variety';
 import { isRetired, lastHad, latestAnswer, summarize, type Dinner, type Verdict } from './verdicts';
@@ -44,6 +45,7 @@ export interface PlanCandidate {
   foods: string[]; // fresh foods (singular words joined), pantry basics already removed
   isNew: boolean;
   loved: number; // lovedScore 0–5; 0 for saved meals
+  taste?: Taste; // the picked kind of cooking a new recipe was found for
 }
 
 export interface Fixed { day: Day; meal: Meal | null /* null: a leftovers night */; sourceUrl: string | null; foods: string[] }
@@ -54,7 +56,7 @@ export type PointKey = 'all_liked' | 'most_liked' | 'favorite' | 'regular' | 're
 export interface Point {
   key: PointKey; points: number;
   foods?: string[]; day?: Day; people?: string[]; cents?: number;
-  protein?: Protein; cuisine?: Cuisine; side?: 'before' | 'after'; quick?: QuickReason; lastHad?: string | null;
+  protein?: Protein; cuisine?: Cuisine; taste?: Taste; side?: 'before' | 'after'; quick?: QuickReason; lastHad?: string | null;
 }
 
 export const POINTS = {
@@ -86,9 +88,13 @@ export interface PlanBase {
   picks?: KidPick[];
 }
 
+/** Every night cooked gets a new recipe, busy ones too. */
+export const ALL_NEW = 7;
+export type NewCount = 0 | 1 | 2 | 3 | typeof ALL_NEW;
+
 export interface PlanInput extends PlanBase {
   fresh: PlanCandidate[]; // new recipes ready to place, best first
-  newCount: number; // 0–3: how many to mix in. Above 0, a night with no saved dinner left gets a new one too
+  newCount: NewCount; // how many to mix in. Above 0, a night with no saved dinner left gets a new one too
   rejected: Partial<Record<Day, string[]>>; // meal ids Try another has passed over, per night
   leftOpen: Day[];
 }
@@ -113,6 +119,7 @@ interface Ctx {
   fixedNoSwap: number;
   protein(m: Meal): Protein | null;
   cuisine(m: Meal): Cuisine | null;
+  taste(m: Meal): Taste | null;
   usesUp(m: Meal): string[];
   onSale(m: Meal): string[];
 }
@@ -129,6 +136,7 @@ function memo<K extends object, V>(f: (k: K) => V): (k: K) => V {
 function context(input: PlanInput): Ctx {
   const prices = new Map<string, { cents: number; unpriced: ReadonlySet<string> }>();
   const flags = memo((c: PlanCandidate) => mealFlags(c.meal, input.people));
+  const tastes = new Map(input.fresh.flatMap((c) => (c.taste ? [[c.meal.id, c.taste] as const] : [])));
   return {
     input,
     cost(extra) {
@@ -146,6 +154,7 @@ function context(input: PlanInput): Ctx {
     fixedNoSwap: input.fixed.filter((f) => f.meal !== null && noSwapPeople(f.meal, input.people).length > 0).length,
     protein: memo((m: Meal) => mainProtein(m)),
     cuisine: memo((m: Meal) => cuisineOf(m)),
+    taste: (m: Meal) => tastes.get(m.id) ?? null,
     usesUp: memo((m: Meal) => input.usesUp?.(m) ?? []),
     onSale: memo((m: Meal) => input.onSale?.(m) ?? []),
   };
@@ -321,12 +330,19 @@ function pointsFor(ctx: Ctx, c: PlanCandidate, day: Day, others: Chosen, withCos
   const i = input.days.indexOf(day);
   const protein = ctx.protein(c.meal);
   const cuisine = ctx.cuisine(c.meal);
+  const taste = ctx.taste(c.meal);
   for (const [side, j] of [['before', i - 1], ['after', i + 1]] as const) {
     if (i < 0 || j < 0 || j >= input.days.length) continue;
     const n = neighbourMeal(ctx, input.days[j], others);
     if (!n) continue;
     if (protein !== null && ctx.protein(n) === protein) add({ key: 'same_protein', points: POINTS.sameProtein, protein, side });
-    if (cuisine !== null && ctx.cuisine(n) === cuisine) add({ key: 'same_cuisine', points: POINTS.sameCuisine, cuisine, side });
+    // Two picked tastes are told apart by name: Thai beside Chinese is a change, though both read as East Asian.
+    const theirs = ctx.taste(n);
+    if (taste !== null && theirs !== null) {
+      if (taste === theirs) add({ key: 'same_cuisine', points: POINTS.sameCuisine, taste, side });
+    } else if (cuisine !== null && ctx.cuisine(n) === cuisine) {
+      add({ key: 'same_cuisine', points: POINTS.sameCuisine, cuisine, side });
+    }
   }
 
   if (input.busy.includes(day) && c.quick !== null) out.push({ key: 'quick', points: 0, quick: c.quick });
@@ -378,6 +394,10 @@ function sourceFor(ctx: Ctx, withFresh: boolean): PlanCandidate[] {
   }
   return out;
 }
+
+/** What may take a night's dinner's place: with every night new, only another new recipe, so it stays with the picks. */
+const placesOf = (ctx: Ctx, c: PlanCandidate): PlanCandidate[] =>
+  (c.isNew && ctx.input.newCount === ALL_NEW ? ctx.input.fresh : sourceFor(ctx, c.isNew));
 
 /** Candidates that could go on `day`: in the running, quick on a busy night, not on another night, not excluded. */
 function eligible(ctx: Ctx, day: Day, others: Chosen, exclude: ReadonlySet<string>, source: PlanCandidate[]): PlanCandidate[] {
@@ -449,7 +469,7 @@ function hasAlternative(ctx: Ctx, s: State, day: Day, extra: ReadonlySet<string>
   if (!c) return false;
   const exclude = new Set([...rejectedOn(ctx.input, day), ...extra, c.meal.id]);
   const others = without(s.chosen, day);
-  return limitNoSwap(ctx, eligible(ctx, day, others, exclude, sourceFor(ctx, c.isNew)), others, false).length > 0;
+  return limitNoSwap(ctx, eligible(ctx, day, others, exclude, placesOf(ctx, c)), others, false).length > 0;
 }
 
 /** The final pass: points against the final neighbours, what each dinner adds, and `exhausted` rechecked. */
@@ -524,9 +544,36 @@ function placePicks(ctx: Ctx, s: State): void {
   }
 }
 
+/**
+ * A new recipe on every night that has none yet, the best pairing of a night and a recipe first, busy nights before the
+ * rest. Only the new ones, the kids' picks and the week's own count as neighbors: the rest beneath are on their way out. A night
+ * nothing new fits (a busy one with no quick recipe) keeps its saved pick.
+ */
+function fillAllIn(ctx: Ctx, s: State, kept: ReadonlySet<Day>): void {
+  const { input } = ctx;
+  for (;;) {
+    const news: Chosen = new Map([...s.chosen].filter(([, c]) => c.isNew || isPick(input, c.meal.id)));
+    let best: { day: Day; c: PlanCandidate; busy: boolean; total: number } | null = null;
+    for (const day of s.order) {
+      const why = s.open.get(day);
+      if (kept.has(day) || s.raw.has(day) || why === 'chosen' || news.has(day)) continue;
+      const list = limitNoSwap(ctx, eligible(ctx, day, news, rejectedOn(input, day), input.fresh), news, why !== undefined);
+      const top = rank(ctx, list, day, news)[0];
+      if (!top) continue;
+      const busy = input.busy.includes(day);
+      if (!best || (busy && !best.busy) || (busy === best.busy && top.total > best.total)) best = { day, c: top.c, busy, total: top.total };
+    }
+    if (!best) return;
+    s.open.delete(best.day);
+    s.chosen.set(best.day, best.c);
+    s.exhausted.delete(best.day);
+  }
+}
+
 function placeNewIn(ctx: Ctx, s: State, kept: ReadonlySet<Day> = new Set()): void {
   const { input } = ctx;
   if (input.newCount <= 0 || input.fresh.length === 0) return;
+  if (input.newCount === ALL_NEW) return fillAllIn(ctx, s, kept);
   fillOpenIn(ctx, s, kept);
   let count = [...s.chosen.values()].filter((c) => c.isNew).length;
   const used = new Set([...s.chosen.values()].map((c) => c.meal.id));
@@ -571,7 +618,7 @@ function budgetIn(ctx: Ctx, s: State, frozen: ReadonlySet<Day>): Day[] {
     const cur = s.chosen.get(day) as PlanCandidate;
     const others = without(s.chosen, day);
     const exclude = new Set([...rejectedOn(input, day), cur.meal.id]);
-    const list = limitNoSwap(ctx, eligible(ctx, day, others, exclude, sourceFor(ctx, cur.isNew)), others, false);
+    const list = limitNoSwap(ctx, eligible(ctx, day, others, exclude, placesOf(ctx, cur)), others, false);
     const pick = rank(ctx, list, day, others).find((x) => {
       const a = addsOf(ctx, x.c, others).adds;
       return a !== null && a <= adds - POINTS.budgetStepCents;
@@ -654,6 +701,57 @@ export function placeNew(input: PlanInput, nights: Night[], frozen: Day[] = []):
   return finish(ctx, s);
 }
 
+/**
+ * The week's new recipes traded between their nights, so that no kind of cooking and no main protein is had two nights
+ * running when that can be done. The best of every order, moving as few as it can; a busy night only takes a quick one.
+ * Nights in `frozen` stay.
+ */
+export function spreadOut(input: PlanInput, nights: Night[], frozen: Day[] = []): Night[] {
+  const ctx = context(input);
+  const s = stateOf(ctx, nights);
+  const move = s.order.filter((d) => s.chosen.get(d)?.isNew && !frozen.includes(d));
+  if (move.length < 2) return nights;
+  const own = move.map((d) => s.chosen.get(d) as PlanCandidate);
+  const fits = (c: PlanCandidate, d: Day): boolean =>
+    (!input.busy.includes(d) || c.quick !== null) && !rejectedOn(input, d).has(c.meal.id);
+  const clash = (a: Meal | null, b: Meal | null): number => {
+    if (!a || !b) return 0;
+    const [ta, tb] = [ctx.taste(a), ctx.taste(b)];
+    const cuisine = ta !== null && tb !== null ? ta === tb : ctx.cuisine(a) !== null && ctx.cuisine(a) === ctx.cuisine(b);
+    return (cuisine ? POINTS.sameCuisine : 0) + (ctx.protein(a) !== null && ctx.protein(a) === ctx.protein(b) ? POINTS.sameProtein : 0);
+  };
+  const at: Chosen = new Map(s.chosen);
+  const cost = (): number => input.days.slice(1).reduce((sum, d, i) => sum - clash(neighbourMeal(ctx, input.days[i], at), neighbourMeal(ctx, d, at)), 0);
+  let best = { clashes: cost(), moved: 0, order: own };
+  if (best.clashes === 0) return nights;
+  const order: PlanCandidate[] = [];
+  const left = new Set(own);
+  const go = (moved: number): void => {
+    const i = order.length;
+    if (i === move.length) {
+      const clashes = cost();
+      if (clashes < best.clashes || (clashes === best.clashes && moved < best.moved)) best = { clashes, moved, order: [...order] };
+      return;
+    }
+    for (const c of own) {
+      if (!left.has(c) || !fits(c, move[i])) continue;
+      left.delete(c);
+      order.push(c);
+      at.set(move[i], c);
+      go(moved + (c === own[i] ? 0 : 1));
+      order.pop();
+      left.add(c);
+    }
+  };
+  go(0);
+  if (best.order === own) return nights;
+  move.forEach((d, i) => {
+    if (best.order[i] !== own[i]) s.exhausted.delete(d);
+    s.chosen.set(d, best.order[i]);
+  });
+  return finish(ctx, s);
+}
+
 /** At most `budgetTrades` trades on draft nights not in `frozen`, while the week is past target + cushion. */
 export function budgetPass(input: PlanInput, nights: Night[], frozen: Day[]): { nights: Night[]; swapped: Day[] } {
   const ctx = context(input);
@@ -670,7 +768,9 @@ export function tryAnother(input: PlanInput, nights: Night[], day: Day): Night[]
   if (!cur) return finish(ctx, s);
   const others = without(s.chosen, day);
   const exclude = new Set([...rejectedOn(input, day), cur.meal.id]);
-  const pick = bestFor(ctx, day, others, exclude, sourceFor(ctx, cur.isNew), true);
+  // A saved dinner that stood in for a new one gives way to a new one first.
+  const instead = input.newCount === ALL_NEW && !cur.isNew ? bestFor(ctx, day, others, exclude, input.fresh, true) : null;
+  const pick = instead ?? bestFor(ctx, day, others, exclude, placesOf(ctx, cur), true);
   if (pick) {
     s.chosen.set(day, pick);
     s.exhausted.delete(day);

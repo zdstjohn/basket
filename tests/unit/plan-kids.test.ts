@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { RecipeDraft } from '@/lib/ai/schemas';
 import { quickReason } from '@/lib/domain/busy';
-import { budgetPass, placeNew, planWeek, type Night, type PlanBase, type PlanCandidate, type PlanInput } from '@/lib/domain/plan';
+import { ALL_NEW, budgetPass, placeNew, planWeek, type Night, type PlanBase, type PlanCandidate, type PlanInput } from '@/lib/domain/plan';
 import type { Meal, Person } from '@/lib/domain/types';
 import type { Verdict } from '@/lib/domain/verdicts';
 import type { Day } from '@/lib/domain/weeks';
 import { familyOfFive } from '@/lib/fixtures/household';
 import { almondCurry, chili, eggScramble, falafel, jambalaya, pilaf, PLAN_FACTS, ratatouille, soup } from '@/lib/fixtures/plan';
-import { settleAnswers, withAnswers } from '@/lib/plan/answers';
+import { NO_ANSWERS, settleAnswers, withAnswers } from '@/lib/plan/answers';
 import { freshFoods } from '@/lib/plan/inputs';
 import { kidDinners, kidsOf, offerFor, pickedBy, roomFor, standing, toFind, type KidDinner } from '@/lib/plan/kids';
-import { step, toStored, type FreshEntry, type Session } from '@/lib/plan/session';
+import { savedInstead, step, toStored, type FreshEntry, type Session } from '@/lib/plan/session';
 import type { RecipeOption } from '@/lib/recipes/search/provider';
 
 const WEEK: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -115,12 +115,36 @@ describe('the session', () => {
   });
 });
 
+describe('with a new recipe for every night', () => {
+  const recipe = (n: number) => cand({ ...falafel, id: `new:${n}` }, { isNew: true, loved: 5 });
+  const picks = [{ personId: 'a', mealId: 'soup' }];
+
+  it('a dinner of the family’s own that a kid picked keeps its night', () => {
+    const got = mealsOf(planWeek(input({ picks, newCount: ALL_NEW, fresh: [recipe(1), recipe(2), recipe(3)] })));
+    expect(got).toHaveLength(3);
+    expect(got).toContain('soup');
+    expect(got.filter((id) => id.startsWith('new:'))).toHaveLength(2);
+  });
+
+  it('nothing is looked for in its place, and it is not one the search fell short of', () => {
+    const base: PlanBase = input({ picks });
+    const s = step(null, { type: 'loaded', base, stored: null, newCount: ALL_NEW, now: 0 }) as Session;
+    const day = s.nights.find((n) => n.kind === 'draft' && n.mealId === 'soup')!.day;
+    const asked = step(s, { type: 'newAsked', base, epoch: 0, now: 0 }) as Session;
+    expect(asked.findingDays).toHaveLength(2);
+    expect(asked.findingDays).not.toContain(day);
+    const short = step(asked, { type: 'newFailed', epoch: 0 }) as Session;
+    expect(savedInstead(short, picks)).toHaveLength(2);
+    expect(savedInstead(short, picks)).not.toContain(day);
+  });
+});
+
 describe('answers', () => {
   it('carry the picks to the scorer, and nothing when there are none', () => {
     const picks = [{ personId: 'a', mealId: 'soup' }];
     const o = { open: WEEK, busy: [], foods: [] };
-    expect(withAnswers(input(), settleAnswers({ nights: {}, shopLess: null, picks }, o)).picks).toEqual(picks);
-    expect(settleAnswers({ nights: {}, shopLess: null, picks: [] }, o)).not.toHaveProperty('picks');
+    expect(withAnswers(input(), settleAnswers({ ...NO_ANSWERS, picks }, o)).picks).toEqual(picks);
+    expect(settleAnswers({ ...NO_ANSWERS, picks: [] }, o)).not.toHaveProperty('picks');
   });
 });
 

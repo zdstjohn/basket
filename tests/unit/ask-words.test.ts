@@ -18,4 +18,5 @@ describe('the questions’ lines', () => {
     expect(alreadyLine(['sun', 'mon', 'fri'])).toBe('Sunday, Monday and Friday already have dinners.');
   });
   it('name the budget', () => expect(normalDetail('$200')).toBe('Family favorites first, within your $200'));
+  it('leave favorites out when every dinner is new', () => expect(normalDetail('$200', true)).toBe('Within your $200'));
 });

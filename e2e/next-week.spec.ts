@@ -8,7 +8,7 @@ import { chooseStore } from "./helpers/fred-meyer";
 import { skipKids } from "./helpers/plan";
 import { createHousehold } from "./helpers/household";
 import { getMyHousehold } from "../lib/db/queries/household";
-import { findWeek, listWeekMeals } from "../lib/db/queries/weeks";
+import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/weeks";
 import { weekStartFor } from "../lib/domain/weeks";
 import { falafel, PLAN_MEALS, soup } from "../lib/fixtures/plan";
 import { addDays, formatWeekRange } from "../lib/week/format";
@@ -100,7 +100,9 @@ test("Plan my week fills next week, and its Undo shows only there", async ({ pag
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto(`/week?week=${nextStart()}`);
   await page.getByRole("link", { name: "Plan next week" }).click();
-  await expect(page.getByText("Question 1 of 4, for next week")).toBeVisible();
+  await expect(page.getByText("Question 1 of 5, for next week")).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What do you have?" })).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wednesday today, and still all seven nights to ask about.
   await expect(page.locator('[data-testid^="plan-ask-"]')).toHaveCount(7);
@@ -123,6 +125,29 @@ test("Plan my week fills next week, and its Undo shows only there", async ({ pag
   await expect(page.getByTestId("tonight-name")).toHaveText("Next week is open");
   expect(await dinnersOn(email, nextStart())).toEqual([]);
   expect(await dinnersOn(email, thisStart())).toEqual([]);
+});
+
+// The turn takes the line over the dinner's name apart and puts it back, which only works on one piece of text: in pieces,
+// the line kept the old day or the page broke when the dinners changed under it.
+test("after turning to next week, its first dinner coming off moves the line on to the next one", async ({ page }) => {
+  const email = await createHousehold(page, "next-lead");
+  const ids = await seedFavorites(email, [{ meal: falafel }, { meal: soup }]);
+  const sb = await clientFor(email);
+  const week = await getOrCreateWeek(sb, (await getMyHousehold(sb))!.id, nextStart());
+  await setWeekMeal(sb, week.id, "mon", "dinner", ids[falafel.name]);
+  await setWeekMeal(sb, week.id, "wed", "dinner", ids[soup.name]);
+  await page.goto("/week");
+  await toWeek(page, "Next week");
+  const line = page.getByTestId("tonight-line");
+  await expect(line).toHaveText("First up on Monday");
+  const takeOff = async (day: string) => {
+    const { error } = await sb.from("week_meals").delete().eq("week_id", week.id).eq("day", day);
+    if (error) throw new Error(error.message);
+  };
+  await takeOff("mon");
+  await expect(line).toHaveText("First up on Wednesday, 40 minutes");
+  await takeOff("wed");
+  await expect(page.getByTestId("tonight-name")).toHaveText("Next week is open");
 });
 
 test("Repeat this week copies its dinners to next week, with Undo", async ({ page }) => {

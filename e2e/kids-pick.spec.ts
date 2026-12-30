@@ -36,7 +36,7 @@ const go = (page: Page, name: string) => page.getByRole("button", { name, exact:
 const pickedName = async (page: Page) => (await picked(page).locator("#kid-title > span").nth(1).textContent())!;
 
 /** A family whose saved dinners all have a photo (unless `photos` is false), at the kids' question. */
-async function atKids(page: Page, o: { people?: PersonInput[]; photos?: boolean } = {}): Promise<string> {
+async function atKids(page: Page, o: { people?: PersonInput[]; photos?: boolean; /** On the first question. */ before?: () => Promise<void> } = {}): Promise<string> {
   const email = await createHousehold(page, "kids", o.people ?? KIDS);
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   if (o.photos !== false) {
@@ -47,7 +47,15 @@ async function atKids(page: Page, o: { people?: PersonInput[]; photos?: boolean 
       expect(error).toBeNull();
     }
   }
-  await page.goto("/week/plan?step=nights");
+  if (o.before) {
+    await page.goto("/week/plan");
+    await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
+    await o.before();
+    await nextButton(page).click();
+    await expect(onQuestion.foods(page)).toBeVisible();
+    await nextButton(page).click();
+    await expect(onQuestion.nights(page)).toBeVisible();
+  } else await page.goto("/week/plan?step=nights");
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
   await nextButton(page).click();
   return email;
@@ -57,7 +65,7 @@ test("each kid picks one of three photos, the picks go into the week, and the ni
   test.slow();
   const email = await atKids(page);
   await expect(onQuestion.kids(page)).toBeVisible();
-  await expect(page.getByText("Question 3 of 4")).toBeVisible();
+  await expect(page.getByText("Question 4 of 5")).toBeVisible();
   const chosen: string[] = [];
 
   await go(page, "Maya’s turn");
@@ -167,6 +175,27 @@ test("too few dinners with photos: new recipes are found for the kids, and a pic
   expect(asks).toHaveLength(1);
 });
 
+test("with cuisines picked, a kid's dinner keeps its night and the others get new recipes", async ({ page }) => {
+  test.slow();
+  await atKids(page, { before: async () => {
+    for (const c of ["Italian", "Thai"]) await page.getByRole("list", { name: "Cuisines" }).getByRole("button", { name: c, exact: true }).click();
+  } });
+  await go(page, "Maya’s turn");
+  await expect(three(page)).toHaveCount(3);
+  await three(page).first().click();
+  const name = await pickedName(page);
+  await page.goBack();
+  await nextButton(page).click();
+  await expect(page.getByText("6 new recipes and a kid’s pick")).toBeVisible();
+  await planButton(page).click();
+  await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Finding something new…")).toHaveCount(0, { timeout: 45_000 });
+  const nights = page.locator('[data-testid^="plan-night-"]');
+  await expect(nights).toHaveCount(7);
+  await expect(nights.filter({ hasText: "Maya’s pick" }).getByTestId("plan-name")).toHaveText(name);
+  await expect(page.getByText(/^6 new recipes, 2 cuisines\./)).toBeVisible();
+});
+
 test("a photo that will not load gives its place to another dinner", async ({ page }) => {
   await routeFoodImages(page, { failing: /soup|chili/ });
   await atKids(page);
@@ -182,7 +211,7 @@ test("a photo that will not load gives its place to another dinner", async ({ pa
 test("a household with no kids is never asked", async ({ page }) => {
   await atKids(page, { people: [{ name: "Dad", age: 38 }, { name: "Mom", age: 39 }] });
   await expect(onQuestion.week(page)).toBeVisible();
-  await expect(page.getByText("Question 3 of 3")).toBeVisible();
+  await expect(page.getByText("Question 4 of 4")).toBeVisible();
   await page.goto("/week/plan?step=kids");
   await expect(onQuestion.week(page)).toBeVisible({ timeout: 15_000 });
 });

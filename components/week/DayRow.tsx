@@ -81,7 +81,7 @@ export function DayRow({
       <span className="min-w-0 flex-1 wide:contents">
         {when}
         <span className="block min-w-0">
-          <span className="break-words font-display text-dish wide:text-title">{dinner.name}</span>
+          <span data-row-name className="break-words font-display text-dish wide:text-title">{dinner.name}</span>
           {busy && <span className="sr-only">, busy night</span>}
           {dinner.pick && <span className="block break-words text-label font-bold text-accent">{dinner.pick}</span>}
           {dinner.note && <span className="block break-words text-label text-ink-soft">{dinner.note}</span>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { useStoreSetup } from "@/components/StoreSetup";
@@ -12,9 +12,11 @@ import type { Household } from "@/lib/db/rows";
 import { cookNightOf, cookState } from "@/lib/domain/leftovers";
 import { popularity } from "@/lib/domain/method";
 import {
-  budgetSwapLine, foodsLine, meterNote, PLAN_COPY, reasonLine, toAddLine, type WordsCtx,
+  budgetSwapLine, foodsLine, meterNote, newLine, PLAN_COPY, reasonLine, shortLine, toAddLine, type WordsCtx,
 } from "@/lib/domain/plan-words";
+import { picked } from "@/lib/domain/likes";
 import { householdServings } from "@/lib/domain/portions";
+import { TASTE_LABEL } from "@/lib/domain/tastes";
 import { lastHad, latestAnswer } from "@/lib/domain/verdicts";
 import { dinnerDate, type Day } from "@/lib/domain/weeks";
 import { barBottom, screenEnd, textAction } from "@/lib/ui";
@@ -23,6 +25,7 @@ import { noNewLine } from "@/lib/plan/session";
 import { leftoverRowNote } from "@/lib/week/leftover-copy";
 import { dayNote } from "@/lib/week/note";
 import { useWeekHref } from "@/components/useWeekPick";
+import { carry, leafIn } from "@/lib/motion/leaf";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
 import { personLabel } from "@/lib/domain/flags";
 import { judgedFrom } from "@/lib/plan/inputs";
@@ -52,6 +55,7 @@ function wordsCtx(plan: Plan, day: Day, night: DraftNight, pm: PlanMeal): WordsC
     lastHad: lastHad(plan.dinners, night.mealId, plan.weekStart ? judgedFrom(plan.weekStart, plan.today) : plan.today),
     minutes: pm.facts.totalMinutes,
     loved: night.isNew ? popularity(pm.facts) : null,
+    craving: pm.option?.craving ?? null,
     drafted: drafts.length,
     priciest: night.addsCents !== null && night.addsCents === most,
     pickedBy: pickerOf(plan, night.mealId),
@@ -118,6 +122,7 @@ function nightProps(plan: Plan, day: Day, onWhy: (day: Day) => void): PlanNightP
     photo: pm.photo,
     isNew: night.isNew,
     pick: picker !== null ? pickOf(picker) : null,
+    cuisine: pm.option?.taste ? TASTE_LABEL[pm.option.taste] : null,
     reason: plain ? null : reasonLine(night.points, wordsCtx(plan, day, night, pm)),
     note: [unusual(dayNote(pm.meal, people, null, pm.sourceUrl)), minutes !== null ? formatMinutes(minutes) : null, night.isNew ? pm.site : null]
       .filter(Boolean)
@@ -164,10 +169,30 @@ export function PlanScreen({
   const uses = drafted > 0 && session?.newState !== "finding" ? foodsLine(plan.foodUse) : null;
   const pickers = (session?.nights ?? []).flatMap((n) => (n.kind === "draft" ? (pickerOf(plan, n.mealId) ?? []) : []));
   const kidsLine = picksIn(pickers, kidsOf(plan.people).length);
+  // What their picks came to, once it has settled.
+  const found = (session?.nights ?? []).flatMap((n) => (n.kind === "draft" && n.isNew ? [plan.meals.get(n.mealId)?.option?.taste ?? null] : []));
+  const fromPicks = picked(plan.likes) && session?.newState !== "finding" ? newLine(found) : null;
+  const under = [fromPicks, uses].filter(Boolean).join(" ");
   // The nights this is about come first; what is already on the week follows, and a night gone by with nothing is left out.
   const nights = plan.days.map((d) => nightProps(plan, d, setWhyDay));
   const newNights = nights.filter((n) => n.kind === "draft" || n.kind === "open" || n.kind === "finding");
   const planned = nights.filter((n) => n.kind === "fixed" || n.kind === "leftovers");
+
+  // A night that gets a dinner leafs through the others' photos until it stops on its own; so does a Swap. A draft kept
+  // from earlier today is simply there.
+  const drafts = newNights.flatMap((n) => (n.kind === "draft" ? [{ day: n.day, name: n.name, photo: n.photo }] : []));
+  const leafed = useRef<Map<string, { name: string; photo: string | null }> | null>(null);
+  const draftKey = drafts.map((n) => `${n.day}:${n.name}`).join("|");
+  useLayoutEffect(() => {
+    if (state !== "ready" || !session) return;
+    const before = leafed.current;
+    leafed.current = new Map(drafts.map((n) => [n.day, n]));
+    if (!before && session.restored) return;
+    const fresh = drafts.filter((n) => before?.get(n.day)?.name !== n.name);
+    if (fresh.length > 0) leafIn(fresh.map((n) => ({ day: n.day, photo: n.photo, was: before?.get(n.day)?.photo ?? null })), drafts.map((n) => n.photo));
+    // Only a night whose dinner changed leafs; a re-signed photo link does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, draftKey]);
 
   return (
     <div className="flex flex-1 flex-col">
@@ -179,7 +204,7 @@ export function PlanScreen({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 pt-1">
                 {kidsLine && <p className="text-small font-semibold text-ink">{kidsLine}</p>}
-                {uses && <p className="text-small font-semibold text-ink">{uses}</p>}
+                {under && <p className="text-small font-semibold text-ink">{under}</p>}
                 <p className="text-small text-ink-soft">
                   {session?.restored && `${PLAN_COPY.restored} `}
                   {PLAN_COPY.notSavedYet}
@@ -228,8 +253,17 @@ export function PlanScreen({
               />
             )}
 
+            {plan.unfilled === 0 && plan.savedInstead > 0 && !plan.offline && (
+              <div role="status" className="flex flex-col items-start">
+                <p className="text-small text-ink-soft">{found.length === 0 ? PLAN_COPY.noNew : shortLine(found.length, plan.savedInstead)}</p>
+                <button type="button" onClick={plan.lookAgain} className={textAction}>
+                  {PLAN_COPY.lookAgain}
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-col gap-1">
-              {drafted > 0 && noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
+              {drafted > 0 && (plan.savedInstead === 0 || plan.offline) && noNewLine(session) && <p className="text-small text-ink-soft">{PLAN_COPY.noNew}</p>}
               {meterNote({ drafted: 0, exact: cost.exact, pricing: cost.pricing, unpriced: cost.unpriced, storeName: krogerStore(household.kroger_location_name, cartChains).name }).map((line) => (
                 <p key={line} className="text-small text-ink-soft">
                   {line}
@@ -289,7 +323,10 @@ export function PlanScreen({
                 busy={plan.saving}
                 busyLabel="Adding…"
                 aria-describedby="plan-use-note"
-                onClick={() => void plan.use()}
+                onClick={() => {
+                  carry(drafts.map((n) => n.day));
+                  void plan.use();
+                }}
               >
                 {nextWeek ? "Use this plan" : "Use this week"}
               </Button>
