@@ -121,7 +121,7 @@ export function Sheet({
   full?: boolean;
   /** Pinned under the scrolling content. */
   footer?: React.ReactNode;
-  /** A page whose photo grew out of the week: pulled down far enough it goes back into its place this way, instead of sliding off. */
+  /** A page that opened out of its photo on the week: pulled down far enough, or closed with Back or Escape, it goes back into it this way instead of sliding off. */
   onPulled?: () => void;
   children: React.ReactNode;
 }) {
@@ -369,6 +369,11 @@ export function Sheet({
     };
   }, [abandon, grab, moveTo, release]);
 
+  /** Back, Escape and a tap beside it: the same way out as its Close button. */
+  const leave = () => {
+    if (!closingRef.current && !closedRef.current) (pulledRef.current ?? close)();
+  };
+
   return (
     <SheetCloseContext.Provider value={close}>
       <dialog
@@ -376,11 +381,11 @@ export function Sheet({
         aria-label={label}
         onCancel={(e) => {
           e.preventDefault();
-          close();
+          leave();
         }}
         onClose={finish}
         onClick={(e) => {
-          if (e.target === e.currentTarget) close();
+          if (e.target === e.currentTarget) leave();
         }}
         className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-transparent open:flex open:items-end md:open:items-center md:open:justify-center"
       >
@@ -388,7 +393,7 @@ export function Sheet({
           ref={scrimRef}
           data-testid="sheet-scrim"
           aria-hidden="true"
-          onClick={close}
+          onClick={leave}
           className="absolute inset-0 bg-[rgb(var(--bk-scrim)/0.5)]"
         />
         <div

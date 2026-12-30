@@ -14,18 +14,21 @@ export interface StripDay {
   dinner: { name: string; photo: string | null; preview: string | null; width: number | null } | null;
 }
 
-/** Tonight's mark: a line around the photo, a hair of the page between them, so the photo keeps its full size. */
+/** The mark on the dinner that leads the page (tonight's, or next week's first): a line around the photo, a hair of the page between them, so the photo keeps its full size. */
 const RING = "ring-2 ring-accent ring-offset-2 ring-offset-ground";
 
 /** The week as seven small photos under tonight's: tap a dinner to open it, or an open night to fill it. */
 export function DayStrip({
   days,
   tonight,
+  lead,
   slot,
   onOpen,
 }: {
   days: StripDay[];
   tonight: Day | null;
+  /** The day whose dinner is the large photo above and the words below. */
+  lead: Day | null;
   slot: string;
   onOpen: (day: Day, from: HTMLElement) => void;
 }) {
@@ -34,8 +37,8 @@ export function DayStrip({
     // The cells touch, so each is a full-width target even on a 360 px phone; the air between photos is inside them.
     <ul aria-label="The week at a glance" data-testid="day-strip" className="mx-[calc(var(--bk-strip-gap)/-2)] grid grid-cols-7 items-end">
       {days.map(({ day, dinner }) => {
-        const on = day === tonight;
-        const label = `${dayName(day)}, ${on ? "tonight" : dinner ? "planned" : "open night"}`;
+        const on = day === lead;
+        const label = `${dayName(day)}, ${day === tonight ? "tonight" : dinner ? "planned" : "open night"}`;
         const word = (
           <span aria-hidden="true" className={`text-label ${on ? "font-bold text-accent" : "text-ink-soft"}`}>
             {dayShort(day)}

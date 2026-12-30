@@ -17,7 +17,7 @@ import { chili, falafel, jambalaya, pilaf, soup } from "../lib/fixtures/plan";
 // The service worker would let image requests skip page.route on WebKit.
 test.use({ serviceWorkers: "block" });
 
-const PROPS = ["bk-word", "bk-rising", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over"];
+const PROPS = ["bk-word", "bk-rising", "bk-line", "bk-slip", "bk-loose", "bk-leaf", "bk-leaving", "bk-under", "bk-over", "bk-card", "bk-card-bare", "bk-card-dim"];
 const STEPS = ["Heat the oil and add the onion.", "Simmer for 8 minutes, stirring now and then.", "Stir in the beans and the greens.", "Ladle into bowls."];
 
 declare global {
@@ -167,6 +167,70 @@ test("a dinner's page goes back to the week when it is pulled down (pixel-7 only
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("tonight-name")).toBeVisible();
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("*")].filter((el) => el.style?.getPropertyValue("view-transition-name")).length)).toBe(0);
+});
+
+/** A small photo in the strip, by its place in the week, and how visible it is. */
+const small = (page: Page, n: number) => page.getByTestId("day-strip").getByRole("listitem").nth(n).getByRole("button");
+const seenAt = (page: Page, n: number) => small(page, n).locator("[data-photo-state]").evaluate((el) => (el as HTMLElement).style.opacity || "1");
+
+test("a dinner opens out of its small photo and closes back into it, and the week never shows through its page", async ({ page }) => {
+  await openWeek(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { __through: string[]; __shut: number };
+    w.__through = [];
+    w.__shut = 0;
+    const opacity = (el: Element | null) => (el ? Number(getComputedStyle(el).opacity) : 0);
+    const look = () => {
+      const phone = innerWidth < 768;
+      const card = document.querySelector(".bk-card");
+      const words = document.querySelector('dialog[open] [data-testid="sheet-footer"]');
+      // While it opens: by the time the page's words can be read, the week behind them is bare paper.
+      if (phone && card && words && opacity(words) > 0.35 && opacity(card.querySelector(".bk-card-bare")) < 0.8) w.__through.push(`open ${opacity(words)}`);
+      // While it closes: the page is gone, and the card has one photo and no words.
+      if (card && card.parentElement === document.body) {
+        w.__shut++;
+        if (document.querySelector("dialog[open]")) w.__through.push("the page is still there");
+        if (card.textContent) w.__through.push("words on the card");
+        if (card.querySelectorAll("img").length !== 1) w.__through.push("more than one photo");
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  for (const leave of ["Close", "Escape"]) {
+    await small(page, 3).click();
+    const sheet = page.getByRole("dialog", { name: pilaf.name }).or(page.getByRole("dialog", { name: soup.name })).or(page.getByRole("dialog", { name: chili.name }));
+    await expect(sheet).toBeVisible();
+    await cleared(page);
+    await expect(sheet.getByRole("link", { name: "Start cooking" })).toBeVisible();
+    if (leave === "Close") await sheet.getByRole("button", { name: "Close" }).click();
+    else await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await cleared(page);
+    expect(await seenAt(page, 3)).toBe("1");
+    await expect(small(page, 3)).toBeFocused();
+  }
+  expect(await used(page, "bk-card")).toBe(4);
+  const { __through, __shut } = await page.evaluate(() => {
+    const w = window as unknown as { __through: string[]; __shut: number };
+    return { __through: w.__through, __shut: w.__shut };
+  });
+  expect(__through).toEqual([]);
+  expect(__shut).toBeGreaterThan(0);
+  await onlyCheapMoves(page);
+});
+
+test("a dinner closed while it is still opening turns round, and the next one opens at once", async ({ page }) => {
+  await openWeek(page);
+  await small(page, 3).dispatchEvent("click");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).dispatchEvent("click");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await small(page, 4).dispatchEvent("click");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await cleared(page);
+  expect(await seenAt(page, 3)).toBe("1");
+  await expect(page.locator(".bk-on-card")).toHaveCount(0);
+  await expect(page.locator("dialog[open] [data-sheet-photo]")).toBeVisible();
 });
 
 test("building the list: the dinners hop in, the first item can be ticked at once, and the last one ends it", async ({ page }) => {
