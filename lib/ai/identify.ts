@@ -6,11 +6,10 @@ import { fakeIdentify } from './fake';
 import { getModel, thrownUsage, UnreadableError, usageReport, type UsageReport } from './provider';
 
 const MAX_OUTPUT_TOKENS = 300;
+import type { ImageMediaType } from '@/lib/photos/image-type';
 import type { DishGuess } from './schemas';
 
 export { UnreadableError } from './provider';
-
-export type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/webp';
 
 /** What the model may answer: lengths are not limited here, they are trimmed after (see clampGuess). */
 const LooseGuessSchema = z.object({

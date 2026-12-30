@@ -1,4 +1,5 @@
 import type { DishGuess, RecipeDraft } from "@/lib/ai/schemas";
+import type { CardResult } from "@/lib/cards/card";
 import { NO_LIKES, type Likes } from "@/lib/domain/likes";
 import type { Cuisine } from "@/lib/domain/variety";
 import type { FreshEntry } from "@/lib/plan/session";
@@ -129,6 +130,9 @@ export async function newRecipes(ask: NewRecipesAsk, onEntry: (e: FreshEntry) =>
     }
   }
 }
+
+/** Photos of a recipe card or cookbook page (base64 JPEG) go in; the recipe, or which photos to take again, comes out. */
+export const readCard = (images: string[]) => post<CardResult>("/api/recipes/card", { images });
 
 export const draftFromOption = (option: RecipeOption) =>
   post<RecipeDraft>("/api/meals/draft", { mode: "option", option });

@@ -1,33 +1,16 @@
 import { NextResponse } from 'next/server';
-import { identifyDish, UnreadableError, type ImageMediaType } from '@/lib/ai/identify';
+import { identifyDish, UnreadableError } from '@/lib/ai/identify';
 import type { UsageReport } from '@/lib/ai/provider';
 import { IdentifyBodySchema } from '@/lib/ai/schemas';
 import { newMeter, recordSearchCalls } from '@/lib/ai/billing';
 import { holdCents, recordUsage } from '@/lib/ai/usage';
 import { isResponse, readJson, requireHousehold, takeGate } from '@/lib/api/household-context';
+import { decodedLength, MAX_IMAGE_BYTES, sniffType } from '@/lib/photos/image-type';
 import { searchRecipes } from '@/lib/recipes/search';
 import { SourceLimitError } from '@/lib/recipes/search/provider';
 
 // Model time plus two searches can pass the platform default.
 export const maxDuration = 60;
-
-const MAX_IMAGE_BYTES = 1_572_864; // 1.5 MB decoded; the browser sends at most about 300 KB.
-
-function decodedLength(b64: string): number {
-  const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
-  return Math.floor((b64.length * 3) / 4) - padding;
-}
-
-/** The image type from its first bytes (a name or header the client sends is never trusted), or null. */
-function sniffType(b64: string): ImageMediaType | null {
-  const head = Buffer.from(b64.slice(0, 24), 'base64');
-  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg';
-  if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return 'image/png';
-  if (head.subarray(0, 4).toString('latin1') === 'RIFF' && head.subarray(8, 12).toString('latin1') === 'WEBP') {
-    return 'image/webp';
-  }
-  return null;
-}
 
 /** The photo is read once and dropped: never stored, never logged. */
 export async function POST(req: Request) {

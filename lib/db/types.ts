@@ -505,6 +505,8 @@ export type Database = {
       meals: {
         Row: {
           base_servings: number
+          card_note: string | null
+          card_paths: string[]
           created_at: string
           everyone_vegetarian: boolean
           facts_checked_at: string | null
@@ -529,6 +531,7 @@ export type Database = {
           prep_by_hand: boolean
           rating: number | null
           rating_count: number | null
+          recipe_from: string | null
           side_key: string | null
           source_url: string | null
           steps: Json | null
@@ -538,6 +541,8 @@ export type Database = {
         }
         Insert: {
           base_servings?: number
+          card_note?: string | null
+          card_paths?: string[]
           created_at?: string
           everyone_vegetarian?: boolean
           facts_checked_at?: string | null
@@ -562,6 +567,7 @@ export type Database = {
           prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
+          recipe_from?: string | null
           side_key?: string | null
           source_url?: string | null
           steps?: Json | null
@@ -571,6 +577,8 @@ export type Database = {
         }
         Update: {
           base_servings?: number
+          card_note?: string | null
+          card_paths?: string[]
           created_at?: string
           everyone_vegetarian?: boolean
           facts_checked_at?: string | null
@@ -595,6 +603,7 @@ export type Database = {
           prep_by_hand?: boolean
           rating?: number | null
           rating_count?: number | null
+          recipe_from?: string | null
           side_key?: string | null
           source_url?: string | null
           steps?: Json | null
