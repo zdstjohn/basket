@@ -3,6 +3,7 @@ import { formatDollars } from './money-input';
 import type { QuickReason } from './busy';
 import { namesLabel, personLabel } from './flags';
 import type { OpenWhy, Point } from './plan';
+import { TASTE_LABEL, type Taste } from './tastes';
 import type { Person } from './types';
 import { CUISINE_LABEL, PROTEIN_LABEL } from './variety';
 import { verdictWords, type Verdict } from './verdicts';
@@ -19,6 +20,8 @@ export interface WordsCtx {
   minutes: number | null;
   /** `popularity(facts)` of a new recipe. */
   loved: string | null;
+  /** What they said they were craving, when this dinner is it. */
+  craving?: string | null;
   drafted: number;
   priciest: boolean;
 }
@@ -76,6 +79,7 @@ export function reasonLine(points: Point[], ctx: WordsCtx): string {
     const who = peopleOf(noSwap, ctx);
     if (who.length > 0) parts.push(`${namesLabel(who, ctx.people)} ${who.length === 1 ? 'has' : 'have'} no swap saved`);
   }
+  if (ctx.craving) parts.push(`You’re craving ${ctx.craving}`);
   // What is there comes first, and then neither a food another night shares nor "A favorite" adds to it.
   const useUp = find(points, 'use_up');
   const usesYours = !!useUp && (useUp.foods?.length ?? 0) > 0;
@@ -113,6 +117,7 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   const against: string[] = [];
   const isNew = has(points, 'new');
 
+  if (ctx.craving) forIt.push(`You’re craving ${ctx.craving}`);
   const useUp = find(points, 'use_up');
   if (useUp && (useUp.foods?.length ?? 0) > 0) forIt.push(`Uses the ${joinAnd(useUp.foods ?? [])} you have`);
   const sale = find(points, 'sale');
@@ -156,7 +161,8 @@ export function whyLists(points: Point[], ctx: WordsCtx): { forIt: string[]; aga
   for (const p of points) {
     const when = p.side === 'after' ? 'after' : 'before';
     if (p.key === 'same_protein' && p.protein) against.push(`${capital(PROTEIN_LABEL[p.protein])} again, like the night ${when}`);
-    if (p.key === 'same_cuisine' && p.cuisine) against.push(`${CUISINE_LABEL[p.cuisine]} again, like the night ${when}`);
+    const cuisine = p.taste ? TASTE_LABEL[p.taste] : p.cuisine ? CUISINE_LABEL[p.cuisine] : null;
+    if (p.key === 'same_cuisine' && cuisine) against.push(`${cuisine} again, like the night ${when}`);
   }
   return { forIt, against };
 }
@@ -188,6 +194,19 @@ export function meterNote(o: { drafted: number; exact: boolean; pricing: boolean
   }
   return out;
 }
+
+/** Under the title: "7 new recipes, 4 cuisines." One per new recipe, null for one with no picked cuisine. Null with none. */
+export function newLine(tastes: (Taste | null)[]): string | null {
+  if (tastes.length === 0) return null;
+  const kinds = new Set(tastes.filter((t) => t !== null));
+  const recipes = `${tastes.length} new ${plural(tastes.length, 'recipe', 'recipes')}`;
+  if (kinds.size === 0) return `${recipes}.`;
+  return kinds.size === 1 ? `${recipes}, ${TASTE_LABEL[[...kinds][0]]}.` : `${recipes}, ${kinds.size} cuisines.`;
+}
+
+/** A search for every night came up short: how many new ones there are, and how many are their own. */
+export const shortLine = (fresh: number, own: number): string =>
+  `We found ${fresh} new ${plural(fresh, 'recipe', 'recipes')} this time. The other ${own === 1 ? 'dinner is one' : `${own} dinners are ones`} you already like.`;
 
 /** Under the title: what the week makes of the food at home. Null with none. */
 export function foodsLine(u: { used: string[]; left: string[] }): string | null {

@@ -84,6 +84,9 @@ function startsInOwnGesture(target: Element, stop: Element | null): boolean {
   return false;
 }
 
+/** A page pulled this far goes back into its day: less than a sheet needs, since the photo has only to be let go. */
+const PULL_PX = 120;
+
 type Sample = { t: number; y: number };
 type Gesture = {
   /** pending: a touch has begun but not yet chosen between scrolling and dragging. */
@@ -107,6 +110,7 @@ export function Sheet({
   enter = "slide",
   full = false,
   footer,
+  onPulled,
   children,
 }: {
   label: string;
@@ -117,6 +121,8 @@ export function Sheet({
   full?: boolean;
   /** Pinned under the scrolling content. */
   footer?: React.ReactNode;
+  /** A page whose photo grew out of the week: pulled down far enough it goes back into its place this way, instead of sliding off. */
+  onPulled?: () => void;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -129,6 +135,12 @@ export function Sheet({
   useEffect(() => {
     onCloseRef.current = onClose;
   });
+  // A page that is pulled down comes away from the screen: a little smaller, with round corners. Same finger, same travel.
+  const pulledRef = useRef(onPulled);
+  useEffect(() => {
+    pulledRef.current = onPulled;
+  });
+  const placeAt = useCallback((y: number): string => (full && y > 0 && !prefersReducedMotion() ? `translateY(${y}px) scale(${1 - Math.min(0.18, y / 1700)})` : `translateY(${y}px)`), [full]);
   const closedRef = useRef(false); // onClose has been called
   const closingRef = useRef(false); // the exit is playing
   const aliveRef = useRef(false);
@@ -249,34 +261,36 @@ export function Sheet({
     if (!panel || closingRef.current) return null;
     const baseY = Math.max(0, translateY(panel));
     cancelAnimations();
-    panel.style.transform = baseY > 0 ? `translateY(${baseY}px)` : "";
+    panel.style.transform = baseY > 0 ? placeAt(baseY) : "";
+    if (full) panel.style.borderRadius = "20px";
     const g: Gesture = { mode, startY, startX: 0, baseY, y: baseY, samples: [{ t: performance.now(), y: baseY }] };
     gestureRef.current = g;
     return g;
-  }, [cancelAnimations]);
+  }, [cancelAnimations, full, placeAt]);
 
   /** The sheet's transform is the finger's travel, 1:1, never above its resting place. */
   const moveTo = useCallback((g: Gesture, clientY: number) => {
     const panel = panelRef.current;
     if (!panel) return;
     g.y = Math.max(0, g.baseY + (clientY - g.startY));
-    panel.style.transform = `translateY(${g.y}px)`;
+    panel.style.transform = placeAt(g.y);
     g.samples.push({ t: performance.now(), y: g.y });
     if (g.samples.length > 24) g.samples.shift();
-  }, []);
+  }, [placeAt]);
 
   const springBack = useCallback((from: number) => {
     const panel = panelRef.current;
     if (!panel) return;
     panel.style.transform = "";
+    panel.style.borderRadius = "";
     if (from <= 0 || prefersReducedMotion()) return; // under reduced motion it snaps back, nothing travels
     animsRef.current = [
-      play(panel, [{ transform: `translateY(${from}px)` }, { transform: "translateY(0px)" }], {
+      play(panel, [{ transform: placeAt(from) }, { transform: full ? "translateY(0px) scale(1)" : "translateY(0px)" }], {
         duration: tokenMs("--bk-dur-snap", DUR.snap),
         easing: snapEase(),
       }),
     ];
-  }, []);
+  }, [full, placeAt]);
 
   /** Letting go: add a sample for this moment, so a pause before release counts as stopped. */
   const release = useCallback(() => {
@@ -287,7 +301,8 @@ export function Sheet({
     g.samples.push({ t: performance.now(), y: g.y });
     const v = velocity(g.samples);
     // A deliberate upward flick never dismisses; the wobble of a lifting finger (a pixel or two back up) does not count as one.
-    if (v > -0.2 && shouldDismiss(g.y, panel.offsetHeight, v)) close();
+    const goes = shouldDismiss(g.y, panel.offsetHeight, v) || (!!pulledRef.current && g.y > PULL_PX);
+    if (v > -0.2 && goes) (pulledRef.current ?? close)();
     else springBack(g.y);
   }, [close, springBack]);
 
@@ -379,7 +394,7 @@ export function Sheet({
         <div
           ref={panelRef}
           data-testid="sheet-panel"
-          className={`relative mx-auto flex w-full flex-col overflow-hidden text-ink shadow-2 md:max-h-[85dvh] md:max-w-[600px] md:rounded-lg md:pb-0 ${
+          className={`relative mx-auto flex w-full origin-top flex-col overflow-hidden text-ink shadow-2 md:max-h-[85dvh] md:max-w-[600px] md:rounded-lg md:pb-0 ${
             full ? "h-dvh bg-ground md:h-auto" : "max-h-[90dvh] max-w-md rounded-t-lg bg-raised"
           } ${footer ? "" : "pb-[var(--bk-safe-bottom)]"}`}
         >

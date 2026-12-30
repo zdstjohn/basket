@@ -3,7 +3,7 @@
 // Nothing here writes anything: the draft lives on the phone until "Use this week".
 import type { RecipeDraft } from '@/lib/ai/schemas';
 import {
-  budgetPass, placeNew, planWeek, planWeekTraded, total, tryAnother, urlKey, type Night, type PlanBase, type PlanInput,
+  ALL_NEW, budgetPass, placeNew, planWeek, planWeekTraded, spreadOut, total, tryAnother, urlKey, type NewCount, type Night, type PlanBase, type PlanInput,
 } from '@/lib/domain/plan';
 import type { Meal } from '@/lib/domain/types';
 import type { Day } from '@/lib/domain/weeks';
@@ -13,7 +13,7 @@ import { newCandidate } from './inputs';
 
 export interface FreshEntry { option: RecipeOption; draft: RecipeDraft }
 
-type Count = 0 | 1 | 2 | 3;
+type Count = NewCount;
 
 export interface Session {
   epoch: number; // bumped by startOver; late answers from an older epoch are dropped
@@ -21,6 +21,8 @@ export interface Session {
   touched: Day[]; // nights the person changed (Try another, Leave this night open)
   fresh: FreshEntry[]; newCount: Count;
   newState: 'off' | 'finding' | 'placed' | 'none'; findingDays: Day[]; findingUntil: number | null;
+  /** Nights whose Swap is waiting for another recipe: the old dinner stands beneath until it comes. */
+  swapping: Day[];
   priced: boolean; budgetPassDone: boolean; budgetSwapped: Day[];
   restored: boolean; savedByUrl: Record<string, string>;
   /** New recipes the budget pass traded away (meal ids, `new:${urlKey(url)}`): never offered again in this draft. */
@@ -40,7 +42,9 @@ export type SessionEvent =
   | { type: 'newArrived'; base: PlanBase; epoch: number; entries: FreshEntry[]; now: number; /** More are still being read: finding goes on for the nights left. */ more?: boolean }
   | { type: 'newFailed'; epoch: number }
   | { type: 'tick'; now: number }
-  | { type: 'tryAnother'; base: PlanBase; day: Day }
+  | { type: 'tryAnother'; base: PlanBase; day: Day; /** Another recipe can be looked for when none is left, from now. */ now?: number }
+  /** What a Swap's own search found; none ends it. */
+  | { type: 'swapArrived'; base: PlanBase; epoch: number; day: Day; entries: FreshEntry[] }
   | { type: 'leaveOpen'; base: PlanBase; day: Day }
   | { type: 'setCount'; base: PlanBase; n: Count }
   | { type: 'startOver'; base: PlanBase }
@@ -99,10 +103,23 @@ function settledState(newCount: Count, nights: Night[]): Session['newState'] {
   return newNights(nights).length > 0 ? 'placed' : 'none';
 }
 
-/** A search ended with nothing more landing: the state as the draft now stands, and why, when nothing new is on it. */
-const searched = (s: Session): Session => ({
-  ...s, newState: settledState(s.newCount, s.nights), findingDays: [], findingUntil: null, noneWhy: 'searched',
-});
+/** Nothing left to find: the state as the draft now stands. While a Swap still waits for its recipe, finding goes on for it. */
+const settled = (s: Session): Session =>
+  s.swapping.length > 0
+    ? { ...s, newState: 'finding', findingDays: s.swapping }
+    : { ...s, newState: settledState(s.newCount, s.nights), findingDays: [], findingUntil: null };
+
+/** A search ended with nothing more landing, and why, when nothing new is on the draft. */
+const searched = (s: Session): Session => ({ ...settled(s), noneWhy: 'searched' });
+
+/**
+ * Nights that asked for a new recipe and kept a dinner of the family's own, once a search for every night has come up
+ * short. A night the person has touched is as they want it.
+ */
+export const savedInstead = (s: Session): Day[] =>
+  s.newCount === ALL_NEW && s.newState !== 'finding'
+    ? drafts(s.nights).filter((n) => !n.isNew && !s.touched.includes(n.day)).map((n) => n.day)
+    : [];
 
 /**
  * "No new recipe this time. These are all from your own list.": only after a search came back with nothing, and only
@@ -114,15 +131,15 @@ export const noNewLine = (s: Session): boolean =>
 const freshId = (f: FreshEntry): string => `new:${urlKey(f.option.url)}`;
 
 /**
- * The nights that show "Finding something new…": every night to fill, which count toward the recipes wanted, then saved-pick draft nights that are not busy (from the base) and that
+ * The nights that show "Finding something new…": a Swap's, then every night to fill, which count toward the recipes wanted, then saved-pick draft nights that are not busy (from the base; busy ones too when every night is new) and that
  * the person has not touched, one per recipe still wanted. Nights already showing it keep it while they still qualify; the
  * rest are the lowest-total ones, so a touched night's placeholder moves and the others stay put.
  */
 function nightsToFind(base: PlanBase, s: Session, showing: Day[] = []): Day[] {
-  const fill = nightsToFill(s);
+  const fill = [...s.swapping, ...nightsToFill(s)];
   const wanted = s.newCount - newNights(s.nights).length - fill.length;
   if (wanted <= 0) return fill;
-  const ok = drafts(s.nights).filter((n) => !n.isNew && !base.busy.includes(n.day) && !s.touched.includes(n.day));
+  const ok = drafts(s.nights).filter((n) => !n.isNew && (s.newCount === ALL_NEW || !base.busy.includes(n.day)) && !s.touched.includes(n.day));
   const kept = showing.filter((d) => ok.some((n) => n.day === d));
   const more = ok
     .filter((n) => !kept.includes(n.day))
@@ -132,17 +149,36 @@ function nightsToFind(base: PlanBase, s: Session, showing: Day[] = []): Day[] {
   return [...fill, ...[...kept, ...more].slice(0, wanted)];
 }
 
+/** A search that fills the week night by night: some have nothing under them, or every night gets a new recipe. */
+export const fills = (s: Pick<Session, 'nights' | 'newCount' | 'touched'>): boolean => s.newCount === ALL_NEW || nightsToFill(s).length > 0;
+
+/** The new recipes held, with these added: one per recipe page, matched the way its meal id is; a spent one never comes back. */
+function withEntries(s: Session, entries: FreshEntry[]): FreshEntry[] {
+  const known = new Set([...s.fresh.map(freshId), ...s.spent]);
+  const fresh = [...s.fresh];
+  for (const f of entries) {
+    const id = freshId(f);
+    if (known.has(id)) continue;
+    known.add(id);
+    fresh.push(f);
+  }
+  return fresh;
+}
+
 const sameDays = (a: Day[], b: Day[]): boolean => a.length === b.length && a.every((d, i) => d === b[i]);
 
 /**
  * While finding, the placeholders follow the draft; with none left, finding ends and a late answer drops. Nothing
  * changed gives the same session object (R3), so the hook can tell no request is needed.
  */
-function refind(base: PlanBase, s: Session): Session {
-  if (s.newState !== 'finding') return s;
+function refind(base: PlanBase, from: Session): Session {
+  if (from.newState !== 'finding') return from;
+  // A Swap's night that was planned elsewhere, or left open, waits for nothing.
+  const swapping = from.swapping.filter((d) => from.nights.some((n) => n.day === d && n.kind === 'draft'));
+  const s = sameDays(swapping, from.swapping) ? from : { ...from, swapping };
   const findingDays = nightsToFind(base, s, s.findingDays);
   if (findingDays.length > 0) return sameDays(findingDays, s.findingDays) ? s : { ...s, findingDays };
-  return { ...s, newState: settledState(s.newCount, s.nights), findingDays: [], findingUntil: null };
+  return settled(s);
 }
 
 /** New recipes a budget step traded away leave `fresh` and are spent: nothing brings them back in this draft. */
@@ -189,6 +225,7 @@ function loaded(e: Extract<SessionEvent, { type: 'loaded' }>): Session {
     newState: 'none',
     findingDays: [],
     findingUntil: null,
+    swapping: [],
     priced: false,
     budgetPassDone: st?.budgetPassDone ?? false,
     budgetSwapped: [],
@@ -227,6 +264,8 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
       const { nights } = next;
       const input = inputOf(e.base, next);
       const { targetCents, cushionCents } = e.base.budget;
+      // With every night still getting its new recipe, the saved picks beneath are not worth trading.
+      if (s.newCount === ALL_NEW && s.newState === 'finding') return next;
       if (s.budgetPassDone || weekCents(input, nights) <= targetCents + cushionCents) return next;
       const pass = budgetPass(input, nights, s.touched);
       const passed: Session = { ...next, nights: pass.nights, budgetSwapped: pass.swapped, budgetPassDone: true };
@@ -240,34 +279,34 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
 
     case 'newAsked': {
       if (e.epoch !== s.epoch) return s;
-      // Already finding: the first 12 s limit stands (M1).
+      // Already finding: the first limit stands (M1).
       if (s.newState === 'finding') return refind(e.base, s);
       // Nothing to find when the count is met, or no untouched non-busy night is left to show it on.
       const findingDays = nightsToFind(e.base, s);
       if (findingDays.length === 0) return s;
-      return { ...s, newState: 'finding', findingUntil: e.now + (nightsToFill(s).length > 0 ? FILLING_MS : FINDING_MS), findingDays, noneWhy: null };
+      return { ...s, newState: 'finding', findingUntil: e.now + (fills(s) ? FILLING_MS : FINDING_MS), findingDays, noneWhy: null };
     }
 
     case 'newArrived': {
+      // The one to spare, once every night has its new recipe: kept for a Swap, and no night changes.
+      if (e.more && e.epoch === s.epoch && s.newState === 'placed' && s.newCount === ALL_NEW && nightsToFind(e.base, s).length === 0) {
+        const fresh = withEntries(s, e.entries);
+        return fresh.length === s.fresh.length ? s : { ...s, fresh };
+      }
       if (e.epoch !== s.epoch || s.newState !== 'finding') return s;
       const ended = searched(s);
-      // One entry per recipe page, matched the way a new recipe's meal id is; a spent recipe never comes back.
-      const known = new Set([...s.fresh.map(freshId), ...s.spent]);
-      const fresh = [...s.fresh];
-      for (const f of e.entries) {
-        const id = freshId(f);
-        if (known.has(id)) continue;
-        known.add(id);
-        fresh.push(f);
-      }
+      const fresh = withEntries(s, e.entries);
       // A new recipe lands only on a night still showing the placeholder (never one the person touched).
-      const frozen = s.nights.map((n) => n.day).filter((d) => !s.findingDays.includes(d));
+      const frozen = s.nights.map((n) => n.day).filter((d) => !s.findingDays.includes(d) || s.swapping.includes(d));
       const before = newNights(s.nights).length;
-      const nights = placeNew(inputOf(e.base, { ...s, fresh }), s.nights, frozen);
+      const input = inputOf(e.base, { ...s, fresh });
+      const placed = placeNew(input, s.nights, frozen);
+      // They come in any order, so the ones already landed make room for each other. Nights the person changed stay.
+      const nights = s.newCount === ALL_NEW ? spreadOut(input, placed, [...s.touched, ...s.swapping]) : placed;
       // Nowhere to land: dropped quietly, and no night changes.
       if (e.more) return refind(e.base, { ...s, fresh, nights });
       if (newNights(nights).length <= before) return ended;
-      return { ...ended, fresh, nights, newState: 'placed', noneWhy: null };
+      return { ...ended, fresh, nights, newState: s.swapping.length > 0 ? 'finding' : 'placed', noneWhy: null };
     }
 
     case 'newFailed':
@@ -276,15 +315,37 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
 
     case 'tick':
       if (s.newState !== 'finding' || s.findingUntil === null || e.now < s.findingUntil) return s;
-      // The saved picks under the placeholders stand.
-      return searched(s);
+      // The saved picks under the placeholders stand, and so does the dinner a Swap was waiting to replace.
+      return searched({
+        ...s, swapping: [],
+        nights: s.nights.map((n) => (n.kind === 'draft' && s.swapping.includes(n.day) ? { ...n, exhausted: true as const } : n)),
+      });
 
     case 'tryAnother': {
       const night = s.nights.find((n) => n.day === e.day);
       if (!night || night.kind !== 'draft') return s;
       const rejected = { ...s.rejected, [e.day]: add(s.rejected[e.day] ?? [], night.mealId) };
       const next: Session = { ...s, rejected, touched: add(s.touched, e.day) };
-      return refind(e.base, { ...next, nights: tryAnother(inputOf(e.base, next), s.nights, e.day) });
+      const nights = tryAnother(inputOf(e.base, next), s.nights, e.day);
+      const after = nights.find((n) => n.day === e.day);
+      // Every night new, and none left to swap to: another is looked for, with this one standing until it comes.
+      if (e.now !== undefined && s.newCount === ALL_NEW && night.isNew && after?.kind === 'draft' && after.exhausted) {
+        return {
+          ...next, newState: 'finding', swapping: add(s.swapping, e.day), findingDays: add(s.findingDays, e.day),
+          findingUntil: Math.max(s.findingUntil ?? 0, e.now + FILLING_MS),
+        };
+      }
+      return refind(e.base, { ...next, nights });
+    }
+
+    case 'swapArrived': {
+      if (e.epoch !== s.epoch || !s.swapping.includes(e.day)) return s;
+      const next: Session = {
+        ...s, fresh: withEntries(s, e.entries), swapping: s.swapping.filter((d) => d !== e.day),
+        findingDays: s.findingDays.filter((d) => d !== e.day),
+      };
+      const done: Session = { ...next, nights: tryAnother(inputOf(e.base, next), s.nights, e.day) };
+      return done.findingDays.length > 0 ? done : settled(done);
     }
 
     case 'leaveOpen': {
@@ -297,7 +358,7 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
       if (e.n === s.newCount) return s;
       if (e.n === 0) {
         const nights = dropSurplusNew(e.base, s, 0);
-        return { ...s, newCount: 0, nights, newState: 'off', findingDays: [], findingUntil: null };
+        return { ...s, newCount: 0, nights, newState: 'off', findingDays: [], findingUntil: null, swapping: [] };
       }
       if (e.n < s.newCount) {
         const nights = dropSurplusNew(e.base, s, e.n);
@@ -317,7 +378,7 @@ export function step(s: Session | null, e: SessionEvent): Session | null {
     case 'startOver': {
       const cleared: Session = {
         ...s, epoch: s.epoch + 1, rejected: {}, leftOpen: [], touched: [], budgetSwapped: [], restored: false,
-        findingDays: [], findingUntil: null, noneWhy: null,
+        findingDays: [], findingUntil: null, swapping: [], noneWhy: null,
       };
       const planned = replan(e.base, cleared);
       return { ...planned, newState: settledState(s.newCount, planned.nights) };

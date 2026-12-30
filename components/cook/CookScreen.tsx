@@ -61,6 +61,9 @@ function ScreenOnLine({ state }: { state: "on" | "cant" }): ReactElement {
   );
 }
 
+/** Where the photo is held on each step: close enough to feel nearer, never so close that it blurs. */
+const LOOKS = ["translate(-5%, -6%) scale(1.26)", "translate(7%, 5%) scale(1.32)", "translate(-3%, 7%) scale(1.22)", "translate(6%, -5%) scale(1.3)"];
+
 type Household = { id: string; time_zone: string };
 type Ready = Extract<CookState, { kind: "ready" }>;
 
@@ -235,9 +238,12 @@ function CookReady({
   // The dish leads the screen while its photo is there; one that will not load (no signal) or is too small gives its room back.
   const [noPhoto, setNoPhoto] = useState(false);
   const photo = !noPhoto && snap.photo && photoVerdict("hero", snap.photo.width) === "ok" ? snap.photo : null;
+  // Each step looks at another part of the dish; the last one, and Get ready, at all of it.
+  const look = steps === null || step < 0 || step >= steps.length - 1 ? undefined : LOOKS[step % LOOKS.length];
   const picture = (className: string) =>
     photo && (
       <Photo
+        look={look ?? "none"}
         src={photo.src}
         name={snap.meal.name}
         crop="hero"

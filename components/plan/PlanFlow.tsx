@@ -1,21 +1,21 @@
 "use client";
 
-// Plan my week, from the three questions to the draft. The step is in the address, so the phone's own back gesture goes
+// Plan my week, from the four questions to the draft. The step is in the address, so the phone's own back gesture goes
 // to the question before; the answers live here until the week is planned, then with the draft on this phone.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Household } from "@/lib/db/rows";
 import { useWeekHref, useWeekPick } from "@/components/useWeekPick";
 import { todayIn } from "@/lib/domain/weeks";
-import { NO_ANSWERS, type AnswersDraft } from "@/lib/plan/answers";
-import { clearStored, loadStored, readNewCount, writeNewCount } from "@/lib/plan/draft-store";
+import { countOf, NO_ANSWERS, type AnswersDraft } from "@/lib/plan/answers";
+import { clearStored, loadStored, readLikes, readNewCount, writeLikes, writeNewCount } from "@/lib/plan/draft-store";
 import { Loading } from "@/components/ui/states";
 import { weekStartOf } from "@/lib/week/pick";
 import { PlanQuestions, QUESTIONS, type Question } from "./PlanQuestions";
 import { PlanScreen } from "./PlanScreen";
 import type { Asked } from "./usePlanDraft";
 
-/** photo: the fridge photo, open over the first question. */
+/** photo: the fridge photo, open over the foods question. */
 type Step = Question | "photo" | "plan";
 const STEPS: readonly Step[] = [...QUESTIONS, "photo", "plan"];
 const stepHref = (s: Step): string => `/week/plan?step=${s}`;
@@ -37,13 +37,25 @@ function Flow({ household }: { household: Household }) {
     const d = loadStored(household.id, weekStart(), todayIn(household.time_zone));
     return d && d.nights.some((n) => n.kind === "draft") ? d : null;
   });
-  const [answers, setAnswers] = useState<AnswersDraft>(kept?.answers ?? NO_ANSWERS);
-  const [newCount, setNewCount] = useState(() => readNewCount());
+  const [answers, setAnswers] = useState<AnswersDraft>(() => {
+    const before = kept?.answers;
+    // The cuisines from last time are picked already; the cravings and the rest only within the same week.
+    const likes = before?.likes ?? readLikes(household.id, weekStart());
+    const follows = countOf({ likes, count: null }, readNewCount());
+    return {
+      nights: before?.nights ?? NO_ANSWERS.nights,
+      shopLess: before?.shopLess ?? NO_ANSWERS.shopLess,
+      likes,
+      count: before && kept.newCount !== follows ? kept.newCount : null,
+    };
+  });
+  const [lastCount] = useState(() => readNewCount());
+  const newCount = countOf(answers, lastCount);
   const [asked, setAsked] = useState<{ no: number; it: Asked } | null>(null);
 
   const param = useSearchParams().get("step");
-  const wanted: Step = STEPS.find((s) => s === param) ?? (kept ? "plan" : "foods");
-  const step: Step = wanted === "plan" && !asked && !kept ? "foods" : wanted;
+  const wanted: Step = STEPS.find((s) => s === param) ?? (kept ? "plan" : QUESTIONS[0]);
+  const step: Step = wanted === "plan" && !asked && !kept ? QUESTIONS[0] : wanted;
 
   // The steps on the way here, so Back leaves by the same door: a step opened from a link has none behind it.
   const trail = useRef<Step[]>([]);
@@ -53,14 +65,18 @@ function Flow({ household }: { household: Household }) {
     if (t[t.length - 2] === step) t.pop();
     else t.push(step);
   }, [step]);
-  const go = (to: Step) => window.history.pushState(null, "", weekHref(stepHref(to)));
+  // A second tap on Next before a slow phone has drawn the next question is the same step, not one more to go back from.
+  const go = (to: Step) => {
+    const href = weekHref(stepHref(to));
+    if (href !== window.location.pathname + window.location.search) window.history.pushState(null, "", href);
+  };
   const back = (to: Step) => {
     if (trail.current[trail.current.length - 2] === to) window.history.back();
     else window.history.replaceState(null, "", weekHref(stepHref(to)));
   };
 
   if (step === "plan") {
-    return <PlanScreen key={asked?.no ?? 0} household={household} asked={asked?.it ?? null} onChangeAnswers={() => go("foods")} />;
+    return <PlanScreen key={asked?.no ?? 0} household={household} asked={asked?.it ?? null} onChangeAnswers={() => go(QUESTIONS[0])} />;
   }
   return (
     <PlanQuestions
@@ -68,16 +84,19 @@ function Flow({ household }: { household: Household }) {
       question={step === "photo" ? "foods" : step}
       photo={step === "photo"}
       answers={answers}
-      onAnswers={setAnswers}
+      onAnswers={(a) => {
+        if (a.likes !== answers.likes) writeLikes(household.id, weekStart(), a.likes);
+        setAnswers(a);
+      }}
       newCount={newCount}
-      onNewCount={setNewCount}
       onGo={go}
       onPhoto={() => go("photo")}
       onBack={back}
       onDone={(it) => {
         // New answers make a new draft: the one kept from before goes.
         clearStored(household.id, weekStart());
-        writeNewCount(newCount);
+        // A count that only follows from what they picked is not their usual one.
+        if (answers.count !== null) writeNewCount(answers.count);
         setAsked((a) => ({ no: (a?.no ?? 0) + 1, it }));
         go("plan");
       }}

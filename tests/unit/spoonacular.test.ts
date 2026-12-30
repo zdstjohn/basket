@@ -320,7 +320,7 @@ describe('popularMains', () => {
     expect(meter.spoonacularCalls).toBe(2);
   });
 
-  it('keeps only title, image, the own page, the ingredient strings and the time; drops leads with no own page or a spoonacular.com one', async () => {
+  it('keeps only title, image, the own page, the ingredient strings and the time; a dish with no page of its own keeps only its name to look up', async () => {
     fetchMock.mockResolvedValueOnce(ok([
       lead(),
       lead({ title: 'Only on Spoonacular', sourceUrl: 'https://spoonacular.com/recipes/x-1' }),
@@ -331,7 +331,11 @@ describe('popularMains', () => {
       lead({ title: undefined, sourceUrl: 'https://pinchofyum.com/untitled' }),
     ]));
     const leads = await popularMains({ cuisines: [], offset: 0 });
-    expect(leads).toEqual([
+    expect(leads.filter((l) => l.url === '').map((l) => l.title)).toEqual([
+      'Only on Spoonacular', 'Spoonacular subdomain', 'Its own Spoonacular page only', 'Bad link',
+    ]);
+    expect(JSON.stringify(leads)).not.toMatch(/https:\/\/(www\.)?spoonacular\.com/);
+    expect(leads.filter((l) => l.url !== '')).toEqual([
       { title: 'Lemon orzo', image: 'https://img.spoonacular.com/recipes/1-636x393.jpg', url: 'https://www.budgetbytes.com/lemon-orzo',
         ingredients: ['1 cup orzo', '1 lemon'], minutes: 25 },
       { title: 'No picture', image: '', url: 'https://pinchofyum.com/gnocchi', ingredients: ['1 cup orzo', '1 lemon'], minutes: 25 },

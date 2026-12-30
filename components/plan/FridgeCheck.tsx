@@ -50,7 +50,7 @@ export function FridgeCheck({ fridge, room, offline, step, onClose, onUsed }: {
   /** How many more foods the week can hold. */
   room: number;
   offline: boolean;
-  /** "Question 1 of 3", where there is room for it. */
+  /** "Question 2 of 4", where there is room for it. */
   step: ReactNode;
   onClose: () => void;
   onUsed: () => void;

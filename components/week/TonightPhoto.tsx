@@ -22,6 +22,8 @@ export function TonightPhoto({
   imgRef,
   children,
   open = null,
+  ref,
+  onTouch,
 }: {
   /** The dinner, or null on a night with nothing planned. */
   name: string | null;
@@ -42,13 +44,18 @@ export function TonightPhoto({
   open?: string | null;
   /** The round buttons over it (a phone). */
   children?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+  /** A finger has landed on it: the time to get the other week's photo ready. */
+  onTouch?: () => void;
 }) {
   const words = name ?? open ?? "Nothing planned tonight";
   const Words = coverIsHeading ? "h2" : "p";
   return (
     <div
+      ref={ref}
+      onTouchStart={onTouch}
       data-testid="tonight-photo"
-      className={`relative ${!loading && !photo ? "h-[calc(100svh-27.625rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-32.625rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
+      className={`relative touch-pan-y ${!loading && !photo ? "h-[calc(100svh-27.625rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-32.625rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
     >
       {loading ? (
         <div aria-hidden="true" className="bk-skeleton absolute inset-0" />

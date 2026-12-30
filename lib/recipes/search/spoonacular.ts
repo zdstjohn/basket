@@ -1,11 +1,12 @@
 import 'server-only';
 import { fakeOn } from '@/lib/fake';
 import type { IngredientLine, Role } from '@/lib/domain/types';
+import type { Taste } from '@/lib/domain/tastes';
 import type { Cuisine } from '@/lib/domain/variety';
 import { bestPhotoUrl } from '@/lib/photos/best-url';
 import { httpUrl, isSpoonacularUrl } from '../url';
 import { clampOption } from './clamp';
-import { fakeLeads, fakeSpoonacular } from './fake';
+import { fakeCravingLeads, fakeLeads, fakeSpoonacular, fakeTasteLeads } from './fake';
 import { SourceLimitError, type RecipeOption, type SearchMeter } from './provider';
 
 interface SpoonIngredient {
@@ -16,6 +17,7 @@ interface SpoonResult {
   sourceName?: unknown; aggregateLikes?: unknown; readyInMinutes?: unknown; servings?: unknown;
   extendedIngredients?: SpoonIngredient[];
   analyzedInstructions?: unknown;
+  cuisines?: unknown;
 }
 
 /** `analyzedInstructions[].steps[].step`, in order, from the search response itself (no extra request). */
@@ -133,10 +135,13 @@ export interface Lead {
   title: string;
   /** '' when Spoonacular has none; the own page's picture is used instead. */
   image: string;
+  /** '' when Spoonacular names no page but its own: only the dish's name is of use then. */
   url: string;
   ingredients: string[];
   /** Spoonacular's own time, used only to read likely quick pages first: the page's time is the one kept. */
   minutes?: number | null;
+  /** The picked tastes Spoonacular says it belongs to; only a craving's search asks. */
+  tastes?: Taste[];
 }
 
 /** Our kinds of cooking in Spoonacular's cuisine names. */
@@ -150,6 +155,9 @@ export const SPOON_CUISINES: Record<Cuisine, string> = {
   american: 'American',
 };
 
+/** Results asked of Spoonacular per search for main courses. */
+const MAINS_PER_PAGE = 20;
+
 const OFFSET_EPOCH = Date.UTC(2026, 0, 4); // a Sunday
 const WEEK_MS = 7 * 86_400_000;
 
@@ -161,10 +169,17 @@ export function weekOffset(weekStart: string): number {
   return (((weeks % 5) + 5) % 5) * 20;
 }
 
+/** Whole weeks since 2026-01-04, never negative; 0 for no date. Moves the picked tastes and their lists along. */
+export function weekTurn(weekStart: string): number {
+  const at = Date.parse(`${weekStart}T00:00:00Z`);
+  return Number.isFinite(at) ? Math.max(0, Math.floor((at - OFFSET_EPOCH) / WEEK_MS)) : 0;
+}
+
 function toLead(r: SpoonResult): Lead | null {
   const title = str(r.title);
-  const url = httpUrl(r.sourceUrl); // the recipe's own page only, never spoonacularSourceUrl
-  if (!title || !url || isSpoonacularUrl(url)) return null;
+  if (!title) return null;
+  const own = httpUrl(r.sourceUrl); // the recipe's own page only, never spoonacularSourceUrl
+  const url = own && !isSpoonacularUrl(own) ? own : '';
   const image = httpUrl(r.image);
   const ings = Array.isArray(r.extendedIngredients) ? r.extendedIngredients : [];
   return {
@@ -196,13 +211,62 @@ export async function mainsUsing(opts: { foods: string[]; meter?: SearchMeter })
   return findMains({ sort: 'max-used-ingredients', includeIngredients: opts.foods.join(',') }, opts.meter);
 }
 
-async function findMains(params: Record<string, string>, meter?: SearchMeter): Promise<Lead[]> {
+/** The picked tastes in Spoonacular's cuisine names. */
+export const SPOON_TASTES: Record<Taste, string> = {
+  italian: 'Italian', mexican: 'Mexican', american: 'American', thai: 'Thai', indian: 'Indian', chinese: 'Chinese',
+  japanese: 'Japanese', greek: 'Greek', korean: 'Korean', middle_eastern: 'Middle Eastern', vietnamese: 'Vietnamese',
+  french: 'French', spanish: 'Spanish', cajun: 'Cajun', southern: 'Southern',
+};
+
+/** One taste's list is far shorter than all of them together, so the weeks step through three pages, not five. */
+const TASTE_PAGES = 3;
+
+/**
+ * Popular main courses of one kind of cooking; each week starts a page deeper. A list too short for this week's page is
+ * read from its top instead (a second request). Nothing about the family is sent.
+ */
+export async function tasteMains(opts: { taste: Taste; turn: number; meter?: SearchMeter }): Promise<Lead[]> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeTasteLeads(opts.taste);
+  const params = { sort: 'popularity', cuisine: SPOON_TASTES[opts.taste] };
+  const offset = (opts.turn % TASTE_PAGES) * MAINS_PER_PAGE;
+  const leads = await findMains({ ...params, offset: String(offset) }, opts.meter);
+  if (offset === 0 || leads.length >= MAINS_PER_PAGE / 2) return leads;
+  const top = await findMains({ ...params, offset: '0' }, opts.meter);
+  return [...leads, ...top.filter((t) => !leads.some((l) => l.title === t.title))];
+}
+
+/** A craving's list worth keeping to the picked cuisines; a shorter one is asked for again from any. */
+const FEW_CRAVED = 3;
+
+/**
+ * Popular main courses for a craving ("tacos"), of the picked cuisines when any has some. Only the craving's own words
+ * and the cuisines are sent, as a typed search sends them: nothing about the family.
+ */
+export async function cravingMains(opts: { food: string; tastes: Taste[]; meter?: SearchMeter }): Promise<Lead[]> {
+  if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeCravingLeads(opts.food, opts.tastes);
+  const params = { sort: 'popularity', query: opts.food };
+  if (opts.tastes.length > 0) {
+    const cuisine = opts.tastes.map((t) => SPOON_TASTES[t]).join(',');
+    const leads = await findMains({ ...params, cuisine }, opts.meter, opts.tastes);
+    if (leads.length >= FEW_CRAVED) return leads;
+  }
+  return findMains(params, opts.meter, opts.tastes);
+}
+
+/** Which of `tastes` Spoonacular files a recipe under. */
+function tastesOf(cuisines: unknown, tastes: Taste[]): Taste[] {
+  if (!Array.isArray(cuisines)) return [];
+  const named = cuisines.flatMap((c) => (typeof c === 'string' ? [c.toLowerCase()] : []));
+  return tastes.filter((t) => named.includes(SPOON_TASTES[t].toLowerCase()));
+}
+
+async function findMains(params: Record<string, string>, meter?: SearchMeter, tastes: Taste[] = []): Promise<Lead[]> {
   if (fakeOn('RECIPE_SEARCH_FAKE')) return fakeLeads();
   const key = process.env.SPOONACULAR_API_KEY;
   if (!key) throw new Error('SPOONACULAR_API_KEY is not set');
   const url = new URL('https://api.spoonacular.com/recipes/complexSearch');
   url.searchParams.set('type', 'main course');
-  url.searchParams.set('number', '20');
+  url.searchParams.set('number', String(MAINS_PER_PAGE));
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set('addRecipeInformation', 'true');
   url.searchParams.set('fillIngredients', 'true');
@@ -215,5 +279,10 @@ async function findMains(params: Record<string, string>, meter?: SearchMeter): P
   if (res.status === 402) throw new SourceLimitError();
   if (!res.ok) throw new Error(`Spoonacular mains failed: HTTP ${res.status}`);
   const body = (await res.json()) as { results?: SpoonResult[] };
-  return (Array.isArray(body.results) ? body.results : []).map(toLead).filter((l): l is Lead => l !== null);
+  return (Array.isArray(body.results) ? body.results : []).flatMap((r): Lead[] => {
+    const lead = toLead(r);
+    if (!lead) return [];
+    const of = tastesOf(r.cuisines, tastes);
+    return [of.length > 0 ? { ...lead, tastes: of } : lead];
+  });
 }
