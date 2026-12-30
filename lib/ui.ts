@@ -28,9 +28,9 @@ export const softButton =
 export const textAction =
   "inline-flex min-h-11 min-w-11 items-center justify-center text-body font-semibold text-accent underline underline-offset-4 bk-press";
 
-/** A round button that sits on a photo: solid, so its icon never fights the food. */
+/** A round button that sits on a photo: solid, so its icon never fights the food. 44 px however large the text is, as its icon is, so it stays off the words beside it. */
 export const photoButton =
-  "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-ground text-ink no-underline bk-press bk-press-icon";
+  "inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full bg-ground text-ink no-underline bk-press bk-press-icon";
 
 /** Added to an IconButton in a row: the round outlined "+". */
 export const roundButton = "shrink-0 rounded-full! ring-[1.5px] ring-inset ring-ink";
