@@ -1,3 +1,4 @@
+import { withWaiting } from './step-times';
 import { httpUrl } from './url';
 
 export interface ExtractedRecipe {
@@ -53,6 +54,31 @@ function firstNumber(v: Json): number | null {
     }
   }
   return null;
+}
+
+/** One of these feeds several: "2 pizzas" is not 2 servings. */
+const WHOLE_DISH = /^\s*(?:about\s+|makes\s+)?(?:\d+(?:\.\d+)?|one|an?|two)?\s*(?:\(?\d+[\s-]*(?:x\s*\d+[\s-]*)?inch\)?\s*)?(?:(?:large|small|medium|thin[- ]crust|deep[- ]dish|9x13|13x9)\s+)*(?:pizzas?|loaf|loaves|pies?|cakes?|pans?|casseroles?|batch(?:es)?|quiches?|tarts?|lasagnas?|quarts?|cups?|gallons?|pounds?)\b(?!\s+(?:burgers?|rolls?|pockets?|bites?|muffins?|slices?|servings?|bars?))/i;
+
+/**
+ * How many people a page's yield feeds. "2 pizzas (3 servings each)" is 6 and "1 loaf (16 slices)" is 16; "2 pizzas"
+ * alone does not say, so it is null and the usual four is used. Read as 2 servings, a family of five would be sold
+ * the flour for four pizzas.
+ */
+function servingsOf(v: Json): number | null {
+  const items = (Array.isArray(v) ? v : [v]).filter((x): x is string | number => typeof x === 'string' || typeof x === 'number');
+  for (const item of items) {
+    if (typeof item !== 'string') continue;
+    const each = /(\d+(?:\.\d+)?)[^\d(]*\((?:about\s+)?(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s+(?:servings?|slices?|pieces?)\s+(?:each|per\b)/i.exec(item);
+    if (each) return Number(each[1]) * Number(each[2]);
+    const said = /(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s*(?:servings?|people|persons?)\b/i.exec(item) ?? /\b(?:serves|servings?:?)\s*(\d+)/i.exec(item);
+    if (said && Number(said[1]) > 0) return Number(said[1]);
+  }
+  const whole = items.find((x) => typeof x === 'string' && WHOLE_DISH.test(x));
+  if (whole !== undefined) {
+    const inside = /\(\s*(?:about\s+)?(\d+)\s+(?:slices?|pieces?|squares?|wedges?)/i.exec(String(whole));
+    return inside ? Number(inside[1]) : null;
+  }
+  return firstNumber(v);
 }
 
 /** The widest image that states a numeric width, else the first image. */
@@ -171,15 +197,16 @@ export function extractRecipeJsonLd(html: string, pageUrl?: string): ExtractedRe
       const ingredients = (Array.isArray(node.recipeIngredient) ? node.recipeIngredient : [])
         .map(text)
         .filter((s): s is string => s !== null);
+      const how = steps(node.recipeInstructions);
       return {
         name: text(node.name) ?? '',
-        servings: firstNumber(node.recipeYield),
+        servings: servingsOf(node.recipeYield),
         ingredients,
-        steps: steps(node.recipeInstructions),
+        steps: how,
         image: bestImage(node.image, pageUrl),
         rating: rating ? fiveStar(rating) : null,
         ratingCount: rating ? num(rating.ratingCount ?? rating.reviewCount) : null,
-        totalMinutes: minutes(node.totalTime),
+        totalMinutes: withWaiting(minutes(node.totalTime), how),
       };
     }
   }

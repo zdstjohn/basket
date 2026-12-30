@@ -96,7 +96,8 @@ const RULES: [CookMethod, (t: string) => boolean][] = [
   ['slow_cooker', (t) => /slow cooker|crock pot|crockpot/.test(t)],
   ['pressure_cooker', (t) => /instant pot|pressure cook/.test(t)],
   ['grill', (t) => t.replace(/grilled cheese/g, '').includes('grill')],
-  ['oven', (t) => /preheat|bake|roast|broil|°f|degrees/.test(t)],
+  // "until it reads 165°F" is the meat's own heat, never the oven's.
+  ['oven', (t) => /preheat|bake|roast|broil|\b(?:2[5-9]\d|[345]\d\d) ?(?:°|º|degrees?)/.test(t)],
   ['stovetop', (t) => /simmer|sauté|saute|boil|skillet|saucepan|stir fry|medium heat/.test(t)],
 ];
 
@@ -107,12 +108,28 @@ function firstRule(text: string): CookMethod | null {
   return null;
 }
 
+const APPLIANCE = String.raw`(?:slow cooker|crock ?pot|instant pot|pressure cooker|grill|oven|microwave|stove ?top|air fryer)`;
+const OR_APPLIANCE = new RegExp(String.raw`\bor (?:(?:in|on|use|with|a|an|the|your) )*${APPLIANCE}\b`);
+
+/**
+ * True when a step offers several ways to cook ("microwave, or slow cooker, or oven", "choose one method"): it does not
+ * say the dish is made in any one of them. "Bake in the oven 15 minutes, or until done" is one way.
+ */
+export function offersChoice(step: string): boolean {
+  const t = normal(step);
+  return /\bchoose (?:one|a|your)\b/.test(t) || (OR_APPLIANCE.test(t) && (t.match(new RegExp(APPLIANCE, 'g')) ?? []).length >= 2);
+}
+
+/** What the steps say to do: without choices between ways to cook, or advice ("before you grill, bake, or cook chicken"). */
+const firmSteps = (steps: string[]): string =>
+  normal(steps.filter((s) => !offersChoice(s)).flatMap((s) => s.split(/(?<=[.!?])\s+/)).filter((s) => !/\bbefore you (?:grill|bake|cook)\b/i.test(s)).join(' \n '));
+
 /** How a dish is cooked, read from its title and then its steps; null when nothing says. */
 export function cookMethod(title: string, steps: string[] | null): CookMethod | null {
   const t = normal(title);
   const fromTitle = firstRule(t) ?? (t.includes('no cook') ? 'no_cook' : null);
   if (fromTitle) return fromTitle;
-  return steps && steps.length > 0 ? firstRule(normal(steps.join(' \n '))) : null;
+  return steps && steps.length > 0 ? firstRule(firmSteps(steps)) : null;
 }
 
 const count = (n: number): string => n.toLocaleString('en-US');

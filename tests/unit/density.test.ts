@@ -67,7 +67,7 @@ describe('eachGrams', () => {
     expect(eachGramsKnown('dragonfruit')).toBeNull();
     expect(eachGramsKnown('hamburger buns')).toBe(42);
     expect(eachGramsKnown('cherry tomatoes')).toBe(17);
-    expect(eachGramsKnown('cream of mushroom soup')).toBe(18); // counted in cans, which never reach a weight
+    expect(eachGramsKnown('cream of mushroom soup')).toBeNull(); // a soup, not a mushroom
     expect(eachGramsKnown('lemon')).toBe(100);
   });
 });

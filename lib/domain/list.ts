@@ -53,8 +53,12 @@ const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const SALT_AND_PEPPER = /^((?:(?:kosher|sea|table|fine|coarse)\s+)*salt)\s*(?:and|&)\s*(?:(?:freshly|ground|cracked|black)\s+)*pepper$/;
 const TO_TASTE: Quantity = { amount: 1, kind: 'count', base: 'each', countUnit: 'to taste' };
 
-/** A dinner's line as things to buy: salt and pepper are two foods, and "1 large" onion is one onion. */
+/** Water from the tap: the cook measures it, nobody buys it. */
+const TAP_WATER = /^(?:(?:warm|hot|cold|cool|lukewarm|boiling|ice|iced|tap|filtered|tepid)\s+)*water$/;
+
+/** A dinner's line as things to buy: no tap water, salt and pepper are two foods, and "1 large" onion is one onion. */
 function toBuy(line: ScaledLine): ScaledLine[] {
+  if (TAP_WATER.test(norm(line.canonical))) return [];
   const both = SALT_AND_PEPPER.exec(norm(line.canonical));
   // One shared amount can't be split between them, and either jar holds far more than a dinner needs.
   if (both) return [{ ...line, canonical: both[1], qty: TO_TASTE }, { ...line, canonical: 'black pepper', qty: TO_TASTE }];

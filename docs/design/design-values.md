@@ -300,4 +300,6 @@ Checked with the text at twice its size on a 412 px phone, at 320 px wide, and o
 - **The product is the food.** A store's product is matched by its aisle as well as its words (`lib/domain/food-match.ts`): an oil for the car, crackers with basil or a jar for fresh peppers is never chosen for you. No product is better than a wrong one. The others stay in Swap.
 - **Amounts read as a cook would say them**, in fractions and the largest sensible measure (*1 cup*, not *15.2 tbsp*), the same on the list, the dinner and the store's line (`shownNeed`).
 - **Say what changes the choice**, where it is made: out of stock, sold by the pound (*about*), the regular price beside a sale, the price per unit, and which dinners need it.
+- **Vegetarian means the whole pot.** Chicken broth, Worcestershire, fish sauce, lard and gelatin are meat or fish (`lib/domain/hidden-meat.ts`): such a dinner is never tagged Vegetarian, and it says what to use instead (*Mom: use vegetable broth*).
+- **A time includes the waiting.** Dough that rises and slow cookers count, even when the recipe's page leaves them out (`lib/recipes/step-times.ts`).
 - **An allergy is said in words** on the row, the item's sheet, Swap and Review. It comes from the product's name only, so it never says that something is safe.

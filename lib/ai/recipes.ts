@@ -55,7 +55,9 @@ const LINES_RULES =
   '(note "cut into strips"), "some parmesan to serve" is "parmesan". Never use "into strips", "thinly sliced" or "to serve" as a canonical. ' +
   'amount and unit: the quantity as written for the whole recipe; use unit "each" for countable things. ' +
   'role: meat, fish, veg_protein (beans, tofu, lentils), produce, dairy, bakery, frozen, pantry or other. ' +
-  'Put prep notes ("diced") in note. Skip water and optional garnishes.';
+  'Put prep notes ("diced") in note. Skip optional garnishes. ' +
+  'Keep water only when it has a measured amount (canonical "water", role pantry, its temperature in note): the cook needs it. ' +
+  'Keep words that make it a different food to buy: smoked, canned, dried, cooked, condensed ("smoked salmon", "canned tuna", "dried basil").';
 const NO_STEPS = 'Never include cooking steps.';
 const SYSTEM = `${LINES_RULES} ${NO_STEPS}`;
 

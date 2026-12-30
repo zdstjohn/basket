@@ -86,6 +86,7 @@ export const FAMILIES: readonly Family[] = [
       'frittata', 'omelet', 'omelette', 'cookie', 'cake', 'muffin', 'cupcake', 'donut', 'doughnut', 'crepe', 'cornbread',
       'caesar', 'ranch', 'miracle whip', 'potato salad', 'coleslaw', 'tuna salad', 'egg salad', 'carbonara', 'ravioli',
       'gnocchi', 'meatloaf', 'nugget', 'breaded', 'fried rice', 'pad thai', 'lasagna', 'lasagne',
+      'imitation crab', 'crab stick', 'surimi', 'krab',
     ],
     not: ['rice cake', 'lasagna noodle', 'lasagne noodle', 'lasagna sheet'],
     examples: ['egg whites', 'yolks', 'egg noodles'],
@@ -110,7 +111,7 @@ export const FAMILIES: readonly Family[] = [
       'chicken finger', 'fish stick', 'corn dog', 'mac and cheese', 'mac cheese', 'mac n cheese', 'macaroni and cheese',
       'dumpling', 'potsticker', 'gyoza', 'egg roll', 'spring roll', 'wonton', 'lo mein', 'chow mein', 'roll', 'toast',
       'french toast', 'sandwich', 'burrito', 'quesadilla', 'pastry', 'meatball', 'meatloaf', 'oyster sauce',
-      'cream of mushroom', 'cream of chicken', 'crepe',
+      'cream of mushroom', 'cream of chicken', 'crepe', 'imitation crab', 'crab stick', 'surimi', 'krab',
     ],
     not: [
       'rice cake', 'pizza sauce',
@@ -354,7 +355,12 @@ const EXTRAS: Readonly<Record<string, readonly string[]>> = {
 };
 
 // The same, for foods that usually have it ("often").
+// Oats have no gluten of their own, but unless the bag says gluten-free they are milled beside wheat.
+const OATS = ['oat', 'oatmeal'];
 const OFTEN_EXTRAS: Readonly<Record<string, readonly string[]>> = {
+  gluten: OATS,
+  celiac: OATS,
+  coeliac: OATS,
   pork: ['sausage', 'pepperoni', 'salami', 'bratwurst', 'kielbasa', 'mortadella'],
 };
 
