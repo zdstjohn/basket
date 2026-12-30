@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GROUPS, groupFor, groupItems, splitGotIt } from "@/lib/list/groups";
+import { GROUPS, groupFor, groupItems, firstColumn, splitGotIt } from "@/lib/list/groups";
 import type { ListItem } from "@/lib/domain/list";
 
 const item = (canonical: string, role: ListItem['role']): ListItem => ({
@@ -44,5 +44,15 @@ describe('splitGotIt', () => {
     const all = splitGotIt(items, new Set(['onion']));
     expect(all.toBuy).toEqual([]);
     expect(all.gotIt).toHaveLength(1);
+  });
+});
+
+describe('firstColumn', () => {
+  const many = (n: number, role: ListItem['role']) => Array.from({ length: n }, (_, i) => item(`${role} ${i}`, role));
+  it('cuts the aisles in walking order where the two columns come out closest', () => {
+    expect([...firstColumn([...many(2, 'meat'), ...many(5, 'veg_protein'), ...many(7, 'produce'), ...many(1, 'bakery')])]).toEqual(['meat', 'veg_protein']);
+    expect([...firstColumn([...many(9, 'meat'), ...many(1, 'produce'), ...many(1, 'dairy')])]).toEqual(['meat']);
+    expect([...firstColumn(many(3, 'produce'))]).toEqual(['produce']);
+    expect([...firstColumn([])]).toEqual([]);
   });
 });

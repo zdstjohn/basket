@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
+import { plate } from "@/lib/photos/plate";
 import { Photo } from "@/components/ui/Photo";
 import { coverSize } from "@/lib/week/cover";
 
@@ -17,7 +18,6 @@ export function TonightPhoto({
   credit,
   cover,
   loading,
-  coverIsHeading,
   onDemote,
   imgRef,
   children,
@@ -36,8 +36,6 @@ export function TonightPhoto({
   cover: boolean;
   /** The week has not arrived: a quiet block of the same size, so nothing moves. */
   loading: boolean;
-  /** On a phone the cover's words are the dinner's heading; a laptop names tonight in its row instead. */
-  coverIsHeading: boolean;
   onDemote: () => void;
   imgRef?: Ref<HTMLImageElement>;
   /** A whole week with nothing on it yet: these words on the plum cover, in place of "Nothing planned tonight". */
@@ -49,13 +47,13 @@ export function TonightPhoto({
   onTouch?: () => void;
 }) {
   const words = name ?? open ?? "Nothing planned tonight";
-  const Words = coverIsHeading ? "h2" : "p";
+  const stands = plate(cover ? null : width);
   return (
     <div
       ref={ref}
       onTouchStart={onTouch}
       data-testid="tonight-photo"
-      className={`relative touch-pan-y ${!loading && !photo ? "h-[calc(100svh-27.625rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-32.625rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:max-h-none wide:w-[47vw]`}
+      className={`relative touch-pan-y ${!loading && !photo ? "h-[calc(100svh-27.625rem-var(--bk-safe-bottom))]" : "h-[calc(100svh-32.625rem-var(--bk-safe-bottom))]"} max-h-[56svh] min-h-[260px] w-full overflow-hidden [container-type:inline-size] ${stands.className}`}
     >
       {loading ? (
         <div aria-hidden="true" className="bk-skeleton absolute inset-0" />
@@ -64,14 +62,13 @@ export function TonightPhoto({
           data-photo-state="fallback"
           className={`absolute inset-0 flex items-end px-4 pb-4 wide:px-8 wide:pb-8 ${name || open ? "bg-accent text-on-accent" : "bg-surface text-ink"}`}
         >
-          <Words
-            aria-hidden={coverIsHeading ? undefined : true}
+          <h2
             data-testid="tonight-name"
             className="bk-cover min-w-0 max-w-full"
             style={{ fontSize: `${coverSize(words)}cqw` }}
           >
             {words}
-          </Words>
+          </h2>
         </div>
       ) : (
         <Photo

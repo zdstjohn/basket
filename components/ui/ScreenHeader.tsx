@@ -31,8 +31,13 @@ export function ScreenHeader({
       <div className="flex min-h-11 items-center gap-2">
         {back && back.icon !== "close" && <IconButton icon={ChevronLeft} size={26} label={back.label} href={back.href} className="-ml-2.5" />}
         {stacked ? <span className="flex-1" /> : heading}
-        {action}
-        {back?.icon === "close" && <IconButton icon={X} label={back.label} href={back.href} />}
+        {/* A round of air is part of every button here: the last one hangs over by it, so its icon ends with the page. */}
+        {(action || back?.icon === "close") && (
+          <div className="-mr-2.5 flex shrink-0 items-center gap-2">
+            {action}
+            {back?.icon === "close" && <IconButton icon={X} label={back.label} href={back.href} />}
+          </div>
+        )}
       </div>
       {stacked && heading}
       {below}

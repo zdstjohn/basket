@@ -62,10 +62,10 @@ export function KidTurn({ kid, k, offline, onNext, onClose }: {
     >
       {showing ? (
         <div className="flex min-h-full flex-col wide:flex-row">
-          <div className="relative min-h-[45svh] flex-1 wide:min-h-0 wide:w-[47vw] wide:flex-none">
+          <div className="relative min-h-[45svh] flex-1 wide:my-auto wide:ml-12 wide:aspect-[3/2] wide:min-h-0 wide:w-[47vw] wide:max-w-3xl wide:flex-none wide:overflow-hidden wide:rounded-md">
             <Photo src={mine.photo} name={mine.c.meal.name} crop="tile" hint={false} priority className={FILL} />
           </div>
-          <div className={`bk-gutter flex min-h-[43svh] min-w-0 flex-col justify-between gap-6 pt-6 ${fullEnd} wide:flex-1 wide:justify-end wide:gap-8 wide:pb-12`}>
+          <div className={`bk-gutter flex min-h-[43svh] min-w-0 flex-col justify-between gap-6 pt-6 ${fullEnd} wide:flex-1 wide:justify-center wide:gap-8 wide:pb-6`}>
             <h1 id="kid-title" ref={title} tabIndex={-1} className="outline-none">
               <span className="mb-1 block text-item">{pickedLine(who)}</span>
               <span className="block break-words font-display text-picked text-balance wide:text-picked-wide">{mine.c.meal.name}</span>
@@ -105,7 +105,7 @@ export function KidTurn({ kid, k, offline, onNext, onClose }: {
               />
             </div>
           ) : (
-            <ul className="flex flex-1 flex-col wide:flex-row wide:gap-1">
+            <ul className="flex flex-1 flex-col wide:my-auto wide:flex-none wide:flex-row wide:gap-1">
               {three.map(({ c, photo }) => (
                 <li key={c.meal.id} className="relative flex min-h-44 flex-1 flex-col">
                   <button
@@ -116,7 +116,7 @@ export function KidTurn({ kid, k, offline, onNext, onClose }: {
                       setChosen(true);
                     }}
                   >
-                    <span className="relative block w-full flex-1">
+                    <span className="relative block w-full flex-1 wide:aspect-[3/2] wide:flex-none">
                       <Photo src={photo} name={c.meal.name} crop="tile" hint={false} priority className={FILL} onFallback={() => k.photoFailed(c.meal.id)} />
                     </span>
                     <span className={`bk-gutter flex min-h-14 w-full items-center py-2 font-display text-title text-balance ${canSpeak() ? "pr-16!" : ""}`}>
@@ -136,7 +136,7 @@ export function KidTurn({ kid, k, offline, onNext, onClose }: {
               {k.finding &&
                 Array.from({ length: missing }, (_, i) => (
                   <li key={i} aria-hidden="true" className="flex min-h-44 flex-1 flex-col">
-                    <span className="bk-skeleton flex-1" />
+                    <span className="bk-skeleton flex-1 wide:aspect-[3/2] wide:flex-none" />
                     <span className="bk-gutter flex min-h-14 items-center text-small text-ink-soft">{KIDS_COPY.finding}</span>
                   </li>
                 ))}

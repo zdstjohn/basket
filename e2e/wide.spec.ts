@@ -1,9 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
-import { planMeal, seedFavorites } from "./helpers/db";
+import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { soup } from "../lib/fixtures/soup";
+import type { Day } from "../lib/domain/weeks";
 
 // Basket on iPad and laptop (docs/superpowers/specs/2026-12-15-wide-screens-design.md). Phones are covered by layout.spec.ts.
 test.use({ serviceWorkers: "block" });
@@ -14,6 +16,9 @@ async function openCook(page: Page, name: string): Promise<void> {
   await page.getByTestId("day-row-mon").getByRole("button", { name }).first().click();
   await page.getByRole("dialog", { name }).getByRole("link", { name: "Start cooking" }).click();
 }
+
+/** Today where the test households live. */
+const today = () => new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Los_Angeles" }).format(new Date()).toLowerCase() as Day;
 
 const mainNav = (page: Page) => page.locator('nav[aria-label="Main"]:visible');
 
@@ -98,11 +103,11 @@ test.describe("dialog", () => {
 test.describe("this week", () => {
   const LONG = "Slow simmered white bean and spinach soup with lemon and garlic breads";
 
-  test("laptop: tonight's photo down the left, all seven nights as lines beside it, long names wrap, the total under them", async ({ page }) => {
+  test("laptop: tonight's photo and name on the left page, all seven nights as lines beside it, long names wrap, the total under them", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const email = await createHousehold(page, "wide-week");
     const ids = await seedFavorites(email, [{ meal: { ...soup, name: LONG } }]);
-    await planMeal(email, ids[LONG], "thu");
+    await planMeal(email, ids[LONG], today());
     await page.goto("/week");
     const rows = page.locator('[data-testid^="day-row-"]');
     await expect(rows).toHaveCount(7);
@@ -110,7 +115,10 @@ test.describe("this week", () => {
     await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
     const cover = (await page.getByTestId("tonight-photo").boundingBox())!;
     expect(Math.round(cover.x)).toBe(0);
-    expect(Math.round(cover.height)).toBe(900);
+    // The shape of a food photo across the top of the page, not the height of the screen, with its name and buttons under it.
+    expect(cover.width / cover.height).toBeGreaterThan(1.28);
+    await expect(page.getByTestId("tonight-name")).toHaveText(LONG);
+    await expect(page.getByTestId("tonight").getByRole("button", { name: "Open the recipe" })).toBeInViewport();
     const boxes = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
     for (const b of boxes) expect(b.x).toBeGreaterThan(cover.x + cover.width);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
@@ -122,6 +130,30 @@ test.describe("this week", () => {
     await expect(budget).toBeVisible();
     await expect(budget.getByRole("link", { name: "Build shopping list" })).toBeVisible();
   });
+
+  for (const [w, h] of [[1280, 800], [1920, 1080]]) {
+    test(`laptop, ${w} wide: a small photo is never drawn larger than it is, on the week, Favorites and Plan my week`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      const SMALL = 636;
+      const body = await sharp({ create: { width: SMALL, height: 393, channels: 3, background: "#a63" } }).jpeg().toBuffer();
+      await page.route("https://images.example.test/**", (r) => r.fulfill({ status: 200, contentType: "image/jpeg", body }));
+      const email = await createHousehold(page, "wide-small-photo");
+      const ids = await seedFavorites(email, [{ meal: soup }]);
+      await (await clientFor(email)).from("meals").update({ photo_url: "https://images.example.test/small.jpg", photo_width: SMALL }).eq("id", ids[soup.name]);
+      await planMeal(email, ids[soup.name], today());
+      for (const path of ["/week", "/favorites", "/week/plan"]) {
+        await page.goto(path);
+        const next = page.getByRole("button", { name: "Next", exact: true });
+        if (path === "/week/plan") await next.click();
+        const photo = page.locator('[data-split] img[src*="small.jpg"], img[data-split][src*="small.jpg"]').first();
+        await expect(photo).toBeVisible();
+        const box = (await photo.boundingBox())!;
+        expect(box.width).toBeGreaterThan(400);
+        expect(box.width).toBeLessThanOrEqual(SMALL + 1);
+        expect(box.height).toBeLessThanOrEqual(400);
+      }
+    });
+  }
 
   test("a phone keeps tonight first, then the strip, then the budget", async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });

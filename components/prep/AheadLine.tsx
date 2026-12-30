@@ -38,7 +38,7 @@ export function AheadLine({
             <span className="font-semibold">Ahead:</span> {line ?? (allOff ? "reminders are off" : "nothing found")}
           </p>
         </div>
-        <button type="button" onClick={() => setEditing(true)} className={`${quietLink} min-w-11 shrink-0 justify-center px-2`}>
+        <button type="button" onClick={() => setEditing(true)} className={`${quietLink} min-w-11 shrink-0 justify-end pl-2`}>
           {line === null && !allOff ? "Add" : "Edit"}
         </button>
       </div>

@@ -159,13 +159,13 @@ describe('discoverNew', () => {
     expect(read4).toHaveBeenCalledTimes(3);
   });
 
-  it('builds a sites option from the page: facts from the page, title and image from the lead', async () => {
+  it('builds a sites option from the page: facts and photo from the page, title from the lead', async () => {
     const a = 'https://www.budgetbytes.com/a';
     const read = reader();
     const [o] = await discoverNew({ leads: [lead('a')], people, savedUrls: none, want: 1, read });
     expect(o).toEqual({
       source: 'sites', url: a, site: 'Budget Bytes', title: 'Lead a',
-      image: 'https://img.spoonacular.com/recipes/a-636x393.jpg',
+      image: 'https://www.budgetbytes.com/page.jpg',
       rating: 4.6, ratingCount: 120, likes: null, totalMinutes: 35, servings: 4,
       ingredients: recipe().ingredients, structured: null, steps: recipe().steps,
     });
@@ -175,6 +175,9 @@ describe('discoverNew', () => {
   it("uses the page's picture when the lead has none, and drops one with neither", async () => {
     const b = 'https://www.budgetbytes.com/b';
     const read = reader({ [b]: { recipe: recipe({ image: null }), finalUrl: b } });
+    // Without one of its own, a page keeps Spoonacular's small copy.
+    const [small] = await discoverNew({ leads: [lead('b')], people, savedUrls: none, want: 1, read });
+    expect(small.image).toBe('https://img.spoonacular.com/recipes/b-636x393.jpg');
     const out = await discoverNew({ leads: [lead('a', { image: '' }), lead('b', { image: '' })], people, savedUrls: none, want: 3, read });
     expect(out.map((o) => o.image)).toEqual(['https://www.budgetbytes.com/page.jpg']);
   });

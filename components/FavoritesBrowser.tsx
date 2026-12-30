@@ -10,7 +10,9 @@ import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { fillPrep } from "@/lib/list/prep-client";
+import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
+import { ensureLarger } from "@/lib/photos/ensure-larger";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { ButtonLink, IconButton } from "@/components/ui/Button";
 import { Photo } from "@/components/ui/Photo";
@@ -18,6 +20,8 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
+import { writesSoFar } from "@/lib/db/writes";
+import { kept } from "@/lib/kept";
 import { listPeople } from "@/lib/db/queries/household";
 import { listItemStores, listPrices } from "@/lib/db/queries/list";
 import { filterFavorites, listFavorites, mealPhotoSrcs, toMeal, type FavoriteFilter } from "@/lib/db/queries/meals";
@@ -37,6 +41,12 @@ import { formatMinutes } from "@/lib/week/format";
 import { mealTag } from "@/lib/week/note";
 
 type Chip = "all" | "family" | FavoriteFilter;
+
+/** How long the rows wait for how their dinners went. */
+const HISTORY_MS = 1500;
+
+/** Where the leading photo stands: across the top of a phone, and of the left page on a laptop. */
+const LEAD = "h-[33.4svh] min-h-52 w-full";
 
 const TAGS = { vegetarian: "Vegetarian", swap: "Veg swap" } as const;
 
@@ -68,6 +78,9 @@ export function MadeLine({ strong, rest, minutes = null }: { strong: string; res
   );
 }
 
+type Kept = { rows: MealRow[]; people: Person[]; photos: Record<string, string | null>; history: History | null };
+const keptFavorites = kept<Kept>();
+
 /** The household's saved meals: search, filter chips and a "+" on every row. The most made one leads the page with its photo. */
 export function FavoritesBrowser({
   household,
@@ -89,13 +102,15 @@ export function FavoritesBrowser({
   title: string;
 }) {
   const sb = useMemo(() => createBrowserClient(), []);
-  const [rows, setRows] = useState<MealRow[] | null>(null);
-  const [photos, setPhotos] = useState<Record<string, string | null>>({});
+  // Opens on what it showed a moment ago, and reads it all again.
+  const [last] = useState(() => keptFavorites.get(household.id));
+  const [rows, setRows] = useState<MealRow[] | null>(last?.rows ?? null);
+  const [photos, setPhotos] = useState<Record<string, string | null>>(last?.photos ?? {});
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState("");
   const [chip, setChip] = useState<Chip>("all");
-  const [people, setPeople] = useState<Person[]>([]);
+  const [people, setPeople] = useState<Person[]>(last?.people ?? []);
   const [pricing, setPricing] = useState<Pricing | null>(null);
   const [warning, setWarning] = useState<{ meal: MealRow; flags: Flag[] } | null>(null);
   // The dinner that was just added wears a check for a moment.
@@ -106,7 +121,7 @@ export function FavoritesBrowser({
     return () => clearTimeout(t);
   }, [justAdded]);
   // How dinners went. Read apart from the list: if it fails, rows keep "Made N times" in the saved order.
-  const [history, setHistory] = useState<History | null>(null);
+  const [history, setHistory] = useState<History | null | undefined>(last ? last.history : undefined); // undefined: still on its way
   // The household's first slot is its dinner, as on the week's card.
   const slot = household.slots?.[0] ?? "dinner";
 
@@ -114,13 +129,20 @@ export function FavoritesBrowser({
     let alive = true;
     Promise.all([listVerdicts(sb, household.id), listDinnerDates(sb, household.id, { slot })])
       .then(([verdicts, dinners]) => {
-        if (alive) setHistory({ verdicts, dinners });
+        if (!alive) return;
+        setHistory({ verdicts, dinners });
+        const now = keptFavorites.get(household.id);
+        if (now) keptFavorites.set(household.id, { ...now, history: { verdicts, dinners } }, writesSoFar());
       })
       .catch(() => {
         // The rows simply say what they said before.
+        if (alive) setHistory((h) => h ?? null);
       });
+    // It puts the rows in order, so they wait for it, but not long: a list never re-sorts itself under a finger.
+    const enough = setTimeout(() => setHistory((h) => h ?? null), HISTORY_MS);
     return () => {
       alive = false;
+      clearTimeout(enough);
     };
   }, [sb, household.id, slot, attempt]);
 
@@ -132,6 +154,7 @@ export function FavoritesBrowser({
     async function loadOnce() {
       const mine = ++run;
       let shown: MealRow[] | null = null;
+      const before = writesSoFar();
       try {
         // People come with the rows, so a row is never drawn without its flags.
         const [all, loadedPeople] = await Promise.all([listFavorites(sb, household.id), listPeople(sb, household.id)]);
@@ -140,7 +163,8 @@ export function FavoritesBrowser({
         setRows(all);
         setPeople(loadedPeople);
         setPhotos(urls);
-        setTimeout(() => ensurePreviews(all), 0); // never throws, never awaited
+        keptFavorites.set(household.id, { rows: all, people: loadedPeople, photos: urls, history: keptFavorites.get(household.id)?.history ?? null }, before);
+        setTimeout(() => (ensurePreviews(all), ensureLarger(all)), 0); // never throws, never awaited
         shown = all;
         setError(false);
         // Only the "Under $15" chip needs these; the list still works without them.
@@ -222,17 +246,21 @@ export function FavoritesBrowser({
       </>
     );
   }
-  if (!rows) {
+  if (!rows || history === undefined) {
     return (
-      <>
-        <ScreenHeader title={title} />
-        <div className="bk-gutter mt-3 flex flex-col gap-6">
+      // The shape the page has once a photo leads it, so the words do not move over or down when it comes.
+      <div data-split="">
+        <h1 className="sr-only">{title}</h1>
+        <div className={leftPage}>
+          <div aria-hidden="true" className={`bk-skeleton ${LEAD} ${plate(null).className}`} />
+        </div>
+        <div className="bk-gutter flex flex-col gap-6 pt-4">
           <Loading label="Loading favorites…" />
           {[0, 1, 2, 3].map((i) => (
             <SkeletonLines key={i} lines={2} size="body" />
           ))}
         </div>
-      </>
+      </div>
     );
   }
 
@@ -278,7 +306,8 @@ export function FavoritesBrowser({
       {lead ? (
         <>
           <h1 className="sr-only">{title}</h1>
-          <div className="relative h-[33.4svh] min-h-52 w-full overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:w-[47vw]">
+          <div className={leftPage} style={plate(lead.photo_width).page}>
+          <div className={`relative overflow-hidden ${LEAD} ${plate(lead.photo_width).className}`}>
             <Photo
               src={photos[lead.id] ?? null}
               name={lead.name}
@@ -292,13 +321,14 @@ export function FavoritesBrowser({
               className="absolute! inset-0 aspect-auto!"
             />
           </div>
-          <div data-testid="favorite-lead" className="bk-gutter flex items-center gap-3 pt-4">
+          <div data-testid="favorite-lead" className={`bk-gutter flex items-center gap-3 pt-4 ${underPlate}`}>
             <div className="min-w-0 flex-1">
               <p className="text-small text-ink-soft">Your most made dinner</p>
-              <h2 className="break-words font-display text-lead text-ink">{lead.name}</h2>
+              <h2 className="break-words font-display text-lead text-ink wide:text-tonight">{lead.name}</h2>
               <FlagLines flags={flagsById.get(lead.id) ?? []} people={people} />
             </div>
             {addButton(lead, true)}
+          </div>
           </div>
         </>
       ) : (

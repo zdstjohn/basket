@@ -55,16 +55,11 @@ export function RollingNumber({ value, direction, testId, from }: {
             <span key={i}>{d.char}</span>
           ) : (
             <span key={`${shown.value}:${i}`} className="bk-roll">
-              {(up ? [d.from, d.char] : [d.char, d.from]).map((c, k) => {
-                const isOld = up ? k === 0 : k === 1;
-                // up: both lines slide up one line; down: both slide down from one line above.
-                const t = up ? (shown.go ? "translateY(-100%)" : "translateY(0)") : shown.go ? "translateY(0)" : "translateY(-100%)";
-                return (
-                  <span key={k} style={{ transform: t, transitionDelay: `${d.delayMs}ms` }}>
-                    {c === " " && isOld ? " " : c}
-                  </span>
-                );
-              })}
+              {/* The new digit is in its place from the start and sets the width; the old one is laid over it and rolls off. */}
+              <span style={{ transform: shown.go ? "translateY(0)" : `translateY(${up ? "100%" : "-100%"})`, transitionDelay: `${d.delayMs}ms` }}>{d.char}</span>
+              <span className="absolute inset-x-0 top-0" style={{ transform: shown.go ? `translateY(${up ? "-100%" : "100%"})` : "translateY(0)", transitionDelay: `${d.delayMs}ms` }}>
+                {d.from}
+              </span>
             </span>
           ),
         )}

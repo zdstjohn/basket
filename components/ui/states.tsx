@@ -24,10 +24,10 @@ export function SkeletonTile({ crop }: { crop: "hero" | "tile" }) {
   return <div aria-hidden="true" className={`bk-skeleton w-full ${crop === "hero" ? "aspect-hero" : "aspect-tile rounded-md"}`} />;
 }
 
-/** The words a screen reader hears while a skeleton shows. */
+/** The words a screen reader hears while a skeleton shows. A turning page waits a moment for it to go (lib/motion/page-turn.ts). */
 export function Loading({ label }: { label: string }) {
   return (
-    <div role="status" className="sr-only">
+    <div role="status" data-waiting className="sr-only">
       {label}
     </div>
   );

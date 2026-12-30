@@ -15,6 +15,8 @@ import { useUseUp, type UseUp } from "@/components/use-up/useUseUp";
 import { toMeal } from "@/lib/db/queries/meals";
 import type { Household } from "@/lib/db/rows";
 import { picked } from "@/lib/domain/likes";
+import { TASTE_LABEL } from "@/lib/domain/tastes";
+import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { ALL_NEW, type NewCount } from "@/lib/domain/plan";
 import { formatDollars } from "@/lib/domain/money-input";
 import {
@@ -23,7 +25,7 @@ import {
 import {
   alreadyLine, ASK_COPY, countLine, everyNote, newSumLine, normalDetail, sumLine, tasteNames,
 } from "@/lib/plan/ask-words";
-import { tastePage } from "@/lib/plan/taste-photos";
+import { TASTE_PAGE_WIDTH, tastePage } from "@/lib/plan/taste-photos";
 import { barBottom, ghostButton, screenTop, textAction } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
@@ -133,10 +135,10 @@ export function PlanQuestions({
   );
   // The left page of a laptop: a dinner that uses what is there, else any of the family's own. Held once found, so a
   // food added or taken off never changes the picture behind the question.
-  const [cover, setCover] = useState<string | null>(null);
+  const [cover, setCover] = useState<{ src: string; name: string; width: number | null } | null>(null);
   if (ready && cover === null) {
-    const first = pictured[0]?.src ?? Object.values(u.photos).find((p) => p) ?? null;
-    if (first) setCover(first);
+    const first = [...using.map((d) => d.row), ...u.rows].find((m) => u.photos[m.id]);
+    if (first) setCover({ src: u.photos[first.id]!, name: first.name, width: first.photo_width });
   }
 
   // Nothing to ask about: every night has its dinner, and the plan screen shows them.
@@ -190,18 +192,24 @@ export function PlanQuestions({
     : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : every && toFill > 0 ? newSumLine(cooking, u.foods.length, kept) : sumLine(cooking, u.foods.length))
     : null;
 
-  // The first question's left page is the cuisine picked last.
-  const page = question === "likes" ? tastePage(likes.tastes[likes.tastes.length - 1] ?? "italian") : cover;
+  // The first question's left page is the cuisine picked last. It stays for the rest in a household with no photos yet, so
+  // the questions do not move across the screen.
+  const taste = likes.tastes[likes.tastes.length - 1] ?? "italian";
+  const page = question === "likes" || (ready && !cover) ? { src: tastePage(taste), name: TASTE_LABEL[taste], width: TASTE_PAGE_WIDTH } : cover;
+  const stands = plate(page?.width);
 
   return (
     <div data-live={u.live ? "on" : undefined} className="flex flex-1 flex-col">
       {(page || u.state === "loading") && (
-        <div data-split="" aria-hidden="true" className="hidden overflow-hidden wide:fixed wide:inset-y-0 wide:left-0 wide:block wide:w-[47vw]">
-          {page ? (
-            <Photo src={page} name="" crop="hero" hint={false} className="absolute! inset-0 aspect-auto!" />
-          ) : (
-            <div className="bk-skeleton absolute inset-0" />
-          )}
+        <div data-split="" aria-hidden="true" className={`hidden ${leftPage}`} style={stands.page}>
+          <div className={`relative overflow-hidden ${stands.className}`} >
+            {page ? (
+              <Photo src={page.src} name="" crop="hero" width={page.width} hint={false} className="absolute! inset-0 aspect-auto!" />
+            ) : (
+              <div className="bk-skeleton absolute inset-0" />
+            )}
+          </div>
+          {page && <p className={`break-words font-display text-tonight text-ink ${underPlate}`}>{page.name}</p>}
         </div>
       )}
 
@@ -211,7 +219,7 @@ export function PlanQuestions({
           <p className="min-w-0 flex-1 text-small text-ink-soft">
             {stepLine}
           </p>
-          <IconButton icon={X} label="Close" href={weekHref("/week")} />
+          <IconButton icon={X} label="Close" href={weekHref("/week")} className="-mr-2.5" />
         </div>
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
           {finished?.title ?? TITLE[question]}
@@ -288,7 +296,8 @@ export function PlanQuestions({
           <div className="mt-auto" />
           <div className={barBottom}>
             <div className="flex flex-col gap-2 pt-1 pb-2 wide:items-end">
-              <p id="plan-next-note" role="status" className={note ? "text-center text-small text-ink-soft" : "sr-only"}>
+              <p id="plan-next-note" role="status" className="min-h-[1lh] text-center text-small text-ink-soft">
+                {/* Its line is kept when there is nothing to say, so the button under it stays put from question to question. */}
                 {note}
               </p>
               <Button

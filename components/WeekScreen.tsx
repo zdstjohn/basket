@@ -57,6 +57,7 @@ import { putDown } from "@/lib/motion/leaf";
 import { sendToList } from "@/lib/motion/list-write";
 import { arrive, totalLeft } from "@/lib/motion/week-turn";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
+import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { tonightParts } from "@/lib/week/cover";
@@ -75,6 +76,9 @@ import { nextWeekStart, thisWeekStart, withWeek } from "@/lib/week/pick";
 
 // The open reveal plays once per page session: not on realtime reloads, not on coming back from a sheet or Add a meal.
 let revealedThisSession = false;
+
+/** Each week's total as last seen: it stands until the new one is worked out, and a dinner just added rolls it up from there. */
+const lastTotals = new Map<string, { totalCents: number; missingEstimates: number }>();
 
 /** The photo box in what was tapped (a row, a day in the strip) or in a day's row: the thing that grows into the dinner's page. */
 const photoBoxOf = (d: Day, from?: HTMLElement | null): HTMLElement | null =>
@@ -104,14 +108,14 @@ export function WeekScreen({ household }: { household: Household }) {
   const card = held ?? ask;
   const list = useWeekList(household, data?.week.id ?? null);
   // A week seen a moment ago keeps its total while its list is worked out again, rather than starting over from $0.
-  const totalKey = `total:${shownStart}`;
-  const keptTotal = heldWeeks?.get(totalKey) as { totalCents: number; missingEstimates: number } | undefined;
+  const totalKey = `${household.id}:${shownStart}`;
+  const keptTotal = lastTotals.get(totalKey);
   const totals = list.loading && keptTotal ? keptTotal : list.totals;
   const [rollFrom] = useState(() => (keptTotal ? totalLeft() : null));
   const { totalCents, missingEstimates } = list.totals;
   useEffect(() => {
-    if (!list.loading) heldWeeks?.set(totalKey, { totalCents, missingEstimates });
-  }, [heldWeeks, totalKey, list.loading, totalCents, missingEstimates]);
+    if (!list.loading) lastTotals.set(totalKey, { totalCents, missingEstimates });
+  }, [totalKey, list.loading, totalCents, missingEstimates]);
   const [openDay, setOpenDay] = useState<Day | null>(null);
   // The sheet opened by its photo growing, so it does not also slide in, and Close shrinks the photo back.
   const [grown, setGrown] = useState(false);
@@ -573,6 +577,7 @@ export function WeekScreen({ household }: { household: Household }) {
         exact={!!household.kroger_location_id && list.safewayCounted === 0}
         missing={totals.missingEstimates}
         rollFrom={rollFrom}
+        pending={list.loading && !keptTotal}
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
@@ -590,30 +595,95 @@ export function WeekScreen({ household }: { household: Household }) {
     </>
   );
 
+  // Under the photo: on a phone after the strip, on a laptop on the photo's own page.
+  const tonightWords = data && lead && (
+      <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
+        {leadInfo ? (
+          <>
+            <div>
+              <p data-testid="tonight-line" className="text-small text-ink-soft">
+                {/* With no pick this is one string, never pieces: the week turn takes plain text apart and puts it back. */}
+                {leadInfo.pick ? (
+                  <>
+                    <strong className="font-bold text-accent">{`${leadWhen}, ${leadInfo.pick}`}</strong>
+                    {leadParts.map((part) => `, ${part}`).join("")}
+                  </>
+                ) : (
+                  [leadWhen, ...leadParts].join(", ")
+                )}
+              </p>
+              {!cover && (
+                <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
+                  {leadInfo.name}
+                </h2>
+              )}
+            </div>
+            <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                className="flex-1"
+                onClick={() => void openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
+              >
+                {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
+              </Button>
+              {!leadInfo.leftover &&
+                (cover ? (
+                  <label className={`${ghostButton} bk-focus-within flex-1 cursor-pointer`}>
+                    {savingPhoto ? "Saving…" : "Add a photo"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      aria-label="Add a photo"
+                      disabled={savingPhoto}
+                      onChange={(e) => {
+                        void addTonightPhoto(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                ) : (
+                  <ButtonLink variant="soft" className="w-28 shrink-0" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)} aria-label={tonight ? "Swap tonight’s dinner" : `Swap ${dayName(lead)}’s dinner`}>
+                    Swap
+                  </ButtonLink>
+                ))}
+            </div>
+          </>
+        ) : (
+          <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)}>
+            {busyDays.includes(lead) ? "Find something quick for tonight" : "Find something for tonight"}
+          </ButtonLink>
+        )}
+      </section>
+  );
+
   return (
     <section data-live={live ? "on" : undefined} data-split className="flex flex-1 flex-col">
-      <TonightPhoto
-        ref={heroRef}
-        onTouch={loadAhead}
-        name={leadInfo ? (leadInfo.leftover ? `Leftovers: ${leadInfo.meal.name}` : leadInfo.name) : null}
-        loading={!data && !error}
-        photo={leadInfo?.photo ?? null}
-        preview={leadInfo?.meal.photo_preview}
-        width={leadInfo?.meal.photo_width}
-        credit={leadInfo && !leadInfo.meal.photo_path ? leadInfo.meal.photo_credit : null}
-        cover={cover}
-        coverIsHeading={!wide}
-        open={allOpen ? "Next week is open" : null}
-        onDemote={() => leadInfo && demote(leadInfo.meal.id)}
-        imgRef={leadInfo ? widthRef(leadInfo.meal.id) : undefined}
-      >
-        {!wide && (
-          <>
-            <IconButton onPhoto size={22} icon={History} label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)} />
-            <IconButton onPhoto size={22} icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
-          </>
-        )}
-      </TonightPhoto>
+      <div className={leftPage} style={plate(cover ? null : leadInfo?.meal.photo_width).page}>
+        <TonightPhoto
+          ref={heroRef}
+          onTouch={loadAhead}
+          name={leadInfo ? (leadInfo.leftover ? `Leftovers: ${leadInfo.meal.name}` : leadInfo.name) : null}
+          loading={!data && !error}
+          photo={leadInfo?.photo ?? null}
+          preview={leadInfo?.meal.photo_preview}
+          width={leadInfo?.meal.photo_width}
+          credit={leadInfo && !leadInfo.meal.photo_path ? leadInfo.meal.photo_credit : null}
+          cover={cover}
+          open={allOpen ? "Next week is open" : null}
+          onDemote={() => leadInfo && demote(leadInfo.meal.id)}
+          imgRef={leadInfo ? widthRef(leadInfo.meal.id) : undefined}
+        >
+          {!wide && (
+            <>
+              <IconButton onPhoto size={22} icon={History} label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)} />
+              <IconButton onPhoto size={22} icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
+            </>
+          )}
+        </TonightPhoto>
+        {wide && tonightWords && <div className={underPlate}>{tonightWords}</div>}
+      </div>
       {talking && data && (
         <TalkSheet
           people={data.people}
@@ -690,6 +760,20 @@ export function WeekScreen({ household }: { household: Household }) {
           )}
         </div>
 
+        {/* The same shapes the week will have, so nothing jumps when it comes. */}
+        {!data && !error && (
+          <div aria-hidden="true" className="bk-gutter flex flex-col gap-4 wide:hidden">
+            <div className="grid grid-cols-7 gap-[var(--bk-strip-gap)] pb-6">
+              {days.map((d) => (
+                <span key={d} className="bk-skeleton aspect-square rounded-sm" />
+              ))}
+            </div>
+            <SkeletonLines lines={2} size="small" />
+            <div className="bk-skeleton h-28 rounded-md" />
+            <div className="bk-skeleton h-12 rounded-md" />
+            <div className="bk-skeleton h-28 rounded-md" />
+          </div>
+        )}
         {!wide && data && (
           <div className="bk-gutter">
             <DayStrip
@@ -725,67 +809,7 @@ export function WeekScreen({ household }: { household: Household }) {
           </section>
         )}
 
-        {!wide && data && lead && (
-          <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} className="bk-gutter pt-1 flex flex-col gap-3">
-            {leadInfo ? (
-              <>
-                <div>
-                  <p data-testid="tonight-line" className="text-small text-ink-soft">
-                    {/* With no pick this is one string, never pieces: the week turn takes plain text apart and puts it back. */}
-                    {leadInfo.pick ? (
-                      <>
-                        <strong className="font-bold text-accent">{`${leadWhen}, ${leadInfo.pick}`}</strong>
-                        {leadParts.map((part) => `, ${part}`).join("")}
-                      </>
-                    ) : (
-                      [leadWhen, ...leadParts].join(", ")
-                    )}
-                  </p>
-                  {!cover && (
-                    <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
-                      {leadInfo.name}
-                    </h2>
-                  )}
-                </div>
-                <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    className="flex-1"
-                    onClick={() => void openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
-                  >
-                    {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
-                  </Button>
-                  {!leadInfo.leftover &&
-                    (cover ? (
-                      <label className={`${ghostButton} bk-focus-within flex-1 cursor-pointer`}>
-                        {savingPhoto ? "Saving…" : "Add a photo"}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          aria-label="Add a photo"
-                          disabled={savingPhoto}
-                          onChange={(e) => {
-                            void addTonightPhoto(e.target.files?.[0]);
-                            e.target.value = "";
-                          }}
-                        />
-                      </label>
-                    ) : (
-                      <ButtonLink variant="soft" className="w-28 shrink-0" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)} aria-label={tonight ? "Swap tonight’s dinner" : `Swap ${dayName(lead)}’s dinner`}>
-                        Swap
-                      </ButtonLink>
-                    ))}
-                </div>
-              </>
-            ) : (
-              <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)}>
-                {busyDays.includes(lead) ? "Find something quick for tonight" : "Find something for tonight"}
-              </ButtonLink>
-            )}
-          </section>
-        )}
+        {!wide && tonightWords}
 
         {!nextWeek && <PrepCard household={household} sb={sb} changes={changes} />}
         {!wide && data && !allOpen && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-2 border-t border-line pt-3">{budget}</div></div>}
@@ -834,7 +858,7 @@ export function WeekScreen({ household }: { household: Household }) {
               {nightLines}
               <div className="flex min-h-11 items-center justify-between gap-2 text-small">
                 <p className="min-w-0 text-ink-soft">{servings !== null && `Feeds about ${servings}`}</p>
-                <Link href="/household" className={`${quietLink} shrink-0 px-2`}>
+                <Link href="/household" className={`${quietLink} shrink-0 pl-2`}>
                   Who’s eating
                 </Link>
               </div>

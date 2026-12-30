@@ -90,7 +90,7 @@ export function BasicsSection({
   const setUp = rows.filter((r) => r.basic !== null && r.basic.picks.length > 0).length;
 
   return (
-    <Disclosure title={SECTION_TITLE} detail={ready ? (setUp === 0 ? "Not set up yet" : `${setUp} set up`) : undefined}>
+    <Disclosure title={SECTION_TITLE} detail={ready ? (setUp === 0 ? "Not set up yet" : `${setUp} set up`) : "\u00a0"}>
       <div data-testid="basics-section" className="flex flex-col gap-2">
       <p className="text-small text-ink-soft">{SECTION_SUB}</p>
       {failed && <ErrorBanner message={LOAD_FAILED} actionLabel={TRY_AGAIN} onAction={() => void load()} />}

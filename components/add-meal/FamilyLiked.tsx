@@ -17,6 +17,9 @@ import { lastHad, latestAnswer, mealLine, orderFavorites, type Dinner, type Verd
 import { todayIn } from "@/lib/domain/weeks";
 import { hiddenLine, mealQuick, quickSplit } from "@/lib/recipes/search/quick";
 
+/** How long the dinners wait for how they went, which puts them in order. */
+const HISTORY_MS = 1500;
+
 /**
  * The family's own dinners, under the search box until something is searched: tap one and it is on that night. Words in
  * the box narrow them, so a saved dinner is found before the web is asked. An allergy asks first, as everywhere.
@@ -44,7 +47,7 @@ export function FamilyLiked({
   const sb = useMemo(() => createBrowserClient(), []);
   const [rows, setRows] = useState<MealRow[] | null>(null);
   const [photos, setPhotos] = useState<Record<string, string | null>>({});
-  const [history, setHistory] = useState<{ verdicts: Verdict[]; dinners: Dinner[] } | null>(null);
+  const [history, setHistory] = useState<{ verdicts: Verdict[]; dinners: Dinner[] } | null | undefined>(undefined); // undefined: still on its way
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [warning, setWarning] = useState<{ meal: MealRow; flags: Flag[] } | null>(null);
@@ -67,9 +70,14 @@ export function FamilyLiked({
       .then(([verdicts, dinners]) => {
         if (alive) setHistory({ verdicts, dinners });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setHistory((h) => h ?? null);
+      });
+    // It orders the dinners, so they wait for it, but not long.
+    const enough = setTimeout(() => setHistory((h) => h ?? null), HISTORY_MS);
     return () => {
       alive = false;
+      clearTimeout(enough);
     };
   }, [sb, household.id, slot, attempt]);
 
@@ -107,7 +115,7 @@ export function FamilyLiked({
     );
   }
   const grid = "mt-2 grid grid-cols-2 items-start gap-x-[var(--bk-photo-gap)] gap-y-[var(--bk-card-gap)] md:grid-cols-3 wide:grid-cols-4";
-  if (!rows || people === null) {
+  if (!rows || people === null || history === undefined) {
     return (
       <div className="bk-gutter mt-4">
         <Loading label="Loading favorites…" />

@@ -24,6 +24,7 @@ import type { Day } from "@/lib/domain/weeks";
 import { markSettle } from "@/lib/motion/settle";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
+import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { subscribeHousehold } from "@/lib/realtime";
 import { servingsText } from "@/lib/text/typography";
@@ -158,7 +159,8 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
 
   return (
     <section data-split="" data-testid="family-recipe" className="flex flex-1 flex-col">
-      <div className="relative flex h-[34svh] min-h-60 flex-col justify-end overflow-hidden bg-accent wide:fixed wide:inset-y-0 wide:left-0 wide:h-auto wide:w-[47vw]">
+      <div className={leftPage} style={plate(hero ? meal.photo_width : null).page}>
+      <div className={`relative flex h-[34svh] min-h-60 flex-col justify-end overflow-hidden bg-accent ${plate(hero ? meal.photo_width : null).className}`}>
         {hero ? (
           <Photo src={hero} name={meal.name} crop="hero" preview={meal.photo_preview} width={meal.photo_width} priority hint={false} onDemote={() => setSmall(true)} onFallback={() => setSmall(true)} className="absolute! inset-0 aspect-auto!" />
         ) : (
@@ -178,12 +180,13 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
           />
         </div>
       </div>
+      <div className={`bk-gutter pt-4 ${underPlate}`}>
+          <h1 className={hero ? "break-words font-display text-display text-ink wide:text-tonight" : "sr-only"}>{meal.name}</h1>
+          <p className="break-words text-small text-ink-soft wide:mt-1">{about}</p>
+      </div>
+      </div>
 
-      <div className="bk-gutter flex flex-col gap-4 pb-6 pt-4">
-        <div>
-          <h1 className={hero ? "break-words font-display text-display text-ink" : "sr-only"}>{meal.name}</h1>
-          <p className="break-words text-small text-ink-soft">{about}</p>
-        </div>
+      <div className="bk-gutter flex flex-col gap-4 pb-6 pt-4 wide:pt-[var(--bk-gutter)]">
         {meal.card_note && <p className="break-words text-body text-ink">“{meal.card_note}”</p>}
         {error && <ErrorBanner message={error} />}
         <AllergyBox flags={flags} people={people} className="" />

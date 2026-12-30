@@ -48,6 +48,7 @@ export function BottomNav() {
     // Flat and full width, with a hairline over it: the page's words end above it.
     <nav
       aria-label="Main"
+      data-bottom-bar
       className="sticky bottom-0 z-20 mt-auto wide:hidden border-t border-line bg-ground px-2 pt-2 pb-[var(--bk-safe-bottom)]"
     >
       <div className="flex w-full">

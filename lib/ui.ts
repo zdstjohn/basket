@@ -74,9 +74,9 @@ export function barLift(height: number | null | undefined): string {
   return height && height > 0 ? `${Math.ceil(height)}px` : "0px";
 }
 
-/** A bar pinned just above the bottom nav. */
+/** A bar pinned just above the bottom nav; on a laptop, where the menu is on top, at the very bottom. */
 export const barAboveNav =
-  "bk-bar sticky bottom-[var(--bk-nav-h)] z-10 bg-ground bk-gutter pt-3 pb-3 shadow-[inset_0_1px_0_var(--bk-line)]";
+  "bk-bar sticky bottom-[var(--bk-nav-h)] z-10 bg-ground bk-gutter pt-3 pb-3 shadow-[inset_0_1px_0_var(--bk-line)] wide:bottom-0 wide:pb-[calc(var(--bk-nav-h)+12px)]";
 
 /** The same bar on a full screen with no bottom nav. */
 export const barBottom =

@@ -1,5 +1,6 @@
 import { boxOf, hop, move, pictureIn, rise, riseAll, seen, still, tabFor, writeAll } from "./moves";
 import { DUR } from "./motion";
+import { hushTurn } from "./page-turn";
 import { tick } from "./haptics";
 
 /*
@@ -17,6 +18,7 @@ const mostLines = (): number => (window.innerWidth < 700 ? 12 : 26);
 export function sendToList(): void {
   if (still()) return;
   sentAt = Date.now();
+  hushTurn();
   const tab = tabFor("/list");
   if (!tab) return;
   const pick = (q: string) => [...document.querySelectorAll(q)].filter((f) => seen(f) && pictureIn(f));

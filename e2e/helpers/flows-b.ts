@@ -38,6 +38,8 @@ export async function openList(page: Page): Promise<void> {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/list$/);
   await expect(page.getByRole("heading", { name: "Shopping list" })).toBeVisible();
+  // The screen it came from has slid off.
+  await expect(page.locator(".bk-turn")).toHaveCount(0);
 }
 
 /** The list's total line. */

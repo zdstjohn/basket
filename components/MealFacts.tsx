@@ -35,7 +35,7 @@ export function MealFacts({
         </p>
       </div>
       {onEdit && (
-        <button type="button" onClick={onEdit} className={`${quietLink} min-w-11 shrink-0 justify-center px-2`}>
+        <button type="button" onClick={onEdit} className={`${quietLink} min-w-11 shrink-0 justify-end pl-2`}>
           {line ? "Edit" : "Add"}
         </button>
       )}

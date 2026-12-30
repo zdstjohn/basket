@@ -15,12 +15,14 @@ import type { Day } from "@/lib/domain/weeks";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { fillPrep } from "@/lib/list/prep-client";
 import { singleFlight } from "@/lib/list/single-flight";
+import { ensureLarger } from "@/lib/photos/ensure-larger";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
 import { subscribeHousehold } from "@/lib/realtime";
 import { previousWeekStart } from "@/lib/week/format";
 import { isNextWeek, nextWeekStart, thisWeekStart, weekStartOf } from "@/lib/week/pick";
 import { useWeekPick } from "./useWeekPick";
-import { useHeldWeeks } from "./week/WeekScope";
+import { writesSoFar } from "@/lib/db/writes";
+import { keptWeeks, useHeldWeeks } from "./week/WeekScope";
 
 export interface WeekData {
   week: Week;
@@ -104,15 +106,20 @@ export function useWeekData(household: Household) {
   const loadOnce = useCallback(async () => {
     const run = ++latest.current;
     let shown: MealRow[] | null = null;
+    const before = writesSoFar();
     try {
       const weekStart = weekStartOf(pick, { week_start: household.week_start, time_zone: household.time_zone });
       const got = (await readWeek(sb, household.id, weekStart, true))!;
       if (run !== latest.current) return;
       const { read, meals } = got;
-      held?.set(weekStart, read);
+      if (held) {
+        held.set(weekStart, read);
+        keptWeeks.set(household.id, held, before);
+      }
       setData(read);
       setError(false);
-      setTimeout(() => ensurePreviews(meals), 0); // outside this try: it never throws and is never awaited
+      // Outside this try: they never throw and are never awaited.
+      setTimeout(() => (ensurePreviews(meals), ensureLarger(meals)), 0);
       shown = meals;
     } catch {
       if (run === latest.current) setError(true);

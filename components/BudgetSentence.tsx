@@ -18,6 +18,8 @@ type Props = {
   extraNote?: string | null;
   /** The total that stood here a moment ago (the week just turned from), for the digits to roll from. */
   rollFrom?: string | null;
+  /** The total is not known yet: the sentence keeps its place, unseen, so nothing under it moves when it comes. */
+  pending?: boolean;
   /** Words in place of " so far" (or " for next week"), as Plan my week's " with these two". */
   tail?: string;
 };
@@ -26,7 +28,12 @@ type Props = {
  * How the week sits against the budget, in words: "$168 of $200 so far. $32 left, plus $25 wiggle room." While some things
  * have no price yet the total is only a floor, so it says how many instead of how much is left.
  */
-export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail, rollFrom = null }: Props) {
+export function BudgetSentence({ pending, ...rest }: Props) {
+  // A sentence of its own once the total is known: the first one simply stands, and only a change rolls.
+  return <Sentence key={pending ? "pending" : "known"} pending={pending} {...rest} />;
+}
+
+function Sentence({ pending = false, totalCents, targetCents, cushionCents, exact, totalTestId, extraNote, missing = 0, tail, rollFrom = null }: Props) {
   const next = useNextWeek();
   const [last, setLast] = useState({
     cents: totalCents,
@@ -46,9 +53,12 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
     );
   const items = `${missing} ${missing === 1 ? "item" : "items"} not priced yet`;
   const under = p.state === "under";
+  // Only words that change while someone looks fade in.
+  const [first] = useState(p.note);
   return (
-    <section aria-label="Budget" className="bk-price min-w-0 text-small">
-      <p className="text-pretty">
+    <section aria-label="Budget" aria-busy={pending || undefined} className={`bk-price min-w-0 text-small ${pending ? "invisible" : ""}`}>
+      {/* Two lines on a phone whichever way it is put, so the button under it stays put as prices come in. */}
+      <p className={`text-pretty ${targetCents > 0 ? "max-md:min-h-[2lh]" : ""}`}>
         <strong className="font-bold">
           <RollingNumber value={p.total} direction={last.dir} testId={totalTestId} from={rollFrom} />
           {p.of.replace(/\.$/, "")}
@@ -56,7 +66,7 @@ export function BudgetSentence({ totalCents, targetCents, cushionCents, exact, t
         {tail ?? (next ? " for next week" : " so far")}
         {missing > 0 ? `, with ${items}.` : "."}
         {p.note && !(under && missing > 0) && (
-          <span key={p.note} className="bk-fade-in" style={{ animationDelay: "120ms" }}>
+          <span key={p.note} className={p.note === first ? undefined : "bk-fade-in"}>
             {" "}
             {note}
           </span>
