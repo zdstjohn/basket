@@ -79,8 +79,8 @@ async function watch(page: Page, opts: { noViewTransitions?: boolean } = {}): Pr
         }
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
     };
-    if (document.documentElement) start();
-    else document.addEventListener("DOMContentLoaded", start, { once: true });
+    // From the very first element: the week is drawn in the page itself, before DOMContentLoaded.
+    start();
   }, !!opts.noViewTransitions);
 }
 
