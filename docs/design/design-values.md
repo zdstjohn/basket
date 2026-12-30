@@ -96,7 +96,7 @@ Libre Caslon Condensed 500 (`font-display`) for dish names, headings and the big
 | `text-numeral` | 84 / 76 | the step number while cooking |
 | `text-picked` | 60 / 60 | the dinner a kid has just picked, on the accent; `text-picked-wide` (72 to 104) on a laptop |
 | `text-turn` | 56 / 60 | whose turn it is to pick, on a laptop |
-| `text-tonight` | 47 / 50 | tonight's dinner, under its photo |
+| `text-tonight` | 47 / 50 | tonight's dinner, under its photo. A name over 30 letters is set in `text-question`, over 38 in `text-masthead` |
 | `text-display` | 44 / 48 | a dinner's own page, a screen's own title |
 | `text-question` | 42 / 44 | a title that is a sentence, its lines balanced |
 | `text-clock` | 46 / 48 | a running timer |
@@ -191,7 +191,7 @@ Rules
 - Nothing blocks a tap: animations are interruptible and the element is live from its first frame.
 - Nothing over 400 ms except the three signature moments and the seven moments below.
 - Week open: tiles fade up 8 px with a 40 ms stagger (hero first, then reading order, at most 8 steps, about 560 ms in all). On open only; never on scroll or on return from a sheet.
-- Continuity: photo-to-recipe uses the View Transitions API with a shared `view-transition-name`, `slow` + `ease-snap`. Sheets track the finger 1:1, and release with `ease-snap`; a flick faster than 0.5 px/ms or a drag past 30% dismisses. Reordered tiles slide aside with `ease-snap`.
+- Continuity: a dinner on the week opens out of its small photo and closes back into it as one solid card ("One card" below). A found recipe's photo grows into its page with the View Transitions API and a shared `view-transition-name`, `slow` + `ease-snap`. Sheets track the finger 1:1, and release with `ease-snap`; a flick faster than 0.5 px/ms or a drag past 30% dismisses. Reordered tiles slide aside with `ease-snap`.
 - Haptics: `navigator.vibrate(8)` where it exists (Android) at the moments marked below; iOS Safari has no web haptics, so nothing there.
 - **Reduced motion:** `tokens.css` swaps every spring for a 120 ms linear fade, sets the stagger to 0, the press scale to 1 and `--bk-move` to 0 (multiply every travel distance by it). Position changes become crossfades.
 
@@ -232,13 +232,19 @@ Recordings of these three do not exist yet: they need the running app (brief ste
 
 | Moment | What happens |
 |---|---|
-| Opening a dinner | The photo grows into its page; on a phone the name travels up with it and the page can be pulled back down (120 px or a flick). What you need writes itself, a line at a time. |
+| Opening a dinner | The page opens out of its small photo and closes back into it; on a phone the name travels up with it and the page can be pulled back down (120 px or a flick). What you need writes itself, a line at a time. |
 | Turning to the other week | The new photo slides over the old one, which moves a third as far and dims. The seven small photos follow, 28 ms apart. A finger can turn it by the big photo (30% or a flick). |
 | Plan my week | Each open night leafs past up to three of the week's own photos, slower each time, and stops on its dinner; nights land 120 ms apart. *Use this week* carries the photos to their days. |
 | Build shopping list | The week's small photos hop into the List tab while the list writes itself, aisle by aisle. |
 | Crossing off | Signature 2, then: an aisle that is finished leaves over the top of its line, and the last tick brings "That's everything." with the week's dinners. |
 | Cooking | The step's words turn over a line at a time and the photo is held somewhere else. A running timer is a pot whose level simmers down, and boils over when it is done. |
 | Favorites | A dinner that is added hops to the Week tab, and its plus draws itself into a check for 1.8 s. |
+
+One card (`lib/motion/page-card.ts`)
+- **Two pages are never drawn through each other.** A dinner's page is solid paper with its photo at the top, from the first frame to the last. Inside its edges is the page, outside is the week.
+- There is one photo on the way, never the small and the large one faded together.
+- On a phone the week clears to bare paper (150 ms) before the page's words begin (130 ms). On an iPad or a laptop the words wait until the card is all but there (260 ms).
+- Closing: the words are gone at once, the paper is in after 250 ms and the photo lands after 370 ms. Close, Back, Escape and a pull all go this way. Closed halfway, it turns round from where it is.
 
 What keeps them cheap
 - Script animates `transform` and `opacity` only (and the stroke of an icon being drawn). The list's rows are never moved to be written: a slip of the page's own color draws back over each.

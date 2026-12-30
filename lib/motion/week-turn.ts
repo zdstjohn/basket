@@ -23,7 +23,7 @@ let leaving: Leaving | null = null;
 
 const hero = () => document.querySelector<HTMLElement>('[data-testid="tonight-photo"]');
 const TOTAL = '[data-testid="week-total"]';
-const WORDS = ['[data-testid="tonight-name"]', '[data-testid="tonight-line"]'];
+const WORDS = ['[data-testid="tonight-name"]', '[data-testid="tonight-line"]', '[data-testid="tonight-who"]'];
 
 /** Every small photo that can be seen, by its place on the page. */
 function frames(): Map<string, HTMLElement> {

@@ -361,7 +361,7 @@ export function MealSheet({
 
       <div className="flex flex-col gap-4 px-4 pb-6 pt-3">
         <div>
-          <h2 data-page-name className="break-words font-display text-display text-ink">{meal.name}</h2>
+          <h2 data-page-name className="text-pretty break-words font-display text-display text-ink">{meal.name}</h2>
           <p data-testid="dinner-line" className="mt-0.5 text-small text-ink-soft">
             {dinnerLine({
               day: day === tonight ? "Tonight" : dayName(day),

@@ -27,6 +27,15 @@ export function dinnerLine({ day, minutes, note }: { day: string; minutes: numbe
   return [day, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
 }
 
-/** The line over the leading dinner's name, after "Tonight" or "First up on Sunday": "a busy night", "55 minutes", "everyone vegetarian". */
-export const tonightParts = ({ minutes, note, busy }: { minutes: number | null; note: string; busy: boolean }): string[] =>
-  [busy ? "a busy night" : null, timeWords(minutes), ...whoParts(note)].filter((p): p is string => !!p);
+/** The line over the leading dinner's name, after "Tonight" or "First up on Sunday": "a busy night", "55 minutes". Short, so it stays one line. */
+export const tonightParts = ({ minutes, busy }: { minutes: number | null; busy: boolean }): string[] =>
+  [busy ? "a busy night" : null, timeWords(minutes)].filter((p): p is string => !!p);
+
+/** The line under the leading dinner's name: who eats what, and what goes beside it. "Everyone vegetarian, Theo: tofu instead". */
+export const whoLine = (note: string): string => note.split(" · ").filter(Boolean).map((p, i) => (i === 0 ? p : p.replace(/^Everyone/, "everyone"))).join(", ");
+
+/** A long dish name is set a step or two smaller, so it stands on two or three full lines and leaves room for what is under it. */
+export function nameSize(name: string): string {
+  const n = Array.from(name.trim()).length;
+  return n > 38 ? "text-masthead" : n > 30 ? "text-question" : "text-tonight";
+}

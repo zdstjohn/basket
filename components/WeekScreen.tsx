@@ -49,10 +49,10 @@ import { dinnerClock } from "@/lib/domain/prep";
 import { dinnerDate, daysOfWeek, todayIn, type Day } from "@/lib/domain/weeks";
 import { useFlipList } from "@/lib/motion/flip";
 import { tick } from "@/lib/motion/haptics";
-import { DUR, prefersReducedMotion } from "@/lib/motion/motion";
+import { DUR } from "@/lib/motion/motion";
 import { newlyFilled, takeSettle } from "@/lib/motion/settle";
-import { morph, supportsViewTransitions } from "@/lib/motion/view-transition";
-import { arrivePage, nameAt } from "@/lib/motion/dinner-page";
+import { closeCard, openCard, readTapped } from "@/lib/motion/page-card";
+import { arrivePage, leavePage, nameAt } from "@/lib/motion/dinner-page";
 import { putDown } from "@/lib/motion/leaf";
 import { sendToList } from "@/lib/motion/list-write";
 import { arrive, totalLeft } from "@/lib/motion/week-turn";
@@ -60,7 +60,7 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { ghostButton, quietLink } from "@/lib/ui";
-import { tonightParts } from "@/lib/week/cover";
+import { nameSize, tonightParts, whoLine } from "@/lib/week/cover";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
 import { lunchboxCount, schoolDaysOf, sourceName } from "@/lib/week/basics-copy";
@@ -83,12 +83,6 @@ const lastTotals = new Map<string, { totalCents: number; missingEstimates: numbe
 /** The photo box in what was tapped (a row, a day in the strip) or in a day's row: the thing that grows into the dinner's page. */
 const photoBoxOf = (d: Day, from?: HTMLElement | null): HTMLElement | null =>
   (from?.isConnected ? from : document.querySelector(`[data-testid="day-row-${d}"]`))?.querySelector<HTMLElement>("[data-photo-state]") ?? null;
-
-/** No element keeps a view-transition-name once a morph is over, whatever happened in the middle of it. */
-const clearPhotoNames = () =>
-  document.querySelectorAll<HTMLElement>('[style*="meal-photo"]').forEach((el) => {
-    el.style.viewTransitionName = "";
-  });
 
 const weekdayOf = (ymd: string): string =>
   new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${ymd}T00:00:00Z`));
@@ -117,12 +111,9 @@ export function WeekScreen({ household }: { household: Household }) {
     if (!list.loading) lastTotals.set(totalKey, { totalCents, missingEstimates });
   }, [totalKey, list.loading, totalCents, missingEstimates]);
   const [openDay, setOpenDay] = useState<Day | null>(null);
-  // The sheet opened by its photo growing, so it does not also slide in, and Close shrinks the photo back.
+  // The page opened out of its small photo, so it does not also slide in, and it closes back into it.
   const [grown, setGrown] = useState(false);
-  const pending = useRef(false); // a tap is waiting for its transition to swap the page
-  const opening = useRef(false); // the open transition is still playing
-  const flight = useRef(0); // which transition is the latest
-  const openedFrom = useRef<HTMLElement | null>(null); // what was tapped, so Close shrinks back into it and focus returns there
+  const openedFrom = useRef<HTMLElement | null>(null); // what was tapped, so the page closes back into it and focus returns there
   // Days that play the open reveal, with their place in the stagger; emptied as each finishes.
   const [reveal, setReveal] = useState<ReadonlyMap<string, number>>(new Map());
   // Days whose tile is settling into place right now.
@@ -284,9 +275,8 @@ export function WeekScreen({ household }: { household: Household }) {
   const lead = tonight ?? (nextWeek && data ? (days.find((d) => forDay(d) !== null) ?? null) : null);
   const leadInfo = lead ? dayInfo(lead) : null;
   const leadWhen = tonight || !lead ? "Tonight" : `First up on ${dayName(lead)}`;
-  const leadParts = leadInfo
-    ? tonightParts({ minutes: leadInfo.minutes, note: tonight ? leadInfo.who : leadInfo.tileNote, busy: tonight !== null && busyDays.includes(tonight) })
-    : [];
+  const leadParts = leadInfo ? tonightParts({ minutes: leadInfo.minutes, busy: tonight !== null && busyDays.includes(tonight) }) : [];
+  const leadWho = leadInfo ? whoLine(tonight ? leadInfo.who : leadInfo.tileNote) : "";
   // Next week with nothing on it yet: the page is about planning it.
   const allOpen = nextWeek && !!data && lead === null;
   const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
@@ -398,81 +388,42 @@ export function WeekScreen({ household }: { household: Household }) {
       : { className: "bk-reveal", style: { "--i": step } as React.CSSProperties, onAnimationEnd: endReveal(key) };
   };
 
-  /** Opens a dinner: its photo grows into the sheet where the browser can do that, otherwise the sheet slides up. */
-  async function openDinner(d: Day, tapped?: HTMLElement | null) {
-    // A second tap before the sheet is there (a double tap) does nothing; a tap while a transition plays is still a tap.
-    if (open || pending.current) return;
+  /** Opens a dinner: its page opens out of the small photo that was tapped (or slides up, where nothing should travel). */
+  function openDinner(d: Day, tapped?: HTMLElement | null) {
+    // A second tap before the sheet is there (a double tap) does nothing.
+    if (open || openDay) return;
     setNotice(null);
     openedFrom.current = tapped ?? null;
     // A leftovers night opens its own sheet, which has no photo to grow into: it just slides up.
     const leftoverNight = forDay(d);
-    const from = leftoverNight && isLeftover(leftoverNight) ? null : photoBoxOf(d, tapped);
-    if (!from || prefersReducedMotion() || !supportsViewTransitions()) {
+    const from = leftoverNight && isLeftover(leftoverNight) ? null : readTapped(photoBoxOf(d, tapped));
+    if (!from) {
       setGrown(false);
       setOpenDay(d);
       return;
     }
-    const id = ++flight.current;
     const name = nameAt(tapped ?? null);
-    pending.current = true;
-    opening.current = true;
-    try {
-      await morph({
-        from,
-        to: () => document.querySelector<HTMLElement>("[data-sheet-photo]"),
-        update: () => {
-          flushSync(() => {
-            setGrown(true);
-            setOpenDay(d);
-          });
-          arrivePage(name);
-          pending.current = false;
-        },
-      });
-    } finally {
-      pending.current = false;
-      if (flight.current === id) {
-        opening.current = false;
-        clearPhotoNames();
-      }
-    }
+    flushSync(() => {
+      setGrown(true);
+      setOpenDay(d);
+    });
+    openCard(from);
+    arrivePage(name);
   }
 
-  /** Close on a sheet the photo grew into: the photo shrinks back to its tile. A tap while the photo is still growing just closes. */
-  async function closeDinner() {
+  /** Closes a page that opened out of its photo: back into it, however far it had got. */
+  function closeDinner() {
     const d = openDay;
-    if (!d || pending.current) return;
-    if (opening.current) {
+    if (!d) return;
+    const land = closeCard();
+    leavePage();
+    flushSync(() => {
       setOpenDay(null);
       setGrown(false);
-      clearPhotoNames();
-      return;
-    }
-    const id = ++flight.current;
-    pending.current = true;
-    // The page fades away under its photo, which goes back into its day.
-    const page = document.querySelector<HTMLElement>('dialog[open] [data-testid="sheet-panel"]');
-    if (page && supportsViewTransitions() && !prefersReducedMotion()) page.style.viewTransitionName = "meal-page";
-    try {
-      await morph({
-        from: document.querySelector<HTMLElement>("[data-sheet-photo]"),
-        to: () => photoBoxOf(d, openedFrom.current),
-        update: () => {
-          flushSync(() => {
-            setOpenDay(null);
-            setGrown(false);
-          });
-          pending.current = false;
-        },
-      });
-    } finally {
-      pending.current = false;
-      if (flight.current === id) {
-        clearPhotoNames();
-        const back = openedFrom.current?.isConnected ? openedFrom.current : document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`);
-        back?.focus({ preventScroll: true });
-      }
-    }
+    });
+    land(photoBoxOf(d, openedFrom.current));
+    const back = openedFrom.current?.isConnected ? openedFrom.current : document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`);
+    back?.focus({ preventScroll: true });
   }
 
   const demote = (id: string) => setDemoted((prev) => new Set(prev).add(id));
@@ -497,7 +448,7 @@ export function WeekScreen({ household }: { household: Household }) {
             minutes: info.minutes ? formatMinutes(info.minutes) : null,
           }
         }
-        onOpen={() => void openDinner(d, document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`)).catch(() => {})}
+        onOpen={() => openDinner(d, document.querySelector<HTMLElement>(`[data-testid="day-row-${d}"] button`))}
         imgRef={info ? widthRef(info.meal.id) : undefined}
       />
     );
@@ -613,9 +564,14 @@ export function WeekScreen({ household }: { household: Household }) {
                 )}
               </p>
               {!cover && (
-                <h2 data-testid="tonight-name" className="mt-0.5 break-words font-display text-tonight text-ink">
+                <h2 data-testid="tonight-name" className={`mt-0.5 break-words font-display text-pretty text-ink ${nameSize(leadInfo.name)}`}>
                   {leadInfo.name}
                 </h2>
+              )}
+              {leadWho && (
+                <p data-testid="tonight-who" className="mt-1 text-small text-ink-soft">
+                  {leadWho}
+                </p>
               )}
             </div>
             <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
@@ -623,7 +579,7 @@ export function WeekScreen({ household }: { household: Household }) {
               <Button
                 variant="ghost"
                 className="flex-1"
-                onClick={() => void openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]')).catch(() => {})}
+                onClick={() => openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]'))}
               >
                 {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
               </Button>
@@ -785,8 +741,9 @@ export function WeekScreen({ household }: { household: Household }) {
                 };
               })}
               tonight={tonight}
+              lead={lead}
               slot={slot}
-              onOpen={(d, from) => void openDinner(d, from).catch(() => {})}
+              onOpen={(d, from) => openDinner(d, from)}
             />
           </div>
         )}
@@ -918,7 +875,7 @@ export function WeekScreen({ household }: { household: Household }) {
           tonight={tonight}
           dinnerTime={dinnerClock(household.dinner_time)}
           enter={grown ? "none" : "slide"}
-          onGrownClose={grown ? () => void closeDinner() : undefined}
+          onGrownClose={grown ? closeDinner : undefined}
           onClose={() => {
             setOpenDay(null);
             setGrown(false);
