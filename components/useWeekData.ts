@@ -9,6 +9,7 @@ import { getOrCreateWeek, readWeekCount, readWeekPlan } from "@/lib/db/queries/w
 import type { Household, MealRow, Week, WeekMeal } from "@/lib/db/rows";
 import type { Basic } from "@/lib/domain/basics";
 import { cleanDays } from "@/lib/domain/busy";
+import type { Side } from "@/lib/domain/sides";
 import type { Person } from "@/lib/domain/types";
 import type { Day } from "@/lib/domain/weeks";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
@@ -24,7 +25,10 @@ import { useHeldWeeks } from "./week/WeekScope";
 export interface WeekData {
   week: Week;
   weekMeals: WeekMeal[];
+  /** The dinners' meals and their sides' meals. */
   meals: Map<string, MealRow>;
+  /** What goes beside each dinner (sidesFor). */
+  sides: Side[];
   photos: Record<string, string | null>;
   people: Person[];
   /** Dinners planned the week before the one shown (the Repeat button needs at least one). */
@@ -51,7 +55,7 @@ async function readWeek(sb: ReturnType<typeof createBrowserClient>, householdId:
   ]);
   if (hh.error) throw new Error(hh.error.message);
   if (!plan && !make) return null;
-  const { week, weekMeals, meals } = plan ?? { week: await getOrCreateWeek(sb, householdId, weekStart), weekMeals: [], meals: [] };
+  const { week, weekMeals, meals, sides } = plan ?? { week: await getOrCreateWeek(sb, householdId, weekStart), weekMeals: [], meals: [], sides: [] };
   const [basics, photos] = await Promise.all([basicsRead, mealPhotoSrcs(sb, meals)]);
   return {
     meals,
@@ -59,6 +63,7 @@ async function readWeek(sb: ReturnType<typeof createBrowserClient>, householdId:
       week,
       weekMeals,
       meals: new Map(meals.map((m) => [m.id, m])),
+      sides,
       photos,
       people,
       lastWeek: prev,
@@ -125,7 +130,7 @@ export function useWeekData(household: Household) {
     void load();
     const stop = subscribeHousehold(
       household.id,
-      ["week_meals", "meals", "people", "weeks", "households", "meal_verdicts", "basics"],
+      ["week_meals", "week_sides", "meals", "people", "weeks", "households", "meal_verdicts", "basics"],
       () => {
         setChanges((n) => n + 1);
         void load();

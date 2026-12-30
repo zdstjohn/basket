@@ -46,6 +46,9 @@ export const quietLink =
 export const tabWord =
   "flex min-h-11 min-w-11 shrink-0 items-center justify-center whitespace-nowrap border-y-[3px] border-t-transparent text-small font-semibold";
 
+/** Where a thing begins on the dinner timeline: a ring on its dish's line. */
+export const laneDot = "size-[14px] rounded-full border-[2.5px] border-accent bg-ground";
+
 /** The box a dish is searched in: 50 px tall with an ink edge, as it leads its screen. */
 export const searchInput =
   "min-h-[50px] w-full rounded-md ring-[1.5px] ring-inset ring-ink bg-surface px-[var(--bk-photo-gap)] text-body text-ink";

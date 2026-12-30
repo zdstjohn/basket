@@ -23,6 +23,16 @@ describe('weekEntries', () => {
     delete old.leftover_of;
     expect(weekEntries([old as WeekMeal], meals)).toHaveLength(1);
   });
+  it('a night’s sides are bought at the usual amount, though its dinner is doubled, and a leftovers night has none', () => {
+    const rice = { ...tacosRow, id: 'rice', name: 'Rice' };
+    const all = new Map([...meals, ['rice', rice]]);
+    const rows = [wm('a', 'wed', tacosRow.id, { servings_override: 7.6 }), wm('b', 'fri', tacosRow.id, { servings_override: 0, leftover_of: 'a' })];
+    const sides = [{ id: 's1', nightId: 'a', mealId: 'rice' }, { id: 's2', nightId: 'b', mealId: 'rice' }];
+    expect(weekEntries(rows, all, undefined, sides)).toEqual([
+      { meal: toMeal(tacosRow), servings: 7.6 },
+      { meal: toMeal(rice), servings: null },
+    ]);
+  });
   describe('slots', () => {
     const rows = [wm('a', 'mon', tacosRow.id), wm('b', 'tue', tacosRow.id, { slot: 'breakfast' })];
     it('only slots that are on are bought', () => {

@@ -12,6 +12,8 @@ export const tacosRow: MealRow = {
   everyone_vegetarian: false,
   is_favorite: false,
   is_regular: false,
+  is_side: false,
+  side_key: null,
   photo_credit: null,
   photo_credit_url: null,
   photo_path: null,
