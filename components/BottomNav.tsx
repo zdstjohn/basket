@@ -7,7 +7,7 @@ import { Bookmark, Calendar, ListChecks, Users } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { ink } from "@/lib/motion/moves";
 
-/** The four tabs, shared by the bottom bar (phones, iPad portrait) and the top menu (iPad landscape, laptops). */
+/** The four tabs, fetched whole ahead of the tap (prefetch) and kept fresh by TabsReady. Shared by the bottom bar (phones, iPad portrait) and the top menu (iPad landscape, laptops). */
 export const NAV_ITEMS = [
   { href: "/week", label: "Week", icon: Calendar },
   { href: "/favorites", label: "Favorites", icon: Bookmark },
@@ -59,6 +59,7 @@ export function BottomNav() {
             <Link
               key={href}
               href={href}
+              prefetch={true}
               aria-current={active ? "page" : undefined}
               onClick={(e) => {
                 if (navOffline(href)) e.preventDefault();

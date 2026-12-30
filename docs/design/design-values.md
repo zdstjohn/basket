@@ -257,12 +257,13 @@ What keeps them cheap
 - **Reduced motion:** none of the seven adds anything or moves anything; the page simply changes.
 
 ### Going from screen to screen (Dec 2026)
-The screen you leave slides off like a turned leaf (460 ms, `ease-snap`) and the new one is already lying under it, whole and still. Onward (a tab to the right, a screen opened from this one) goes to the left; back goes to the right. The bottom bar stays put. The code is in `lib/motion/page-turn.ts` and `components/PageTurn.tsx`.
+The screen you leave slides off like a turned leaf (460 ms, 280 ms between two tabs, `ease-snap`) and the new one is already lying under it, whole and still. Onward (a tab to the right, a screen opened from this one) goes to the left; back goes to the right. The bottom bar stays put. The code is in `lib/motion/page-turn.ts` and `components/PageTurn.tsx`.
 
 - The leaf is the old screen's own elements, so nothing is drawn twice and nothing is photographed. It is `aria-hidden`, `inert`, has no ids or test ids, and is gone when it ends.
-- A screen still fetching its words gets up to 450 ms under the old one, so what is uncovered is the page and not its grey lines. `data-waiting` marks a screen that is fetching.
+- A screen still fetching its words gets up to 200 ms under the old one, so what is uncovered is the page and not its grey lines. `data-waiting` marks what is fetching; only what is on the screen counts, not a section further down.
 - Where photos already travel to the next screen (building the list, *Use this week*), the leaf only fades (180 ms).
 - Week, Favorites and List show what they last showed at once and read again behind it (`lib/kept.ts`); any change made on this device drops what was kept.
+- **A tap on a tab never waits for the server.** All four are fetched ahead of the tap (`prefetch` on the links) and Favorites' dinners are read while another tab is open. They are fetched again when the household or its people change, here or on another phone (`components/TabsReady.tsx`). A tab's page may carry nothing else that goes stale.
 - A tap that waits over 300 ms for its screen draws a 2 px line along the top.
 - Reduced motion: the next screen is simply there.
 

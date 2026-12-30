@@ -20,6 +20,7 @@ export function TopNav() {
             <Link
               key={href}
               href={href}
+              prefetch={true}
               aria-current={active ? "page" : undefined}
               onClick={(e) => {
                 if (navOffline(href)) e.preventDefault();
