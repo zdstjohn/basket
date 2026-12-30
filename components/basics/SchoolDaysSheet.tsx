@@ -88,9 +88,9 @@ export function SchoolDaysSheet({
         {weekDays
           .filter((d) => schoolDays.includes(d))
           .map((d) => (
-            <div key={d} className="flex items-center gap-3">
+            <div key={d} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="w-24 shrink-0 text-small font-semibold text-ink">{dayName(d)}</span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 grow basis-40">
                 <Segmented<Choice>
                   label={dayName(d)}
                   options={CHOICES}

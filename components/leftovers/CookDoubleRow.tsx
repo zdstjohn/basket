@@ -44,7 +44,7 @@ export function CookDoubleRow({
           </button>
         </section>
       ) : (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-line py-2 pl-3 pr-2">
+        <div className="bk-split items-center gap-y-2 rounded-md border border-line py-2 pl-3 pr-2">
           <p className="min-w-0">
             <span className="block text-small font-semibold text-ink">Leftovers night</span>
             <span className="block text-small text-ink-soft">Cook once, eat it twice.</span>

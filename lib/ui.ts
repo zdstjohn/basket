@@ -76,11 +76,11 @@ export function barLift(height: number | null | undefined): string {
 
 /** A bar pinned just above the bottom nav; on a laptop, where the menu is on top, at the very bottom. */
 export const barAboveNav =
-  "bk-bar sticky bottom-[var(--bk-nav-h)] z-10 bg-ground bk-gutter pt-3 pb-3 shadow-[inset_0_1px_0_var(--bk-line)] wide:bottom-0 wide:pb-[calc(var(--bk-nav-h)+12px)]";
+  "bk-bar sticky bottom-[calc(var(--bk-nav-h)+var(--bk-unpin))] z-10 bg-ground bk-gutter pt-3 pb-3 shadow-[inset_0_1px_0_var(--bk-line)] wide:bottom-[var(--bk-unpin)] wide:pb-[calc(var(--bk-nav-h)+12px)]";
 
 /** The same bar on a full screen with no bottom nav. */
 export const barBottom =
-  "bk-bar sticky bottom-0 z-10 bg-ground bk-gutter pt-3 pb-[calc(var(--bk-safe-bottom)+8px)] shadow-[inset_0_1px_0_var(--bk-line)]";
+  "bk-bar sticky bottom-[var(--bk-unpin)] z-10 bg-ground bk-gutter pt-3 pb-[calc(var(--bk-safe-bottom)+8px)] shadow-[inset_0_1px_0_var(--bk-line)]";
 
 /** The end of a full screen with no bottom nav and no pinned bar: clears the home indicator, then 32 px of air. */
 export const screenEnd = "pb-[calc(var(--bk-safe-bottom)+32px)]";
@@ -93,6 +93,9 @@ export const fullEnd = "pb-[calc(var(--bk-safe-bottom)+16px)]";
  * stretched box stops above the home indicator instead of reaching under it.
  */
 export const screenEndOutside = "mb-[calc(var(--bk-safe-bottom)+32px)]";
+
+/** Dinners as cards, two across; one when large text would break their names. The caller adds the wider screens' columns. */
+export const cardColumns = "grid grid-cols-[repeat(auto-fill,minmax(max(8rem,34%),1fr))]";
 
 /** The round check on a picked photo. */
 export const pickBadge =

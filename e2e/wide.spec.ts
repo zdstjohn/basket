@@ -233,7 +233,7 @@ test.describe("cook mode", () => {
 test.describe("mouse and keyboard", () => {
   // A laptop with a mouse: the phone projects emulate touch screens, which (rightly) have no hover.
   test.use({ isMobile: false, hasTouch: false });
-  test("laptop: buttons answer a hover, and Tab walks the side menu then the week with a visible outline", async ({ page }) => {
+  test("laptop: buttons answer a hover, and Tab walks past the skip link and the menu to the week with a visible outline", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await createHousehold(page, "wide-keys");
     await page.goto("/week");
@@ -261,7 +261,7 @@ test.describe("mouse and keyboard", () => {
       }
       await page.keyboard.press("Tab");
     }
-    expect(order.slice(0, 4)).toEqual(["nav:Week", "nav:Favorites", "nav:List", "nav:Household"]);
+    expect(order.slice(0, 5)).toEqual(["page:Skip to the page", "nav:Week", "nav:Favorites", "nav:List", "nav:Household"]);
   });
 });
 

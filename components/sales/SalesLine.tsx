@@ -22,12 +22,12 @@ export function SalesLine({ household, people }: { household: Household; people:
   const text = salesLine(headlineSales(view.sales), krogerStore(household.kroger_location_name, cartChains).name);
   if (!text) return null;
   return (
-    <div data-testid="sales-line" className="mt-2 flex min-h-11 items-center gap-2">
-      <p className="min-w-0 flex-1 text-small text-ink-soft">{text}</p>
+    <div data-testid="sales-line" className="mt-2 flex min-h-11 flex-wrap items-center gap-x-2">
+      <p className="min-w-0 grow basis-32 text-small text-ink-soft">{text}</p>
       <Link
         href="/week/sales"
         aria-label={SALES_COPY.seeLabel}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-small font-semibold text-ink no-underline bk-press"
+        className="inline-flex min-h-11 min-w-11 ml-auto shrink-0 items-center justify-center px-2 text-small font-semibold text-ink no-underline bk-press"
       >
         {SALES_COPY.see}
       </Link>

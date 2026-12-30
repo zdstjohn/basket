@@ -40,7 +40,7 @@ export function DayStrip({
         const on = day === lead;
         const label = `${dayName(day)}, ${day === tonight ? "tonight" : dinner ? "planned" : "open night"}`;
         const word = (
-          <span aria-hidden="true" className={`text-label ${on ? "font-bold text-accent" : "text-ink-soft"}`}>
+          <span aria-hidden="true" className={`text-label text-[length:min(0.8125rem,max(13px,4.2vw))] ${on ? "font-bold text-accent" : "text-ink-soft"}`}>
             {dayShort(day)}
           </span>
         );

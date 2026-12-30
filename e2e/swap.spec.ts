@@ -81,7 +81,7 @@ test("swap: pick another product, keep it, go back, search with your own words",
 
   // Choose the other one: the row shows its name and total, the list total moves by the difference.
   const other = options.filter({ hasNotText: firstName }).first();
-  const otherName = (await other.locator(".line-clamp-2").innerText()).trim();
+  const otherName = (await other.getByTestId("swap-name").innerText()).trim();
   const otherCents = cents(await other.innerText());
   await other.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -149,7 +149,7 @@ test("a long product name does not push the price off the row at 360 px", async 
 
   // A name far longer than the row can hold, with its line limit off so it really takes four lines or more.
   await first.evaluate((btn) => {
-    const name = btn.querySelector(".line-clamp-2") as HTMLElement;
+    const name = btn.querySelector("[data-testid=swap-name]") as HTMLElement;
     name.classList.remove("line-clamp-2");
     name.textContent = "Simple Truth Organic Reduced Sodium Slow Cooked Black Beans With Roasted Garlic And Smoked Paprika, Family Size Value Pack, 6 Count Case";
   });
@@ -192,7 +192,7 @@ test("the choice is saved at the tap, a second tap during the exit does nothing,
   const options = sheet.getByTestId("swap-option").filter({ hasNotText: firstName });
   expect(await options.count()).toBeGreaterThanOrEqual(1);
   const pick = options.first();
-  const pickName = (await pick.locator(".line-clamp-2").innerText()).trim();
+  const pickName = (await pick.getByTestId("swap-name").innerText()).trim();
   const others = sheet.getByTestId("swap-option").filter({ hasNotText: pickName });
 
   // Note when the first write leaves the page (clock of the test) and when the dialog is gone (clock of the page).

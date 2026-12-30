@@ -29,8 +29,8 @@ describe("subscribeHousehold on a returning phone", () => {
     const onChange = vi.fn();
     subscribeHousehold("h1", ["week_meals"], onChange);
     status("SUBSCRIBED");
-    vi.advanceTimersByTime(200);
-    expect(onChange).toHaveBeenCalledTimes(1); // the refetch on SUBSCRIBED stays
+    vi.advanceTimersByTime(1700);
+    expect(onChange).toHaveBeenCalledTimes(1); // the refetch on connect stays, even when the database side never says it listens
     visible();
     vi.advanceTimersByTime(200);
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -40,7 +40,7 @@ describe("subscribeHousehold on a returning phone", () => {
     expect(onChange).toHaveBeenCalledTimes(2);
   });
 
-  it("refetches once more when the database side starts listening, which can be after SUBSCRIBED", () => {
+  it("refetches once, when the database side starts listening, which can be after SUBSCRIBED", () => {
     const onChange = vi.fn();
     channel.on.mockClear();
     subscribeHousehold("h1", ["week_meals"], onChange);
@@ -49,9 +49,11 @@ describe("subscribeHousehold on a returning phone", () => {
     vi.advanceTimersByTime(200);
     system({ extension: "presence", status: "ok" });
     vi.advanceTimersByTime(200);
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledTimes(0);
     system({ extension: "postgres_changes", status: "ok" });
     vi.advanceTimersByTime(200);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5000);
+    expect(onChange).toHaveBeenCalledTimes(1); // not a second time for the same connection
   });
 });

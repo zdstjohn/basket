@@ -32,7 +32,7 @@ export function AheadLine({
   const allOff = line === null && items.length > 0;
   return (
     <>
-      <div data-testid="meal-ahead" className="flex items-center justify-between gap-3">
+      <div data-testid="meal-ahead" className="bk-split items-center">
         <div className="min-w-0">
           <p className="break-words text-small text-ink">
             <span className="font-semibold">Ahead:</span> {line ?? (allOff ? "reminders are off" : "nothing found")}

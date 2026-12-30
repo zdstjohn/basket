@@ -390,7 +390,7 @@ export function MealSheet({
         ))}
 
         <div className="flex flex-col gap-2">
-          <div className="flex gap-2 [&>*]:flex-1 [&>*]:px-1! max-[389px]:[&>*]:text-small">
+          <div className="flex flex-wrap gap-2 [&>*]:grow [&>*]:basis-20 [&>*]:px-1! max-[389px]:[&>*]:text-small">
             <button ref={mover} type="button" disabled={busy || !online} onClick={() => setView("move")} className={ghostButton}>
               Move night
             </button>
@@ -442,7 +442,7 @@ export function MealSheet({
             <MealFacts mealId={meal.id} facts={facts} source={source} onEdit={() => setEditingFacts(true)} />
             <AheadLine sb={sb} meal={meal} dinnerTime={dinnerTime} onChanged={onChanged} />
             {last && lastWords && (
-              <div className="flex items-center justify-between gap-3">
+              <div className="bk-split items-center">
                 <p data-testid="last-time" className="min-w-0 text-small text-ink">
                   Last time: {lastWords}
                 </p>

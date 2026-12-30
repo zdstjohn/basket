@@ -129,7 +129,7 @@ export function CheckCard({
             <h1 className="sr-only">Check the recipe</h1>
             <TextField label="What’s it called?" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" />
             <TextField label="Who is it from? Optional" value={from} onChange={(e) => setFrom(e.target.value)} maxLength={MAX_FROM} autoComplete="off" />
-            <div className="flex items-center justify-between gap-3">
+            <div className="bk-split items-center">
               <span className="text-body text-ink">Feeds</span>
               <Stepper value={servings} min={1} max={24} onChange={setServings} fewerLabel="Feeds fewer" moreLabel="Feeds more" />
             </div>
@@ -145,7 +145,7 @@ export function CheckCard({
             <p className="mt-1 text-small text-ink-soft">
               {[from.trim() && `From ${from.trim()}`, draft.totalMinutes && formatMinutes(draft.totalMinutes)].filter(Boolean).join(", ")}
             </p>
-            <div className="flex items-center justify-between gap-3">
+            <div className="bk-split items-center">
               <p className="min-w-0 text-small text-ink-soft">
                 <strong className="font-semibold text-ink">Feeds {servings}.</strong>
                 {!read.servingsWritten && servings === read.servings && " Our guess, the card doesn’t say."}
@@ -162,7 +162,7 @@ export function CheckCard({
 
         {asks.length > 0 && !lines && (
           <section aria-labelledby="to-check">
-            <div className="flex items-center justify-between gap-3">
+            <div className="bk-split items-center">
               <h2 id="to-check" className="font-display text-title text-ink">
                 {asks.length} {asks.length === 1 ? "line" : "lines"} to check
               </h2>
@@ -177,7 +177,7 @@ export function CheckCard({
         )}
 
         <section aria-labelledby="card-needs">
-          <div className="flex items-center justify-between gap-3">
+          <div className="bk-split items-center">
             <h2 id="card-needs" className="font-display text-title text-ink">
               What you need
             </h2>

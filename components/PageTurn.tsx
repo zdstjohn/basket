@@ -19,7 +19,7 @@ class Turning extends Component<{ path: string; children: ReactNode }> {
 
   render() {
     return (
-      <main ref={this.main} className="flex flex-1 flex-col">
+      <main ref={this.main} id="page" tabIndex={-1} className="flex flex-1 flex-col">
         {this.props.children}
       </main>
     );

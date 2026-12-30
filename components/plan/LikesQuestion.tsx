@@ -116,7 +116,7 @@ function WordsPart({ kind, head, label, hint, likes, onLikes, boxes }: {
           value={boxes.typed[kind]}
           onChange={(e) => boxes.setTyped(kind, e.target.value)}
         />
-        <Button variant="ghost" type="submit" className="min-h-12" aria-label={label}>
+        <Button variant="ghost" type="submit" className="min-h-12" aria-label={kind === "avoid" ? ASK_COPY.avoidAdd : label}>
           {ASK_COPY.add}
         </Button>
       </form>
@@ -134,7 +134,7 @@ export function LikesQuestion({ likes, onLikes, boxes }: { likes: Likes; onLikes
     onLikes({ ...likes, tastes: likes.tastes.includes(t) ? likes.tastes.filter((x) => x !== t) : [...likes.tastes, t] });
   return (
     <>
-      <ul aria-label={ASK_COPY.cuisines} className="grid grid-cols-3 gap-x-2.5 gap-y-3 wide:grid-cols-5">
+      <ul aria-label={ASK_COPY.cuisines} className="grid grid-cols-[repeat(auto-fill,minmax(max(5rem,28%),1fr))] gap-x-2.5 gap-y-3 wide:grid-cols-5">
         {TASTES.map((t) => (
           <li key={t} className="min-w-0">
             <Tile taste={t} on={likes.tastes.includes(t)} onToggle={() => toggle(t)} />

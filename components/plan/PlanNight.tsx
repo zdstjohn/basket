@@ -137,9 +137,9 @@ export function PlanNight(props: PlanNightProps) {
   const adds = props.pricing && props.addsCents === null ? null : addsLine(props.addsCents);
   return (
     <li data-testid={`plan-night-${day}`} className={ITEM}>
-      <span className="flex items-center gap-[var(--bk-photo-gap)]">
+      <span className="flex flex-wrap items-center justify-end gap-x-[var(--bk-photo-gap)]">
         {/* No aria-label: it would hide the reason and the swap line from screen readers (M12). */}
-        <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 flex-1 items-center gap-[var(--bk-photo-gap)] text-left bk-press">
+        <button type="button" onClick={props.onWhy} className="flex min-h-11 min-w-0 grow basis-52 items-center gap-[var(--bk-photo-gap)] text-left bk-press">
           <Photo src={props.photo} name={props.name} crop="thumb" className={THUMB} />
           <span className="min-w-0 flex-1">
             <DayLabel day={day} quick={props.busy} isNew={props.isNew} cuisine={props.cuisine} strong />
@@ -164,7 +164,7 @@ export function PlanNight(props: PlanNightProps) {
         </button>
       </span>
       {props.exhausted && (
-        <span className="flex items-center justify-between gap-2">
+        <span className="bk-split items-center">
           <span className="break-words text-label text-ink-soft">{exhaustedLine(day)}</span>
           <SearchLink day={day} slot={props.slot} />
         </span>

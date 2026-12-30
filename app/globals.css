@@ -59,6 +59,8 @@
   /* Distances the approved Full Page screens use that sit between two steps of the scale. */
   --bk-title-top: calc(var(--bk-safe-top) + 12px); /* a screen's title, under the status bar */
   --bk-tab-gap: 20px;         /* between the words of a tab bar */
+  /* Added to a pinned bar's bottom edge: 0, or far below the page once the words are so large that the screen is under 18rem wide, or the phone is held sideways (under 30rem high). The bar then scrolls with the page instead of covering half of it. */
+  --bk-unpin: min(0px, calc((100vw - 18rem) * 999), calc((100vh - 30rem) * 999));
   --bk-photo-gap: 14px;       /* between a row's photo and its words, and between two photo cards */
   --bk-card-gap: 18px;        /* between two rows of photo cards */
   --bk-strip-gap: 7px;        /* between two days of the week strip */
@@ -216,8 +218,9 @@
   --font-display: var(--bk-font-display);
   --font-sans: var(--bk-font-sans);
 
-  --text-display: 2.75rem;
-  --text-display--line-height: 3rem;
+  /* The largest words stop growing at a share of the screen, so a long one is never broken when the reader's text is set large. At the usual size nothing changes. */
+  --text-display: min(2.75rem, 15vw);
+  --text-display--line-height: calc(3 / 2.75);
   --text-display--letter-spacing: -0.01em;
   --text-display--font-weight: 500;
   --text-masthead: 2.375rem; /* This week and Next week, side by side on a laptop */
@@ -231,12 +234,12 @@
   --text-numeral: 5.25rem; /* the step number while cooking */
   --text-numeral--line-height: 4.75rem;
   --text-numeral--font-weight: 500;
-  --text-lead: 2.25rem; /* the dish that leads Favorites */
-  --text-lead--line-height: 2.4375rem;
+  --text-lead: min(2.25rem, 14vw); /* the dish that leads Favorites */
+  --text-lead--line-height: calc(2.4375 / 2.25);
   --text-lead--letter-spacing: 0em;
   --text-lead--font-weight: 500;
-  --text-step: 2.1875rem; /* a cooking step, read from arm's length */
-  --text-step--line-height: 2.625rem;
+  --text-step: min(2.1875rem, 14vw); /* a cooking step, read from arm's length */
+  --text-step--line-height: calc(2.625 / 2.1875);
   --text-step--font-weight: 500;
   --text-title: 1.6875rem;
   --text-title--line-height: 2rem;
@@ -246,12 +249,12 @@
   --text-dish--line-height: 1.5625rem;
   --text-dish--letter-spacing: 0em;
   --text-dish--font-weight: 500;
-  --text-tonight: 2.9375rem; /* tonight's dinner, under its photo */
-  --text-tonight--line-height: 3.125rem;
+  --text-tonight: min(2.9375rem, 15vw); /* tonight's dinner, under its photo */
+  --text-tonight--line-height: calc(3.125 / 2.9375);
   --text-tonight--letter-spacing: -0.01em;
   --text-tonight--font-weight: 500;
-  --text-question: 2.625rem; /* a title that is a sentence */
-  --text-question--line-height: 2.75rem;
+  --text-question: min(2.625rem, 15vw); /* a title that is a sentence */
+  --text-question--line-height: calc(2.75 / 2.625);
   --text-question--letter-spacing: -0.01em;
   --text-question--font-weight: 500;
   --text-picked: 3.75rem; /* the dinner a kid has just picked, across the screen */
@@ -337,7 +340,18 @@
 }
 
 /* ---- Base rules every screen inherits ---- */
-html { background: var(--bk-ground); }
+html { background: var(--bk-ground); scroll-padding-bottom: calc(var(--bk-nav-h) + 8px); }
+/* What the keyboard reaches is scrolled clear of the pinned bar, never left under it. */
+html:has(.bk-bar) { scroll-padding-bottom: calc(var(--bk-nav-h) + 10.5rem); }
+/* Words on the left, their action or number on the right. When large text leaves the words too little room, the action drops under them. */
+.bk-split { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 0.75rem; }
+.bk-split > :first-child { flex: 1 1 7rem; min-width: 0; }
+/* A choice of a few, side by side; one under the other when large text would push the words over each other. */
+.bk-seg { container-type: inline-size; }
+.bk-seg-track { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+@container (max-width: 7rem) { .bk-seg-track[data-n] { grid-auto-flow: row; grid-auto-rows: 1fr; } .bk-seg-track > .bk-pill-slide { width: calc(100% - 0.5rem) !important; bottom: auto; height: calc((100% - 0.5rem) / var(--n)); transform: translateY(calc(var(--i) * 100%)) !important; } }
+@container (max-width: 10rem) { .bk-seg-track:not([data-n="2"]) { grid-auto-flow: row; grid-auto-rows: 1fr; } .bk-seg-track:not([data-n="2"]) > .bk-pill-slide { width: calc(100% - 0.5rem) !important; bottom: auto; height: calc((100% - 0.5rem) / var(--n)); transform: translateY(calc(var(--i) * 100%)) !important; } }
+@container (max-width: 13rem) { .bk-seg-track:not([data-n="2"], [data-n="3"]) { grid-auto-flow: row; grid-auto-rows: 1fr; } .bk-seg-track:not([data-n="2"], [data-n="3"]) > .bk-pill-slide { width: calc(100% - 0.5rem) !important; bottom: auto; height: calc((100% - 0.5rem) / var(--n)); transform: translateY(calc(var(--i) * 100%)) !important; } }
 /* A laptop page with a photo pane keeps its words on the right-hand page. */
 @media (min-width: 1024px) and (min-height: 600px) {
   .bk-shell:has([data-split]) { padding-left: 47vw; }
@@ -385,6 +399,25 @@ label:active > .bk-check-box { transform: scale(calc(1 - 0.15 * var(--bk-move)))
 /* The same ring on a label that wraps a hidden input (a file picker): it shows when the input has keyboard focus. */
 .bk-focus-within:has(:focus-visible) { outline: 2px solid var(--bk-accent); outline-offset: 2px; }
 :disabled, [aria-disabled="true"] { opacity: 0.45; }
+/* The first stop for the keyboard on a laptop: past the menu, to the page. Out of sight until it has focus. */
+.bk-skip { position: fixed; left: var(--bk-safe-left); top: 8px; z-index: 60; }
+.bk-skip:not(:focus) { opacity: 0; pointer-events: none; }
+main:focus { outline: none; }
+/* "Increase contrast" on the phone: the soft words and the hairlines take their strong colors. */
+@media (prefers-contrast: more) {
+  [data-look] { --bk-ink-soft: var(--bk-ink); --bk-estimate: var(--bk-ink); --bk-line: var(--bk-line-strong); }
+}
+/* Windows' contrast themes drop fills and shadows, which here draw the buttons and the chosen one of a few. */
+@media (forced-colors: active) {
+  .rounded-pill.bk-press:not(:focus-visible), .rounded-full.bk-press:not(:focus-visible) { outline: 1px solid ButtonBorder; outline-offset: -1px; }
+  .bk-pill-slide { forced-color-adjust: none; background: Highlight; }
+  [role="radio"][aria-checked="true"] { forced-color-adjust: none; color: HighlightText; }
+  [role="radio"][aria-checked="true"]:focus-visible { outline-color: Highlight; }
+  /* A see-through line would be drawn there, and every tab would look chosen. */
+  .border-t-transparent { border-top-color: Canvas; }
+  .border-b-transparent { border-bottom-color: Canvas; }
+  [data-week-line], .bk-skeleton { forced-color-adjust: none; background: CanvasText; }
+}
 
 /* ---- Motion (Task S3): every screen's motion classes live here ---- */
 @keyframes bk-reveal { from { opacity: 0; transform: translateY(calc(8px * var(--bk-move))); } }

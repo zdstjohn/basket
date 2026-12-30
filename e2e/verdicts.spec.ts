@@ -543,7 +543,10 @@ test("if how dinners went can’t be read, Favorites and search look as they did
     return route.abort();
   });
 
-  await page.goto("/favorites");
+  // By its tab: a phone that opens straight on Favorites is sent them by the server, which can read the answers.
+  await page.goto("/household");
+  await page.getByRole("link", { name: "Favorites" }).click();
+  await page.waitForURL("**/favorites");
   const rows = page.getByTestId("favorite-row");
   await expect(rows).toHaveCount(2);
   await expect.poll(() => aborted).toBeGreaterThan(0);

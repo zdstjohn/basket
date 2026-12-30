@@ -54,7 +54,7 @@ export function ReviewLine({
       <div className="flex items-start gap-3">
         <Packshot src={photo} alt={line.name} size={64} />
         <div className="min-w-0 flex-1">
-          <p data-testid="review-name" className="line-clamp-2 text-small font-semibold text-ink">
+          <p data-testid="review-name" className="break-words text-small font-semibold text-ink">
             {line.name}
           </p>
           {(organic || pick.candidate.sizeText) && (

@@ -14,7 +14,8 @@ import { createBrowserClient } from "@/lib/db/client";
 import { DEFAULT_PREFS, getPrefs, savePrefs } from "@/lib/db/queries/reminders";
 import { clockMinutes, clockWords } from "@/lib/domain/prep";
 import { pushState, readPushEnv, turnOff, turnOn, type PushState } from "@/lib/push/client";
-import { inQuiet, type Prefs } from "@/lib/reminders/due";
+import { inQuiet } from "@/lib/reminders/clock";
+import type { Prefs } from "@/lib/reminders/due";
 
 /** Every quarter hour from `from` to `to` (inclusive), as "HH:MM" and "7:30 pm". */
 export function quarters(from: string, to: string, also?: string): { value: string; label: string }[] {

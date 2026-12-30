@@ -178,7 +178,7 @@ export function SalesScreen({ household }: { household: Household }): ReactEleme
             </div>
 
             <div className="flex flex-col gap-3">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="bk-split items-baseline">
                 <h2 className="font-display text-title text-ink">{SALES_COPY.foods}</h2>
                 <span className="text-small text-ink-soft">{foodsCount(headline.length)}</span>
               </div>

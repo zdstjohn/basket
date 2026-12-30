@@ -22,7 +22,7 @@ import { usesFoods } from "@/lib/use-up/match";
 import { usesUpLine } from "@/lib/use-up/words";
 import { HiddenLine } from "@/components/busy/HiddenLine";
 import { QUICK_LABEL } from "@/lib/domain/busy";
-import { ghostButton, quietLink } from "@/lib/ui";
+import { cardColumns, ghostButton, quietLink } from "@/lib/ui";
 import { formatMinutes } from "@/lib/week/format";
 import { ApiFailure, messageFor, searchRecipes, type SearchResult } from "./api";
 import { Button } from "@/components/ui/Button";
@@ -300,7 +300,7 @@ export function SearchTab({
       {!hideResults && (
         <div className="bk-gutter mt-3" aria-live="polite">
           {loading && dish?.phase !== "looking" && (
-            <ul aria-label="Searching" className="grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
+            <ul aria-label="Searching" className={`${cardColumns} items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4`}>
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <li key={i}>
                   <SkeletonTile crop="tile" />
@@ -343,7 +343,7 @@ export function SearchTab({
                   {shown.length === 0 && hiddenWords ? (
                     <HiddenLine words={hiddenWords} onShowAll={onShowAll} boxed />
                   ) : (
-                    <ul className="mt-3 grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4">
+                    <ul className={`${cardColumns} mt-3 items-start gap-x-3 gap-y-6 md:grid-cols-3 wide:grid-cols-4`}>
                       {shown.map(({ option: o, shared, usesUp }) => {
                         // The badge stays with the most-loved pick, wherever the sort puts it (and only if it is shown).
                         const m = metaParts(o, o === found[0]);

@@ -73,11 +73,11 @@ export function BusyNightsSheet({
         <p className="text-small text-ink-soft">Busy nights get quick dinners: 30 minutes or less, no-cook, slow cooker, or make-ahead.</p>
 
         {weekDays.map((d) => (
-          <div key={d} className="flex items-center gap-3">
-            <span className="w-8 shrink-0 text-small font-semibold text-ink">
+          <div key={d} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-8 shrink-0 text-small font-semibold text-ink">
               {dayShort(d)}
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 grow basis-44">
               <Segmented<BusyChoice>
                 label={dayName(d)}
                 options={choices}

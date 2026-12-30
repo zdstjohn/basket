@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from "react";
 import { photoVerdict, type Crop } from "@/lib/photos/verdict";
 
 type PhotoState = "loading" | "ready" | "fallback";
@@ -21,6 +21,10 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null) {
   if (typeof ref === "function") ref(value);
   else if (ref) (ref as { current: T | null }).current = value;
 }
+
+const never = () => () => {};
+/** True while the page the server drew is being taken over: its photos are on screen already. */
+const useTakingOver = (): boolean => useSyncExternalStore(never, () => false, () => true);
 
 /**
  * A recipe photo in one of the three crops. The box has its shape from the first paint, so nothing moves
@@ -56,6 +60,8 @@ export function Photo({
   look?: string;
 }) {
   const [state, setState] = useState<PhotoState>("loading");
+  // A photo that came with the page shows as it arrives; one the app adds fades in once it is whole.
+  const [came] = useState(useTakingOver());
   const [prevSrc, setPrevSrc] = useState(src);
   // A new link for a photo already on screen (a re-signed link) keeps it showing; after a failure, try again.
   if (src !== prevSrc) {
@@ -153,7 +159,7 @@ export function Photo({
           onLoad={handleLoad}
           onError={handleError}
           className={`bk-photo absolute inset-0 size-full transition-opacity duration-[var(--bk-dur-base)] ease-out motion-reduce:transition-none ${
-            state === "ready" ? "opacity-100" : "opacity-0"
+            came || state === "ready" ? "opacity-100" : "opacity-0"
           }`}
         />
       )}

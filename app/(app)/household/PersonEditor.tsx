@@ -148,7 +148,7 @@ export function PersonEditor({
         {notice}
       </p>
       <TextField label="Name" required value={name} onChange={(e) => setName(e.target.value)} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(max(8rem,34%),1fr))] gap-3">
         <TextField
           label="Age"
           required

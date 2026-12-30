@@ -106,8 +106,8 @@ export function ListRow({
       <span className="-ml-[var(--bk-check-hang)] shrink-0">
         <Check label={`Got ${name}`} checked={checked} onChange={onToggle} />
       </span>
-      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 text-left">
-        <span className="min-w-0 flex-1">
+      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-3 py-2 text-left">
+        <span className="min-w-0 grow basis-28">
           <span className="relative inline-block max-w-full align-top text-item">
             <span className={`line-clamp-2 block transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>{name}</span>
             <span aria-hidden="true" data-testid="strike" data-on={checked ? "" : undefined} className="bk-strike line-clamp-2">
@@ -138,7 +138,7 @@ export function ListRow({
           )}
         </span>
         {!skipped && !searchLink && (
-          <span className="shrink-0 whitespace-nowrap text-right">
+          <span className="ml-auto shrink-0 whitespace-nowrap text-right">
             <span data-testid="row-total" className={`bk-price block ${item.estimateCents === null ? "text-small text-ink-soft" : "text-body font-semibold"} transition-colors duration-[var(--bk-dur-base)] ease-out ${dim}`}>
               {item.estimateCents === null ? "no price" : `${offer?.approx ? "about " : ""}${formatMoney(item.estimateCents)}`}
             </span>

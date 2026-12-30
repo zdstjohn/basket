@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { pillSlot } from "@/lib/motion/pill";
 
 /** A choice of two or three, inline. A radio group: arrow keys move between them, and only the chosen one is a tab stop. */
@@ -31,8 +31,9 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative grid auto-cols-fr grid-flow-col rounded-pill bg-surface p-1"
+      className="bk-seg rounded-pill bg-surface"
     >
+      <div className="bk-seg-track p-1" data-n={options.length} style={{ "--n": options.length, "--i": Math.max(0, options.findIndex((o) => o.id === value)) } as CSSProperties}>
       <span
         aria-hidden="true"
         className="bk-pill-slide absolute top-1 bottom-1 left-1 rounded-sm bg-accent"
@@ -66,7 +67,7 @@ export function Segmented<T extends string>({
                 move(i, -1);
               }
             }}
-            className={`relative min-h-11 rounded-pill px-3 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
+            className={`relative min-h-11 rounded-pill px-1 text-small transition-colors duration-[var(--bk-dur-fast)] ease-out ${
               on ? "font-semibold text-on-accent" : "text-ink"
             }`}
           >
@@ -74,6 +75,7 @@ export function Segmented<T extends string>({
           </button>
         );
       })}
+      </div>
     </div>
   );
 }

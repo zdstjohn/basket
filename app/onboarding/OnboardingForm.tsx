@@ -195,7 +195,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
                     value={r.name}
                     onChange={(e) => patch(r.key, { name: e.target.value })}
                   />
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(max(8rem,34%),1fr))] gap-3">
                     <TextField
                       label="Age"
                       required
@@ -261,7 +261,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
           </div>
         </section>
 
-        <section aria-label="Budget" className="grid grid-cols-2 gap-2">
+        <section aria-label="Budget" className="grid grid-cols-[repeat(auto-fit,minmax(max(8rem,34%),1fr))] gap-2">
           <TextField
             label="Weekly budget target"
             inputMode="decimal"
