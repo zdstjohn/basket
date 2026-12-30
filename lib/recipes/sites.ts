@@ -52,20 +52,33 @@ const BLOCKED_HOSTS = [
  * Trusted sites that refuse every request from a server (HTTP 403 on every read in the Dec 16 logs: Allrecipes 8 of 8,
  * Food Network 3 of 3, Food & Wine 2 of 2). Their pages are never read, so the search's page reads go to sites that
  * answer. They stay in RECIPE_SITES, which still names their links. Basket never disguises itself to get past a block.
+ * Foodista, where many of Spoonacular's dinners live, answers HTTP 429 instead: 3 of 3 in the Dec 23 logs, and no
+ * saved Foodista recipe's page has ever been read. Serious Eats (3 of 3) and EatingWell (2 of 2): 403, Dec 29 logs.
  */
-const REFUSES_SERVERS = ['allrecipes.com', 'foodnetwork.com', 'foodandwine.com'];
+const REFUSES_SERVERS = ['allrecipes.com', 'foodnetwork.com', 'foodandwine.com', 'foodista.com', 'seriouseats.com', 'eatingwell.com'];
+
+/**
+ * Sites Spoonacular often points to whose pages open but hold no recipe a program can read (every read in the Dec 29
+ * logs: PinkWhen 4 of 4, Blogspot blogs 3 of 3, Afrolems 2 of 2). Reading them only makes the phone wait.
+ */
+const NO_RECIPE_CARDS = ['pinkwhen.com', 'blogspot.com', 'afrolems.com'];
+
+const onList = (host: string, list: string[]): boolean => {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  return list.some((d) => h === d || h.endsWith(`.${d}`));
+};
 
 /** True for a host that refuses server requests (an exact domain or a subdomain of it). */
-export function refusesServers(host: string): boolean {
-  const h = host.toLowerCase().replace(/\.$/, '');
-  return REFUSES_SERVERS.some((d) => h === d || h.endsWith(`.${d}`));
+export const refusesServers = (host: string): boolean => onList(host, REFUSES_SERVERS);
+
+/** Why a page there is not worth reading, or null when it may be. */
+export function givesNothing(host: string): 'blocks servers' | 'no recipe cards' | null {
+  if (refusesServers(host)) return 'blocks servers';
+  return onList(host, NO_RECIPE_CARDS) ? 'no recipe cards' : null;
 }
 
 /** True for a host on the never-read list (an exact domain or a subdomain of it). */
-export function isBlockedHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/\.$/, '');
-  return BLOCKED_HOSTS.some((d) => h === d || h.endsWith(`.${d}`));
-}
+export const isBlockedHost = (host: string): boolean => onList(host, BLOCKED_HOSTS);
 
 /** The site a host belongs to: an exact domain match or a subdomain of it. */
 export function siteForHost(host: string): { domain: string; name: string } | null {

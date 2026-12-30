@@ -40,9 +40,11 @@ const GATE_RESULTS: readonly string[] = ['ok', 'cap', 'slow', 'busy', 'not_membe
 /**
  * What each paid route reserves up front, in cents (about a call's worst case; the real cost is
  * recorded afterwards and the hold ages out after 90 seconds). A draft is up to two model calls plus a
- * photo search; identify is a vision call plus up to two searches; a search is up to two Brave calls.
+ * photo search; identify is a vision call plus up to two searches; a search is up to two Brave calls;
+ * new recipes are up to two Spoonacular searches, then a web search for each dish whose own page cannot be read (a hold
+ * is at most 5).
  */
-const HOLD_CENTS = { draft: 2, search: 1, identify: 3, estimate: 1, suggest: 1 } as const;
+const HOLD_CENTS = { draft: 2, search: 1, newRecipes: 5, identify: 3, estimate: 1, suggest: 1 } as const;
 
 export function holdCents(kind: keyof typeof HOLD_CENTS): number {
   // With the model faked nothing costs money, so nothing is reserved (the rate limits still apply).

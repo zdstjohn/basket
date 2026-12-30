@@ -2,7 +2,9 @@
 // and which leads are worth a draft. No React, no I/O, no clock (time comes in as `now`).
 import { latestAnswer, summarize, type Verdict } from '@/lib/domain/verdicts';
 import { CUISINES, cuisineOf, type Cuisine } from '@/lib/domain/variety';
-import { urlKey, type PlanBase } from '@/lib/domain/plan';
+import { ALL_NEW, urlKey, type PlanBase } from '@/lib/domain/plan';
+import type { Taste } from '@/lib/domain/tastes';
+import type { Day } from '@/lib/domain/weeks';
 import type { MealRow } from '@/lib/db/rows';
 import type { MatchRow } from '@/lib/list/matches';
 import type { ListInputs } from '@/lib/useWeekList';
@@ -49,10 +51,6 @@ export function topCuisines(pool: PlanBase['pool']): Cuisine[] {
     .map(([k]) => k);
 }
 
-/** A failed draft call that means "stop asking now"; any other failure moves on to the next recipe. */
-export const stopsDrafting = (kind: string): boolean =>
-  kind === 'cap' || kind === 'slow' || kind === 'busy' || kind === 'source_limit' || kind === 'unauthorized';
-
 export type AskDecision =
   /** `settled`: the person's raise, if any, is answered (nothing is wanted, or it cannot be asked): forget it. */
   | { kind: 'skip'; settled: boolean }
@@ -72,7 +70,7 @@ export function decideAsk(o: {
   if (!s || !o.base) return { kind: 'skip', settled: false };
   if (s.newCount === 0 || o.offline) return { kind: 'skip', settled: true };
   // A raise that wants nothing is settled first, even with a request out, so it can never become an ask later.
-  if (s.newCount <= s.fresh.length && nightsToFill(s).length === 0) return { kind: 'skip', settled: true };
+  if (s.newCount !== ALL_NEW && s.newCount <= s.fresh.length && nightsToFill(s).length === 0) return { kind: 'skip', settled: true };
   // A request is out: a raise made meanwhile waits for it to end.
   if (o.asking) return { kind: 'skip', settled: false };
   if (!o.personAsked && (!o.autoAsk || s.spent.length > 0)) return { kind: 'skip', settled: false };
@@ -84,6 +82,28 @@ export function decideAsk(o: {
   if (wait > 0) return { kind: 'wait', ms: wait };
   const { busy } = o.base;
   return { kind: 'ask', event, want: next.findingDays.length, quick: next.findingDays.filter((d) => busy.includes(d)).length };
+}
+
+/**
+ * The Swap waiting for a recipe, and the picked cuisines to look in: one that neither neighboring night has, the
+ * night's own first, then another each time the person swaps again. Null when none waits.
+ */
+export function swapAsk(s: Session, tastes: Taste[], days: Day[]): { day: Day; tastes: Taste[] } | null {
+  const day = s.swapping[0];
+  if (day === undefined) return null;
+  if (tastes.length === 0) return { day, tastes: [] };
+  const on = (d: Day | undefined): Taste | undefined => {
+    const n = s.nights.find((x) => x.day === d);
+    return n?.kind === 'draft' ? s.fresh.find((f) => `new:${urlKey(f.option.url)}` === n.mealId)?.option.taste : undefined;
+  };
+  const at = days.indexOf(day);
+  const beside = [on(days[at - 1]), on(days[at + 1])];
+  const apart = tastes.filter((t) => !beside.includes(t));
+  const from = apart.length > 0 ? apart : tastes;
+  const own = on(day);
+  const start = own ? Math.max(0, from.indexOf(own)) : 0;
+  const before = Math.max(0, (s.rejected[day]?.length ?? 1) - 1);
+  return { day, tastes: [from[(start + before) % from.length]] };
 }
 
 /** The leads worth a draft: never one already found or spent in this draft (its answer would be dropped). */

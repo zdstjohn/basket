@@ -179,13 +179,13 @@ A full-bleed photo has no radius. Nested corners: inner radius = outer radius âˆ
 ## Motion
 **Language.** Three durations: `fast` 120 ms (press, color), `base` 240 ms (fades, enters, exits), `slow` 400 ms (sheets, a photo growing into its page). Two springs, written as CSS `linear()` so they run on the compositor without a library:
 - `ease-snap`: stiffness 600, damping 48, mass 1; 370 ms; no overshoot. Default for anything that moves: sheets, reordering, press release.
-- `ease-settle`: stiffness 230, damping 22, mass 1; 560 ms; one soft overshoot of 3.6%. Only for the three signature moments.
+- `ease-settle`: stiffness 230, damping 22, mass 1; 560 ms; one soft overshoot of 3.6%. Only for the signature moments, and for a dinner landing in its day.
 - `ease-out` (`cubic-bezier(.2,.8,.2,1)`) for opacity and color.
 
 Rules
 - Animate only `transform` and `opacity` (plus `clip-path` for the strike). Nothing animates layout.
 - Nothing blocks a tap: animations are interruptible and the element is live from its first frame.
-- Nothing over 400 ms except the three signature moments.
+- Nothing over 400 ms except the three signature moments and the seven moments below.
 - Week open: tiles fade up 8 px with a 40 ms stagger (hero first, then reading order, at most 8 steps, about 560 ms in all). On open only; never on scroll or on return from a sheet.
 - Continuity: photo-to-recipe uses the View Transitions API with a shared `view-transition-name`, `slow` + `ease-snap`. Sheets track the finger 1:1, and release with `ease-snap`; a flick faster than 0.5 px/ms or a drag past 30% dismisses. Reordered tiles slide aside with `ease-snap`.
 - Haptics: `navigator.vibrate(8)` where it exists (Android) at the moments marked below; iOS Safari has no web haptics, so nothing there.
@@ -222,3 +222,27 @@ Rules
 | Reduced motion | The number crossfades over 120 ms. |
 
 Recordings of these three do not exist yet: they need the running app (brief step 3).
+
+### Seven moments (Dec 2026)
+**The page holds still like a cookbook. Photos move inside their frames, words rise off their line, hairlines draw, and only food travels.** No screen or section fades and slides up as a whole. The code is in `lib/motion/` (`moves.ts` has the shared moves).
+
+| Moment | What happens |
+|---|---|
+| Opening a dinner | The photo grows into its page; on a phone the name travels up with it and the page can be pulled back down (120 px or a flick). What you need writes itself, a line at a time. |
+| Turning to the other week | The new photo slides over the old one, which moves a third as far and dims. The seven small photos follow, 28 ms apart. A finger can turn it by the big photo (30% or a flick). |
+| Plan my week | Each open night leafs past up to three of the week's own photos, slower each time, and stops on its dinner; nights land 120 ms apart. *Use this week* carries the photos to their days. |
+| Build shopping list | The week's small photos hop into the List tab while the list writes itself, aisle by aisle. |
+| Crossing off | Signature 2, then: an aisle that is finished leaves over the top of its line, and the last tick brings "That's everything." with the week's dinners. |
+| Cooking | The step's words turn over a line at a time and the photo is held somewhere else. A running timer is a pot whose level simmers down, and boils over when it is done. |
+| Favorites | A dinner that is added hops to the Week tab, and its plus draws itself into a check for 1.8 s. |
+
+What keeps them cheap
+- Script animates `transform` and `opacity` only (and the stroke of an icon being drawn). The list's rows are never moved to be written: a slip of the page's own color draws back over each.
+- **Read, then write.** Everything a moment needs to measure is measured before it changes anything (`riseAll`, `writeAll`, `turnWords`), so the page is laid out once, however many words move.
+- An element never has a CSS transition and a CSS animation on `transform` together: the browser then runs both on the page's own thread, for as long as either lasts. The timer's level cost four times as much that way.
+- An icon is never moved by itself inside its SVG; the link around it is.
+- Only what is on screen moves, and at most 12 list lines on a phone (26 on an iPad or a laptop).
+- No photo is fetched for an animation. The one exception is the other week, read once this week has been quiet for 1.2 s; never on data saver or offline.
+- Whatever a moment adds to the page is `aria-hidden`, takes no taps and is gone when it ends.
+- **Reduced motion:** none of the seven adds anything or moves anything; the page simply changes.
+

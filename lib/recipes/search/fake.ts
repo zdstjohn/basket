@@ -1,5 +1,7 @@
 import { soup } from '@/lib/fixtures/soup';
 import { tacos } from '@/lib/fixtures/tacos';
+import { isOf } from '@/lib/domain/likes';
+import type { Taste } from '@/lib/domain/tastes';
 import type { IngredientLine } from '@/lib/domain/types';
 import type { OwnPage } from './discover';
 import type { RecipeOption, SearchHit, WebSearchProvider } from './provider';
@@ -200,6 +202,52 @@ for (const m of MORE) {
     ingredients: m.ingredients, steps: ['Cook everything until done.', 'Serve warm.'],
   };
 }
+
+// What picked tastes find: four dinners of each of these, under their own links, so a week of picks is a week of seven.
+const TASTE_DISHES: Partial<Record<Taste, [slug: string, name: string, minutes: number, ingredients: string[]][]>> = {
+  italian: [
+    ['chicken-cacciatore', 'Chicken cacciatore', 50, ['1 1/2 lb chicken thighs', '1 can crushed tomatoes', '1 red bell pepper', '1 yellow onion']],
+    ['sausage-rigatoni', 'Sausage rigatoni', 35, ['1 lb rigatoni', '1 lb Italian sausage', '1 can crushed tomatoes', '1/2 cup grated parmesan']],
+    ['mushroom-risotto', 'Mushroom risotto', 45, ['8 oz cremini mushrooms', '1 1/2 cups arborio rice', '4 cups vegetable broth', '1/2 cup grated parmesan']],
+    ['tuscan-bean-soup', 'Tuscan bean soup', 30, ['2 cans white beans', '1 bunch kale', '2 carrots', '1 yellow onion']],
+  ],
+  mexican: [
+    ['fish-tacos-with-lime-slaw', 'Fish tacos with lime slaw', 25, ['1 lb cod', '12 corn tortillas', '2 cups shredded cabbage', '2 limes']],
+    ['cheese-enchiladas', 'Cheese enchiladas', 50, ['12 corn tortillas', '3 cups shredded cheddar', '1 can enchilada sauce', '1 yellow onion']],
+    ['pork-carnitas-bowls', 'Pork carnitas bowls', 70, ['2 lb pork shoulder', '1 1/2 cups rice', '1 can black beans', '2 limes']],
+    ['chicken-tortilla-soup', 'Chicken tortilla soup', 40, ['1 lb chicken breast', '1 can diced tomatoes', '4 corn tortillas', '1 avocado']],
+  ],
+  thai: [
+    ['green-curry-with-shrimp', 'Green curry with shrimp', 30, ['1 lb shrimp', '1 can coconut milk', '3 tbsp green curry paste', '1 zucchini']],
+    ['basil-chicken-stir-fry', 'Basil chicken stir-fry', 20, ['1 lb ground chicken', '1 cup basil', '1 red bell pepper', '1 cup rice']],
+    ['weeknight-pad-thai', 'Weeknight pad thai', 30, ['8 oz rice noodles', '2 eggs', '2 cups bean sprouts', '2 limes']],
+    ['coconut-noodle-soup', 'Coconut noodle soup', 35, ['8 oz rice noodles', '2 cans coconut milk', '8 oz tofu', '2 limes']],
+  ],
+  indian: [
+    ['chana-masala', 'Chana masala', 35, ['2 cans chickpeas', '1 can diced tomatoes', '1 yellow onion', '1 cup rice']],
+    ['paneer-curry', 'Paneer curry', 30, ['12 oz paneer', '1 can crushed tomatoes', '1 yellow onion', '1 cup rice']],
+    ['tandoori-chicken-thighs', 'Tandoori chicken thighs', 45, ['2 lb chicken thighs', '1 cup plain yogurt', '1 lemon', '1 cup rice']],
+    ['red-lentil-dal', 'Red lentil dal', 30, ['1 1/2 cups red lentils', '1 can coconut milk', '1 yellow onion', '5 oz baby spinach']],
+  ],
+};
+const TASTE_LEADS: Lead[] = Object.entries(TASTE_DISHES).flatMap(([taste, dishes]) => dishes.map(([slug, name, minutes, ingredients]) => {
+  const url = `https://www.budgetbytes.com/fake-${slug}`;
+  OWN_PAGES[url] = {
+    name, servings: 4, image: img(slug), rating: 4.6, ratingCount: 500, totalMinutes: minutes,
+    ingredients, steps: ['Cook everything until done.', 'Serve warm.'],
+  };
+  return { title: name, image: img(slug), url, ingredients, minutes, tastes: [taste as Taste] };
+}));
+
+const copied = (l: Lead): Lead => ({ ...l, ingredients: [...l.ingredients] });
+/** A picked taste's dinners; a taste with none of its own here finds nothing. */
+export const fakeTasteLeads = (taste: Taste): Lead[] => TASTE_LEADS.filter((l) => l.tastes?.includes(taste)).map(copied);
+/** A craving's: every dinner above that is it, of the picked tastes when any is. */
+export const fakeCravingLeads = (food: string, tastes: Taste[]): Lead[] => {
+  const all = TASTE_LEADS.filter((l) => isOf(food, l.title, l.ingredients));
+  const mine = all.filter((l) => l.tastes?.some((t) => tastes.includes(t)));
+  return (mine.length > 0 ? mine : all).map(copied);
+};
 
 export const fakeLeads = (): Lead[] => LEADS.map((l) => ({ ...l, ingredients: [...l.ingredients] }));
 
