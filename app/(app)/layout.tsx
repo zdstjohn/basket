@@ -5,6 +5,7 @@ import { isInstacartConfigured } from "@/lib/instacart/config";
 import { ghostButton } from "@/lib/ui";
 import { BottomNav } from "@/components/BottomNav";
 import { PageTurn } from "@/components/PageTurn";
+import { TabsReady } from "@/components/TabsReady";
 import { TopNav } from "@/components/TopNav";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
 import { currentUserId } from "@/lib/db/auth";
@@ -32,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <PageTurn>{children}</PageTurn>
           <BottomNav />
         </div>
+        <TabsReady household={home.household} />
         <RegisterServiceWorker />
       </div>
     </StoreSetupProvider>

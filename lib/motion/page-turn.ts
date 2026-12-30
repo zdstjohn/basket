@@ -22,6 +22,18 @@ export function turnWay(from: string, to: string): 1 | -1 {
   return b.tab < a.tab ? -1 : 1;
 }
 
+/** From one tab to another, neither of them a screen of its own. */
+export const betweenTabs = (from: string, to: string): boolean => !place(from).deep && !place(to).deep;
+
+/** Something on the screen, not further down it or in a closed section, is still on its way. */
+function waiting(main: HTMLElement): boolean {
+  for (const el of main.querySelectorAll<HTMLElement>("[data-waiting]")) {
+    const seen = el.checkVisibility?.() ?? true;
+    if (seen && el.getBoundingClientRect().top < window.innerHeight) return true;
+  }
+  return false;
+}
+
 let hushedAt = -Infinity;
 /** Called at a tap whose own photos already carry the eye to the next screen (the week hopping into the list, a plan
     laid on its days): the leaf then only fades, so two things never travel at once. */
@@ -36,9 +48,11 @@ export function noteBrowserTurn(e: PopStateEvent): void {
 }
 
 const TURN_MS = 460;
+/** Between two tabs, which is done all day: quicker. */
+const TAB_MS = 280;
 const FADE_MS = 180;
 /** A screen still fetching its words gets this long under the old one, so what is uncovered is the page and not its grey lines. */
-const WAIT_MS = 450;
+const WAIT_MS = 200;
 
 export type Leaf = {
   from: string;
@@ -136,7 +150,7 @@ export function turn(leaf: Leaf | null, main: HTMLElement, to: string): void {
     if (ended) return;
     over.dataset.going = "";
     const frames = leaf.quiet ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: "none" }, { transform: `translateX(${-way * 100}%)` }];
-    const options: KeyframeAnimationOptions = { duration: leaf.quiet ? FADE_MS : TURN_MS, fill: "forwards" };
+    const options: KeyframeAnimationOptions = { duration: leaf.quiet ? FADE_MS : betweenTabs(leaf.from, to) ? TAB_MS : TURN_MS, fill: "forwards" };
     let a: Animation;
     try {
       a = over.animate(frames, { ...options, easing: leaf.quiet ? "linear" : ease("snap") });
@@ -150,10 +164,10 @@ export function turn(leaf: Leaf | null, main: HTMLElement, to: string): void {
   const started = performance.now();
   const look = () => {
     if (ended) return;
-    if (main.querySelector("[data-waiting]") && performance.now() - started < WAIT_MS) requestAnimationFrame(look);
+    if (waiting(main) && performance.now() - started < WAIT_MS) requestAnimationFrame(look);
     else go();
   };
-  if (main.querySelector("[data-waiting]")) {
+  if (waiting(main)) {
     // Put away in the middle of a wait, a phone draws no frames.
     setTimeout(() => !over.dataset.going && go(), WAIT_MS + 200);
     requestAnimationFrame(look);

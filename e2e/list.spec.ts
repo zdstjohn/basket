@@ -647,8 +647,12 @@ test("back online says Saved only when the queue emptied", async ({ page, contex
   await tickOffline(page, context);
   await context.setOffline(false);
   // The list looks for a signal again after 5 seconds.
-  await page.clock.runFor(12_000);
+  // A second at a time: in one step, a slow phone's answer came early enough for the line to show and go again unseen.
   const saved = page.getByText("Back online. Saved.");
+  for (let s = 0; s < 12 && !(await saved.isVisible()); s++) {
+    await page.clock.runFor(1000);
+    await saved.waitFor({ timeout: 500 }).catch(() => {});
+  }
   await expect(saved).toBeVisible();
   await expect(page.getByText("Offline. Showing your last list.")).toHaveCount(0);
   // It says so for two seconds, then goes.

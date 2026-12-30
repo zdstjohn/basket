@@ -24,6 +24,7 @@ import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { ErrorBanner } from "@/components/ui/states";
+import { householdWritten } from "@/lib/db/writes";
 import { createBrowserClient } from "@/lib/db/client";
 import {
   createInviteLink,
@@ -116,6 +117,7 @@ export function HouseholdScreen({
       const res = await fetch("/api/kroger/disconnect", { method: "POST" });
       if (res.status !== 204) throw new Error("disconnect failed");
       setConnected(false);
+      householdWritten();
       setFmNotice(null);
     } catch {
       setFmNotice("disconnectFailed");

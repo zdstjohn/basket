@@ -11,6 +11,8 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // How long a tab fetched ahead of the tap is kept (components/TabsReady.tsx drops it sooner when the household changes).
+  experimental: { staleTimes: { static: 1800 } },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

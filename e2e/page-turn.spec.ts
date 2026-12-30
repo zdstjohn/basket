@@ -111,13 +111,18 @@ test("less motion: the next screen is simply there", async ({ page }) => {
 test("the line for a slow screen leaves when the screen comes, and is not there on the way back", async ({ page }) => {
   await createHousehold(page);
   await page.waitForLoadState("networkidle");
-  // A screen that takes 800 ms to come: the line draws after 300. Only the tapped tab is slow.
+  // Household could not be fetched ahead of the tap, and takes 800 ms to come after it: the line draws after 300.
+  let tapped = false;
   await page.route(/\/household(\?|$)/, async (route) => {
+    if (!tapped) return route.abort();
     await new Promise((r) => setTimeout(r, 800));
     await route.continue();
   });
+  await page.goto("/week");
+  await page.waitForLoadState("networkidle");
   const line = page.locator(".bk-waiting");
   const tab = (name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+  tapped = true;
   await tab("Household").click();
   await expect(line).toBeVisible();
   await expect(page).toHaveURL(/\/household$/);

@@ -21,7 +21,7 @@ import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
 import { writesSoFar } from "@/lib/db/writes";
-import { kept } from "@/lib/kept";
+import { keptFavorites } from "@/lib/favorites-kept";
 import { listItemStores, listPrices } from "@/lib/db/queries/list";
 import { filterFavorites, rememberLinks, toMeal, type FavoriteFilter } from "@/lib/db/queries/meals";
 import { readHistory, readMeals, type Favorites, type History } from "@/lib/favorites-read";
@@ -72,8 +72,6 @@ export function MadeLine({ strong, rest, minutes = null }: { strong: string; res
     </span>
   );
 }
-
-const keptFavorites = kept<Favorites>();
 
 /** The household's saved meals: search, filter chips and a "+" on every row. The most made one leads the page with its photo. */
 export function FavoritesBrowser({
