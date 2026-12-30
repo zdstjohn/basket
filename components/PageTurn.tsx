@@ -39,12 +39,15 @@ function Waiting({ path }: { path: string }) {
       const a = (e.target as Element | null)?.closest?.("a");
       if (!a || a.target === "_blank" || a.hasAttribute("download") || a.origin !== location.origin || a.pathname === location.pathname) return;
       clearTimeout(timer);
-      timer = setTimeout(() => setWaiting(location.pathname), SLOW_MS);
+      // The screen it was tapped on, not the address when the time is up: that can be the new one a moment before it is drawn.
+      const from = location.pathname;
+      timer = setTimeout(() => setWaiting(from), SLOW_MS);
     };
     document.addEventListener("click", onClick);
     window.addEventListener("popstate", noteBrowserTurn);
     return () => {
       clearTimeout(timer);
+      setWaiting(null); // or it would be there again on the way back to this screen
       document.removeEventListener("click", onClick);
       window.removeEventListener("popstate", noteBrowserTurn);
     };
