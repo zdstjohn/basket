@@ -7,8 +7,8 @@ import { createBrowserClient } from "@/lib/db/client";
 import { getPreferOrganic, listPeople } from "@/lib/db/queries/household";
 import { clearChoice, listChoices, listMatches, setChoice } from "@/lib/db/queries/kroger";
 import {
-  listAlwaysHave, listItemState, listItemStores, listPrices, listStaples,
-  setEstimate, setItemState, setItemStates, setItemStore, type ItemState,
+  addAdded, listAdded, listAlwaysHave, listItemState, listItemStores, listPrices, listStaples,
+  removeAdded, setEstimate, setItemState, setItemStates, setItemStore, type ItemState,
 } from "@/lib/db/queries/list";
 import { getMeals } from "@/lib/db/queries/meals";
 import { listUseUp } from "@/lib/db/queries/use-up";
@@ -23,7 +23,7 @@ import { sourceName } from "@/lib/week/basics-copy";
 import type { ScaledLine } from "@/lib/domain/scaling";
 import type { Household } from "@/lib/db/rows";
 import { budgetState, type BudgetState } from "@/lib/domain/budget";
-import { buildShoppingList, listTotals, type ListItem, type Store } from "@/lib/domain/list";
+import { ADDED, buildShoppingList, listTotals, type ListItem, type Store } from "@/lib/domain/list";
 import { answersWording, ORGANIC_ROLES } from "@/lib/domain/organic";
 import { recommend, type Recommendation } from "@/lib/domain/packages";
 import { scaleMeal } from "@/lib/domain/scaling";
@@ -77,6 +77,8 @@ export interface ListInputs {
   safeway?: boolean;
   /** The usual breakfasts and lunchboxes as lines; an older cache has none. */
   extra?: ScaledLine[];
+  /** Things typed onto this week's list; an older cache has none. */
+  added?: IngredientLine[];
 }
 
 /** The list for this week, or null when what is held belongs to another week (or none is chosen). */
@@ -188,6 +190,7 @@ export function buildList(raw: ListInputs) {
   const built = buildShoppingList({
     scaled,
     staples: raw.staples,
+    added: raw.added,
     alwaysHave: raw.alwaysHave,
     haveIt: flagged("have_it"),
     outsideBudget: flagged("outside_budget"),
@@ -196,14 +199,14 @@ export function buildList(raw: ListInputs) {
     userCents: (c, q, s) => userCentsFor(prices, c, q, s),
   });
   // A food the household is using up this week counts as "I have it", so it isn't bought again. When in doubt it is
-  // bought: an always-have row, and a row the weekly staples buy too, are never covered (coveringFoods takes
+  // bought: an always-have row, and a row the weekly staples or the household itself put there, are never covered (coveringFoods takes
   // a pantry or frozen row off only for the very same words). A row with the stored flag is covered too, so one "I need it" clears both.
   const useUp = raw.useUp ?? [];
   const listed =
     useUp.length === 0
       ? built
       : built.map((i) => {
-          if (i.alwaysHave || i.sources.includes("Staples")) return i;
+          if (i.alwaysHave || i.sources.includes("Staples") || i.sources.includes(ADDED)) return i;
           const foods = coveringFoods(useUp, i);
           return foods.length > 0 ? { ...i, haveIt: true, usingUp: foods } : i;
         });
@@ -336,7 +339,7 @@ export function useWeekList(household: Household, weekId: string | null) {
       if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
       await flushPending();
       const locationId = household.kroger_location_id ?? null;
-      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp, basics, daysOff, slots, weekStart, sides] = await Promise.all([
+      const [weekMeals, people, staples, alwaysHave, itemState, itemStores, prices, matches, choices, preferOrganic, useUp, basics, daysOff, slots, weekStart, sides, added] = await Promise.all([
         listWeekMeals(sb, weekId),
         listPeople(sb, household.id),
         listStaples(sb, household.id),
@@ -358,6 +361,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         readWeekStart(sb, weekId),
         // A failed read of the sides fails the whole load too: their food would be missing without a word.
         listSides(sb, weekId),
+        listAdded(sb, weekId),
       ]);
       const cooked = cookedNights(weekMeals.filter((r) => slots.includes(r.slot)));
       const wanted = [...new Set(cooked.flatMap((m) => [m.meal_id, ...sidesFor(sides, m).map((s) => s.mealId)]))];
@@ -388,6 +392,7 @@ export function useWeekList(household: Household, weekId: string | null) {
         preferOrganic: preferOrganic ?? household.prefer_organic,
         useUp,
         extra,
+        added,
       });
       setOffline(false);
       setError(false);
@@ -414,7 +419,7 @@ export function useWeekList(household: Household, weekId: string | null) {
     void load();
     const stop = subscribeHousehold(
       household.id,
-      ["week_meals", "week_sides", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up", "basics", "weeks"],
+      ["week_meals", "week_sides", "week_item_state", "staples", "meals", "people", "item_store", "always_have", "price_estimates", "households", "kroger_matches", "item_product_choice", "week_use_up", "week_added", "basics", "weeks"],
       () => void load(),
       setLive,
     );
@@ -649,6 +654,39 @@ export function useWeekList(household: Household, weekId: string | null) {
     [sb, weekId, offline, update, load],
   );
 
+  /**
+   * Puts something on this week's list by hand. It is never queued: with no signal nothing is sent and this throws
+   * OfflineError. A flag left on the food (ticked, or "I have it") is cleared, as it is wanted again.
+   */
+  const addItem = useCallback(
+    async (line: IngredientLine): Promise<"added" | "there"> => {
+      const current = rawRef.current;
+      if (!weekId || !current) throw new Error("refused");
+      if (offline || (typeof navigator !== "undefined" && navigator.onLine === false)) throw new OfflineError();
+      const answer = await addAdded(sb, { householdId: household.id, weekId, line });
+      latest.current++; // a load already under way would drop it again
+      if (answer === "added") setRaw((r) => (r ? { ...r, added: [...(r.added ?? []).filter((a) => a.canonical !== line.canonical), line] } : r));
+      const flags = foldItemState(current.itemState)[line.canonical];
+      if (flags?.checked || flags?.have_it) await update(line.canonical, { checked: false, have_it: false });
+      void load();
+      return answer;
+    },
+    [sb, weekId, household.id, offline, update, load],
+  );
+
+  /** Takes off what was added by hand; what a dinner needs of the same food stays. */
+  const takeOff = useCallback(
+    async (canonical: string) => {
+      if (!weekId) throw new Error("refused");
+      if (offline || (typeof navigator !== "undefined" && navigator.onLine === false)) throw new OfflineError();
+      await removeAdded(sb, weekId, canonical);
+      latest.current++;
+      setRaw((r) => (r ? { ...r, added: (r.added ?? []).filter((a) => a.canonical !== canonical) } : r));
+      void load();
+    },
+    [sb, weekId, offline, load],
+  );
+
   /** How many packages to buy of a food this week; null goes back to what the list works out. */
   const setPackCount = useCallback(
     (item: ListItem, count: number | null) => update(item.key, { pack_count: clampPackCount(count) }),
@@ -760,6 +798,8 @@ export function useWeekList(household: Household, weekId: string | null) {
     update,
     updateMany,
     needIt,
+    addItem,
+    takeOff,
     setPackCount,
     chooseProduct,
     searchWith,

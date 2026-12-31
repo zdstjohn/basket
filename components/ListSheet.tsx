@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Packshot } from "@/components/ui/Packshot";
-import type { ListItem, Store } from "@/lib/domain/list";
+import { ADDED, type ListItem, type Store } from "@/lib/domain/list";
 import { parseMoneyToCents } from "@/lib/domain/money-input";
 import type { Offer } from "@/lib/domain/packages";
 import type { Person } from "@/lib/domain/types";
@@ -34,6 +34,8 @@ type Props = {
   /** "I need it" on a row with usingUp calls this instead of onHave(false): the row's foods come off Use it up. */
   onNeed?: () => void;
   onMove: (store: Store) => void;
+  /** Takes off what the household typed onto the list. */
+  onTakeOff?: () => void;
   /** Saves the price; throws when it can't. The sheet closes itself after a save that went through. */
   onPrice: (cents: number) => Promise<void>;
   onBudget: (outside: boolean) => void;
@@ -64,7 +66,7 @@ function ListSheetBody(props: Props) {
   const { safeway } = useStoreSetup();
   // Once an action is chosen the sheet keeps showing what it showed, so the labels don't flip while it leaves.
   const [leaving, setLeaving] = useState<Pick<Props, "item" | "hasProduct" | "canSwap" | "canFind" | "product"> | null>(null);
-  const { onHave, onNeed, onMove, onPrice, onBudget, onSwap } = props;
+  const { onHave, onNeed, onTakeOff, onMove, onPrice, onBudget, onSwap } = props;
   const { kroger, people = [] } = props;
   const { item, hasProduct = false, canSwap = false, canFind = false, product = null } = leaving ?? props;
   const go = (act: () => void) => {
@@ -72,11 +74,13 @@ function ListSheetBody(props: Props) {
     act();
     close();
   };
-  const [view, setView] = useState<"menu" | "price">("menu");
+  const [view, setView] = useState<"menu" | "price" | "store">("menu");
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const name = displayName(item.canonical);
+  const added = item.sources.includes(ADDED);
+  const forDinners = item.sources.filter((s) => s !== ADDED);
   const photo = krogerImageUrl(product?.candidate.imageUrl);
 
   async function savePrice(e: React.FormEvent) {
@@ -104,7 +108,7 @@ function ListSheetBody(props: Props) {
       </p>
       {item.sources.length > 0 && (
         <p data-testid="sheet-for" className="break-words text-small text-ink-soft">
-          For {item.sources.join(", ")}
+          {added && !forDinners.length ? ADDED : `For ${forDinners.join(", ")}${added ? `. ${ADDED}` : ""}`}
         </p>
       )}
       <FlagLines flags={productFlags([item.canonical, product?.candidate.name], people)} people={people} />
@@ -146,12 +150,16 @@ function ListSheetBody(props: Props) {
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>
             )}
-            {shownStores(safeway).filter((s) => s !== item.store).map((s) => (
-              <button key={s} type="button" className={action} onClick={() => go(() => onMove(s))}>
-                Move to {storeLabel(s, kroger)}
+            {added && onTakeOff && (
+              <button type="button" className={action} onClick={() => go(onTakeOff)}>
+                {forDinners.length > 0 ? "Take off what you added" : "Take it off the list"}
                 <Icon icon={ChevronRight} className="text-ink-soft" />
               </button>
-            ))}
+            )}
+            <button type="button" className={action} onClick={() => setView("store")}>
+              Move to another store
+              <Icon icon={ChevronRight} className="text-ink-soft" />
+            </button>
             {!hasProduct && (
               <button type="button" className={action} onClick={() => setView("price")}>
                 Set price
@@ -164,6 +172,21 @@ function ListSheetBody(props: Props) {
             </button>
           </div>
         </>
+      ) : view === "store" ? (
+        <div className="grid gap-3">
+          <p className="text-small text-ink-soft">Basket remembers this for {name.toLowerCase()} from now on.</p>
+          <div className="divide-y divide-line border-y border-line">
+            {shownStores(safeway).filter((s) => s !== item.store).map((s) => (
+              <button key={s} type="button" className={action} onClick={() => go(() => onMove(s))}>
+                {storeLabel(s, kroger)}
+                <Icon icon={ChevronRight} className="text-ink-soft" />
+              </button>
+            ))}
+          </div>
+          <Button variant="ghost" onClick={() => setView("menu")}>
+            Back
+          </Button>
+        </div>
       ) : (
         <form onSubmit={savePrice} className="grid gap-3">
           <TextField

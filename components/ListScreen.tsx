@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { Clock, MapPin } from "lucide-react";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { InstacartSend } from "@/components/InstacartSend";
+import { AddItem } from "@/components/list/AddItem";
 import { AllDone } from "@/components/list/AllDone";
-import { ListRow } from "@/components/ListRow";
+import { displayName, ListRow } from "@/components/ListRow";
 import { ListSheet } from "@/components/ListSheet";
 import { StoreTabs } from "@/components/StoreTabs";
 import { SwapSheet } from "@/components/SwapSheet";
@@ -23,13 +24,17 @@ import { WeekSwitch } from "@/components/week/WeekSwitch";
 import { Toast } from "@/components/ui/Toast";
 import type { Household } from "@/lib/db/rows";
 import type { Store } from "@/lib/domain/list";
+import { recommend } from "@/lib/domain/packages";
+import { quantityOrCount } from "@/lib/domain/units";
+import { addIdeas, readAdded, type AddIdea, type PricedIdea } from "@/lib/list/added";
+import type { IngredientLine } from "@/lib/domain/types";
 import { formatMoney } from "@/lib/domain/money-input";
 import { checkedOffMessage, keysToCheck, keysToUntick } from "@/lib/list/check-all";
 import { firstColumn, splitGotIt } from "@/lib/list/groups";
 import { loadQueue } from "@/lib/list/offline";
 import { reconnectedStrip, STRIP_MS } from "@/lib/list/offline-strip";
 import { krogerStore } from "@/lib/kroger/banner";
-import { shownStores, storeLabel, safewayNote } from "@/lib/list/prices";
+import { estimateFor, shownStores, storeFor, storeLabel, safewayNote, toPriceMap } from "@/lib/list/prices";
 import { reviewLines } from "@/lib/list/review";
 import { tick } from "@/lib/motion/haptics";
 import { useFlipList } from "@/lib/motion/flip";
@@ -168,6 +173,81 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
   const [useUpToast, setUseUpToast] = useState<{ message: string; tone: "ok" | "bad"; id: number } | null>(null);
   const useUpToastId = useRef(0);
 
+  // Typing into the add box: what is there to pick stands in for the list until something is added or the box is cleared.
+  const [adding, setAdding] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  const [addToast, setAddToast] = useState<{ message: string; tone: "ok" | "bad"; undo?: string; id: number } | null>(null);
+  const addToastId = useRef(0);
+  const typing = adding.trim() !== "" && !!list.raw;
+  const ideas = useMemo((): PricedIdea[] => {
+    const raw = list.raw;
+    if (!raw || adding.trim() === "") return [];
+    const own = new Map<string, AddIdea>();
+    for (const i of items) if (i.haveIt || checked.has(i.key)) own.set(i.canonical, { canonical: i.canonical, role: i.role });
+    for (const s of raw.staples) own.set(s.canonical, { canonical: s.canonical, role: s.role });
+    for (const c of raw.alwaysHave) if (!own.has(c)) own.set(c, { canonical: c, role: readAdded(c)?.role ?? "other" });
+    const onList = new Set(items.filter((i) => !i.haveIt && !checked.has(i.key)).map((i) => i.canonical));
+    const prices = toPriceMap(raw.prices);
+    const stores = new Map(raw.itemStores);
+    const one = quantityOrCount(1, "each");
+    return addIdeas(adding, [...own.values()], onList).map((idea) => {
+      const at = storeFor(idea.canonical, idea.role, stores, raw.categoryStore, { safeway });
+      const found = productMode && at === "fred_meyer" ? raw.matches?.find((m) => m.locationId === raw.locationId && m.canonical === idea.canonical) : undefined;
+      let cents = productMode && at === "fred_meyer" ? null : estimateFor(prices, idea.canonical, one, at);
+      try {
+        if (found) cents = recommend(idea.canonical, [one], found.candidates, { chosenUpc: choiceOf(idea.canonical)?.upc ?? null, count: null }).pick?.totalCents ?? null;
+      } catch {
+        // A saved search that can't be read says no price.
+      }
+      return { ...idea, store: at, cents };
+    });
+    // choiceOf reads list.choices, which is part of list.raw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list.raw, adding, items, checked, productMode, safeway]);
+
+  const sayAdd = (message: string, tone: "ok" | "bad", undoOf?: string) => {
+    setUndo(null);
+    setUseUpToast(null);
+    setAddToast({ message, tone, undo: undoOf, id: ++addToastId.current });
+  };
+
+  async function addLine(line: IngredientLine | null) {
+    if (!line) return sayAdd("Type what you need, like milk.", "bad");
+    const name = displayName(line.canonical);
+    const there = items.find((i) => i.canonical === line.canonical && !i.haveIt && !checked.has(i.key));
+    if (there && line.amount === 1 && line.unit === "each") {
+      setAdding("");
+      setStore(there.store);
+      return sayAdd(`${name} is already on your list.`, "ok");
+    }
+    setAddBusy(true);
+    try {
+      const answer = await list.addItem(line);
+      setAdding("");
+      if (list.raw) setStore(storeFor(line.canonical, line.role, new Map(list.raw.itemStores), list.raw.categoryStore, { safeway }));
+      sayAdd(answer === "there" && there ? `${name} is already on your list.` : `${name} is on your list.`, "ok", answer === "added" ? line.canonical : undefined);
+    } catch (e) {
+      sayAdd(e instanceof OfflineError ? "You’re offline. Connect to add this." : "That didn’t save. Try again.", "bad");
+    } finally {
+      setAddBusy(false);
+    }
+  }
+
+  async function takeOff(canonical: string) {
+    try {
+      await list.takeOff(canonical);
+      setAddToast(null);
+    } catch (e) {
+      sayAdd(e instanceof OfflineError ? "You’re offline. Connect to change this." : "That didn’t save. Try again.", "bad");
+    }
+  }
+
+  // The stores with something on this list. One store needs no tabs; the one on screen always has its own.
+  const usedStores = useMemo(() => {
+    const used = new Set(items.map((i) => i.store));
+    return shownStores(safeway).filter((s) => used.has(s) || s === store);
+  }, [items, safeway, store]);
+
   // The status line under the tabs. "Saved" is said only when every change made offline went through.
   const [net, setNet] = useState({ offline: false, refusalsThen: 0 });
   const [strip, setStrip] = useState<"offline" | "saved" | "back" | null>(null);
@@ -198,6 +278,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
     if (keys.length === 0) return;
     void run(() => list.updateMany(keys, { checked: true }), true);
     setUseUpToast(null);
+    setAddToast(null);
     setUndo({ keys, id: ++undoId.current });
   }
 
@@ -228,10 +309,12 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
       } catch (e) {
         if (!(e instanceof OfflineError)) throw e;
         setUndo(null);
+        setAddToast(null);
         setUseUpToast({ message: USE_UP_COPY.offlineNeedIt, tone: "bad", id: ++useUpToastId.current });
         return;
       }
       setUndo(null);
+      setAddToast(null);
       setUseUpToast({ message: backOnLine(item.canonical), tone: "ok", id: ++useUpToastId.current });
     });
   }
@@ -291,7 +374,22 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         </div>
       </div>
 
-      <StoreTabs active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} pending={view === "skeleton"} />
+      {view !== "error" && (
+        <div className="bk-gutter pt-2">
+          <AddItem
+            text={adding}
+            onText={setAdding}
+            ideas={ideas}
+            kroger={kroger}
+            busy={addBusy || !list.raw}
+            onAddTyped={() => void addLine(readAdded(adding))}
+            onAddIdea={(i) => void addLine({ canonical: i.canonical, role: i.role, amount: 1, unit: "each" })}
+          />
+        </div>
+      )}
+
+      <div className={typing ? "hidden" : "contents"}>
+      <StoreTabs stores={usedStores} active={store} onChange={setStore} byStore={totals.byStore} panelId={PANEL} kroger={kroger} pending={view === "skeleton"} />
 
       <div className="bk-gutter">
         <div className={strip ? "pt-2" : undefined}>
@@ -333,7 +431,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         )}
       </div>
 
-      <div ref={listRef} role="tabpanel" id={PANEL} aria-labelledby={`${PANEL}-tab-${store}`} className="bk-gutter flex flex-col">
+      <div ref={listRef} {...(usedStores.length > 1 ? { role: "tabpanel", "aria-labelledby": `${PANEL}-tab-${store}` } : { role: "region", "aria-label": storeLabel(store, kroger) })} id={PANEL} className="bk-gutter flex flex-col">
         {view === "error" ? (
           <div className="pt-4">
             <ErrorBanner
@@ -419,9 +517,11 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         )}
       </div>
 
+      </div>
+
       {/* Room under the last row for the Undo message, so it never covers a row that can't scroll clear of it. */}
-      <div className={`mt-auto ${undo ? "pt-16" : ""}`} />
-      <div data-testid="list-bar" className={`${barAboveNav} flex flex-col gap-2 wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
+      <div className={`mt-auto ${undo || addToast ? "pt-16" : ""}`} />
+      <div data-testid="list-bar" className={`${barAboveNav} ${typing ? "hidden!" : ""} flex flex-col gap-2 wide:grid wide:grid-cols-[minmax(0,1fr)_20rem] wide:items-center wide:gap-x-6`}>
         <BudgetSentence
           totalCents={totals.totalCents}
           targetCents={household.budget_cents}
@@ -461,6 +561,17 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
         />
       )}
 
+      {addToast && (
+        <Toast
+          key={addToast.id}
+          message={addToast.message}
+          tone={addToast.tone}
+          action={addToast.undo ? { label: "Undo", onAction: () => void takeOff(addToast.undo ?? "") } : undefined}
+          onDone={() => setAddToast(null)}
+          testId="added-toast"
+        />
+      )}
+
       {icToast && <Toast message={icToast} tone={ic === "empty" ? "ok" : "bad"} onDone={() => setIcToast(null)} testId="instacart-answer" />}
 
       {useUpToast && (
@@ -486,6 +597,7 @@ export function ListScreen({ household, initialStore, ic }: { household: Househo
           }}
           onHave={(have) => void run(() => list.update(open.key, { have_it: have }), true)}
           onNeed={() => needIt(open)}
+          onTakeOff={() => void takeOff(open.canonical)}
           onMove={(s) => void run(() => list.moveItem(open, s))}
           onPrice={(cents) => list.setPrice(open, cents)}
           hasProduct={!!products[open.key]?.pick}

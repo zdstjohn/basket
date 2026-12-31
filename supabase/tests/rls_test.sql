@@ -2,7 +2,7 @@
 -- Runs with `supabase test db` and also as one SQL call; everything rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(553);
+select plan(567);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as the superuser)
@@ -1624,6 +1624,28 @@ update public.week_meals set picked_by = (select v::uuid from t_kv where k = 'K_
 delete from public.people where id = (select v::uuid from t_kv where k = 'K_A');
 select is((select count(*)::int from public.week_meals m join public.weeks w on w.id = m.week_id where w.week_start = '2031-01-05' and m.picked_by is null), 1, '0031 taking the kid off the household keeps the dinner');
 reset role;
+
+-- 0032: things added to a week's list by hand. Members of the household only, at most 100 a week, lower case and trimmed.
+insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'W_B'), 'milk');
+select pg_temp.act_as('aaaaaaaa-0000-4000-8000-00000000000a');
+select lives_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'milk')$q$, '0032 A adds a thing to an HA week');
+select is((select count(*)::int from public.week_added), 1, '0032 A sees only its own household''s things');
+select throws_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HB'), (select v::uuid from t_kv where k = 'W_B'), 'foil')$q$, '42501', null, '0032 A cannot add a thing to HB');
+select throws_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_B'), 'foil')$q$, '23503', null, '0032 A cannot put an HA thing on another household''s week');
+select is(pg_temp.rows_changed($q$delete from public.week_added where week_id = (select v::uuid from t_kv where k = 'W_B')$q$), 0, '0032 A removes no HB thing');
+select throws_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'milk')$q$, '23505', null, '0032 a thing is on a week once');
+select throws_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'Foil')$q$, '23514', null, '0032 a thing is stored lower case');
+select throws_ok($q$update public.week_added set amount = 2$q$, '42501', null, '0032 a thing cannot be changed, only added or taken off');
+insert into public.week_added (household_id, week_id, canonical) select (select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'f' || n from generate_series(1, 99) n;
+select throws_ok($q$insert into public.week_added (household_id, week_id, canonical) values ((select v::uuid from t_kv where k = 'HA'), (select v::uuid from t_kv where k = 'W_A'), 'foil')$q$, '23514', 'added_full', '0032 a 101st thing on a week is refused');
+select is(pg_temp.rows_changed($q$delete from public.week_added where canonical = 'milk'$q$), 1, '0032 A takes a thing off');
+reset role;
+select is((select count(*)::int from public.week_added where household_id = (select v::uuid from t_kv where k = 'HB')), 1, '0032 HB''s thing is still there');
+select pg_temp.act_as(null);
+select throws_ok($q$select * from public.week_added$q$, '42501', null, '0032 anon cannot read added things');
+reset role;
+select ok(exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'week_added'), '0032 week_added is in the realtime publication');
+select ok((select relrowsecurity from pg_class where oid = 'public.week_added'::regclass), '0032 week_added has row-level security on');
 
 select * from finish();
 rollback;

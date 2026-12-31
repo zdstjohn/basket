@@ -4,7 +4,7 @@ import { Check } from "@/components/ui/Check";
 import { Icon } from "@/components/ui/Icon";
 import { OrganicTag } from "@/components/ui/OrganicTag";
 import { Qty } from "@/components/ui/Qty";
-import type { ListItem } from "@/lib/domain/list";
+import { ADDED, type ListItem } from "@/lib/domain/list";
 import { formatMoney } from "@/lib/domain/money-input";
 import { isOrganic } from "@/lib/domain/organic";
 import type { Recommendation } from "@/lib/domain/packages";
@@ -99,6 +99,7 @@ export function ListRow({
         : source === "ai"
           ? { text: "estimate", tone: "text-estimate" }
           : null;
+  const onlyAdded = item.sources.length === 1 && item.sources[0] === ADDED;
   // A checked row's text eases to ink-soft; the line itself is the name's overlay (.bk-strike), not text-decoration.
   const dim = checked ? "text-ink-soft" : "";
   return (
@@ -135,7 +136,7 @@ export function ListRow({
           ) : real && !skipped && !product && lookingUp ? (
             <span className="block text-label text-ink-soft">Looking up {storeName}…</span>
           ) : (
-            shelf?.productName && <span className="line-clamp-1 block text-label text-ink-soft">{shelf.productName}</span>
+            (shelf?.productName || onlyAdded) && <span className="line-clamp-1 block text-label text-ink-soft">{shelf?.productName ?? ADDED}</span>
           )}
           {offer && !offer.candidate.inStock && !checked && <span className="block text-label font-semibold text-ink">Out of stock today</span>}
           {!skipped && !checked && <FlagLines flags={productFlags([item.canonical, offer?.candidate.name], people, { sure: true })} people={people} />}
