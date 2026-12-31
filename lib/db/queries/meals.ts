@@ -487,6 +487,18 @@ export async function listFavorites(
   return filterFavorites(data ?? [], opts);
 }
 
+/** Every dinner the household has ever saved, favorite or not, newest first. Sides are not dinners. */
+export async function listRecipes(sb: Sb, householdId: string): Promise<MealRow[]> {
+  const { data, error } = await sb
+    .from('meals')
+    .select('*')
+    .eq('household_id', householdId)
+    .eq('is_side', false)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
 /** Every saved meal of the household that has a link (favorite or not), for the search cards' "You’ve made this." */
 export async function listMealsBySource(
   sb: Sb,

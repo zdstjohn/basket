@@ -12,6 +12,31 @@ export interface StoreChoice {
 }
 
 type Status = "idle" | "searching" | "done" | "bad_zip" | "not_configured" | "error";
+export interface StoreSearch {
+  status: Status;
+  stores: StoreChoice[];
+}
+
+/** What each answer that is not a list says. */
+export const STORE_SEARCH_WORDS: Partial<Record<Status, string>> = {
+  searching: "Looking for stores…",
+  bad_zip: "Enter a 5-digit ZIP code.",
+  not_configured: "Store prices aren’t set up yet.",
+  error: "We couldn’t look up stores just now. Try again.",
+};
+
+/** The Kroger-family stores near a ZIP code. Never throws: what went wrong is the status. */
+export async function findStores(zip: string): Promise<StoreSearch> {
+  if (!/^\d{5}$/.test(zip)) return { status: "bad_zip", stores: [] };
+  try {
+    const res = await fetch(`/api/kroger/locations?zip=${zip}`);
+    if (res.status === 503) return { status: "not_configured", stores: [] };
+    if (!res.ok) return { status: "error", stores: [] };
+    return { status: "done", stores: (await res.json()) as StoreChoice[] };
+  } catch {
+    return { status: "error", stores: [] };
+  }
+}
 
 /** Looks up Kroger-family stores by ZIP code; tapping one chooses it. */
 export function StorePicker({
@@ -31,15 +56,9 @@ export function StorePicker({
     if (!/^\d{5}$/.test(zip)) return setStatus("bad_zip");
     setStatus("searching");
     setSaveFailed(false);
-    try {
-      const res = await fetch(`/api/kroger/locations?zip=${zip}`);
-      if (res.status === 503) return setStatus("not_configured");
-      if (!res.ok) return setStatus("error");
-      setStores((await res.json()) as StoreChoice[]);
-      setStatus("done");
-    } catch {
-      setStatus("error");
-    }
+    const found = await findStores(zip);
+    setStores(found.stores);
+    setStatus(found.status);
   }
 
   async function choose(s: StoreChoice) {
@@ -71,10 +90,7 @@ export function StorePicker({
         </Button>
       </form>
       <p aria-live="polite" role={status === "idle" || status === "searching" || status === "done" ? undefined : "alert"} className="text-small text-ink-soft empty:hidden">
-        {status === "searching" && "Looking for stores…"}
-        {status === "bad_zip" && "Enter a 5-digit ZIP code."}
-        {status === "not_configured" && "Store prices aren’t set up yet."}
-        {status === "error" && "We couldn’t look up stores just now. Try again."}
+        {STORE_SEARCH_WORDS[status]}
         {status === "done" && stores.length === 0 && "No stores found near that ZIP code."}
         {saveFailed && "That didn’t save. Try again."}
       </p>

@@ -3,7 +3,7 @@
 import { cardColumns, roundButton } from "@/lib/ui";
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Plus } from "lucide-react";
-import { MadeLine } from "@/components/FavoritesBrowser";
+import { MadeLine } from "@/components/RecipesScreen";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { MealTile } from "@/components/MealTile";
@@ -21,7 +21,7 @@ import { dayName } from "@/lib/week/format";
 type Warn = Extract<PlanShow, { warn: unknown }>["warn"];
 
 /**
- * A grid of dinners to add to the next open night (Use it up, On sale this week): the Favorites grid, each tile with
+ * A grid of dinners to add to the next open night (Use it up, On sale this week): photo tiles, each tile with
  * its caller's line, how it went and its flag lines.
  * "+" asks first when a dinner lists an allergy: nothing is written until "Add anyway", and that answer goes back
  * with the dinner it was shown for, never another.

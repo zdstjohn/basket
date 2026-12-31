@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Bookmark, Calendar, ListChecks, Users } from "lucide-react";
+import { BookOpen, Calendar, ListChecks, Users } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
 import { ink } from "@/lib/motion/moves";
 
 /** The four tabs, fetched whole ahead of the tap (prefetch) and kept fresh by TabsReady. Shared by the bottom bar (phones, iPad portrait) and the top menu (iPad landscape, laptops). */
 export const NAV_ITEMS = [
   { href: "/week", label: "Week", icon: Calendar },
-  { href: "/favorites", label: "Favorites", icon: Bookmark },
+  { href: "/favorites", label: "Recipes", icon: BookOpen },
   { href: "/list", label: "List", icon: ListChecks },
   { href: "/household", label: "Household", icon: Users },
 ];
@@ -26,7 +26,7 @@ export function navOffline(href: string, assign: (url: string) => void = (url) =
 }
 
 // Add a meal, Plan my week, Use it up, the sales, the family cookbook's own pages and Cook mode are full screens of their own: a close or back button and their own end.
-const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales", "/favorites/photograph", "/favorites/recipe"];
+const OWN_SCREENS = ["/week/add", "/week/plan", "/week/use-up", "/week/sales", "/favorites/photograph", "/favorites/recipe", "/favorites/add"];
 export const isOwnScreen = (pathname: string): boolean =>
   OWN_SCREENS.some((p) => pathname.startsWith(p)) || pathname === "/cook";
 

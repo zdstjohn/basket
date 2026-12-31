@@ -3,7 +3,7 @@
 import { cardColumns } from "@/lib/ui";
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { HiddenLine } from "@/components/busy/HiddenLine";
-import { MadeLine } from "@/components/FavoritesBrowser";
+import { MadeLine } from "@/components/RecipesScreen";
 import { AllergyWarning } from "@/components/flags/AllergyWarning";
 import { cardFlagText, FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { Photo } from "@/components/ui/Photo";
