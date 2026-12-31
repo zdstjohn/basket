@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from "rea
 import { useOfflineShell } from "@/components/useOfflineShell";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
+import { AfterDinner, useDinnerToRate } from "@/components/verdicts/AfterDinner";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { unlockSound } from "@/lib/cook/ring";
 import type { TogetherParams } from "@/lib/cook/together-store";
 import { screenTop } from "@/lib/ui";
@@ -40,9 +42,21 @@ export function TogetherScreen({ household, params }: { household: { id: string;
     </Button>
   );
 
+  // The dinner itself is asked about, not its sides.
+  const toRate = useDinnerToRate(household, params.nightId, params.mealIds[0]);
+  const offline = useOffline();
+  const [rating, setRating] = useState(false);
+  const canRate = toRate !== null && !offline && state.kind === "ready" && state.snaps[0].people.length > 0;
+  const finish = async () => {
+    if (canRate) setRating(true);
+    else await leave();
+  };
+
   let body: ReactElement;
-  if (state.kind === "ready") {
-    body = <TogetherReady snaps={state.snaps} params={params} zone={household.time_zone} leave={leave} line={line} />;
+  if (rating && toRate && state.kind === "ready") {
+    return <AfterDinner householdId={household.id} dinner={toRate} snap={state.snaps[0]} onLeave={leave} line={line} />;
+  } else if (state.kind === "ready") {
+    body = <TogetherReady snaps={state.snaps} params={params} zone={household.time_zone} leave={leave} finish={finish} line={line} />;
   } else if (state.kind === "loading") {
     body = (
       <>

@@ -45,12 +45,15 @@ export function TogetherReady({
   params,
   zone,
   leave,
+  finish: finished,
   line,
 }: {
   snaps: CookSnapshot[];
   params: TogetherParams;
   zone: string;
   leave: () => Promise<void>;
+  /** After Done cooking. */
+  finish: () => Promise<void>;
   line: ReactElement | false;
 }): ReactElement {
   const dishes = useMemo(() => snaps.map((s, i) => tasksOf({ id: s.mealId, name: s.meal.name, steps: s.steps, totalMinutes: s.totalMinutes }, i)), [snaps]);
@@ -140,7 +143,7 @@ export function TogetherReady({
 
   const finish = () => {
     clearTogether(params);
-    void leave();
+    void finished();
   };
   const askLeave = (how: "stop" | "done") => {
     if (list.length > 0) setLeaving(how);

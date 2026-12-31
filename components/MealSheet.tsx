@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight } from "lucide-react";
 import { useSayWeek } from "@/components/week/WeekScope";
 import { useWeekHref } from "@/components/useWeekPick";
@@ -22,7 +22,6 @@ import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
 import { Qty } from "@/components/ui/Qty";
-import { Switch } from "@/components/ui/Switch";
 import { ErrorBanner } from "@/components/ui/states";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { VerdictSheet } from "@/components/verdicts/VerdictSheet";
@@ -157,16 +156,6 @@ export function MealSheet({
   const facts = toFacts(meal);
   const source = siteName(meal.source_url);
   const credit = !meal.photo_path && meal.photo_url ? meal.photo_credit : null;
-  // "A regular" flips at once; a failed save snaps it back to what the meal says.
-  const saved = meal.is_regular;
-  const [regular, setRegular] = useState(saved);
-  const [seen, setSeen] = useState(saved);
-  if (seen !== saved) {
-    // The meal changed (a reload, or the other phone): the switch follows it.
-    setSeen(saved);
-    setRegular(saved);
-  }
-  const regularNote = useId();
 
   async function run(action: () => Promise<void>, failure: string) {
     setBusy(true);
@@ -394,8 +383,8 @@ export function MealSheet({
             <button ref={mover} type="button" disabled={busy || !online} onClick={() => setView("move")} className={ghostButton}>
               Move night
             </button>
-            <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${day}&slot=${weekMeal.slot}`)} aria-label={`Change ${dayName(day)}’s dinner`}>
-              Change
+            <ButtonLink variant="ghost" href={weekHref(`/week/add?day=${day}&slot=${weekMeal.slot}`)} aria-label={`Swap ${dayName(day)}’s dinner`}>
+              Swap
             </ButtonLink>
             {usual && (
               <button ref={opener} type="button" disabled={busy || base <= 0 || !online} onClick={() => setView("pick")} className={ghostButton}>
@@ -451,33 +440,6 @@ export function MealSheet({
                 </button>
               </div>
             )}
-            <div className="flex items-center justify-between gap-3" data-testid="regular-row">
-              <div className="min-w-0">
-                <p className="text-small font-semibold text-ink">A regular</p>
-                <p id={regularNote} className="text-small text-ink-soft">
-                  Fine to plan every week.
-                </p>
-              </div>
-              <Switch
-                checked={regular}
-                label="A regular"
-                describedBy={regularNote}
-                onChange={(on) => {
-                  // One save at a time (M10); a failed save snaps back to what was showing before this tap.
-                  if (busy) return;
-                  setRegular(on);
-                  void run(async () => {
-                    setRegular(on);
-                    try {
-                      await updateMeal(sb, meal.id, { is_regular: on });
-                    } catch (e) {
-                      setRegular(!on);
-                      throw e;
-                    }
-                  }, "That didn’t save. Try again.");
-                }}
-              />
-            </div>
             {(meal.card_paths?.length ?? 0) > 0 && (
               <button type="button" onClick={() => setCard(true)} className={`${quietLink} w-full justify-between`}>
                 See the card

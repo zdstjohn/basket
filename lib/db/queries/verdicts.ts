@@ -96,6 +96,24 @@ export async function listDinnerDates(
   return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
 
+/** The date a night's dinner is for, when it is still that meal, was cooked that night and has no answer yet; else null. */
+export async function cookedOn(sb: Sb, householdId: string, nightId: string, mealId: string): Promise<string | null> {
+  const { data: night, error } = await sb
+    .from('week_meals')
+    .select('meal_id, day, leftover_of, week_id')
+    .eq('household_id', householdId)
+    .eq('id', nightId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!night || night.meal_id !== mealId || night.leftover_of !== null || !isDay(night.day)) return null;
+  const { data: week, error: weekError } = await sb.from('weeks').select('week_start').eq('id', night.week_id).maybeSingle();
+  if (weekError) throw new Error(weekError.message);
+  if (!week) return null;
+  const date = dinnerDate(week.week_start, night.day as Day);
+  const given = await listVerdicts(sb, householdId, { mealId, since: date });
+  return given.some((v) => v.eatenOn === date) ? null : date;
+}
+
 /** Writes the answer for a dinner. The last write wins, so two phones answering never fail. */
 export async function saveVerdict(sb: Sb, householdId: string, d: Dinner, votes: Record<string, Vote>): Promise<void> {
   const { error } = await sb.from('meal_verdicts').upsert(

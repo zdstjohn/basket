@@ -53,14 +53,14 @@ const button = (label: string) => document.querySelector<HTMLButtonElement>(`but
 
 describe("StoresSection with Safeway", () => {
   it("switch off: a category saved at Safeway shows the Kroger store, and the word Safeway is nowhere", () => {
-    render(<StoresSection household={household({ produce: "safeway" })} kroger={kroger} />, false);
+    render(<StoresSection chosen connected={false} startOpen={false} household={household({ produce: "safeway" })} kroger={kroger} >{null}</StoresSection>, false);
     expect(button("Produce").getAttribute("aria-label")).toBe("Produce, QFC");
     act(() => button("Produce").click());
     expect(text()).not.toContain("Safeway");
   });
 
   it("switch off: choosing a store for another kind keeps the saved Safeway in place", async () => {
-    render(<StoresSection household={household({ produce: "safeway" })} kroger={kroger} />, false);
+    render(<StoresSection chosen connected={false} startOpen={false} household={household({ produce: "safeway" })} kroger={kroger} >{null}</StoresSection>, false);
     act(() => button("Dairy and eggs").click());
     const costco = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((i) => i.value === "costco")!;
     await act(async () => costco.click());
@@ -72,7 +72,7 @@ describe("StoresSection with Safeway", () => {
   });
 
   it("switch on: Safeway is a choice and a category saved there shows it", () => {
-    render(<StoresSection household={household({ produce: "safeway" })} kroger={kroger} />, true);
+    render(<StoresSection chosen connected={false} startOpen={false} household={household({ produce: "safeway" })} kroger={kroger} >{null}</StoresSection>, true);
     expect(button("Produce").getAttribute("aria-label")).toBe("Produce, Safeway");
     act(() => button("Dairy and eggs").click());
     const values = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((i) => i.value);

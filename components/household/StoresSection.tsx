@@ -1,7 +1,7 @@
 "use client";
 
 import { Disclosure } from "@/components/household/Disclosure";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Sheet, useSheetClose } from "@/components/Sheet";
 import { Icon } from "@/components/ui/Icon";
@@ -43,7 +43,16 @@ function StoreRows({ kind, current, kroger, onChoose }: { kind: string; current:
 
 /** Which store each kind of food usually comes from. Single items can still be moved on the list. */
 /** `kroger` is the household's chosen Kroger store as the screen holds it now, so a new choice shows at once. */
-export function StoresSection({ household, kroger }: { household: Household; kroger: KrogerStore }) {
+export function StoresSection({ household, kroger, chosen: hasStore, connected, startOpen, children }: {
+  household: Household;
+  kroger: KrogerStore;
+  /** A store has been picked. */
+  chosen: boolean;
+  connected: boolean;
+  startOpen: boolean;
+  /** The stores themselves: picking one, and connecting its account. */
+  children: ReactNode;
+}) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [chosen, setChosen] = useState<Record<string, unknown>>((household.category_store ?? {}) as Record<string, unknown>);
   const [error, setError] = useState(false);
@@ -91,7 +100,9 @@ export function StoresSection({ household, kroger }: { household: Household; kro
   const mostly = used.length === 1 ? `Everything from ${used[0].name}` : `${used[0].name} first, then ${used.slice(1).map((u) => u.name).join(" and ")}`;
 
   return (
-    <Disclosure title="Where things come from" detail={mostly}>
+    <Disclosure title="Stores" anchor="stores" startOpen={startOpen} detail={hasStore ? `${mostly}${connected ? ", connected" : ""}` : "Pick your store for real shelf prices"}>
+      {children}
+      <h4 className="pt-2 font-display text-title text-ink">What comes from where</h4>
       <p className="text-small text-ink-soft">The shopping list sorts each kind of food to this store.</p>
       <ul className="divide-y divide-line">
         {GROUPS.map((g) => {

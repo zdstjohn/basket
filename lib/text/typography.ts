@@ -128,3 +128,9 @@ export function quantityParts(q: Quantity): QuantityParts {
 function fallback(q: Quantity): QuantityParts {
   return { lead: formatQuantity(q), built: null, rest: "" };
 }
+
+/** "milk", "milk and eggs", "milk, eggs and 3 more". */
+export function someNames(names: string[]): string {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
