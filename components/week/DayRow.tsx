@@ -53,8 +53,8 @@ export function DayRow({
       {busy && (
         <span aria-hidden="true" className="font-normal text-ink-soft wide:block">
           <span className="wide:hidden">, </span>
-          <span className="wide:hidden">busy</span>
-          <span className="hidden wide:inline">Busy</span>
+          <span className="wide:hidden">quick</span>
+          <span className="hidden wide:inline">Quick</span>
         </span>
       )}
     </span>
@@ -66,7 +66,7 @@ export function DayRow({
           {when}
           <span className="block font-display text-dish text-ink-soft wide:text-title">
             {busy ? "Add a quick dinner" : "Add a dinner"}
-            {busy && <span className="sr-only">, busy night</span>}
+            {busy && <span className="sr-only">, quick night</span>}
           </span>
         </span>
         <span className="hidden wide:block" />
@@ -82,7 +82,7 @@ export function DayRow({
         {when}
         <span className="block min-w-0">
           <span data-row-name className="break-words font-display text-dish wide:text-title">{dinner.name}</span>
-          {busy && <span className="sr-only">, busy night</span>}
+          {busy && <span className="sr-only">, quick night</span>}
           {dinner.pick && <span className="block break-words text-label font-bold text-accent">{dinner.pick}</span>}
           {dinner.note && <span className="block break-words text-label text-ink-soft">{dinner.note}</span>}
           {dinner.lines}

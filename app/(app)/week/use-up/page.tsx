@@ -1,16 +1,8 @@
 import { redirect } from "next/navigation";
-import { UseUpScreen } from "@/components/use-up/UseUpScreen";
-import { WeekScope } from "@/components/week/WeekScope";
-import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
+import { parsePick, withWeek } from "@/lib/week/pick";
 
-export const metadata = { title: "Use it up" };
-
-export default async function Page() {
-  const household = await getMyHouseholdOnce();
-  if (!household) redirect("/onboarding");
-  return (
-    <WeekScope household={household}>
-      <UseUpScreen household={household} />
-    </WeekScope>
-  );
+/** Use it up is the planner's second question now; an old link opens it there. */
+export default async function Page(props: PageProps<"/week/use-up">) {
+  const { week } = await props.searchParams;
+  redirect(withWeek("/week/plan?step=foods", parsePick(week)));
 }

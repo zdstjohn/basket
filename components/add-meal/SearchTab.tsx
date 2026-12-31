@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Clock, Info, Search } from "lucide-react";
+import { ChevronRight, Clock, Info } from "lucide-react";
 import { useSayWeek } from "@/components/week/WeekScope";
 import { Banner } from "@/components/ui/Banner";
 import { TextField } from "@/components/ui/Field";
@@ -105,6 +105,8 @@ export function SearchTab({
   quickOnly = false,
   onShowAll,
   autoRun = 0,
+  dishFile = null,
+  mic,
   idle,
 }: {
   query: string;
@@ -136,6 +138,10 @@ export function SearchTab({
   onShowAll?: () => void;
   /** Each new value above 0 searches the box's words once, without a tap on Search. */
   autoRun?: number;
+  /** A photo of a dish picked elsewhere on the page; each new one is looked up once. Null shows the camera button beside the box. */
+  dishFile?: { file: File | null } | null;
+  /** The microphone, inside the end of the box. */
+  mic?: ReactNode;
   /** What shows under the box until something is searched: the family's own dinners. */
   idle?: ReactNode;
 }) {
@@ -162,6 +168,12 @@ export function SearchTab({
   useEffect(() => {
     if (autoRun > 0) searchNow();
   }, [autoRun]);
+
+  const lookUp = useEffectEvent((file: File) => void findDish(file));
+  const picked = dishFile?.file ?? null;
+  useEffect(() => {
+    if (picked) lookUp(picked);
+  }, [picked]);
 
   async function findDish(file: File) {
     onSearchStart();
@@ -265,19 +277,22 @@ export function SearchTab({
         }}
       >
         <div className="flex items-start gap-2">
+        <div className="relative min-w-0 flex-1">
         <TextField
           id="meal"
           label="What’s for dinner?"
           hideLabel
           placeholder="A dish or an ingredient"
-          className="min-w-0 flex-1"
+          className={mic ? "[&_input]:pr-13" : ""}
           lead
           value={query}
           onChange={(e) => onQuery(e.target.value)}
           enterKeyHint="search"
           autoComplete="off"
         />
-          <FindMyDishButton busy={loading} onFile={(f) => void findDish(f)} />
+          {mic && <span className="absolute inset-y-0 right-1 flex items-center">{mic}</span>}
+        </div>
+          {!dishFile && <FindMyDishButton busy={loading} onFile={(f) => void findDish(f)} />}
         </div>
         {/* Always in the page, so the keyboard's Go works; it takes its room once the box has words. CSS reads the box
             itself, so words typed before the page woke up show the button too. */}

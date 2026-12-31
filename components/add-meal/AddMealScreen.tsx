@@ -40,8 +40,13 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { Camera, ChevronRight, ClipboardPaste, Mic, PencilLine, Search, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { Mic, Plus, Search } from "lucide-react";
+import { AddRecipeSheet } from "@/components/AddRecipeSheet";
+import { UseWhatYouHave } from "@/components/add-meal/UseWhatYouHave";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
+import { useStoreSetup } from "@/components/StoreSetup";
+import { krogerStore } from "@/lib/kroger/banner";
+import { addFood, removeFood } from "@/lib/use-up/actions";
 import { Icon } from "@/components/ui/Icon";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -50,6 +55,8 @@ import { ErrorBanner } from "@/components/ui/states";
 import { barBottom } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 import { weekStartOf } from "@/lib/week/pick";
+
+const NOTHING: string[] = [];
 
 type Tab = Exclude<AddMealTab, "favorites">;
 
@@ -105,6 +112,13 @@ export function AddMealScreen({
     () => (salesState === "ready" && salesCurrent ? saleList : []),
     [salesState, salesCurrent, saleList],
   );
+  const { cartChains } = useStoreSetup();
+  const offline = useOffline();
+  // The foods tapped under "Use what you have": the dinners below narrow to those that use them.
+  const [using, setUsing] = useState<string[]>([]);
+  const [alwaysHave, setAlwaysHave] = useState<string[]>([]);
+  const [addRecipe, setAddRecipe] = useState(false);
+  const [dishFile, setDishFile] = useState<{ file: File | null }>({ file: null });
   const [paste, setPaste] = useState("");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
   // The ingredient editor on the recipe page is open: nothing can be added until Done keeps (or Cancel drops) its rows.
@@ -209,6 +223,35 @@ export function AddMealScreen({
       alive = false;
     };
   }, [sb, household.id, weekStart, day]);
+
+  // What is always at home is no saving when it is on sale. A failed read just leaves it in.
+  useEffect(() => {
+    if (sales.length === 0) return;
+    let alive = true;
+    listAlwaysHave(sb, household.id)
+      .then((a) => alive && setAlwaysHave(a))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [sb, household.id, sales]);
+  const sale = useMemo(
+    () => (sales.length > 0 ? { store: krogerStore(household.kroger_location_name ?? null, cartChains).name, sales, skip: { alwaysHave, useUp } } : null),
+    [sales, household.kroger_location_name, cartChains, alwaysHave, useUp],
+  );
+
+  async function changeFoods(change: (weekId: string) => Promise<{ say: string | null; foods: string[] }>): Promise<string | null> {
+    if (!weekStart) return null;
+    try {
+      const week = await getOrCreateWeek(sb, household.id, weekStart);
+      const r = await change(week.id);
+      setUseUp(r.foods);
+      setUsing((u) => u.filter((f) => r.foods.includes(f)));
+      return r.say;
+    } catch {
+      return "That didn’t save. Try again.";
+    }
+  }
 
   // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
   const [made, setMade] = useState<Map<string, string>>(() => new Map());
@@ -315,6 +358,13 @@ export function AddMealScreen({
     setTyping(next === "type");
     setMoved(true);
     if (next !== "search") setDishPhoto(null);
+    window.scrollTo(0, 0);
+  }
+
+  function searchFor(words: string) {
+    setTab("search");
+    setQuery(words);
+    setAutoRun((n) => n + 1);
     window.scrollTo(0, 0);
   }
 
@@ -502,8 +552,6 @@ export function AddMealScreen({
         size={showPage ? "title" : "display"}
         stacked={!showPage}
         back={{ href: home, label: "Close" }}
-        // Not until the family has loaded: Talk's cards need the allergy check (review I1).
-        action={day && <IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
       />
       {talking && day && (
         <TalkSheet
@@ -515,9 +563,7 @@ export function AddMealScreen({
           }}
           onNewIdea={(title) => {
             setTalking(false);
-            setTab("search");
-            setQuery(title);
-            setAutoRun((n) => n + 1);
+            searchFor(title);
           }}
           onClose={() => setTalking(false)}
         />
@@ -549,7 +595,21 @@ export function AddMealScreen({
             quickOnly={quickOnly}
             onShowAll={showAll}
             autoRun={autoRun}
+            dishFile={day && !sideOf ? dishFile : null}
+            // Not until the family has loaded: Talk's cards need the allergy check (review I1).
+            mic={day && <IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
             idle={day && (
+              <>
+              {!sideOf && !query.trim() && (
+                <UseWhatYouHave
+                  foods={useUp}
+                  picked={using}
+                  onToggle={(f) => setUsing((u) => (u.includes(f) ? u.filter((x) => x !== f) : [...u, f]))}
+                  onAdd={(typed) => changeFoods((weekId) => addFood(sb, { householdId: household.id, weekId, foods: useUp, typed, offline }))}
+                  onRemove={(food) => changeFoods((weekId) => removeFood(sb, { weekId, foods: useUp, food, offline }))}
+                  offline={offline}
+                />
+              )}
               <FamilyLiked
                 household={household}
                 people={people}
@@ -559,7 +619,11 @@ export function AddMealScreen({
                 onAdd={addFavorite}
                 quickOnly={quickOnly}
                 onShowAll={showAll}
+                using={query.trim() ? NOTHING : using}
+                onSearchUsing={() => searchFor(using.join(" "))}
+                sale={sideOf ? null : sale}
               />
+              </>
             )}
           />
         </div>
@@ -609,22 +673,29 @@ export function AddMealScreen({
 
       <div className="mt-auto" />
       {!showPage && day && (
-        <nav aria-label={sideOf ? "Other ways to add a side" : "Other ways to add a dinner"} className={`${barBottom} mt-6 pt-0! flex flex-col divide-y divide-line`}>
-          {tab !== "search" && <Way icon={Search} name="Search recipes" about="A dish or an ingredient" onClick={() => show("search")} />}
-          {/* A photographed recipe is saved as a dinner, so it isn't offered while a side is being picked. */}
-          {!sideOf && (
-            <Way
-              icon={Camera}
-              name="Photograph a recipe"
-              about="A handwritten card or a cookbook page"
-              href={weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`)}
-            />
+        <div className={`${barBottom} mt-6`}>
+          {tab === "search" ? (
+            <Button variant="ghost" onClick={() => setAddRecipe(true)}>
+              <Icon icon={Plus} size={18} />
+              Add a recipe
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={() => show("search")}>
+              <Icon icon={Search} size={18} />
+              Back to search
+            </Button>
           )}
-          {(tab === "search" || typing) && <Way icon={ClipboardPaste} name="Paste a recipe" about="A link or the words" onClick={() => show("paste")} />}
-          {(!typing || tab === "search") && (
-            <Way icon={PencilLine} name="Type it myself" about="Just the name and what goes in it" onClick={() => show("type")} />
-          )}
-        </nav>
+        </div>
+      )}
+      {addRecipe && day && (
+        <AddRecipeSheet
+          // A photographed recipe is saved as a dinner, so it isn't offered while a side is being picked.
+          photo={sideOf ? undefined : { href: weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`) }}
+          paste={{ onClick: () => { setAddRecipe(false); show("paste"); } }}
+          type={{ onClick: () => { setAddRecipe(false); show("type"); } }}
+          onDish={sideOf ? undefined : (file) => { setAddRecipe(false); setDishFile({ file }); }}
+          onClose={() => setAddRecipe(false)}
+        />
       )}
       {showPage && (
         <div className={barBottom}>
@@ -664,32 +735,5 @@ export function AddMealScreen({
         </div>
       )}
     </section>
-  );
-}
-
-/** One of the other ways to add a dinner. Its name is the action; the line under it says what it takes. */
-function Way({ icon, name, about, ...to }: { icon: LucideIcon; name: string; about: string } & ({ href: string } | { onClick: () => void })) {
-  const id = `way-${name.toLowerCase().replace(/\s+/g, "-")}`;
-  const cls = "flex min-h-11 w-full items-center gap-3 py-1 text-left text-ink no-underline bk-press";
-  const inside = (
-    <>
-      <Icon icon={icon} size={22} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-semibold">{name}</span>
-        <span id={id} className="block text-meta text-ink-soft [@media(max-height:719px)]:hidden">
-          {about}
-        </span>
-      </span>
-      <Icon icon={ChevronRight} size={18} />
-    </>
-  );
-  return "href" in to ? (
-    <Link href={to.href} aria-label={name} aria-describedby={id} className={cls}>
-      {inside}
-    </Link>
-  ) : (
-    <button type="button" onClick={to.onClick} aria-label={name} aria-describedby={id} className={cls}>
-      {inside}
-    </button>
   );
 }

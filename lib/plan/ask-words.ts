@@ -30,7 +30,9 @@ export const ASK_COPY = {
   quickNote: 'Quick means 30 minutes or less, a slow cooker, or made ahead.',
   busyNote: 'Your busy nights are already marked.',
   allOff: 'Every night is off. Pick one to cook.',
-  weekTitle: 'What kind of week?',
+  more: 'More options',
+  moreAbout: 'Shopping and new recipes',
+  moreKids: 'Shopping, new recipes, kids’ picks',
   shopHead: 'How much shopping?',
   less: 'As little as possible',
   lessDetail: 'Dinners that use up the most of what you have',
@@ -64,6 +66,9 @@ export function sumLine(cooking: number, foods: number): string {
   if (foods === 0) return dinners;
   return `${dinners}, around the ${foods === 1 ? 'food' : `${foods} foods`} you have`;
 }
+
+/** After the dinners: ", 1 picked by Maya". Empty with none. */
+export const pickedBy = (who: string[]): string => (who.length === 0 ? '' : `, ${who.length} picked by ${joinAnd(who)}`);
 
 /** "Italian, Mexican, Thai and Indian"; past five, the first four and how many more. */
 export const tasteNames = (tastes: Taste[]): string => {

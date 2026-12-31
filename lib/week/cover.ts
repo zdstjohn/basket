@@ -46,9 +46,9 @@ export function dinnerLine({ day, minutes, note }: { day: string; minutes: numbe
   return [day, timeWords(minutes), ...whoParts(note)].filter(Boolean).join(", ");
 }
 
-/** The line over the leading dinner's name, after "Tonight" or "First up on Sunday": "a busy night", "55 minutes". Short, so it stays one line. */
+/** The line over the leading dinner's name, after "Tonight" or "First up on Sunday": "a quick night", "55 minutes". Short, so it stays one line. */
 export const tonightParts = ({ minutes, busy }: { minutes: number | null; busy: boolean }): string[] =>
-  [busy ? "a busy night" : null, timeWords(minutes)].filter((p): p is string => !!p);
+  [busy ? "a quick night" : null, timeWords(minutes)].filter((p): p is string => !!p);
 
 /** The line under the leading dinner's name: who eats what, and what goes beside it. "Everyone vegetarian, Theo: tofu instead". */
 export const whoLine = (note: string): string => note.split(" · ").filter(Boolean).map((p, i) => (i === 0 ? p : p.replace(/^Everyone/, "everyone"))).join(", ");

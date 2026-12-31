@@ -18,11 +18,11 @@ import type { Asked } from "./usePlanDraft";
 
 /** photo: the fridge photo, open over the foods question. */
 type Step = Question | "photo" | "plan";
-/** Where the phone is: a kid's turn is a place of its own, over the kids' question. */
+/** Where the phone is: a kid's turn is a place of its own, over the last question. */
 type Place = Step | "turn";
 const STEPS: readonly Step[] = [...QUESTIONS, "photo", "plan"];
 const stepHref = (s: Step): string => `/week/plan?step=${s}`;
-const turnHref = (personId: string): string => `${stepHref("kids")}&kid=${personId}`;
+const turnHref = (personId: string): string => `${stepHref("nights")}&kid=${personId}`;
 
 const never = () => () => undefined;
 
@@ -65,7 +65,7 @@ function Flow({ household }: { household: Household }) {
   const wanted: Step = STEPS.find((s) => s === param) ?? (kept ? "plan" : QUESTIONS[0]);
   const step: Step = wanted === "plan" && !asked && !kept ? QUESTIONS[0] : wanted;
 
-  const kid = step === "kids" ? params.get("kid") : null;
+  const kid = step === "nights" ? params.get("kid") : null;
   const place: Place = kid ? "turn" : step;
 
   // The steps on the way here, so Back leaves by the same door: a step opened from a link has none behind it.

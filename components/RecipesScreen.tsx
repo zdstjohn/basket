@@ -4,13 +4,13 @@ import Link from "next/link";
 import { isFamilyRecipe } from "@/lib/cards/card";
 import { tabWord } from "@/lib/ui";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { Bookmark, Camera, ChevronRight, Link as LinkIcon, PencilLine, Plus, Search, type LucideIcon } from "lucide-react";
+import { Bookmark, Plus, Search } from "lucide-react";
 import { FlagLines, flagsOf } from "@/components/flags/FlagLines";
 import { fillFacts, mealsNeedingFacts } from "@/lib/list/facts-client";
 import { fillPrep } from "@/lib/list/prep-client";
 import { ensureLarger } from "@/lib/photos/ensure-larger";
 import { ensurePreviews } from "@/lib/photos/ensure-previews";
-import { Sheet } from "@/components/Sheet";
+import { AddRecipeSheet } from "@/components/AddRecipeSheet";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
@@ -38,13 +38,6 @@ import type { Flag } from "@/lib/domain/flags";
 import { formatMinutes } from "@/lib/week/format";
 
 type Chip = "all" | "favorites" | "family" | "vegetarian" | "under15";
-
-const WAYS: { icon: LucideIcon; name: string; about: string; href: string }[] = [
-  { icon: Search, name: "Find one online", about: "Search by dish or ingredient", href: "/favorites/add?way=search" },
-  { icon: Camera, name: "Take a photo", about: "A handwritten card or a cookbook page", href: "/favorites/photograph" },
-  { icon: LinkIcon, name: "Paste a link", about: "Or the words of a recipe", href: "/favorites/add?way=paste" },
-  { icon: PencilLine, name: "Type it in", about: "A name and what goes in it", href: "/favorites/add?way=type" },
-];
 
 /** How long the rows wait for how their dinners went. */
 const HISTORY_MS = 1500;
@@ -224,7 +217,15 @@ export function RecipesScreen({
       }
     />
   );
-  const sheet = addOpen && <AddRecipeSheet onClose={() => setAddOpen(false)} />;
+  const sheet = addOpen && (
+    <AddRecipeSheet
+      search={{ href: "/favorites/add?way=search" }}
+      photo={{ href: "/favorites/photograph" }}
+      paste={{ href: "/favorites/add?way=paste" }}
+      type={{ href: "/favorites/add?way=type" }}
+      onClose={() => setAddOpen(false)}
+    />
+  );
 
   if (error && !rows) {
     return (
@@ -365,25 +366,5 @@ export function RecipesScreen({
       )}
       {sheet}
     </section>
-  );
-}
-
-/** The ways a recipe gets into Basket, from wherever it is now. */
-function AddRecipeSheet({ onClose }: { onClose: () => void }) {
-  return (
-    <Sheet label="Add a recipe" title="Add a recipe" onClose={onClose}>
-      <nav aria-label="Ways to add a recipe" className="flex flex-col divide-y divide-line px-4 pb-4">
-        {WAYS.map((w) => (
-          <Link key={w.name} href={w.href} className="flex min-h-15 items-center gap-3 py-2 text-ink no-underline bk-press">
-            <Icon icon={w.icon} size={22} />
-            <span className="min-w-0 flex-1">
-              <span className="block text-body font-semibold">{w.name}</span>
-              <span className="block text-meta text-ink-soft">{w.about}</span>
-            </span>
-            <Icon icon={ChevronRight} size={18} />
-          </Link>
-        ))}
-      </nav>
-    </Sheet>
   );
 }
