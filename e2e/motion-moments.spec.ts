@@ -113,7 +113,7 @@ test("the week turns: the old photo goes under the new one, and back again at on
 test("a week with nothing planned turns too, and only the new week's words can be found", async ({ page }) => {
   await open(page, { plan: false });
   await page.goto("/week");
-  await expect(page.getByTestId("tonight-name")).toHaveText("Nothing planned tonight");
+  await expect(page.getByTestId("tonight-name")).toHaveText("Nothing planned yet");
   // Read at the very moment the old page slides under the new one.
   await page.evaluate(() => {
     const w = window as unknown as { __names?: number };
@@ -169,8 +169,8 @@ test("a dinner's page goes back to the week when it is pulled down (pixel-7 only
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("*")].filter((el) => el.style?.getPropertyValue("view-transition-name")).length)).toBe(0);
 });
 
-/** A small photo in the strip, by its place in the week, and how visible it is. */
-const small = (page: Page, n: number) => page.getByTestId("day-strip").getByRole("listitem").nth(n).getByRole("button");
+/** A dinner in the list of nights, by its place there, and how visible its small photo is. */
+const small = (page: Page, n: number) => page.locator('[data-testid^="day-row-"]').nth(n).getByRole("button").first();
 const seenAt = (page: Page, n: number) => small(page, n).locator("[data-photo-state]").evaluate((el) => (el as HTMLElement).style.opacity || "1");
 
 test("a dinner opens out of its small photo and closes back into it, and the week never shows through its page", async ({ page }) => {
@@ -198,7 +198,7 @@ test("a dinner opens out of its small photo and closes back into it, and the wee
     requestAnimationFrame(look);
   });
   for (const leave of ["Close", "Escape"]) {
-    await small(page, 3).click();
+    await small(page, 1).click();
     const sheet = page.getByRole("dialog", { name: pilaf.name }).or(page.getByRole("dialog", { name: soup.name })).or(page.getByRole("dialog", { name: chili.name }));
     await expect(sheet).toBeVisible();
     await cleared(page);
@@ -207,8 +207,8 @@ test("a dinner opens out of its small photo and closes back into it, and the wee
     else await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await cleared(page);
-    expect(await seenAt(page, 3)).toBe("1");
-    await expect(small(page, 3)).toBeFocused();
+    expect(await seenAt(page, 1)).toBe("1");
+    await expect(small(page, 1)).toBeFocused();
   }
   expect(await used(page, "bk-card")).toBe(4);
   const { __through, __shut } = await page.evaluate(() => {
@@ -222,13 +222,13 @@ test("a dinner opens out of its small photo and closes back into it, and the wee
 
 test("a dinner closed while it is still opening turns round, and the next one opens at once", async ({ page }) => {
   await openWeek(page);
-  await small(page, 3).dispatchEvent("click");
+  await small(page, 1).dispatchEvent("click");
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).dispatchEvent("click");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await small(page, 4).dispatchEvent("click");
+  await small(page, 2).dispatchEvent("click");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await cleared(page);
-  expect(await seenAt(page, 3)).toBe("1");
+  expect(await seenAt(page, 1)).toBe("1");
   await expect(page.locator(".bk-on-card")).toHaveCount(0);
   await expect(page.locator("dialog[open] [data-sheet-photo]")).toBeVisible();
 });
@@ -240,7 +240,7 @@ test("building the list: the dinners hop in, the first item can be ticked at onc
   const boxes = page.getByTestId("list-group").getByRole("checkbox");
   await boxes.first().click();
   await expect(gotIt(page)).toHaveCount(1);
-  expect(await used(page, "bk-loose")).toBe(5);
+  expect(await used(page, "bk-loose")).toBe(3); // Wednesday, Thursday and Friday, on show beside the button
   expect(await used(page, "bk-slip")).toBeGreaterThan(0);
   await cleared(page);
 
@@ -260,7 +260,7 @@ test("building the list: the dinners hop in, the first item can be ticked at onc
 test("cooking: fast taps end on the right step, with its words whole", async ({ page }) => {
   await openWeek(page);
   await page.getByRole("button", { name: "Open the recipe" }).click();
-  await page.getByRole("link", { name: "Start cooking" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Start cooking" }).click();
   await page.getByRole("button", { name: "Start with step 1" }).click();
   await expect(page.getByText(STEPS[0], { exact: true })).toBeVisible();
   const next = page.getByRole("button", { name: "Next step" });
@@ -269,18 +269,6 @@ test("cooking: fast taps end on the right step, with its words whole", async ({ 
   await cleared(page);
   await expect(page.getByText(STEPS[2], { exact: true })).toBeVisible();
   await expect(page.getByText(STEPS[1], { exact: true })).toHaveCount(0);
-  await onlyCheapMoves(page);
-});
-
-test("a favorite hops to the week, and its button says so for a moment", async ({ page }) => {
-  await open(page, { plan: false });
-  await page.goto("/favorites");
-  const row = page.getByTestId("recipe-row").first();
-  await expect(row.locator('[data-photo-state="ready"]').first()).toBeVisible();
-  await row.getByRole("button").last().click();
-  await expect(page.getByText(/^Added .* to /).first()).toBeVisible();
-  await expect.poll(() => used(page, "bk-loose")).toBe(1);
-  await cleared(page);
   await onlyCheapMoves(page);
 });
 

@@ -3,11 +3,13 @@ import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch } from "./helpers/flows-a";
 import { openItemSheet, openList } from "./helpers/flows-b";
+import { pinToday } from "./helpers/clock";
 
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 /** A household with one planned dinner, its list, and the sheet of one list row. B owns what is inside it. */

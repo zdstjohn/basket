@@ -4,15 +4,16 @@ import { createHousehold } from "./helpers/household";
 import { chooseStore } from "./helpers/fred-meyer";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
-import { nightOf } from "./helpers/week";
+import type { Day } from "../lib/domain/weeks";
 
 // Text at twice its size, a phone held sideways, the keyboard alone, and the first screen before any script has run.
 
-async function family(page: Page) {
+async function family(page: Page, day: Day | null = null) {
   await routeFoodImages(page);
+  if (!day) await pinToday(page, "sun"); // Thursday is still ahead
   await createHousehold(page);
   await chooseStore(page);
-  await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
+  await addFromSearch(page, { day: day ?? "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
 }
 
 const settled = async (page: Page) => {
@@ -116,13 +117,15 @@ test("by keyboard: straight to the page, and never under the pinned bar", async 
 });
 
 test("the week and the favorites are on the page before any script runs", async ({ page, browser, baseURL }) => {
-  await family(page);
+  // On the real day: the server draws the nights by its own clock, so a pinned one would never match it.
+  const today = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Los_Angeles" }).format(new Date()).toLowerCase() as Day;
+  await family(page, today);
   const agent = await page.evaluate(() => navigator.userAgent);
   test.skip(!/iPhone|Android.*Mobile/.test(agent), "only a phone gets its week drawn on the server");
   const context = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, userAgent: agent, viewport: { width: 412, height: 839 }, baseURL });
   const still = await context.newPage();
   await still.goto("/week");
-  await expect(nightOf(still, "thu")).toContainText("Chicken tacos");
+  await expect(still.getByTestId("tonight-name")).toHaveText("Chicken tacos");
   await still.goto("/favorites");
   // It leads the page until a browser has measured its small photo, and is a row from then on.
   await expect(still.locator("[data-testid='favorite-lead'], [data-testid='recipe-row']")).toContainText("Chicken tacos");

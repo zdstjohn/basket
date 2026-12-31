@@ -14,16 +14,14 @@ const FRESH_MS = 5000;
 /** As many lines as show on a phone; an iPad or a laptop shows more, and has the power for them. Any past that are simply there. */
 const mostLines = (): number => (window.innerWidth < 700 ? 12 : 26);
 
-/** Called at the tap. The small photos on show hop; with none on show, the big one does. */
+/** Called at the tap. The small photos on show hop. */
 export function sendToList(): void {
   if (still()) return;
   sentAt = Date.now();
   hushTurn();
   const tab = tabFor("/list");
   if (!tab) return;
-  const pick = (q: string) => [...document.querySelectorAll(q)].filter((f) => seen(f) && pictureIn(f));
-  let from = pick('[data-testid="day-strip"] [data-photo-state="ready"]');
-  if (from.length === 0) from = pick('[data-testid^="day-row-"] [data-photo-state="ready"]');
+  const from = [...document.querySelectorAll('[data-testid^="day-row-"] [data-photo-state="ready"]')].filter((f) => seen(f) && pictureIn(f));
   const to = boxOf(tab);
   from
     .slice(0, 7)

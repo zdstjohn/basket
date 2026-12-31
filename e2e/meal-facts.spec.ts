@@ -254,7 +254,7 @@ test("Type it myself never waits for the household; once it loads, the servings 
   await page.getByRole("button", { name: "Retry" }).click({ timeout: 3000 }).catch(() => {});
   await expect(page.getByText("Couldn’t check allergies. Try again.")).toHaveCount(0);
   const page2 = page.getByRole("region", { name: "Draft recipe" });
-  await expect(page2).toContainText("As written in the recipe, for 3.8 servings");
+  await expect(page2).toContainText("As written for your family");
   const row = page2.getByRole("group", { name: "Ingredient 1" });
   await row.getByLabel("Name").fill("bread");
   await row.getByLabel("Amount").fill("8");

@@ -15,8 +15,6 @@ import { getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/w
 import { weekStartFor, type Day } from "../lib/domain/weeks";
 import type { Meal } from "../lib/domain/types";
 import { jambalaya, pilaf, ratatouille } from "../lib/fixtures/plan";
-import { holdRealtime } from "./helpers/realtime";
-import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -38,7 +36,6 @@ const SAFE_WORDS = /safe|nut-free|free of|no allergens/i;
 
 /** "Use what you have": the foods to use up, kept on Add a dinner and asked for by Plan my week. */
 const sheet = (page: Page) => page.getByRole("dialog", { name: "Use what you have" });
-const dayRow = (page: Page, day: Day) => nightOf(page, day);
 const foodBox = (page: Page) => sheet(page).getByLabel("Add a food");
 const addButton = (page: Page) => sheet(page).getByRole("button", { name: "Add", exact: true });
 const chips = (page: Page) => sheet(page).getByRole("list", { name: "What you have" }).getByRole("listitem");
@@ -311,16 +308,20 @@ test("two phones: a food added on one is skipped on the other's list, and I need
   await expect(partner.page.locator('[data-live="on"]')).toBeAttached();
   await expect(listRow(partner.page, "Brie")).toBeVisible();
 
-  await openUseUp(page);
+  // From the planner, which asks for the same foods.
+  await page.goto("/week/plan?step=foods");
   await expect(page.locator('[data-live="on"]')).toBeAttached();
-  await addFood(page, "brie");
+  const here = page.getByRole("list", { name: "What you have" }).getByRole("listitem").filter({ hasText: "brie" });
+  await page.getByLabel("Add foods").fill("brie");
+  await page.getByLabel("Add foods").press("Enter");
+  await expect(here).toBeVisible();
 
   await openSkipped(partner.page);
   await expect(skippedRow(partner.page, "Brie")).toContainText("· using it up", { timeout: 5000 });
 
   await needIt(partner.page, "Brie");
   await expect(backToast(partner.page)).toHaveText("Brie is back on the list.");
-  await expect(chip(page, "brie")).toHaveCount(0, { timeout: 5000 });
+  await expect(here).toHaveCount(0, { timeout: 5000 });
   expect(await foodCount(email)).toBe(0);
   await partner.context.close();
 });
@@ -386,7 +387,7 @@ test("the race for the 12th from two screens: one gets it, the other is told and
   // The loser is told, its food has no chip, and what it typed is still in the box.
   await expect(loser.getByText("That’s 12. Take one off to add another.")).toBeVisible();
   await expect(chip(loser, lost)).toHaveCount(0);
-  await expect(chip(loser, won)).toBeVisible({ timeout: 5000 });
+  await expect(chip(loser, won)).toBeVisible();
   await expect(foodBox(loser)).toHaveValue(lost);
   await partner.context.close();
 });
@@ -469,7 +470,7 @@ test("allergies: an allergen dinner that uses the food carries its flag, and ask
   expect(await dinnerDays(email)).toEqual([]);
 
   await plus(page, "Ratatouille with brie").click();
-  await warning(page).getByRole("button", { name: "Add anyway" }).click();
+  await warning(page).getByRole("button", { name: /anyway$/ }).click();
   await expect(page).toHaveURL(/\/week$/);
   expect(await dinnerDays(email)).toEqual(["sun"]);
 });
@@ -633,7 +634,7 @@ for (const look of ["light", "dark"] as const) {
     await expect(warning(page)).toBeVisible();
     await settled(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    await expectBig([warning(page).getByRole("button", { name: "Pick a different dinner" }), warning(page).getByRole("button", { name: "Add anyway" })]);
+    await expectBig([warning(page).getByRole("button", { name: "Pick a different dinner" }), warning(page).getByRole("button", { name: /anyway$/ })]);
     await page.screenshot({ path: `${shots}/use-up-warning-${look}.png` });
     expect(await dinnerDays(email)).toEqual(["sun"]);
   });

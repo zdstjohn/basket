@@ -3,6 +3,7 @@ import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch } from "./helpers/flows-a";
 import { openHousehold, unfold } from "./helpers/open-household";
+import { pinToday } from "./helpers/clock";
 
 test.use({ serviceWorkers: "block" });
 
@@ -21,6 +22,7 @@ async function sides(page: Page): Promise<string> {
 
 test("Back is on the side of the hand that holds the phone, and the choice sticks", async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun");
   await createHousehold(page, "hand");
   await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
   expect(await sides(page)).toBe("back on the right");

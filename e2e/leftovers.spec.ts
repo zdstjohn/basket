@@ -15,8 +15,10 @@ import { nightOf } from "./helpers/week";
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, info) => {
   await routeFoodImages(page);
+  // Every night is still ahead, except where a dinner already eaten is asked about on the real day.
+  if (!info.title.includes("how was dinner")) await pinToday(page, "sun");
 });
 
 const DAY_IDS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -257,6 +259,8 @@ test("two phones: each change shows on the other phone, and a night taken in bet
   const email = await createHousehold(page);
   await plan(page, "wed");
   const { context, page: b } = await joinAsPartner(page, browser);
+  await pinToday(b, "sun");
+  await b.goto("/week");
   await page.goto("/week");
   await expect(page.locator('[data-live="on"]')).toBeAttached();
   await expect(b.locator('[data-live="on"]')).toBeAttached();
@@ -316,7 +320,7 @@ test("cook double again after someone leaves the household keeps the leftovers n
   const sb = await clientFor(email);
   await sb.from("people").delete().eq("age", 4);
   await page.goto("/week");
-  await expect(page.getByText(/feeds about 3\.3/i)).toBeVisible();
+  await expect(dayRow(page, "wed")).toBeVisible();
 
   await open(page, "wed");
   await page.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
@@ -331,7 +335,6 @@ test("cook double again after someone leaves the household keeps the leftovers n
 });
 
 test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) => {
-  await pinToday(page, "sun"); // only nights still ahead are filled
   const email = await createHousehold(page);
   await plan(page, "thu"); // gives the household a meal
   const sb = await clientFor(email);
@@ -342,8 +345,7 @@ test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) =
   const [mon] = await listWeekMeals(sb, last.id);
   await cookDouble(sb, mon, doubleServings(3.8), "wed");
 
-  await page.goto("/week");
-  await page.getByRole("button", { name: /Repeat/ }).click();
+  await page.goto("/week?repeat=1");
   await page.getByRole("button", { name: "Copy dinners" }).click();
   await expect(dayRow(page, "mon")).toContainText("cooking double");
   await expect(dayRow(page, "wed")).toContainText("Leftovers");
@@ -351,8 +353,7 @@ test("repeat keeps a doubled dinner and its leftovers night", async ({ page }) =
   await expect(dayRow(page, "thu")).toContainText("Chicken tacos"); // what was planned stays
 });
 
-test("favorites: a leftovers night counts as a planned night", async ({ page }) => {
-  await pinToday(page, "sun"); // "+" only uses nights from today on
+test("a recipe: a leftovers night counts as a planned night", async ({ page }) => {
   const email = await createHousehold(page);
   await plan(page, "mon");
   const sb = await clientFor(email);
@@ -362,13 +363,20 @@ test("favorites: a leftovers night counts as a planned night", async ({ page }) 
   const [mon] = await listWeekMeals(sb, week.id);
   await cookDouble(sb, mon, doubleServings(3.8), "tue");
 
+  const pick = page.getByRole("dialog", { name: "Add to a night" });
   await page.goto("/favorites");
-  await page.getByRole("button", { name: "Add Chicken tacos to this week" }).click();
-  await expect(page.getByText("Added Chicken tacos to Sunday.")).toBeVisible();
+  await page.getByTestId("recipe-row").getByRole("link").click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  await expect(pick.getByRole("radio", { name: /^Tuesday/ })).toBeDisabled(); // the leftovers night
+  await pick.locator("label", { hasText: "Sunday" }).click();
+  await pick.getByRole("button", { name: "Add to Sunday" }).click();
+  await expect(pick).toHaveCount(0);
 
   for (const day of ["wed", "thu", "fri", "sat"] as const) await setWeekMeal(sb, week.id, day, "dinner", meal.id);
-  await page.getByRole("button", { name: "Add Chicken tacos to this week" }).click();
-  await expect(page.getByText("This week is full, so Chicken tacos is on next Sunday.")).toBeVisible();
+  await page.goto("/favorites");
+  await page.getByTestId("recipe-row").getByRole("link").click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  await expect(pick.getByText("Every night left this week has a dinner. Try next week.")).toBeVisible();
 });
 
 test("offline: the leftovers buttons are off, with a line that says why", async ({ page, context }) => {

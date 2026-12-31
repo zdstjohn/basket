@@ -132,7 +132,7 @@ test("allergies: a dinner on sale carries the flag, adding asks first, and nothi
   await expect(warning(page)).toHaveCount(0);
   expect(await dinnerDays(email)).toEqual([]);
   await plus(page, "Chicken sausage jambalaya").click();
-  await warning(page).getByRole("button", { name: "Add anyway" }).click();
+  await warning(page).getByRole("button", { name: /anyway$/ }).click();
   await expect(page).toHaveURL(/\/week$/);
   expect(await dinnerDays(email)).toEqual(["sat"]);
   expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);

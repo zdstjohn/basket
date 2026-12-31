@@ -55,7 +55,7 @@ export function subscribeHousehold(
     clearTimeout(listening);
     fire();
   });
-  channel.subscribe((status) => {
+  const listen = () => channel.subscribe((status) => {
     if (stopped) return;
     if (status === 'SUBSCRIBED') {
       onStatus?.(true);
@@ -65,6 +65,16 @@ export function subscribeHousehold(
       onStatus?.(false);
     }
   });
+  // A page just opened may not have read its sign-in yet. Joining without it is refused by the database side for as
+  // long as the page stays open, so the other phone's changes would never arrive: the sign-in comes first.
+  if (sb.realtime.accessTokenValue) listen();
+  else
+    void sb.realtime
+      .setAuth()
+      .catch(() => {})
+      .then(() => {
+        if (!stopped) listen();
+      });
 
   const onVisible = () => {
     if (document.visibilityState === 'visible' && Date.now() - lastRan >= VISIBLE_QUIET_MS) fire();

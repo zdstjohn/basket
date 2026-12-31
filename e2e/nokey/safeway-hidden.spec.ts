@@ -35,7 +35,9 @@ test("no Instacart key: Safeway is nowhere, in the screens or the server HTML", 
   await expect(page.getByRole("dialog", { name: "Produce" }).getByRole("radio")).toHaveCount(3);
   await page.goto("/list");
   await page.getByTestId("list-row").first().getByRole("button").first().click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: /Move to Safeway/ })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Move to another store" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Costco", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Safeway/ })).toHaveCount(0);
 });
 
 test("no Instacart key: the route answers not available", async ({ page }) => {

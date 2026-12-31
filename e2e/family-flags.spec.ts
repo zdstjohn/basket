@@ -12,6 +12,7 @@ test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const SAFE_WORDS = /\bsafe\b|nut-free/i;
@@ -418,7 +419,7 @@ test("the swap sheet will not swap in a food someone is allergic to", async ({ p
 test("a dinner added despite an allergy keeps its warning on its row and at the top of the week", async ({ page }) => {
   // The pilaf's picture is wide enough to lead the week once tonight is its day.
   await routeFoodImages(page, { wide: /quinoa-pilaf/ });
-  await pinToday(page, "fri");
+  await pinToday(page, "wed");
   await createHousehold(page, "family-flags-week-warning", WITH_LISTS);
   await page.goto("/week/add?day=thu&slot=dinner");
   await searchFor(page, "soup");
@@ -426,7 +427,7 @@ test("a dinner added despite an allergy keeps its warning on its row and at the 
   await page.getByRole("button", { name: "Add to Thursday anyway" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  // Thursday is a tile while tonight is Friday.
+  // Thursday is a row while tonight is Wednesday.
   const tile = nightOf(page, "thu");
   await expect(tile).toContainText("Tree nut allergy: Daughter (4)");
   await expect(tile).toContainText(/check (every )?labels?/i);

@@ -3,10 +3,12 @@ import { createHousehold, joinAsPartner } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch } from "./helpers/flows-a";
 import { chooseStore, openItemSheet, openList } from "./helpers/flows-b";
+import { pinToday } from "./helpers/clock";
 
 // Runs against the Kroger fixtures (KROGER_FAKE=1): no call ever leaves the machine.
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });

@@ -106,13 +106,16 @@ test("the week reveals once on open and not again after a sheet", async ({ page 
   await expect(nightOf(page, "thu")).toBeVisible();
 
   // Every pinboard item reveals, in the order the board reads, one step apart.
-  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("+bk-reveal day-row-")).length).toBe(4);
-  const order = await page.locator('[data-testid^="day-row-"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-  const steps = (await log(page)).filter((l) => l.startsWith("+bk-reveal day-row-")).map((l) => /^\+bk-reveal (\S+) i=(\d+)$/.exec(l)!);
-  expect(steps.map((m) => m[1])).toEqual(order);
-  expect(steps.map((m) => Number(m[2]))).toEqual(order.map((_, i) => i));
+  // (The server draws the nights by its own clock, not the pinned one, so only the rows as they ended up are read.)
+  await expect(page.locator('[data-testid^="day-row-"]')).toHaveCount(3);
+  const order = await page.locator('[data-testid^="day-row-"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")!));
+  const steps = async () => {
+    const last = new Map((await log(page)).flatMap((l) => /^\+bk-reveal (day-row-\S+) i=(\d+)$/.exec(l) ?? []).flatMap((x, i, all) => (i % 3 === 0 ? [[all[i + 1], Number(all[i + 2])] as const] : [])));
+    return order.map((id) => last.get(id));
+  };
+  await expect.poll(steps).toEqual(order.map((_, i) => i));
   // Each one lets go of the class when it is done, so a later entrance never meets it.
-  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("-bk-reveal")).length).toBeGreaterThanOrEqual(4);
+  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("-bk-reveal")).length).toBeGreaterThanOrEqual(3);
 
   const before = (await log(page)).filter((l) => l.startsWith("+bk-reveal")).length;
   await tileOf(page, "thu").click();
@@ -256,11 +259,9 @@ async function openTacos(page: Page) {
   return sheet;
 }
 
-/** The first food's amount in the sheet, as a number. */
-const firstAmount = async (sheet: ReturnType<Page["getByRole"]>) => {
-  const text = (await sheet.getByRole("region", { name: "What you need" }).getByRole("listitem").first().innerText()).trim();
-  return Number(/^[\d.]+/.exec(text)?.[0]);
-};
+/** The first food in the sheet, with its amount. */
+const firstLine = async (sheet: ReturnType<Page["getByRole"]>) =>
+  (await sheet.getByRole("region", { name: "What you need" }).getByRole("listitem").first().innerText()).trim();
 
 test("the dinner sheet lists ingredients scaled for the household", async ({ page }) => {
   const sheet = await openTacos(page);
@@ -277,19 +278,19 @@ test("the dinner sheet lists ingredients scaled for the household", async ({ pag
 test("cooking double, the sheet scales to the override", async ({ page }) => {
   // Phase (b) replaced the leftovers stepper with Cook double: the doubled amount is the override the sheet scales to.
   const sheet = await openTacos(page);
-  const base = await firstAmount(sheet);
-  expect(base).toBeGreaterThan(0);
+  const base = await firstLine(sheet);
+  expect(base).toMatch(/11 oz/);
   await sheet.getByRole("button", { name: "Cook double" }).click();
   await sheet.getByTestId("night-picker").locator("label", { hasText: "No set night" }).click();
   await sheet.getByTestId("night-picker").getByRole("button", { name: "Cook double", exact: true }).click();
   await expect(sheet.getByTestId("cook-double")).toContainText("Cooking double");
   await expect(sheet.getByText("Scaled to 7.6 servings")).toBeVisible();
-  expect(await firstAmount(sheet)).toBeGreaterThan(base);
+  expect(await firstLine(sheet)).not.toBe(base);
   await sheet.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
   await sheet.getByRole("button", { name: "Back to the usual amount" }).click();
   await expect(sheet.getByRole("button", { name: "Cook double" })).toBeVisible();
   await expect(sheet.getByText("For your family of five")).toBeVisible();
-  expect(await firstAmount(sheet)).toBe(base);
+  expect(await firstLine(sheet)).toBe(base);
 });
 
 test("a small photo is a tile in the sheet, not a stretched hero", async ({ page }) => {

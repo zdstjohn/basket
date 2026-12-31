@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const realtime = { accessTokenValue: "signed-in" as string | null, setAuth: vi.fn(async () => {}) };
 const channel = { on: vi.fn(), subscribe: vi.fn() };
 channel.on.mockReturnValue(channel);
-vi.mock("@/lib/db/client", () => ({ createBrowserClient: () => ({ channel: () => channel, removeChannel: vi.fn() }) }));
+vi.mock("@/lib/db/client", () => ({ createBrowserClient: () => ({ realtime, channel: () => channel, removeChannel: vi.fn() }) }));
 
 import { subscribeHousehold } from "@/lib/realtime";
 
@@ -55,5 +56,24 @@ describe("subscribeHousehold on a returning phone", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     vi.advanceTimersByTime(5000);
     expect(onChange).toHaveBeenCalledTimes(1); // not a second time for the same connection
+  });
+
+  it("on a page just opened, joins only once the sign-in is read, and not at all if it was left first", async () => {
+    realtime.accessTokenValue = null;
+    let signedIn: () => void = () => {};
+    realtime.setAuth.mockImplementation(() => new Promise<void>((r) => (signedIn = r)));
+    channel.subscribe.mockClear();
+    subscribeHousehold("h1", ["week_meals"], vi.fn());
+    expect(channel.subscribe).not.toHaveBeenCalled();
+    signedIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(channel.subscribe).toHaveBeenCalledTimes(1);
+
+    const stop = subscribeHousehold("h1", ["week_meals"], vi.fn());
+    stop();
+    signedIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(channel.subscribe).toHaveBeenCalledTimes(1);
+    realtime.accessTokenValue = "signed-in";
   });
 });

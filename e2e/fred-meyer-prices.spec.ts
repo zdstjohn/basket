@@ -4,10 +4,13 @@ import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch, readWeekBudget, weekBudget } from "./helpers/flows-a";
 import { chooseStore as chooseFredMeyer, openList } from "./helpers/flows-b";
+import { moveTo } from "./helpers/flows-b";
+import { pinToday } from "./helpers/clock";
 
 // Runs against the Kroger fixtures (KROGER_FAKE=1): no call ever leaves the machine.
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });
@@ -46,22 +49,19 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
   // Real products make the total exact: the estimate caveat is gone.
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toHaveCount(0);
 
-  // The total is the sum of the package prices on every tab.
+  // The total is the sum of the package prices.
   const dollars = (t: string | null): number => {
     const m = /\$([\d,]+(?:\.\d{2})?)/.exec(t ?? "");
     return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
   };
   async function visibleSum(): Promise<number> {
     let sum = 0;
-    for (const name of [/^Fred Meyer/, /^Amazon/, /^Costco/]) {
-      await page.getByRole("tab", { name }).click();
-      for (const t of await page.getByTestId("row-total").allTextContents()) sum += dollars(t);
-    }
+    for (const t of await page.getByTestId("row-total").allTextContents()) sum += dollars(t);
     return sum;
   }
   await expect.poll(async () => (await visibleSum()) > 0).toBe(true);
   const sum = await visibleSum();
-  await page.getByRole("tab", { name: /^Fred Meyer/ }).click();
+  await expect(page.getByRole("tab")).toHaveCount(0); // it all comes from Fred Meyer
   expect(dollars(await page.getByTestId("list-total").textContent())).toBe(sum);
 
   // The Week screen's budget meter follows the same number.
@@ -72,7 +72,7 @@ test("Fred Meyer prices: choose a store, then the list shows real shelf prices",
   // Moving a food to Amazon drops its guess: only a price you type counts there.
   const sheetButton = row(page, "Corn tortillas").getByRole("button", { name: /^Corn tortillas/ });
   await sheetButton.click();
-  await page.getByRole("dialog", { name: "Corn tortillas" }).getByRole("button", { name: "Move to Amazon" }).click();
+  await moveTo(page.getByRole("dialog", { name: "Corn tortillas" }), "Amazon");
   await page.getByRole("tab", { name: /^Amazon/ }).click();
   await expect(row(page, "Corn tortillas").getByRole("link", { name: "Search Amazon" })).toBeVisible();
   await expect(row(page, "Corn tortillas").getByText("no price yet", { exact: true })).toHaveCount(0);

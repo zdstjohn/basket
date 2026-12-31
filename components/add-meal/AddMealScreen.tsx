@@ -165,6 +165,9 @@ export function AddMealScreen({
   const quickOnly = busyNight && quickSwitch;
   const showAll = useCallback(() => setQuickSwitch(false), []);
 
+  /** The dinner is on its night: nothing on this screen is a draft any more, however late the household is read again. */
+  const finished = useRef(false);
+
   // A side keeps its own draft, so a dinner half-added to the same night is still there.
   const keyEnd = sideOf ? `${slot}:side` : slot;
   const key = weekStart ? draftKey(weekStart, day, keyEnd) : null;
@@ -245,8 +248,10 @@ export function AddMealScreen({
     try {
       const week = await getOrCreateWeek(sb, household.id, weekStart);
       const r = await change(week.id);
-      setUseUp(r.foods);
-      setUsing((u) => u.filter((f) => r.foods.includes(f)));
+      // Refused (a repeat, or the 12th went to the other phone): show what the list really holds now.
+      const foods = r.say === null ? r.foods : await listUseUp(sb, week.id).catch(() => r.foods);
+      setUseUp(foods);
+      setUsing((u) => u.filter((f) => foods.includes(f)));
       return r.say;
     } catch {
       return "That didn’t save. Try again.";
@@ -325,7 +330,7 @@ export function AddMealScreen({
   );
 
   useEffect(() => {
-    if (!key || !restored) return;
+    if (!key || !restored || finished.current) return;
     if (!query && !paste && !draft) clearDraft(key);
     else saveDraft(key, { tab, query, paste, draft, saveFavorite, matched, servingsPending } satisfies SavedAddMeal);
   }, [key, restored, tab, query, paste, draft, saveFavorite, matched, servingsPending]);
@@ -444,21 +449,26 @@ export function AddMealScreen({
     }).catch(() => {});
   }
 
+  function forget() {
+    finished.current = true;
+    if (key) clearDraft(key);
+  }
+
   async function putOnDay(mealId: string) {
     if (!day) {
-      if (key) clearDraft(key);
+      forget();
       router.replace(`/favorites/recipe?meal=${mealId}`);
       return;
     }
     if (sideOf) {
       await addSides(sb, household.id, sideOf, [mealId]);
-      if (key) clearDraft(key);
+      forget();
       router.push(weekHref("/week"));
       return;
     }
     const week = await getOrCreateWeek(sb, household.id, weekStart as string);
     await setWeekMeal(sb, week.id, day, slot, mealId);
-    if (key) clearDraft(key);
+    forget();
     markSettle(day);
     router.push(weekHref("/week"));
   }

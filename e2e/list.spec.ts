@@ -5,10 +5,12 @@ import { waitForWorkerReady } from "./helpers/worker";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { addFromSearch, favoritesKept, readWeekBudget, weekBudget } from "./helpers/flows-a";
-import { chooseStore, listTotal, openItemSheet, openList } from "./helpers/flows-b";
+import { chooseStore, listTotal, moveTo, openItemSheet, openList } from "./helpers/flows-b";
+import { pinToday } from "./helpers/clock";
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 /** Chicken tacos on Thursday: for the five-person family that is 11.2 oz of chicken, 1 can of beans, 12 tortillas, 1 onion. */
@@ -37,13 +39,9 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   await planTacos(page);
   await openList(page);
 
-  const tabs = page.getByRole("tablist", { name: "Stores" });
-  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*, 4$/ })).toHaveAttribute("aria-selected", "true");
-  // Every tab total shows cents.
-  await expect(tabs.getByRole("tab", { name: /^Fred Meyer.*, 4$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Amazon$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Amazon$/ })).toBeVisible();
-  await expect(tabs.getByRole("tab", { name: /^Costco$/ })).toBeVisible();
+  // Everything comes from one store, so there are no store tabs to choose between.
+  await expect(page.getByTestId("list-row")).toHaveCount(4);
+  await expect(page.getByRole("tablist", { name: "Stores" })).toHaveCount(0);
 
   await expect(page.getByRole("heading", { name: "Meat and seafood" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Beans and tofu" })).toBeVisible();
@@ -60,8 +58,7 @@ test("list: tabs, groups, scaled amounts and estimates", async ({ page }, testIn
   await expect(page.getByText("Choose your store in Household to see real products and prices.")).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: "Household" })).toHaveAttribute("href", "/household#stores");
   await expect(page.getByText("Estimated total, for the amounts you’ll use")).toBeVisible();
-  // The rows are the tab panel of the store tabs.
-  await expect(page.getByRole("tabpanel")).toContainText("Boneless chicken thighs");
+  await expect(page.getByRole("region", { name: "Fred Meyer" })).toContainText("Boneless chicken thighs");
   await expect(total(page)).toContainText("$");
   await expect(page.getByText(/not priced yet/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Review and fill carts" })).toHaveCount(0);
@@ -101,7 +98,7 @@ test("list: have it moves an item to Skipped and drops the total; checking off c
   await expect(skipped.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toBeVisible();
   await expect(page.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toHaveCount(1);
   await expect.poll(() => dollars(total(page))).toBe(before - onionPrice);
-  await expect(page.getByRole("tab", { name: /^Fred Meyer.*, 3$/ })).toBeVisible();
+  await expect(page.locator('[data-testid="list-row"]:visible')).toHaveCount(4); // three to buy, and the onion opened under Skipped
 
   // And back.
   const again = await openSheet(page, "Yellow onion");
@@ -158,8 +155,10 @@ test("stores and prices: a move sticks; your own price replaces the estimate", a
   await expect(page.getByTestId("list-row").getByText("estimate", { exact: true })).toHaveCount(4);
 
   const sheet = await openSheet(page, "Corn tortillas");
-  await expect(sheet.getByRole("button", { name: "Move to Fred Meyer" })).toHaveCount(0);
-  await sheet.getByRole("button", { name: "Move to Amazon" }).click();
+  await sheet.getByRole("button", { name: "Move to another store" }).click();
+  await expect(sheet.getByRole("button", { name: "Costco", exact: true })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Fred Meyer", exact: true })).toHaveCount(0); // it is there already
+  await sheet.getByRole("button", { name: "Amazon", exact: true }).click();
   await expect(row(page, "Corn tortillas")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^Amazon.*, 1$/ })).toBeVisible();
   await page.getByRole("tab", { name: /^Amazon/ }).click();
@@ -264,7 +263,7 @@ async function openListFromHousehold(page: Page) {
   await expect(page).toHaveURL(/\/list$/);
 }
 
-test("household: where things come from, staples on and off, always-have", async ({ page }, testInfo) => {
+test("household: the store for a kind of food, what is bought every week, what is always at home", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);
   await openHousehold(page);
@@ -286,35 +285,39 @@ test("household: where things come from, staples on and off, always-have", async
 
   await addStaple(page, "milk 1 gallon", "Milk");
 
-  const always = page.getByRole("region", { name: "Always have" });
+  const always = page.getByRole("region", { name: "Always at home" });
+  const gone = (thing: string) => page.getByRole("button", { name: `Remove ${thing}` });
   await expect(always.getByRole("button", { name: "Add salt" })).toBeVisible(); // suggested once
   await always.getByRole("button", { name: "Add salt" }).click();
-  await expect(always.getByRole("button", { name: "Remove salt" })).toBeVisible();
-  await always.getByLabel("Add something you always have").fill("Black pepper");
-  await always.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(always.getByRole("button", { name: "Remove black pepper" })).toBeVisible();
-  await page.screenshot({ path: `${shots}/household-stores.png`, fullPage: true });
+  await expect(always.getByRole("button", { name: "Remove Salt" })).toBeVisible();
+  await always.getByLabel("Add something always at home").fill("Black pepper");
+  await always.getByLabel("Add something always at home").press("Enter");
+  await expect(always.getByRole("button", { name: "Remove Black pepper" })).toBeVisible();
+  await page.screenshot({ path: `${shots}/groceries.png`, fullPage: true });
 
   // The staple lands in the Costco tab, because Dairy comes from Costco.
-  await openListFromHousehold(page);
+  await page.goto("/list");
   await expect(page.getByRole("tab", { name: /^Costco.*, 1$/ })).toBeVisible();
   await page.getByRole("tab", { name: /^Costco/ }).click();
   await expect(row(page, "Milk")).toBeVisible();
 
   // Always-have items are skipped by name.
-  await openHousehold(page);
-  await always.getByLabel("Add something you always have").fill("milk");
-  await always.getByRole("button", { name: "Add", exact: true }).click();
-  await openListFromHousehold(page);
-  await page.getByRole("tab", { name: /^Costco$/ }).click();
+  await page.goto("/household/groceries");
+  await always.getByLabel("Add something always at home").fill("milk");
+  await always.getByLabel("Add something always at home").press("Enter");
+  await expect(always.getByRole("button", { name: "Remove Milk" })).toBeVisible();
+  await page.goto("/list");
+  await page.getByRole("tab", { name: /^Costco/ }).click();
   await page.getByTestId("skipped").locator("summary").click();
   await expect(page.getByTestId("skipped").getByTestId("list-row").filter({ hasText: "Milk" })).toBeVisible();
 
   // Turning a staple off takes it away entirely.
-  await openHousehold(page);
-  await always.getByRole("button", { name: "Remove milk" }).click();
-  await page.getByRole("switch", { name: "Buy Milk every week" }).uncheck();
-  await openListFromHousehold(page);
+  await page.goto("/household/groceries");
+  await always.getByRole("button", { name: "Remove Milk" }).click();
+  await expect(gone("Milk")).toHaveCount(1); // the one left is under Every week
+  await gone("Milk").click();
+  await expect(page.getByTestId("staple-row")).toHaveCount(0);
+  await page.goto("/list");
   await expect(page.getByText("Your list is clear.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Plan this week" })).toHaveAttribute("href", "/week");
 });
@@ -403,7 +406,7 @@ test("check off all: ticks this store only, skips I-have-it, and Undo puts back 
   await openList(page);
 
   // Corn tortillas move to Amazon; the onion is already in the house; the beans were ticked by hand.
-  await (await openSheet(page, "Corn tortillas")).getByRole("button", { name: "Move to Amazon" }).click();
+  await moveTo(await openSheet(page, "Corn tortillas"), "Amazon");
   await (await openSheet(page, "Yellow onion")).getByRole("button", { name: "I have it" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Got Black beans" }).check();
@@ -716,7 +719,7 @@ test("Check off all shows Undo without moving the list", async ({ page }) => {
   await expect(toast).toContainText("Checked off 4 items");
   // The message floats over the page: it is not inside the list, and it takes no room in it.
   expect(await toast.evaluate((el) => getComputedStyle(el.parentElement!).position)).toBe("fixed");
-  await expect(page.getByRole("tabpanel").getByTestId("check-all-undo")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Fred Meyer" }).getByTestId("check-all-undo")).toHaveCount(0);
   // The first row only moves up (by the button that went away), never down by a message.
   const topAfter = (await page.getByTestId("list-row").first().boundingBox())!.y;
   expect(topAfter).toBeLessThanOrEqual(topBefore + 1);
@@ -728,7 +731,7 @@ test("an Amazon row with no price links to the store search", async ({ page }) =
   await createHousehold(page);
   await planTacos(page);
   await openList(page);
-  await (await openSheet(page, "Corn tortillas")).getByRole("button", { name: "Move to Amazon" }).click();
+  await moveTo(await openSheet(page, "Corn tortillas"), "Amazon");
   await page.getByRole("tab", { name: /^Amazon/ }).click();
 
   const tortillas = row(page, "Corn tortillas");
@@ -749,13 +752,15 @@ test("a sheet never reopens by itself after a move and a move back", async ({ pa
   await createHousehold(page);
   await planTacos(page);
   await openList(page);
-  await (await openSheet(page, "Corn tortillas")).getByRole("button", { name: "Move to Amazon" }).click();
+  await moveTo(await openSheet(page, "Corn tortillas"), "Amazon");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("tab", { name: /^Amazon/ }).click();
-  await (await openSheet(page, "Corn tortillas")).getByRole("button", { name: "Move to Fred Meyer" }).click();
+  await moveTo(await openSheet(page, "Corn tortillas"), "Fred Meyer");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Amazon is empty now, and stays a tab only while it is the one on screen.
   await page.getByRole("tab", { name: /^Fred Meyer/ }).click();
   await expect(row(page, "Corn tortillas")).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
   await page.waitForTimeout(500);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

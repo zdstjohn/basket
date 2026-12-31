@@ -67,7 +67,7 @@ test("next week is planned and shopped on its own, and on Sunday it is this week
   await toWeek(page, "This week");
   await expect(page).toHaveURL(/\/week$/);
   await expect(dayRow(page, "thu")).toContainText("Add a dinner");
-  await expect.poll(async () => (await readWeekBudget(page)).totalCents).toBe(0);
+  await expect(page.getByTestId("week-budget")).toHaveCount(0);
   expect(await dinnersOn(email, thisStart())).toEqual([]);
   expect(await dinnersOn(email, nextStart())).toEqual(["thu"]);
 

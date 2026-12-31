@@ -28,10 +28,6 @@ const WORDS = ['[data-testid="tonight-name"]', '[data-testid="tonight-line"]', '
 /** Every small photo that can be seen, by its place on the page. */
 function frames(): Map<string, HTMLElement> {
   const out = new Map<string, HTMLElement>();
-  document.querySelectorAll<HTMLElement>('[data-testid="day-strip"] li').forEach((li, i) => {
-    const f = li.querySelector<HTMLElement>("[data-photo-state]");
-    if (f) out.set(`strip:${i}`, f);
-  });
   document.querySelectorAll<HTMLElement>('[data-testid^="day-row-"]').forEach((row) => {
     const f = row.querySelector<HTMLElement>("[data-photo-state]");
     if (f) out.set(row.dataset.testid ?? "", f);

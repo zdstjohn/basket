@@ -102,7 +102,7 @@ async function budgetOf(page: Page, target: number, wiggle: number) {
   await openHousehold(page);
   await page.waitForLoadState("networkidle");
   const saved = () => page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
-  for (const [label, value] of [["Target", target], ["Wiggle room", wiggle]] as const) {
+  for (const [label, value] of [["Weekly budget target", target], ["Wiggle room", wiggle]] as const) {
     const field = page.getByLabel(label);
     await field.fill(String(value));
     await Promise.all([saved(), field.press("Tab")]);
@@ -340,14 +340,14 @@ test("draft and use, then Undo: nothing is written before Use, and Undo takes of
   await tapUseAndLand(page);
   await expect(added(page)).toContainText("Added 6 dinners.");
   for (const d of DAYS.slice(1)) await expect(dayRow(page, d)).toContainText(final[d]!);
-  await expect(dayRow(page, "sun")).toContainText(ratatouille.name);
+  await expect(page.getByTestId("tonight-name")).toHaveText(ratatouille.name);
   expect(await rowCount(email)).toBe(7);
 
   // Undo: the six go, Sunday stays.
   await undo(page).click();
   await expect(added(page)).toHaveCount(0);
   for (const d of DAYS.slice(1)) await expect(dayRow(page, d)).toContainText("Add a dinner");
-  await expect(dayRow(page, "sun")).toContainText(ratatouille.name);
+  await expect(page.getByTestId("tonight-name")).toHaveText(ratatouille.name);
   await expect.poll(() => rowDays(email)).toEqual(["sun"]);
 });
 
