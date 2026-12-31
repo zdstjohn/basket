@@ -4,6 +4,7 @@ import { createHousehold } from "./helpers/household";
 import { seedFavorites } from "./helpers/db";
 import { pinToday } from "./helpers/clock";
 import { soup } from "../lib/fixtures/soup";
+import { nightOf } from "./helpers/week";
 
 // Talk to Basket (docs/superpowers/specs/2026-12-15-talk-to-basket-design.md). Local e2e runs with AI_FAKE=1, whose
 // suggest answer is the first two favorites plus "Sheet-pan chicken fajitas", and RECIPE_SEARCH_FAKE=1.
@@ -82,7 +83,7 @@ test("type an ask, see cards, and Put on Tuesday puts a favorite on Tuesday", as
   expect(name).toBeTruthy();
   await first.getByRole("button", { name: "Put on Tuesday" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByTestId("day-row-tue")).toContainText(name!);
+  await expect(nightOf(page, "tue")).toContainText(name!);
 });
 
 test("talking fills the box", async ({ page }) => {

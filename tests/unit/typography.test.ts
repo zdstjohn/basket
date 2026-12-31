@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Qty } from "@/components/ui/Qty";
-import { curly, portionText, quantityParts, servingsText } from "@/lib/text/typography";
+import { amountsFor, curly, quantityParts, servingsText } from "@/lib/text/typography";
 import { toQuantity } from "@/lib/domain/units";
 import type { Quantity } from "@/lib/domain/types";
 
@@ -73,7 +73,7 @@ describe("Qty", () => {
   });
 });
 
-describe("servingsText and portionText", () => {
+describe("servingsText", () => {
   it("pluralizes servings", () => {
     expect(servingsText(1)).toBe("1 serving");
     expect(servingsText(3.8)).toBe("3.8 servings");
@@ -81,12 +81,6 @@ describe("servingsText and portionText", () => {
     expect(servingsText(4)).toBe("4 servings");
     expect(servingsText(1.04)).toBe("1 serving");
     expect(servingsText(2)).toBe("2 servings");
-  });
-  it("writes portions", () => {
-    expect(portionText(1)).toBe("1 portion");
-    expect(portionText(0.7)).toBe("0.7 of a portion");
-    expect(portionText(0.996)).toBe("1 portion");
-    expect(portionText(0.75)).toBe("0.75 of a portion");
   });
 });
 
@@ -108,5 +102,13 @@ describe("quantityParts and <Qty> never make a plural unit plural twice", () => 
     for (const [unit, shown] of [["servings", "4 servings"], ["cups", "4 cups"], ["slices", "4 slices"], ["cloves", "4 cloves"]] as const) {
       expect(renderToStaticMarkup(createElement(Qty, { q: toQuantity(4, unit) ?? count(4, unit) }))).toBe(shown);
     }
+  });
+});
+
+describe("amountsFor", () => {
+  it("speaks of the family, and of servings when a night was changed or one person eats", () => {
+    expect(amountsFor(5, 3.8)).toBe("For your family of five");
+    expect(amountsFor(5, 7.6, false)).toBe("Scaled to 7.6 servings");
+    expect(amountsFor(1, 1)).toBe("Scaled to 1 serving");
   });
 });

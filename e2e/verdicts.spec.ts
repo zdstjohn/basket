@@ -7,6 +7,7 @@ import { getMyHousehold } from "../lib/db/queries/household";
 import { prepFor } from "../lib/db/queries/meals";
 import { todayIn, weekStartFor, type Day } from "../lib/domain/weeks";
 import { addDays } from "../lib/week/format";
+import { nightOf } from "./helpers/week";
 
 // The app registers its service worker on every screen; WebKit lets requests from a worker-controlled
 // page skip page.route, and one test below fails a request on purpose.
@@ -81,7 +82,7 @@ async function answerDirectly(
   if (error) throw new Error(error.message);
 }
 
-const favoriteRow = (page: Page, name: string) => page.getByTestId("favorite-row").filter({ hasText: name });
+const favoriteRow = (page: Page, name: string) => page.getByTestId("recipe-row").filter({ hasText: name });
 
 test("how was dinner: one tap for everyone, then Saved, then the card is gone for good", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
@@ -131,7 +132,7 @@ test("a tap on a dinner while Saved shows opens that dinner, though the card the
   await expect(page.getByTestId("verdict-saved")).toBeVisible();
   // Tap near the tile's bottom edge, well inside 6 s: if the card left at the touch, the grid would move up under the
   // finger and the tap would land below this tile.
-  const tile = page.getByTestId(`day-row-${day}`).getByRole("button", { name: new RegExp(name) }).first();
+  const tile = nightOf(page, day).getByRole("button", { name: new RegExp(name) }).first();
   const box = (await tile.boundingBox())!;
   await tile.tap({ position: { x: box.width / 2, y: box.height - 6 } });
   await expect(page.getByRole("dialog", { name })).toBeVisible();
@@ -194,7 +195,7 @@ test("the meal sheet remembers: Last time, and Change", async ({ page }) => {
   await page.reload();
   await expect(card(page)).toHaveCount(0);
 
-  await page.getByTestId(`day-row-${today}`).getByRole("button").click();
+  await nightOf(page, today).getByRole("button").click();
   const sheet = page.getByRole("dialog", { name: "Tuscan white bean soup" });
   await expect(sheet.getByTestId("last-time")).toHaveText("Last time: 4 of 5 liked it");
   await sheet.getByRole("button", { name: "Change how it went" }).click();
@@ -404,7 +405,7 @@ test("Favorites in words: 4 of 5, and the meal sheet's Last time and Change", as
 
   await page.goto("/week");
   const today = DAY_IDS[new Date(`${addDays(date, 1)}T00:00:00Z`).getUTCDay()];
-  await page.getByTestId(`day-row-${today}`).getByRole("button", { name: /Chicken tacos/ }).first().click();
+  await nightOf(page, today).getByRole("button", { name: /Chicken tacos/ }).first().click();
   const meal = page.getByRole("dialog", { name: "Chicken tacos" });
   await expect(meal.getByTestId("last-time")).toHaveText("Last time: 4 of 5 liked it");
   await meal.getByRole("button", { name: "Change how it went" }).click();
@@ -470,13 +471,13 @@ test("a meal most disliked twice goes to the end of Favorites, and search still 
     ]);
 
   await page.goto("/favorites");
-  const rows = page.getByTestId("favorite-row");
+  const rows = page.getByTestId("recipe-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.last()).toContainText("Chicken tacos");
   await expect(rows.last().getByTestId("favorite-made")).toHaveText(`2 of 5 liked it · last had ${monthDay(newer.date)}`);
   await expect(rows.first()).toContainText("Lemon orzo");
   // A search keeps the saved order (newest first), so the tacos are back on top.
-  await page.getByLabel("Search favorites").fill("onion");
+  await page.getByLabel("Search your recipes").fill("onion");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Chicken tacos");
   await expect(rows.last()).toContainText("Lemon orzo");
@@ -545,9 +546,9 @@ test("if how dinners went can’t be read, Favorites and search look as they did
 
   // By its tab: a phone that opens straight on Favorites is sent them by the server, which can read the answers.
   await page.goto("/household");
-  await page.getByRole("link", { name: "Favorites" }).click();
+  await page.getByRole("link", { name: "Recipes" }).click();
   await page.waitForURL("**/favorites");
-  const rows = page.getByTestId("favorite-row");
+  const rows = page.getByTestId("recipe-row");
   await expect(rows).toHaveCount(2);
   await expect.poll(() => aborted).toBeGreaterThan(0);
   // Saved order (newest first), and the words from before this change.

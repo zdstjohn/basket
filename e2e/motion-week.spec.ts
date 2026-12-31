@@ -4,6 +4,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch, seedDinnerOnDay } from "./helpers/flows-a";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { dinnerDate, weekStartFor } from "../lib/domain/weeks";
+import { nightOf, openEarlier } from "./helpers/week";
 
 // The service worker would let image requests skip page.route on WebKit.
 test.use({ serviceWorkers: "block" });
@@ -85,7 +86,7 @@ async function watch(page: Page, opts: { noViewTransitions?: boolean } = {}): Pr
 }
 
 const log = (page: Page) => page.evaluate(() => window.__log.slice());
-const tileOf = (page: Page, day: string) => page.getByTestId(`day-row-${day}`).getByRole("button").first();
+const tileOf = (page: Page, day: string) => nightOf(page, day).getByRole("button").first();
 const noDoubles = async (page: Page) => expect((await log(page)).filter((l) => l.startsWith("DOUBLE"))).toEqual([]);
 /** Elements still carrying a view-transition-name: none may be left behind once a transition is over. */
 const namedElements = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[style]")].filter((el) => el.style.viewTransitionName !== "").length);
@@ -102,16 +103,16 @@ test("the week reveals once on open and not again after a sheet", async ({ page 
   await pinToday(page, "wed");
   await twoDinners(page);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-thu")).toBeVisible();
+  await expect(nightOf(page, "thu")).toBeVisible();
 
   // Every pinboard item reveals, in the order the board reads, one step apart.
-  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("+bk-reveal day-row-")).length).toBe(7);
+  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("+bk-reveal day-row-")).length).toBe(4);
   const order = await page.locator('[data-testid^="day-row-"]').evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
   const steps = (await log(page)).filter((l) => l.startsWith("+bk-reveal day-row-")).map((l) => /^\+bk-reveal (\S+) i=(\d+)$/.exec(l)!);
   expect(steps.map((m) => m[1])).toEqual(order);
   expect(steps.map((m) => Number(m[2]))).toEqual(order.map((_, i) => i));
   // Each one lets go of the class when it is done, so a later entrance never meets it.
-  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("-bk-reveal")).length).toBeGreaterThanOrEqual(7);
+  await expect.poll(async () => (await log(page)).filter((l) => l.startsWith("-bk-reveal")).length).toBeGreaterThanOrEqual(4);
 
   const before = (await log(page)).filter((l) => l.startsWith("+bk-reveal")).length;
   await tileOf(page, "thu").click();
@@ -138,7 +139,7 @@ test("a tap on Close 50 ms after a tile tap closes the sheet", async ({ page }) 
   await pinToday(page, "wed");
   await twoDinners(page);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-thu")).toBeVisible();
+  await expect(nightOf(page, "thu")).toBeVisible();
   await tileOf(page, "thu").dispatchEvent("click");
   const close = page.getByRole("dialog").getByRole("button", { name: "Close" });
   await close.waitFor({ state: "attached" });
@@ -156,7 +157,7 @@ test("a double tap on a tile opens one sheet and leaves no transition name behin
   await pinToday(page, "wed");
   await twoDinners(page);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-thu")).toBeVisible();
+  await expect(nightOf(page, "thu")).toBeVisible();
   const tile = tileOf(page, "thu");
   await tile.dispatchEvent("click");
   await tile.dispatchEvent("click");
@@ -172,7 +173,7 @@ test("adding a dinner settles its tile", async ({ page }) => {
   await createHousehold(page);
   await page.clock.install({ time: noonLosAngeles(dinnerDate(weekStartFor(new Date(), "sun", "America/Los_Angeles"), "wed")) });
   await addFromSearch(page, { day: "fri", query: "tacos", pick: "Chicken tacos · Allrecipes" });
-  await expect(page.getByTestId("day-row-fri")).toContainText("Chicken tacos");
+  await expect(nightOf(page, "fri")).toContainText("Chicken tacos");
 
   await expect.poll(async () => (await log(page)).some((l) => l.startsWith("+bk-settle day-row-fri"))).toBe(true);
   await page.clock.runFor(600);
@@ -198,7 +199,7 @@ test("reduced motion: 120 ms fades, no travel", async ({ page }) => {
   await pinToday(page, "wed");
   await twoDinners(page);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-thu")).toBeVisible();
+  await expect(nightOf(page, "thu")).toBeVisible();
 
   const tokens = await page.evaluate(() => {
     const probe = document.createElement("div");
@@ -239,12 +240,14 @@ test("without view transitions a tile still opens and closes", async ({ page }) 
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await openEarlier(page);
   await tileOf(page, "mon").click();
   await expect(page.getByRole("dialog", { name: "Monday soup" })).toBeVisible();
 });
 
 /** A household with Chicken tacos (it has ingredients) on Thursday, its sheet open. */
 async function openTacos(page: Page) {
+  await pinToday(page, "wed");
   await createHousehold(page);
   await addFromSearch(page, { day: "thu", query: "tacos", pick: "Chicken tacos · Allrecipes" });
   await tileOf(page, "thu").click();
@@ -253,15 +256,16 @@ async function openTacos(page: Page) {
   return sheet;
 }
 
-const servingsIn = async (sheet: ReturnType<Page["getByRole"]>) => {
-  const text = (await sheet.getByText(/^Scaled to /).textContent()) ?? "";
-  return Number(/Scaled to ([\d.]+) servings?/.exec(text)![1]);
+/** The first food's amount in the sheet, as a number. */
+const firstAmount = async (sheet: ReturnType<Page["getByRole"]>) => {
+  const text = (await sheet.getByRole("region", { name: "What you need" }).getByRole("listitem").first().innerText()).trim();
+  return Number(/^[\d.]+/.exec(text)?.[0]);
 };
 
 test("the dinner sheet lists ingredients scaled for the household", async ({ page }) => {
   const sheet = await openTacos(page);
   await expect(sheet.getByRole("heading", { name: "What you need" })).toBeVisible();
-  await expect(sheet.getByText(/^Scaled to [\d.]+ servings?$/)).toBeVisible();
+  await expect(sheet.getByText("For your family of five")).toBeVisible();
   const rows = sheet.getByRole("region", { name: "What you need" }).getByRole("listitem");
   expect(await rows.count()).toBeGreaterThan(0);
   await expect(rows.first()).not.toBeEmpty();
@@ -273,16 +277,19 @@ test("the dinner sheet lists ingredients scaled for the household", async ({ pag
 test("cooking double, the sheet scales to the override", async ({ page }) => {
   // Phase (b) replaced the leftovers stepper with Cook double: the doubled amount is the override the sheet scales to.
   const sheet = await openTacos(page);
-  const base = await servingsIn(sheet);
+  const base = await firstAmount(sheet);
+  expect(base).toBeGreaterThan(0);
   await sheet.getByRole("button", { name: "Cook double" }).click();
   await sheet.getByTestId("night-picker").locator("label", { hasText: "No set night" }).click();
   await sheet.getByTestId("night-picker").getByRole("button", { name: "Cook double", exact: true }).click();
   await expect(sheet.getByTestId("cook-double")).toContainText("Cooking double");
-  await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base * 2, 0);
+  await expect(sheet.getByText("Scaled to 7.6 servings")).toBeVisible();
+  expect(await firstAmount(sheet)).toBeGreaterThan(base);
   await sheet.getByTestId("cook-double").getByRole("button", { name: "Change" }).click();
   await sheet.getByRole("button", { name: "Back to the usual amount" }).click();
   await expect(sheet.getByRole("button", { name: "Cook double" })).toBeVisible();
-  await expect.poll(() => servingsIn(sheet)).toBeCloseTo(base, 0);
+  await expect(sheet.getByText("For your family of five")).toBeVisible();
+  expect(await firstAmount(sheet)).toBe(base);
 });
 
 test("a small photo is a tile in the sheet, not a stretched hero", async ({ page }) => {

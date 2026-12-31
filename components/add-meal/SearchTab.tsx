@@ -283,7 +283,7 @@ export function SearchTab({
           label="What’s for dinner?"
           hideLabel
           placeholder="A dish or an ingredient"
-          className={mic ? "[&_input]:pr-13" : ""}
+          className={mic ? "[&_input]:pr-12" : ""}
           lead
           value={query}
           onChange={(e) => onQuery(e.target.value)}

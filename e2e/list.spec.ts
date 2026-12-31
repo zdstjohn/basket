@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openHousehold } from "./helpers/open-household";
-import { createHousehold, joinAsPartner } from "./helpers/household";
+import { addStaple, createHousehold, joinAsPartner } from "./helpers/household";
 import { waitForWorkerReady } from "./helpers/worker";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
@@ -194,15 +194,7 @@ test("list: one food, one row, with the amounts joined; ticks and untick stick",
   await planTacos(page); // 1 onion in the dinner
 
   // A staple of the same food in a different unit joins the dinner's onion instead of making a second row.
-  await openHousehold(page);
-  const staples = page.getByRole("region", { name: "Staples" });
-  await staples.getByRole("button", { name: "+ Add staple" }).click();
-  await staples.getByLabel("Name").fill("Yellow onion");
-  await staples.getByLabel("Amount").fill("200");
-  await staples.getByLabel("Unit").fill("g");
-  await staples.getByLabel("Type").selectOption({ label: "Produce" });
-  await staples.getByRole("button", { name: "Save staple" }).click();
-  await expect(staples.getByTestId("staple-row").filter({ hasText: "Yellow onion" })).toBeVisible();
+  await addStaple(page, "yellow onion 200 g", "Yellow onion");
   await openListFromHousehold(page);
 
   await expect(page.getByTestId("list-row").filter({ hasText: "Yellow onion" })).toHaveCount(1);
@@ -222,15 +214,7 @@ test("two phones: a staple is checked off live, and the list works offline", asy
   const email = await createHousehold(page);
   await waitForWorkerReady(page);
 
-  await openHousehold(page);
-  const staples = page.getByRole("region", { name: "Staples" });
-  await staples.getByRole("button", { name: "+ Add staple" }).click();
-  await staples.getByLabel("Name").fill("Milk");
-  await staples.getByLabel("Amount").fill("1");
-  await staples.getByLabel("Unit").fill("gallon");
-  await staples.getByLabel("Type").selectOption({ label: "Dairy" });
-  await staples.getByRole("button", { name: "Save staple" }).click();
-  await expect(staples.getByTestId("staple-row").filter({ hasText: "Milk" })).toContainText("1 gallon");
+  await addStaple(page, "milk 1 gallon", "Milk");
 
   await openListFromHousehold(page);
   await expect(row(page, "Milk")).toContainText("1 gallon");
@@ -285,7 +269,7 @@ test("household: where things come from, staples on and off, always-have", async
   const email = await createHousehold(page);
   await openHousehold(page);
 
-  const stores = page.getByRole("region", { name: "Where things come from" });
+  const stores = page.getByRole("region", { name: "Stores", exact: true });
   // One row per kind of food; a tap opens its sheet, and choosing a store saves and closes it.
   const dairyRow = stores.getByRole("button", { name: /Dairy and eggs/ });
   await expect(dairyRow).toContainText("Fred Meyer");
@@ -300,14 +284,7 @@ test("household: where things come from, staples on and off, always-have", async
     .poll(async () => (await sb.from("households").select("category_store")).data?.[0]?.category_store)
     .toEqual({ dairy: "costco" });
 
-  const staples = page.getByRole("region", { name: "Staples" });
-  await staples.getByRole("button", { name: "+ Add staple" }).click();
-  await staples.getByLabel("Name").fill("Milk");
-  await staples.getByLabel("Amount").fill("1");
-  await staples.getByLabel("Unit").fill("gallon");
-  await staples.getByLabel("Type").selectOption({ label: "Dairy" });
-  await staples.getByRole("button", { name: "Save staple" }).click();
-  await expect(staples.getByTestId("staple-row")).toHaveCount(1);
+  await addStaple(page, "milk 1 gallon", "Milk");
 
   const always = page.getByRole("region", { name: "Always have" });
   await expect(always.getByRole("button", { name: "Add salt" })).toBeVisible(); // suggested once

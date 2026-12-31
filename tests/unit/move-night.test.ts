@@ -14,7 +14,7 @@ describe("moveChoices", () => {
     const rows = [row, night("b", "wed"), night("c", "sat", { leftover_of: "b", meal_id: "m-b" })];
     const out = moveChoices({ row, weekDays: WEEK, rows, busy: ["thu"], from: "tue" });
     expect(out.map((c) => [c.day, c.why])).toEqual([["tue", null], ["wed", "dinner"], ["thu", null], ["sat", "leftovers"]]);
-    expect(out.map((c) => moveSub(c, "Chili"))).toEqual(["Open", "Chili is planned", "Open, a busy night", "Leftovers are planned"]);
+    expect(out.map((c) => moveSub(c, "Chili"))).toEqual(["Open", "Chili is planned", "Open, a quick night", "Leftovers are planned"]);
   });
 
   it("keeps a doubled dinner before its own leftovers, and within the days they keep", () => {
@@ -29,7 +29,7 @@ describe("the line under a dinner's name", () => {
   it("says the day, the time in words and who eats what", () => {
     expect(dinnerLine({ day: "Friday", minutes: 40, note: "Everyone vegetarian" })).toBe("Friday, 40 minutes, everyone vegetarian");
     expect(dinnerLine({ day: "Friday", minutes: null, note: "" })).toBe("Friday");
-    expect(tonightParts({ minutes: 70, busy: true })).toEqual(["a busy night", "1 hour 10 minutes"]);
+    expect(tonightParts({ minutes: 70, busy: true })).toEqual(["a quick night", "1 hour 10 minutes"]);
     expect(whoLine("Everyone vegetarian · Theo: tofu instead · with Rice")).toBe("Everyone vegetarian, Theo: tofu instead, with Rice");
     expect(whoLine("")).toBe("");
   });

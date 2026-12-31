@@ -41,7 +41,7 @@ function wayTo(target: string, entry: string): string[] | null {
 
 describe('the four tabs and cooking', () => {
   it.each([
-    'components/WeekScreen.tsx', 'components/FavoritesScreen.tsx', 'components/ListScreen.tsx', 'app/(app)/household/HouseholdScreen.tsx',
+    'components/WeekScreen.tsx', 'components/RecipesScreen.tsx', 'components/ListScreen.tsx', 'app/(app)/household/HouseholdScreen.tsx',
     'components/cook/CookScreen.tsx', 'components/ReviewScreen.tsx', 'components/RegisterServiceWorker.tsx',
   ])('%s does not send zod to the phone', (entry) => {
     expect(wayTo('zod', entry)).toBeNull();

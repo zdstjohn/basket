@@ -82,7 +82,7 @@ export function AfterDinner({ householdId, dinner, snap, onLeave, line }: {
         </div>
         {failed && <ErrorBanner message="That didn’t save. Try again." />}
         <div className="flex flex-col gap-2">
-          <Button variant="main" busy={busy} busyLabel="Saving…" onClick={() => void everyone()}>
+          <Button variant="main" className="gap-2" busy={busy} busyLabel="Saving…" onClick={() => void everyone()}>
             <Icon icon={ThumbsUp} size={20} />
             Everyone liked it
           </Button>

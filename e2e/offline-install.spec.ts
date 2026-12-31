@@ -35,7 +35,7 @@ test.describe("first install keeps every screen", () => {
     await page.goto("/week");
     await expect(page).toHaveURL(/\/list$/);
     // A tab tap with no signal is a full load the worker answers, not a hung request.
-    await page.getByRole("link", { name: "Favorites" }).click();
+    await page.getByRole("link", { name: "Recipes" }).click();
     await expect(page).toHaveURL(/\/list$/);
     await hydrated(page);
 

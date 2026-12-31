@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pinToday } from "./helpers/clock";
 import { createHousehold } from "./helpers/household";
 import { chooseStore } from "./helpers/fred-meyer";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
+import { nightOf } from "./helpers/week";
 
 // Text at twice its size, a phone held sideways, the keyboard alone, and the first screen before any script has run.
 
@@ -120,10 +122,10 @@ test("the week and the favorites are on the page before any script runs", async 
   const context = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, userAgent: agent, viewport: { width: 412, height: 839 }, baseURL });
   const still = await context.newPage();
   await still.goto("/week");
-  await expect(still.getByTestId("day-row-thu")).toContainText("Chicken tacos");
+  await expect(nightOf(still, "thu")).toContainText("Chicken tacos");
   await still.goto("/favorites");
   // It leads the page until a browser has measured its small photo, and is a row from then on.
-  await expect(still.locator("[data-testid='favorite-lead'], [data-testid='favorite-row']")).toContainText("Chicken tacos");
+  await expect(still.locator("[data-testid='favorite-lead'], [data-testid='recipe-row']")).toContainText("Chicken tacos");
   await context.close();
 
   // And the script takes that page over as it is, without drawing it again.

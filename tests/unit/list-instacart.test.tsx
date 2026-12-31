@@ -137,7 +137,7 @@ describe("ListScreen and Instacart", () => {
     expect(host.querySelector('form[action="/api/instacart/list"]')).toBeNull();
     expect(host.textContent).not.toContain("Shop on Instacart");
     expect(host.textContent).not.toContain(BUSY);
-    expect(host.querySelector('[aria-selected="true"]')?.textContent).not.toContain("Safeway");
+    expect([...host.querySelectorAll('[role="tab"]')].some((t) => t.textContent?.includes("Safeway"))).toBe(false);
     expect(replace).not.toHaveBeenCalled();
   });
 

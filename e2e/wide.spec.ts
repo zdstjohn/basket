@@ -2,18 +2,23 @@ import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
+import { pinToday } from "./helpers/clock";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { soup } from "../lib/fixtures/soup";
 import type { Day } from "../lib/domain/weeks";
+import { nightOf } from "./helpers/week";
 
 // Basket on iPad and laptop (docs/superpowers/specs/2026-12-15-wide-screens-design.md). Phones are covered by layout.spec.ts.
 test.use({ serviceWorkers: "block" });
-test.beforeEach(async ({ page }) => routeFoodImages(page));
+test.beforeEach(async ({ page }) => {
+  await routeFoodImages(page);
+  await pinToday(page, "sun");
+});
 
 /** Taps the dinner on Monday, then Start cooking. */
 async function openCook(page: Page, name: string): Promise<void> {
-  await page.getByTestId("day-row-mon").getByRole("button", { name }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name }).first().click();
   await page.getByRole("dialog", { name }).getByRole("link", { name: "Start cooking" }).click();
 }
 
@@ -31,7 +36,7 @@ test.describe("shell", () => {
     const nav = (await mainNav(page).boundingBox())!;
     expect(nav.y).toBeLessThan(40);
     expect(nav.height).toBeLessThan(100);
-    await expect(mainNav(page).getByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page");
+    await expect(mainNav(page).getByRole("link", { name: "Recipes" })).toHaveAttribute("aria-current", "page");
     const main = (await page.locator("main").boundingBox())!;
     expect(main.width).toBeLessThanOrEqual(1200);
     expect(main.width).toBeGreaterThan(900);
@@ -44,7 +49,7 @@ test.describe("shell", () => {
     const nav = (await mainNav(page).boundingBox())!;
     expect(Math.round(nav.y + nav.height)).toBe(1180);
     expect(Math.round((await page.getByTestId("tonight-photo").boundingBox())!.width)).toBe(820);
-    const words = (await page.getByTestId("day-row-mon").boundingBox())!;
+    const words = (await nightOf(page, "mon").boundingBox())!;
     expect(words.width).toBeGreaterThan(560);
     expect(words.width).toBeLessThanOrEqual(720);
     expect(Math.abs(words.x - (820 - words.width) / 2)).toBeLessThan(2);
@@ -128,7 +133,7 @@ test.describe("this week", () => {
     await expect(rows.getByText(LONG)).toBeVisible();
     const budget = page.getByTestId("week-budget");
     await expect(budget).toBeVisible();
-    await expect(budget.getByRole("link", { name: "Build shopping list" })).toBeVisible();
+    await expect(budget.getByRole("link", { name: "See shopping list" })).toBeVisible();
   });
 
   for (const [w, h] of [[1280, 800], [1920, 1080]]) {
@@ -237,7 +242,7 @@ test.describe("mouse and keyboard", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await createHousehold(page, "wide-keys");
     await page.goto("/week");
-    const build = page.getByRole("link", { name: "Build shopping list" });
+    const build = page.getByRole("link", { name: "See shopping list" });
     await build.waitFor();
     const shade = () => build.evaluate((e) => getComputedStyle(e).backgroundImage);
     const before = await shade();

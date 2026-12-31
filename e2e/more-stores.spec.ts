@@ -47,7 +47,7 @@ async function chooseQfc(page: Page): Promise<void> {
 /** Household → Where things come from → one kind of food → a store. */
 async function moveKind(page: Page, kind: RegExp, dialog: string, store: string): Promise<void> {
   await openHousehold(page);
-  const where = page.getByRole("region", { name: "Where things come from" });
+  const where = page.getByRole("region", { name: "Stores", exact: true });
   await where.getByRole("button", { name: kind }).click();
   await page.getByRole("dialog", { name: dialog }).getByRole("radio", { name: store }).click();
   await expect(page.getByRole("dialog", { name: dialog })).toBeHidden();

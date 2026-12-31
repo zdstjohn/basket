@@ -1,5 +1,5 @@
 import type { Day } from '@/lib/domain/weeks';
-import { DAY_IDS, dayName, dayShort, isDay } from '@/lib/week/format';
+import { DAY_IDS, isDay } from '@/lib/week/format';
 
 export const QUICK_MINUTES = 30;
 
@@ -30,29 +30,6 @@ export function withChoice(every: Day[], thisWeek: Day[], day: Day, choice: Busy
     every: cleanDays(choice === 'every' ? [...every, day] : without(every)),
     thisWeek: cleanDays(choice === 'week' ? [...thisWeek, day] : without(thisWeek)),
   };
-}
-
-function join(names: string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-export function busyLine(days: Day[], weekDays: Day[]): string {
-  const busy = weekDays.filter((d) => days.includes(d));
-  if (busy.length === 0) return 'No busy nights this week';
-  if (DAY_IDS.every((d) => busy.includes(d))) return 'Busy nights: every night';
-  return `Busy nights: ${join(busy.map(dayShort))}`;
-}
-
-export function busySummary(every: Day[], thisWeek: Day[], weekDays: Day[]): string {
-  const e = weekDays.filter((d) => every.includes(d));
-  const w = weekDays.filter((d) => thisWeek.includes(d));
-  const everyPart = e.length ? `Every ${join(e.map(dayName))}` : '';
-  const weekPart = w.length ? `this ${join(w.map(dayName))}` : '';
-  if (everyPart && weekPart) return `${everyPart}, and ${weekPart}.`;
-  if (everyPart) return `${everyPart}.`;
-  if (weekPart) return `This ${join(w.map(dayName))}.`;
-  return 'No busy nights.';
 }
 
 export type QuickReason = 'minutes' | 'slow_cooker' | 'no_cook' | 'make_ahead';

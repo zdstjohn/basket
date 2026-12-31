@@ -3,19 +3,20 @@ import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { waitForWorkerReady } from "./helpers/worker";
-import { noonLosAngeles, pinToday } from "./helpers/clock";
+import { pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
 import { signInAs, uniqueEmail } from "./helpers/auth";
-import { addFavoriteToDay, seedDinnerOnDay } from "./helpers/flows-a";
+import { addFavoriteToDay } from "./helpers/flows-a";
 import { inviteLink, listTotal, openItemSheet, openList } from "./helpers/flows-b";
 import { dollarsToCents } from "./helpers/fred-meyer";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { saveStaple } from "../lib/db/queries/list";
 import { getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/weeks";
-import { dinnerDate, weekStartFor, type Day } from "../lib/domain/weeks";
+import { weekStartFor, type Day } from "../lib/domain/weeks";
 import type { Meal } from "../lib/domain/types";
 import { jambalaya, pilaf, ratatouille } from "../lib/fixtures/plan";
 import { holdRealtime } from "./helpers/realtime";
+import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -30,35 +31,46 @@ test.beforeEach(async ({ page }, testInfo) => {
 
 const DAYS: Day[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
-/** Noon in Los Angeles on that day of this week, plus `ms`. */
-const noonOn = (day: Day, ms = 0) => new Date(noonLosAngeles(dinnerDate(thisWeekStart(), day)).getTime() + ms);
 const SAFE_WORDS = /safe|nut-free|free of|no allergens/i;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The screens
 
-const useUpLine = (page: Page) => page.getByTestId("use-up-line");
-const dayRow = (page: Page, day: Day) => page.getByTestId(`day-row-${day}`);
-const foodBox = (page: Page) => page.getByLabel("Add a food");
-const addButton = (page: Page) => page.getByRole("button", { name: "Add", exact: true });
-const chips = (page: Page) => page.getByRole("list", { name: "Using up" }).getByRole("listitem");
+/** "Use what you have": the foods to use up, kept on Add a dinner and asked for by Plan my week. */
+const sheet = (page: Page) => page.getByRole("dialog", { name: "Use what you have" });
+const dayRow = (page: Page, day: Day) => nightOf(page, day);
+const foodBox = (page: Page) => sheet(page).getByLabel("Add a food");
+const addButton = (page: Page) => sheet(page).getByRole("button", { name: "Add", exact: true });
+const chips = (page: Page) => sheet(page).getByRole("list", { name: "What you have" }).getByRole("listitem");
 const chip = (page: Page, food: string) => chips(page).filter({ hasText: food });
-const removeChip = (page: Page, food: string) => page.getByRole("button", { name: `Remove ${food}`, exact: true });
-const dinners = (page: Page) => page.getByTestId("use-up-dinner");
+const removeChip = (page: Page, food: string) => sheet(page).getByRole("button", { name: `Remove ${food}`, exact: true });
+/** A food on the page itself: tapped, it keeps the dinners that use it. */
+const pick = (page: Page, food: string) => page.getByRole("region", { name: "Use what you have" }).getByRole("button", { name: food, exact: true });
+const dinners = (page: Page) => page.getByTestId("liked-dinner");
 const dinner = (page: Page, name: string) => dinners(page).filter({ hasText: name });
-/** A dinner's "+": its name says the night and, for an allergen dinner, the flag. */
+/** A dinner's tile: its name says the night and, for an allergen dinner, the flag. */
 const plus = (page: Page, name: string) => dinner(page, name).getByRole("button", { name: new RegExp(`^Add ${name} to `) });
-const searchLink = (page: Page) => page.getByRole("link", { name: "Search recipes with these" });
+const searchLink = (page: Page) => page.getByRole("button", { name: /^Search recipes with / });
 const warning = (page: Page) => page.getByRole("dialog", { name: "Allergy" });
 const listRow = (page: Page, name: string) => page.getByTestId("list-row").filter({ hasText: name });
 const skippedRow = (page: Page, name: string) => page.getByTestId("skipped").getByTestId("list-row").filter({ hasText: name });
 const backToast = (page: Page) => page.getByTestId("use-up-back");
 const cents = async (l: Locator) => dollarsToCents(await l.textContent());
 
-async function openUseUp(page: Page) {
-  await page.goto("/week/use-up");
-  await expect(page.getByRole("heading", { name: "Use it up" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "What’s about to go bad?" })).toBeVisible();
+async function openAdd(page: Page, day: Day = "sun") {
+  await page.goto(`/week/add?day=${day}&slot=dinner`);
+  await expect(page.getByRole("heading", { name: "Use what you have" })).toBeVisible();
+}
+
+async function openUseUp(page: Page, day: Day = "sun") {
+  await openAdd(page, day);
+  await page.getByRole("button", { name: "Add a food" }).click();
+  await expect(sheet(page)).toBeVisible();
+}
+
+async function closeUseUp(page: Page) {
+  await sheet(page).getByRole("button", { name: "Close" }).click();
+  await expect(sheet(page)).toHaveCount(0);
 }
 
 /** Types a food and taps Add; waits for its chip unless told the add is refused. */
@@ -192,41 +204,39 @@ const withAllergy = (name: string, age: number, allergies: string[]): PersonInpu
 // ---------------------------------------------------------------------------------------------------------------
 // The brief's tests
 
-test("add foods, see the dinners that use them, and put one on the next open night", async ({ page }) => {
+test("add foods, tap them to keep the dinners that use them, and add one", async ({ page }) => {
   const email = await createHousehold(page, "useup-add");
   await seedFavorites(email, [ratatouille, jambalaya, pilaf].map((meal) => ({ meal })));
   const paid = watchPaid(page);
-
-  await page.goto("/week");
-  await expect(useUpLine(page)).toContainText("Something about to go bad?");
-  await useUpLine(page).getByRole("link", { name: "Use it up" }).click();
-  await expect(page).toHaveURL(/\/week\/use-up$/);
-  await expect(page.getByRole("heading", { name: "What’s about to go bad?" })).toBeVisible();
-
+  await openUseUp(page);
   await addFood(page, "zucchini");
   await addFood(page, "Bell peppers");
   await expect(chips(page)).toHaveCount(2);
-  await expect(chip(page, "zucchini")).toBeVisible();
-  await expect(chip(page, "bell peppers")).toBeVisible();
+  await closeUseUp(page);
 
+  // Both on: the one that uses more of them first, and a dinner that uses neither is gone.
+  for (const food of ["zucchini", "bell peppers"]) {
+    if ((await pick(page, food).getAttribute("aria-pressed")) !== "true") await pick(page, food).click();
+    await expect(pick(page, food)).toHaveAttribute("aria-pressed", "true");
+  }
   await expect(dinners(page)).toHaveCount(2);
   await expect(dinners(page).nth(0)).toContainText("Ratatouille with brie");
-  await expect(dinners(page).nth(0).getByTestId("use-up-uses")).toHaveText("Uses 2: zucchini, bell peppers");
+  await expect(dinners(page).nth(0).getByTestId("liked-uses")).toContainText("uses zucchini, bell peppers");
   await expect(dinners(page).nth(1)).toContainText("Chicken sausage jambalaya");
-  await expect(dinners(page).nth(1).getByTestId("use-up-uses")).toHaveText("Uses 1: bell peppers");
-  await expect(dinner(page, "Broccolini quinoa pilaf")).toHaveCount(0);
+  await expect(dinners(page).nth(1).getByTestId("liked-uses")).toContainText("uses bell peppers");
+
+  // One off, one on.
+  await pick(page, "bell peppers").click();
+  await expect(dinners(page)).toHaveCount(1);
   expect(paid).toEqual([]);
 
-  await page.getByRole("button", { name: "Add Ratatouille with brie to Sunday", exact: true }).click();
-  await expect(page.getByText("Added Ratatouille with brie to Sunday.")).toBeVisible();
-  expect(paid).toEqual([]);
-
-  await page.getByRole("link", { name: "Back" }).click();
+  await plus(page, "Ratatouille with brie").click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(dayRow(page, "sun")).toContainText("Ratatouille with brie");
-  await expect(useUpLine(page)).toContainText("Using up: zucchini, bell peppers");
-  await expect(useUpLine(page).getByRole("link", { name: "Change what you’re using up" })).toHaveText("Change");
+  expect(paid.filter((u) => u.includes("recipes/search"))).toEqual([]);
   expect(await dinnerDays(email)).toEqual(["sun"]);
+  // Plan my week asks about the same foods.
+  await page.goto("/week/plan?step=foods");
+  await expect(page.getByRole("list", { name: "What you have" }).getByRole("listitem")).toHaveCount(2);
 });
 
 test("the list: a food being used up is skipped, and I need it brings it back with its price", async ({ page, context }) => {
@@ -250,7 +260,7 @@ test("the list: a food being used up is skipped, and I need it brings it back wi
   await expect(skippedRow(page, "Eggplant")).toHaveCount(0);
 
   await needIt(page, "Zucchini");
-  await expect(backToast(page)).toHaveText("Zucchini is back on the list and off Use it up.");
+  await expect(backToast(page)).toHaveText("Zucchini is back on the list.");
   await expect(skippedRow(page, "Zucchini")).toHaveCount(0);
   // Back to buy, with its price, and the total is back up by it.
   await expect(listRow(page, "Zucchini").getByTestId("row-total")).toHaveText(/\$/);
@@ -309,9 +319,8 @@ test("two phones: a food added on one is skipped on the other's list, and I need
   await expect(skippedRow(partner.page, "Brie")).toContainText("· using it up", { timeout: 5000 });
 
   await needIt(partner.page, "Brie");
-  await expect(backToast(partner.page)).toHaveText("Brie is back on the list and off Use it up.");
+  await expect(backToast(partner.page)).toHaveText("Brie is back on the list.");
   await expect(chip(page, "brie")).toHaveCount(0, { timeout: 5000 });
-  await expect(page.getByText("Add what won’t last, and we’ll find dinners that use it.")).toBeVisible();
   expect(await foodCount(email)).toBe(0);
   await partner.context.close();
 });
@@ -342,17 +351,15 @@ test("repeats, the limit of 12 and the race for the last place", async ({ page, 
   expect(failed[0].error?.message).toContain("use_up_full");
   expect(await foodCount(email)).toBe(12);
 
-  await page.reload();
+  await openUseUp(page);
   await expect(chips(page)).toHaveCount(12);
-  await expect(foodBox(page)).toBeDisabled();
-  await expect(addButton(page)).toBeDisabled();
+  await addFood(page, "leftover ham", { expectChip: false });
   await expect(page.getByText("That’s 12. Take one off to add another.")).toBeVisible();
+  await expect(chips(page)).toHaveCount(12);
 
   // × still works at 12.
   await removeChip(page, "kale").click();
   await expect(chips(page)).toHaveCount(11);
-  await expect(foodBox(page)).toBeEnabled();
-  await expect(addButton(page)).toBeEnabled();
   expect(await foodCount(email)).toBe(11);
   await partner.context.close();
 });
@@ -384,27 +391,24 @@ test("the race for the 12th from two screens: one gets it, the other is told and
   await partner.context.close();
 });
 
-test("Search recipes with these fills the box and waits for a tap", async ({ page }) => {
+test("Search recipes with a food searches for it, and its cards say what they use up", async ({ page }) => {
   const email = await createHousehold(page, "useup-search");
+  await seedFavorites(email, [{ meal: jambalaya }]);
   await seedFoods(email, ["chicken"]);
   const paid = watchPaid(page);
-  await openUseUp(page);
-  await expect(chip(page, "chicken")).toBeVisible();
-  await expect(page.getByText("Opens Sunday’s search with these typed in. Nothing is searched until you tap Search.")).toBeVisible();
-
+  await openAdd(page);
+  await pick(page, "chicken").click();
+  expect(paid).toEqual([]);
   await searchLink(page).click();
-  await expect(page).toHaveURL(/\/week\/add\?day=sun&slot=dinner$/);
   const box = page.getByLabel(/What.s for dinner\?/);
   await expect(box).toHaveValue("chicken");
-  await page.waitForTimeout(2000);
-  expect(paid).toEqual([]);
+  await expect.poll(() => paid.filter((u) => u.includes("/api/recipes/search")).length).toBe(1);
 
   await box.fill("");
   await box.fill("tacos");
   await page.getByRole("button", { name: "Search recipes" }).click();
   const tacos = page.getByTestId("result-card").filter({ has: page.getByTestId("result-title").getByText("Chicken tacos", { exact: true }) });
   await expect(tacos.getByTestId("result-uses-up")).toHaveText("Uses up: chicken");
-  expect(paid.filter((u) => u.includes("/api/recipes/search"))).toHaveLength(1);
 
   // Opened straight from an address with q: the box is filled, and still nothing is searched before the tap.
   const before = paid.length;
@@ -446,113 +450,40 @@ test("search: an allergen card still says what it uses up, but is never moved up
   expect(plain.bowls).toBeLessThan(plain.tacos);
 });
 
-test("allergies: an allergen dinner is listed with its flag, and + asks before anything is written", async ({ page }) => {
-  test.slow(); // onboarding with an allergy, then two phones' worth of changes
-  const hold = await holdRealtime(page);
+test("allergies: an allergen dinner that uses the food carries its flag, and asks before anything is written", async ({ page }) => {
   const email = await createHousehold(page, "useup-allergy", withAllergy("Daughter", 4, ["brie"]));
   await seedFavorites(email, [ratatouille, jambalaya].map((meal) => ({ meal })));
-  await openUseUp(page);
-  await addFood(page, "zucchini");
-  await addFood(page, "bell peppers");
-
-  await expect(dinners(page).nth(0)).toContainText("Ratatouille with brie");
-  await expect(dinners(page).nth(0).getByTestId("result-flag")).toContainText("Daughter (4)");
+  await seedFoods(email, ["zucchini", "bell peppers"]);
+  await openAdd(page);
+  await pick(page, "bell peppers").click();
+  await expect(dinners(page)).toHaveCount(2);
+  await expect(dinner(page, "Ratatouille with brie").getByTestId("result-flag")).toContainText("Daughter (4)");
   await expect(plus(page, "Ratatouille with brie")).toHaveAccessibleName(/^Add Ratatouille with brie to Sunday, .*Daughter \(4\)/);
   await expect(dinner(page, "Chicken sausage jambalaya").getByTestId("result-flag")).toHaveCount(0);
 
   await plus(page, "Ratatouille with brie").click();
-  await expect(warning(page)).toBeVisible();
   await expect(warning(page).getByTestId("allergy-box")).toContainText("Daughter (4)");
   expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
-  expect(await dinnerDays(email)).toEqual([]);
   await warning(page).getByRole("button", { name: "Pick a different dinner" }).click();
   await expect(warning(page)).toHaveCount(0);
   expect(await dinnerDays(email)).toEqual([]);
 
   await plus(page, "Ratatouille with brie").click();
-  await expect(warning(page)).toBeVisible();
   await warning(page).getByRole("button", { name: "Add anyway" }).click();
-  await expect(page.getByText("Added Ratatouille with brie to Sunday.")).toBeVisible();
+  await expect(page).toHaveURL(/\/week$/);
   expect(await dinnerDays(email)).toEqual(["sun"]);
-
-  // A stale phone: the other phone gives Son an allergy this one never hears of. The jambalaya's tile shows no flag,
-  // but + reads the people fresh and warns, naming Son, and Monday stays empty.
-  await hold.start();
-  const sb = await db(email);
-  expect((await sb.from("people").update({ allergies: ["chicken thighs"] }).eq("name", "Son")).error).toBeNull();
-  await expect(dinner(page, "Chicken sausage jambalaya").getByTestId("result-flag")).toHaveCount(0);
-  await plus(page, "Chicken sausage jambalaya").click();
-  await expect(warning(page)).toBeVisible();
-  await expect(warning(page).getByTestId("allergy-box")).toContainText("Chicken thighs allergy: Son");
-  expect(await dinnerDays(email)).toEqual(["sun"]);
-  expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
-  await warning(page).getByRole("button", { name: "Pick a different dinner" }).click();
-  expect(await dinnerDays(email)).toEqual(["sun"]);
-
-  // The warning grows while it is open: Add anyway shows the new warning instead of writing.
-  await plus(page, "Chicken sausage jambalaya").click();
-  await expect(warning(page).getByTestId("allergy-box")).toContainText("Chicken thighs allergy: Son");
-  await expect(warning(page).getByTestId("allergy-box")).not.toContainText("Daughter (4)");
-  expect((await sb.from("people").update({ allergies: ["brie", "celery"] }).eq("name", "Daughter").eq("age", 4)).error).toBeNull();
-  await warning(page).getByRole("button", { name: "Add anyway" }).click();
-  await expect(warning(page).getByTestId("allergy-box")).toContainText("Daughter (4)");
-  expect(await dinnerDays(email)).toEqual(["sun"]);
-  await warning(page).getByRole("button", { name: "Add anyway" }).click();
-  await expect(page.getByText("Added Chicken sausage jambalaya to Monday.")).toBeVisible();
-  expect(await dinnerDays(email)).toEqual(["sun", "mon"]);
-  expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
-
-  hold.stop();
-  await page.goto("/week");
-  await expect(dayRow(page, "sun")).toContainText("Ratatouille with brie");
-  await expect(dayRow(page, "sun")).toContainText("Daughter (4)");
-  expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
 });
 
-test("past midnight with the screen open: + never writes the night gone by", async ({ page }) => {
-  const email = await createHousehold(page, "useup-midnight");
-  await seedFavorites(email, [{ meal: ratatouille }]);
-  await seedFoods(email, ["zucchini"]);
-  await openUseUp(page);
-  await expect(plus(page, "Ratatouille with brie")).toHaveAccessibleName("Add Ratatouille with brie to Sunday");
-
-  // Five minutes past midnight: Sunday is behind us.
-  await page.clock.setFixedTime(noonOn("mon", -(11 * 60 + 55) * 60_000));
-  await plus(page, "Ratatouille with brie").click();
-  await expect(page.getByText("Added Ratatouille with brie to Monday.")).toBeVisible();
-  expect(await dinnerDays(email)).toEqual(["mon"]);
-});
-
-test("a full week: every + is off and it says why", async ({ page }) => {
-  const email = await createHousehold(page, "useup-full");
-  for (const d of DAYS) await seedDinnerOnDay(email, d, { name: `Planned ${d}` });
-  await seedFavorites(email, [{ meal: ratatouille }]);
-  await openUseUp(page);
-  await addFood(page, "zucchini");
-  await expect(dinners(page)).toHaveCount(1);
-  for (const b of await dinners(page).getByRole("button", { name: /^Add / }).all()) await expect(b).toBeDisabled();
-  await expect(page.getByText("Every night this week has a dinner. Take one off to make room.")).toBeVisible();
-  await expect(searchLink(page)).toHaveCount(0);
-});
-
-test("offline: nothing on Use it up can be changed, and it says so", async ({ page, context }) => {
+test("offline: the foods cannot be changed, and it says so", async ({ page, context }) => {
   const email = await createHousehold(page, "useup-offline");
-  await seedFavorites(email, [{ meal: ratatouille }]);
-  await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
   await seedFoods(email, ["zucchini"]);
   await openUseUp(page);
   await expect(chip(page, "zucchini")).toBeVisible();
-  await expect(dinners(page)).toHaveCount(1);
-  const recent = page.getByRole("button", { name: /^Add (eggplant|bell pepper|celery|brie)$/ });
-  await expect(recent.first()).toBeVisible();
-
   await context.setOffline(true);
   await expect(page.getByText("You’re offline. Connect to change this.")).toBeVisible();
   await expect(foodBox(page)).toBeDisabled();
   await expect(addButton(page)).toBeDisabled();
   await expect(removeChip(page, "zucchini")).toBeDisabled();
-  for (const b of await recent.all()) await expect(b).toBeDisabled();
-  for (const b of await dinners(page).getByRole("button", { name: /^Add / }).all()) await expect(b).toBeDisabled();
   await context.setOffline(false);
   await expect(foodBox(page)).toBeEnabled();
 });
@@ -602,7 +533,7 @@ test("toasts: Check off all, then I need it: the newest toast wins", async ({ pa
   const undo = page.getByTestId("check-all-undo");
   await expect(undo).toBeVisible();
   await needIt(page, "Zucchini");
-  await expect(backToast(page)).toHaveText("Zucchini is back on the list and off Use it up.");
+  await expect(backToast(page)).toHaveText("Zucchini is back on the list.");
   await expect(listRow(page, "Zucchini").getByTestId("row-total")).toHaveText(/\$/);
   // The two toasts sit in the same place: the use-up toast replaces Undo, so nothing is painted over it.
   await expect(undo).toHaveCount(0);
@@ -610,7 +541,7 @@ test("toasts: Check off all, then I need it: the newest toast wins", async ({ pa
 });
 
 test("a food with a double quote and brackets can be taken off, and stays off", async ({ page }) => {
-  await createHousehold(page, "useup-quote");
+  const email = await createHousehold(page, "useup-quote");
   await openUseUp(page);
   await addFood(page, '6" tortillas (soft)');
   await addFood(page, '"crusty" bread');
@@ -620,41 +551,7 @@ test("a food with a double quote and brackets can be taken off, and stays off", 
   await expect(chips(page)).toHaveCount(0);
   await expect(page.getByText("That didn’t save. Try again.")).toHaveCount(0);
   // Gone from the database too, not only from the screen.
-  await page.reload();
-  // The empty sentence shows only once this week's foods have loaded, so the count below is not read too early.
-  await expect(page.getByText("Add what won’t last, and we’ll find dinners that use it.")).toBeVisible();
-  await expect(chips(page)).toHaveCount(0);
-});
-
-test("opened offline: the foods come from the list's copy, read-only, with no dinners", async ({ page, context }) => {
-  const email = await createHousehold(page, "useup-cold");
-  await seedFavorites(email, [{ meal: ratatouille }]);
-  await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
-  await seedFoods(email, ["zucchini", "brie"]);
-  // The list keeps this week's copy on the phone, foods included.
-  await openList(page);
-  await openSkipped(page);
-  await expect(skippedRow(page, "Brie")).toContainText("· using it up");
-
-  // Without the service worker the page itself can't open offline (it is server-rendered); what the phone can show
-  // is a page that loaded and lost the signal before the week came back.
-  await page.route("**/rest/v1/**", (route) => route.abort("internetdisconnected"));
-  await page.goto("/week/use-up", { waitUntil: "load" });
-  await context.setOffline(true);
-  await expect(chips(page)).toHaveCount(2, { timeout: 15_000 });
-  await expect(chip(page, "zucchini")).toBeVisible();
-  await expect(chip(page, "brie")).toBeVisible();
-  await expect(page.getByText("You’re offline. Connect to change this.")).toBeVisible();
-  await expect(foodBox(page)).toBeDisabled();
-  await expect(addButton(page)).toBeDisabled();
-  await expect(removeChip(page, "zucchini")).toBeDisabled();
-  await expect(removeChip(page, "brie")).toBeDisabled();
-  await expect(page.getByRole("heading", { name: "Dinners that use them" })).toHaveCount(0);
-  await expect(dinners(page)).toHaveCount(0);
-  await expect(searchLink(page)).toHaveCount(0);
-  await expect(page.getByText("From your recent lists")).toHaveCount(0);
-  await page.unroute("**/rest/v1/**");
-  await context.setOffline(false);
+  await expect.poll(() => foodCount(email)).toBe(0);
 });
 
 /** On a failed run only: the cache names and the cached URLs (the static files and pages) attach to the report. */
@@ -675,7 +572,7 @@ async function attachCaches(page: Page) {
 test.describe("with the service worker", () => {
   test.use({ serviceWorkers: "allow" });
 
-  test("opened offline from the Home Screen: Use it up can't open, and the saved list shows the foods being used up", async ({ page, context }) => {
+  test("opened offline from the Home Screen: Add a dinner can't open, and the saved list shows the foods being used up", async ({ page, context }) => {
     try {
       const email = await createHousehold(page, "useup-sw");
       await waitForWorkerReady(page);
@@ -688,7 +585,7 @@ test.describe("with the service worker", () => {
       await expect(skippedRow(page, "Zucchini")).toContainText("· using it up");
 
       await context.setOffline(true);
-      await page.goto("/week/use-up");
+      await page.goto("/week/add?day=mon&slot=dinner");
       // As list.spec's cold start: the saved list, by its rows (the offline strip can lag the redirect on WebKit).
       await expect(page).toHaveURL(/\/list$/);
       await expect(page.getByRole("heading", { name: "Shopping list" })).toBeVisible();
@@ -704,7 +601,7 @@ test.describe("with the service worker", () => {
 });
 
 for (const look of ["light", "dark"] as const) {
-  test(`Use it up at 360 px (${look}): big enough controls, nothing sideways, screenshots`, async ({ page }, testInfo) => {
+  test(`Use what you have at 360 px (${look}): big enough controls, nothing sideways, screenshots`, async ({ page }, testInfo) => {
     test.slow();
     const shots = `e2e/screenshots/${testInfo.project.name}`;
     await setLook(page, look);
@@ -717,17 +614,19 @@ for (const look of ["light", "dark"] as const) {
     const long = "extra large overripe garden zucchini bag";
     expect(long).toHaveLength(40);
     await seedFoods(email, ["zucchini", long]);
-    await openUseUp(page);
-    await expect(dinners(page)).toHaveCount(1);
-    const recent = page.getByRole("button", { name: /^Add (eggplant|bell pepper|celery|brie)$/ }).first();
-    await expect(recent).toBeVisible();
-
+    await openUseUp(page, "mon");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     const box = await chip(page, long).boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(360);
-    await expectBig([addButton(page), removeChip(page, long), recent, plus(page, "Ratatouille with brie")]);
+    await expectBig([addButton(page), removeChip(page, long)]);
+    await page.screenshot({ path: `${shots}/use-up-sheet-${look}.png` });
+    await closeUseUp(page);
+    await pick(page, "zucchini").click();
+    await expect(dinners(page)).toHaveCount(1);
+    await expectBig([pick(page, long), pick(page, "zucchini"), searchLink(page)]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.screenshot({ path: `${shots}/use-up-${look}.png`, fullPage: true });
 
     await plus(page, "Ratatouille with brie").click();

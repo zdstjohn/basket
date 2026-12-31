@@ -12,7 +12,7 @@ export function BusyBanner({ day, on, onChange }: { day: Day; on: boolean; onCha
     <div data-testid="busy-banner" className="mt-2 flex items-center gap-3 rounded-md bg-sunk py-1 pl-3 pr-1">
       <Icon icon={Clock} size={18} className="shrink-0 text-ink-soft" />
       <div className="min-w-0 flex-1">
-        <p className="text-small font-semibold text-ink">{dayName(day)} is a busy night</p>
+        <p className="text-small font-semibold text-ink">{dayName(day)} is a quick night</p>
         <p aria-live="polite" className="text-small text-ink-soft">
           {on ? "Showing quick dinners only." : "Showing every dinner."}
         </p>

@@ -44,7 +44,7 @@ export async function weekBudget(page: Page): Promise<{ totalCents: number; text
   return readWeekBudget(page);
 }
 
-/** Puts a favorite on a day from "Your family liked" on the add-a-meal screen. Lands back on /week. */
+/** Puts a favorite on a day from "From your recipes" on the add-a-meal screen. Lands back on /week. */
 export async function addFavoriteToDay(page: Page, { day, name }: { day: Day; name: string }): Promise<void> {
   await page.goto(`/week/add?day=${day}&slot=dinner`);
   await page.getByRole("button", { name: `Add ${name} to ${dayName(day)}` }).click();
@@ -55,7 +55,7 @@ export async function addFavoriteToDay(page: Page, { day, name }: { day: Day; na
 export async function favoritesKept(page: Page, filter: string): Promise<Locator> {
   await page.goto("/favorites");
   await page.getByRole("button", { name: filter }).click();
-  return page.getByTestId("favorite-row");
+  return page.getByTestId("recipe-row");
 }
 
 /**

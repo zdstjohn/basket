@@ -46,11 +46,6 @@ export async function saveStaple(sb: Sb, householdId: string, s: StapleInput): P
   if (error) throw new Error(error.message);
 }
 
-export async function setStapleActive(sb: Sb, id: string, active: boolean): Promise<void> {
-  const { error } = await sb.from('staples').update({ active }).eq('id', id);
-  if (error) throw new Error(error.message);
-}
-
 export async function deleteStaple(sb: Sb, id: string): Promise<void> {
   const { error } = await sb.from('staples').delete().eq('id', id);
   if (error) throw new Error(error.message);

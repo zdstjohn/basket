@@ -39,6 +39,16 @@ export async function onboard(
   }
 }
 
+/** From the filled-in family to the week: no allergies, and a store another time. */
+export async function finishSetup(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: "No allergies" }).click();
+  // With no store service there is no third step.
+  const skip = page.getByRole("button", { name: "Skip for now" });
+  await skip.or(page.getByRole("link", { name: "Recipes" }).first()).first().waitFor();
+  if (await skip.isVisible()) await skip.click();
+}
+
 /** Types each person's won't-eat foods and allergies on the Household screen, one person at a time. */
 export async function setFoods(page: Page, people: PersonInput[]): Promise<void> {
   const wanted = people.flatMap((p, i) => ((p.wontEat?.length ?? 0) > 0 || (p.allergies?.length ?? 0) > 0 ? [{ p, i }] : []));
@@ -68,7 +78,7 @@ export async function createHousehold(page: Page, label = "owner", people: Perso
   const email = uniqueEmail(label);
   await signInAs(page, email);
   await onboard(page, people);
-  await page.getByRole("button", { name: "Start planning" }).click();
+  await finishSetup(page);
   await expect(page).toHaveURL(/\/week$/);
   await setFoods(page, people);
   if (people.some((p) => p.wontEat?.length || p.allergies?.length)) await page.goto("/week");
@@ -90,4 +100,14 @@ export async function joinAsPartner(
   await page.goto(url);
   await expect(page).toHaveURL(/\/week$/);
   return { context, page };
+}
+
+/** Adds something to buy every week, typed the way the family would ("milk 1 gallon"), on Household → Groceries. */
+export async function addStaple(page: Page, typed: string, row: string): Promise<void> {
+  await page.goto("/household/groceries");
+  const box = page.getByLabel("Add something to buy every week");
+  await expect(page.getByText("Loading what you buy every week")).toHaveCount(0);
+  await box.fill(typed);
+  await box.press("Enter");
+  await expect(page.getByTestId("staple-row").filter({ hasText: row })).toBeVisible();
 }

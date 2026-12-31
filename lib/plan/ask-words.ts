@@ -28,7 +28,7 @@ export const ASK_COPY = {
   recent: 'From your recent lists',
   nightsTitle: 'Which nights are you cooking?',
   quickNote: 'Quick means 30 minutes or less, a slow cooker, or made ahead.',
-  busyNote: 'Your busy nights are already marked.',
+  busyNote: 'Your quick nights are already marked.',
   allOff: 'Every night is off. Pick one to cook.',
   more: 'More options',
   moreAbout: 'Shopping and new recipes',

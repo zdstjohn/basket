@@ -29,15 +29,13 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { subscribeHousehold } from "@/lib/realtime";
-import { servingsText } from "@/lib/text/typography";
+import { amountsFor } from "@/lib/text/typography";
 import { barBottom, ghostButton } from "@/lib/ui";
 import { dayName, formatMinutes } from "@/lib/week/format";
 import { isNextWeek, weekStartOf, withWeek } from "@/lib/week/pick";
 import { CardSheet } from "./CardSheet";
 import { NightSheet } from "./NightSheet";
 
-const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-const numberWord = (n: number): string => NUMBERS[n] ?? String(n);
 
 /** A saved recipe on its own page: the dish (or its name, large), who it is from, its card, and what it needs for this household. */
 export function FamilyRecipeScreen({ household, mealId, night }: { household: Household; mealId: string; /** The night it was photographed for; `week` is next week’s first date when it is one of next week’s. */ night: { day: Day; slot: string; week: string | null } | null }): ReactElement {
@@ -237,7 +235,7 @@ export function FamilyRecipeScreen({ household, mealId, night }: { household: Ho
 
         <section aria-label="What you need">
           <h2 className="font-display text-title text-ink">What you need</h2>
-          {servings > 0 && <p className="text-small text-ink-soft">{people.length > 1 ? `For your family of ${numberWord(people.length)}` : `Scaled to ${servingsText(servings)}`}</p>}
+          {servings > 0 && <p className="text-small text-ink-soft">{amountsFor(people.length, servings)}</p>}
           <ul className="mt-1 grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] gap-x-3 divide-y divide-line border-b border-line">
             {lines.map((l, i) => (
               <li key={`${l.canonical}|${i}`} className="col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">

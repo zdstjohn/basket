@@ -3,7 +3,7 @@ import { openHousehold } from "./helpers/open-household";
 import { clientFor } from "./helpers/db";
 import { setLook } from "./helpers/look";
 import { routeFoodImages } from "./helpers/fixtures";
-import { createHousehold, joinAsPartner } from "./helpers/household";
+import { addStaple, createHousehold, joinAsPartner } from "./helpers/household";
 import { chooseStore, dollarsToCents, openReview, planTacos } from "./helpers/fred-meyer";
 
 // Runs against the fake sign-in and the fake cart (KROGER_FAKE=1): no call ever leaves the machine.
@@ -112,15 +112,7 @@ test("review and fill the Fred Meyer cart, then send only what is new", async ({
   await page.screenshot({ path: `${shots}/review-sent.png`, fullPage: true });
 
   // 5. A new staple shows up as the only new line.
-  await openHousehold(page);
-  const staples = page.getByRole("region", { name: "Staples" });
-  await staples.getByRole("button", { name: "+ Add staple" }).click();
-  await staples.getByLabel("Name").fill("Milk");
-  await staples.getByLabel("Amount").fill("1");
-  await staples.getByLabel("Unit").fill("gallon");
-  await staples.getByLabel("Type").selectOption({ label: "Dairy" });
-  await staples.getByRole("button", { name: "Save staple" }).click();
-  await expect(staples.getByTestId("staple-row").filter({ hasText: "Milk" })).toBeVisible();
+  await addStaple(page, "milk 1 gallon", "Milk");
   await openReview(page);
   await expect(page.getByTestId("to-send").getByRole("heading", { name: "New since then" })).toBeVisible();
   await expect(page.getByTestId("to-send").getByTestId("review-line")).toHaveCount(1);

@@ -547,7 +547,7 @@ export function WeekScreen({ household, first = null }: { household: Household; 
     </section>
   );
   const tonightWords = openWords || (data && lead && (
-      <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
+      <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} data-night={lead} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
         {leadInfo ? (
           <>
             <div>
@@ -574,17 +574,17 @@ export function WeekScreen({ household, first = null }: { household: Household; 
               )}
             </div>
             <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="ghost"
-                className={leadInfo.leftover || !tonight ? "flex-1" : "shrink-0"}
+                className={leadInfo.leftover || !tonight ? "flex-1" : "grow wide:grow-0"}
                 onClick={() => openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]'))}
               >
                 {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
               </Button>
               {!leadInfo.leftover && leadNight &&
                 (tonight ? (
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-min grow basis-40">
                     <StartCooking
                       mealId={leadInfo.meal.id}
                       nightId={leadNight.id}

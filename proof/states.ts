@@ -154,7 +154,7 @@ const BUILT_IN: ProofState[] = [
     run: async ({ page }) => {
       await tacosOnThursday(page);
       await page.goto("/favorites");
-      await expect(page.getByTestId("favorite-row").first()).toBeVisible();
+      await expect(page.getByTestId("recipe-row").first()).toBeVisible();
     },
   },
   { name: "favorites-empty", screens: ["favorites"], who: "household", run: goto("/favorites") },

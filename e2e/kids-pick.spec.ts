@@ -4,9 +4,10 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
-import { nextButton, onQuestion, planButton } from "./helpers/plan";
+import { nextButton, onQuestion, openMore, planButton } from "./helpers/plan";
 import { audit } from "./helpers/audit";
 import { PLAN_MEALS } from "../lib/fixtures/plan";
+import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit.
 test.use({ serviceWorkers: "block" });
@@ -56,8 +57,8 @@ async function atKids(page: Page, o: { people?: PersonInput[]; photos?: boolean;
     await nextButton(page).click();
     await expect(onQuestion.nights(page)).toBeVisible();
   } else await page.goto("/week/plan?step=nights");
-  await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
-  await nextButton(page).click();
+  await expect(planButton(page)).toBeEnabled({ timeout: 15_000 });
+  await openMore(page);
   return email;
 }
 
@@ -65,7 +66,6 @@ test("each kid picks one of three photos, the picks go into the week, and the ni
   test.slow();
   const email = await atKids(page);
   await expect(onQuestion.kids(page)).toBeVisible();
-  await expect(page.getByText("Question 4 of 5")).toBeVisible();
   const chosen: string[] = [];
 
   await go(page, "Maya’s turn");
@@ -95,9 +95,8 @@ test("each kid picks one of three photos, the picks go into the week, and the ni
   }
   await go(page, "Done");
 
-  await expect(page.getByRole("heading", { name: "The kids have picked" })).toBeVisible();
-  await expect(page.getByText("All three go into your week.")).toBeVisible();
-  await nextButton(page).click();
+  await expect(page.getByText("Maya picked", { exact: true })).toBeVisible();
+  await expect(page.getByText("June picked", { exact: true })).toBeVisible();
   await planButton(page).click();
 
   await expect(page.getByText("All three kids’ picks are in.")).toBeVisible({ timeout: 15_000 });
@@ -130,7 +129,7 @@ test("each kid picks one of three photos, the picks go into the week, and the ni
   await page.reload();
   await expect(page.getByTestId("tonight")).toContainText("Tonight, Maya’s pick");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByTestId("day-row-sun")).toContainText("Maya’s pick");
+  await expect(nightOf(page, "sun")).toContainText("Maya’s pick");
 });
 
 test("the phone's back leaves a kid's turn, a reload keeps it, and a kid can sit the week out", async ({ page }) => {
@@ -150,7 +149,7 @@ test("the phone's back leaves a kid's turn, a reload keeps it, and a kid can sit
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
   await expect(onQuestion.kids(page)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(onQuestion.nights(page)).toBeVisible();
+  await expect(onQuestion.foods(page)).toBeVisible();
 });
 
 test("too few dinners with photos: new recipes are found for the kids, and a picked one is planned", async ({ page }) => {
@@ -168,7 +167,6 @@ test("too few dinners with photos: new recipes are found for the kids, and a pic
   await three(page).first().click();
   const name = await pickedName(page);
   await page.goBack();
-  await nextButton(page).click();
   await planButton(page).click();
   await expect(page.getByText("Maya’s pick is in.")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-testid^="plan-night-"]').filter({ hasText: "Maya’s pick" }).getByTestId("plan-name")).toHaveText(name);
@@ -185,7 +183,6 @@ test("with cuisines picked, a kid's dinner keeps its night and the others get ne
   await three(page).first().click();
   const name = await pickedName(page);
   await page.goBack();
-  await nextButton(page).click();
   await expect(page.getByText("6 new recipes and a kid’s pick")).toBeVisible();
   await planButton(page).click();
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
@@ -210,10 +207,8 @@ test("a photo that will not load gives its place to another dinner", async ({ pa
 
 test("a household with no kids is never asked", async ({ page }) => {
   await atKids(page, { people: [{ name: "Dad", age: 38 }, { name: "Mom", age: 39 }] });
-  await expect(onQuestion.week(page)).toBeVisible();
-  await expect(page.getByText("Question 4 of 4")).toBeVisible();
-  await page.goto("/week/plan?step=kids");
-  await expect(onQuestion.week(page)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "How many new recipes?" })).toBeVisible();
+  await expect(onQuestion.kids(page)).toHaveCount(0);
 });
 
 for (const look of ["light", "dark"] as const) {
@@ -248,7 +243,8 @@ for (const look of ["light", "dark"] as const) {
       await three(page).first().click();
     }
     await go(page, "Done");
-    await expect(page.getByRole("heading", { name: "The kids have picked" })).toBeVisible();
+    await expect(turn(page)).toHaveCount(0);
+    await expect(page.getByText("Son picked", { exact: true })).toBeVisible();
     await check("all");
   });
 }

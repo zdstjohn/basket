@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Day } from '@/lib/domain/weeks';
 import {
   busyChoice,
   busyDays,
-  busyLine,
-  busySummary,
   cleanDays,
   QUICK_LABEL,
   quickReason,
   titleSaysMakeAhead,
   withChoice,
 } from '@/lib/domain/busy';
-
-const sunWeek: Day[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 describe('busy nights', () => {
   it('cleans what the database hands back', () => {
@@ -30,20 +25,6 @@ describe('busy nights', () => {
     expect(withChoice(['tue'], ['thu'], 'tue', 'week')).toEqual({ every: [], thisWeek: ['tue', 'thu'] });
     expect(withChoice(['tue'], ['thu'], 'tue', 'no')).toEqual({ every: [], thisWeek: ['thu'] });
     expect(withChoice([], [], 'sat', 'no')).toEqual({ every: [], thisWeek: [] });
-  });
-  it('writes the line under the week, in the week’s own order', () => {
-    expect(busyLine([], sunWeek)).toBe('No busy nights this week');
-    expect(busyLine(['tue'], sunWeek)).toBe('Busy nights: Tue');
-    expect(busyLine(['thu', 'tue'], sunWeek)).toBe('Busy nights: Tue and Thu');
-    expect(busyLine(['mon', 'tue', 'thu'], sunWeek)).toBe('Busy nights: Mon, Tue and Thu');
-    expect(busyLine(['tue', 'thu'], ['wed', 'thu', 'fri', 'sat', 'sun', 'mon', 'tue'])).toBe('Busy nights: Thu and Tue');
-    expect(busyLine(sunWeek, sunWeek)).toBe('Busy nights: every night');
-  });
-  it('sums up the sheet', () => {
-    expect(busySummary([], [], sunWeek)).toBe('No busy nights.');
-    expect(busySummary(['tue', 'fri'], [], sunWeek)).toBe('Every Tuesday and Friday.');
-    expect(busySummary([], ['thu'], sunWeek)).toBe('This Thursday.');
-    expect(busySummary(['tue'], ['thu'], sunWeek)).toBe('Every Tuesday, and this Thursday.');
   });
   it.each([
     [{ totalMinutes: 30, method: null, makeAhead: false }, 'minutes'],

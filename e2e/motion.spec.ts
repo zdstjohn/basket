@@ -13,7 +13,7 @@ test("the mark moves to the tapped tab at once, before the next page arrives, an
   await createHousehold(page, "motion-tab");
   await page.goto("/week");
   const week = nav(page).getByRole("link", { name: "Week", exact: true });
-  const favorites = nav(page).getByRole("link", { name: "Favorites" });
+  const favorites = nav(page).getByRole("link", { name: "Recipes" });
   await expect(week).toHaveClass(/font-bold/);
   // Hold the next page back, so only the tap can have moved the mark.
   let release = () => {};

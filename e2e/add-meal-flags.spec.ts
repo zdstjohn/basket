@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openHousehold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
+import { addBy } from "./helpers/add-recipe";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -73,7 +74,7 @@ test("an allergy shows on the card and the draft, and adding takes a clear secon
   await anyway.click();
   await expect(page).toHaveURL(/\/week$/);
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Basil pesto pasta" });
+  const row = page.getByTestId("recipe-row").filter({ hasText: "Basil pesto pasta" });
   await expect(row.getByTestId("result-flag")).toContainText("Tree nut allergy: Daughter (4)");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 });
@@ -100,9 +101,9 @@ test("flags on soup cards, results survive a trip to Paste, and a Favorites + op
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 
   // Away to Paste and back: the same cards, and no second search.
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await addBy(page, "Paste a link");
   await expect(page.getByLabel("What’s for dinner?")).toBeHidden();
-  await page.getByRole("button", { name: "Search recipes" }).click();
+  await page.getByRole("button", { name: "Back to search" }).click();
   await expect(soup).toBeVisible();
   await expect(pilaf).toBeVisible();
   expect(searches).toBe(1);
@@ -113,7 +114,7 @@ test("flags on soup cards, results survive a trip to Paste, and a Favorites + op
 
   // A won't-eat match keeps the one-tap "+"; an allergy match opens the warning first.
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Broccolini quinoa pilaf" });
+  const row = page.getByTestId("recipe-row").filter({ hasText: "Broccolini quinoa pilaf" });
   await row.getByRole("button", { name: /^Add Broccolini quinoa pilaf with toasted almonds to this week/ }).click();
   const warning = page.getByRole("dialog", { name: "Allergy" });
   await expect(warning.getByTestId("allergy-box")).toContainText("check every label");

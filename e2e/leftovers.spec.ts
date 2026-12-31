@@ -10,6 +10,7 @@ import { listFavorites } from "../lib/db/queries/meals";
 import { doubleServings } from "../lib/domain/leftovers";
 import { addDays, previousWeekStart } from "../lib/week/format";
 import { todayIn, weekStartFor, type Day } from "../lib/domain/weeks";
+import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -29,7 +30,7 @@ async function plan(page: Page, day: Day, query = "tacos", card = "Chicken tacos
   await addFromSearch(page, { day, query, pick: card });
 }
 
-const dayRow = (page: Page, day: string) => page.getByTestId(`day-row-${day}`);
+const dayRow = (page: Page, day: string) => nightOf(page, day);
 const sheet = (page: Page) => page.getByRole("dialog");
 const picker = (page: Page) => page.getByTestId("night-picker");
 const open = async (page: Page, day: string) => {
@@ -181,7 +182,7 @@ test("cook double with no set night, and back to the usual amount", async ({ pag
   await cookDoubleTo(page, "No set night");
   await expect(page.getByTestId("cook-double")).toContainText("No leftovers night. Extra for lunches.");
   await page.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByTestId("day-row-wed")).toContainText("cooking double");
+  await expect(nightOf(page, "wed")).toContainText("cooking double");
   await expect(page.locator('[data-testid^="day-row-"]').filter({ hasText: "Leftovers" })).toHaveCount(0);
   await expectAmount(await readList(page), "chicken", 2 * before, QUARTER_POUND);
   await backToWeek(page);

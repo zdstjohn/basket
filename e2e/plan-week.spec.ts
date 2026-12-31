@@ -5,7 +5,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor, seedFavorites } from "./helpers/db";
 import { noonLosAngeles, pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
-import { answerPlan, countRadio, nextButton, onQuestion, planButton, skipKids } from "./helpers/plan";
+import { answerPlan, countRadio, nextButton, onQuestion, planButton, openMore } from "./helpers/plan";
 import { audit } from "./helpers/audit";
 import { signInAs, uniqueEmail } from "./helpers/auth";
 import { addFavoriteToDay, seedDinnerOnDay } from "./helpers/flows-a";
@@ -23,6 +23,7 @@ import {
   almondCurry, chickenBake, eggScramble, falafel, PLAN_MEALS, pilaf, ratatouille, soup,
 } from "../lib/fixtures/plan";
 import { holdRealtime } from "./helpers/realtime";
+import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -57,7 +58,7 @@ const theUseButton = (page: Page) => page.locator('button[aria-describedby="plan
 const underUse = (page: Page) => page.locator("#plan-use-note");
 const added = (page: Page) => page.getByTestId("plan-added");
 const undo = (page: Page) => added(page).getByRole("button", { name: "Undo" });
-const dayRow = (page: Page, day: Day) => page.getByTestId(`day-row-${day}`);
+const dayRow = (page: Page, day: Day) => nightOf(page, day);
 const newRows = (page: Page) => nights(page).filter({ hasText: /, new recipe/ }).filter({ has: page.getByTestId("plan-name") });
 const finding = (page: Page) => page.getByText("Finding something new…");
 const whySheet = (page: Page) => page.getByRole("dialog", { name: "Why this dinner" });
@@ -539,8 +540,7 @@ test("New recipes None: no new row and no search, and the count is remembered", 
   await page.getByRole("button", { name: "Change answers" }).click();
   await nextButton(page).click();
   await nextButton(page).click();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
   await expect(countRadio(page, "None")).toHaveAttribute("aria-checked", "true");
   await page.waitForTimeout(1000);
   expect(calls.newRecipes).toHaveLength(0);
@@ -699,38 +699,6 @@ test("money with a store: Try another before prices land means no budget swap", 
   await expect(nameOn(page, "mon")).toHaveText(eggScramble.name);
 });
 
-test("A regular: the switch keeps its place across a reload, and a failed save snaps back and says so", async ({ page }) => {
-  const email = await createHousehold(page, "plan-regular");
-  const ids = await seedFavorites(email, [ratatouille].map((meal) => ({ meal })));
-  await addFavoriteToDay(page, { day: "sun", name: ratatouille.name });
-  const sheetOpen = async () => {
-    await dayRow(page, "sun").getByRole("button").first().click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    return page.getByRole("switch", { name: "A regular" });
-  };
-  let sw = await sheetOpen();
-  await expect(sw).not.toBeChecked();
-  const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/meals") && r.request().method() === "PATCH");
-  await sw.click();
-  expect((await saved).ok()).toBe(true);
-  await expect(sw).toBeChecked();
-  await page.reload();
-  sw = await sheetOpen();
-  await expect(sw).toBeChecked();
-  const { data } = await (await db(email)).from("meals").select("is_regular").eq("id", ids[ratatouille.name]).single();
-  expect(data?.is_regular).toBe(true);
-
-  // The save fails: it snaps back and the failure is said.
-  await page.route("**/rest/v1/meals*", (route) =>
-    route.request().method() === "PATCH"
-      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) })
-      : route.fallback(),
-  );
-  await sw.click();
-  await expect(page.getByRole("dialog").getByText("That didn’t save. Try again.")).toBeVisible();
-  await expect(sw).toBeChecked();
-});
-
 test("a household with no dinners of its own: a new recipe on every night, and Use this week adds them all", async ({ page }) => {
   test.slow();
   const calls = watchCalls(page);
@@ -740,8 +708,7 @@ test("a household with no dinners of its own: a new recipe on every night, and U
   await nextButton(page).click();
   await nextButton(page).click();
   await askNight(page, "fri", "Off").click();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
   await expect(page.getByText(/we’ll suggest a recipe for every night/)).toBeVisible();
   await expect(countRadio(page, "None")).toHaveCount(0);
   await planButton(page).click();
@@ -867,8 +834,7 @@ test("slow phone: with nine favorites, the first draft row shows within 3 s at 6
   await expect(onQuestion.foods(page)).toBeVisible();
   await nextButton(page).click();
   await expect(onQuestion.nights(page)).toBeVisible();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
   const t0 = Date.now();
   await planButton(page).click();
   await expect(nameOn(page, "mon")).toBeVisible({ timeout: 10_000 });
@@ -1281,7 +1247,7 @@ test("money with a store, Prefer organic on, and a doubled night with its leftov
   const email = await createHousehold(page, "plan-organic");
   await chooseStore(page);
   await openHousehold(page);
-  const organic = page.getByRole("region", { name: "Where things come from" }).getByRole("switch", { name: "Prefer organic" });
+  const organic = page.getByRole("region", { name: "Stores", exact: true }).getByRole("switch", { name: "Prefer organic" });
   const savedOrganic = page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   await organic.setChecked(true);
   expect((await savedOrganic).ok()).toBe(true);
@@ -1415,9 +1381,9 @@ test("the questions: foods, nights and the kind of week shape the draft, and wha
   await newCountOff(page);
   const { email } = await nineWithSunday(page);
   await page.getByTestId("plan-week").click();
-  await expect(page.getByText("Question 1 of 5")).toBeVisible();
+  await expect(page.getByText("Question 1 of 3")).toBeVisible();
   await toFoods(page);
-  await expect(page.getByText("Question 2 of 5")).toBeVisible();
+  await expect(page.getByText("Question 2 of 3")).toBeVisible();
 
   // Several at once; the last ones, typed and not added, go in with Next.
   await expect(nextButton(page)).toBeEnabled({ timeout: 15_000 });
@@ -1435,8 +1401,7 @@ test("the questions: foods, nights and the kind of week shape the draft, and wha
   for (const d of DAYS.slice(1)) await expect(askNight(page, d, "Cook")).toHaveAttribute("aria-checked", "true");
   await askNight(page, "tue", "Quick").click();
   await askNight(page, "fri", "Off").click();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
 
   await expect(page.getByRole("radio", { name: "As little as possible" })).toBeChecked();
   await expect(page.getByText("5 dinners, around the 4 foods you have")).toBeVisible();
@@ -1466,14 +1431,9 @@ test("the phone's back goes one question back, answers kept; every night off can
   await nextButton(page).click();
   await expect(onQuestion.nights(page)).toBeVisible();
   await askNight(page, "wed", "Off").click();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
   await expect(page.getByText("5 dinners", { exact: true })).toBeVisible();
 
-  await page.goBack();
-  await expect(onQuestion.kids(page)).toBeVisible();
-  await page.goBack();
-  await expect(onQuestion.nights(page)).toBeVisible();
   await expect(askNight(page, "wed", "Off")).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Back" }).click();
   await expect(onQuestion.foods(page)).toBeVisible();
@@ -1487,9 +1447,9 @@ test("the phone's back goes one question back, answers kept; every night off can
   await nextButton(page).click();
   for (const d of DAYS.slice(1)) await askNight(page, d, "Off").click();
   await expect(page.getByText("Every night is off. Pick one to cook.")).toBeVisible();
-  await expect(nextButton(page)).toBeDisabled();
+  await expect(planButton(page)).toBeDisabled();
   await askNight(page, "sat", "Cook").click();
-  await expect(nextButton(page)).toBeEnabled();
+  await expect(planButton(page)).toBeEnabled();
 });
 
 test("Change answers: the answers are as given, back keeps the draft, and new ones make a new draft", async ({ page }) => {
@@ -1508,8 +1468,7 @@ test("Change answers: the answers are as given, back keeps the draft, and new on
   await toFoods(page);
   await nextButton(page).click();
   await askNight(page, "mon", "Off").click();
-  await nextButton(page).click();
-  await skipKids(page);
+  await openMore(page);
   await planButton(page).click();
   await draftReady(page);
   await expect(night(page, "mon")).toContainText("Left open");
@@ -1555,11 +1514,9 @@ for (const look of ["light", "dark"] as const) {
     await nextButton(page).click();
     await expect(onQuestion.nights(page)).toBeVisible();
     await check("nights");
-    await nextButton(page).click();
+    await openMore(page);
     await expect(onQuestion.kids(page)).toBeVisible();
-    await check("kids");
-    await skipKids(page);
-    await check("week");
+    await check("more");
   });
 }
 
@@ -1589,11 +1546,9 @@ for (const [device, width, height] of [["laptop", 1280, 800], ["iPad", 820, 1180
     await nextButton(page).click();
     await expect(onQuestion.nights(page)).toBeVisible();
     await check("nights", device === "laptop");
-    await nextButton(page).click();
+    await openMore(page);
     await expect(onQuestion.kids(page)).toBeVisible();
-    await check("kids", device === "laptop");
-    await skipKids(page);
-    await check("week", device === "laptop");
+    await check("more", device === "laptop");
     await planButton(page).click();
     await draftReady(page);
     await check("draft", false);

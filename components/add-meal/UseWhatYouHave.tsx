@@ -9,7 +9,7 @@ import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ghostButton } from "@/lib/ui";
 
-const CHIP = "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-pill px-3 text-small font-semibold break-words bk-press";
+const CHIP = "inline-flex min-h-11 max-w-full items-center gap-1 rounded-pill px-3 text-small font-semibold break-words bk-press";
 
 /**
  * The week's foods to use up, as buttons: a chosen one keeps the dinners that use it. The same list the planner asks

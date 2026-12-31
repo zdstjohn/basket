@@ -1,11 +1,15 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { pinToday } from "./helpers/clock";
 import { createHousehold, FAMILY } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
+import { nightOf } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
+  await pinToday(page, "sun");
   await routeFoodImages(page);
 });
 
@@ -39,7 +43,7 @@ test("a recipe's time, method and rating show on the draft and the meal, and can
   await page.getByRole("button", { name: "Add to Tuesday" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  await page.getByTestId("day-row-tue").getByRole("button").first().click();
+  await nightOf(page, "tue").getByRole("button").first().click();
   const sheet = page.getByRole("dialog", { name: "Chicken tacos" });
   const line = sheet.getByTestId("meal-facts");
   await expect(line).toContainText("30 min · Stovetop · ★ 4.7 from 1,203 ratings");
@@ -71,7 +75,7 @@ test("a recipe's time, method and rating show on the draft and the meal, and can
   await expect(line).toContainText("45 min · Slow cooker · ★ 4.7 from 1,203 ratings");
 
   await page.reload();
-  await page.getByTestId("day-row-tue").getByRole("button").first().click();
+  await nightOf(page, "tue").getByRole("button").first().click();
   const again = page.getByRole("dialog", { name: "Chicken tacos" });
   await expect(again.getByTestId("meal-facts")).toContainText("45 min · Slow cooker · ★ 4.7 from 1,203 ratings");
   await again.getByTestId("meal-facts").getByRole("button", { name: "Edit" }).click();
@@ -88,7 +92,7 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   });
 
   await page.goto("/week/add?day=mon&slot=dinner");
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await addBy(page, "Paste a link");
   const typeIt = page.getByRole("button", { name: "Type it myself" });
   await atLeast44(typeIt);
   await typeIt.click();
@@ -130,7 +134,7 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
   await add.click();
   await expect(page).toHaveURL(/\/week$/);
 
-  await page.getByTestId("day-row-mon").getByRole("button").first().click();
+  await nightOf(page, "mon").getByRole("button").first().click();
   const sheet = page.getByRole("dialog", { name: "Grilled cheese" });
   const line = sheet.getByTestId("meal-facts");
   await expect(line).toContainText("No time saved yet");
@@ -149,8 +153,7 @@ test("a typed-by-hand meal gets the allergy check too, and an empty one says wha
   await createHousehold(page, "type-it-allergy", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
 
   await page.goto("/week/add?day=wed&slot=dinner");
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
-  await page.getByRole("button", { name: "Type it myself" }).click();
+  await addBy(page, "Type it in");
   await page.getByLabel("What’s it called?").fill("Satay noodles");
   await page.getByRole("button", { name: "Start" }).click();
 
@@ -181,8 +184,7 @@ test("rows still in the open ingredient editor can't be skipped by adding: Add w
   await createHousehold(page, "type-it-open-editor", FAMILY.map((p) => (p.name === "Son" ? { ...p, allergies: ["peanuts"] } : p)));
 
   await page.goto("/week/add?day=wed&slot=dinner");
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
-  await page.getByRole("button", { name: "Type it myself" }).click();
+  await addBy(page, "Type it in");
   await page.getByLabel("What’s it called?").fill("Rice noodle bowl");
   await page.getByRole("button", { name: "Start" }).click();
 
@@ -228,8 +230,7 @@ test("Type it myself never waits for the household; once it loads, the servings 
 
   await page.goto("/week/add?day=mon&slot=dinner");
   await expect(page.getByText("Couldn’t check allergies. Try again.")).toBeVisible();
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
-  await page.getByRole("button", { name: "Type it myself" }).click();
+  await addBy(page, "Type it in");
   await page.getByLabel("What’s it called?").fill("Grilled cheese");
   const start = page.getByRole("button", { name: "Start" });
   await expect(start).toBeEnabled();

@@ -44,7 +44,7 @@ import type { Day } from "@/lib/domain/weeks";
 import { photoVerdict } from "@/lib/photos/verdict";
 import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { siteName } from "@/lib/recipes/sites";
-import { servingsText } from "@/lib/text/typography";
+import { amountsFor } from "@/lib/text/typography";
 import { ghostButton, quietLink, softButton, textAction } from "@/lib/ui";
 import { dinnerLine } from "@/lib/week/cover";
 import { dayName } from "@/lib/week/format";
@@ -411,7 +411,7 @@ export function MealSheet({
         {scaled.length > 0 && (
           <section aria-label="What you need" className="flex flex-col">
             <h3 className="font-display text-title text-ink">What you need</h3>
-            <p className="text-small text-ink-soft">Scaled to {servingsText(target)}</p>
+            <p className="text-small text-ink-soft">{amountsFor(people.length, target, usual && target === base)}</p>
             <ul className="mt-1 grid grid-cols-[minmax(3.75rem,auto)_minmax(0,1fr)] gap-x-3 divide-y divide-line border-b border-line">
               {scaled.map((line, i) => (
                 <li key={`${line.canonical}|${i}`} data-writes className="relative col-span-2 grid grid-cols-subgrid items-baseline py-2 text-body text-ink">

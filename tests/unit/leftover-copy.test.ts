@@ -28,8 +28,8 @@ describe('leftover copy', () => {
   it('says what each night is', () => {
     expect(choiceSub(choice({ daysLater: 1 }), null)).toBe('The next night');
     expect(choiceSub(choice(), null)).toBe('2 days later');
-    expect(choiceSub(choice({ busy: true }), null)).toBe('2 days later · busy night');
-    expect(choiceSub(choice({ busy: true, current: true }), null)).toBe('2 days later · busy night · where they are now');
+    expect(choiceSub(choice({ busy: true }), null)).toBe('2 days later · quick night');
+    expect(choiceSub(choice({ busy: true, current: true }), null)).toBe('2 days later · quick night · where they are now');
     expect(choiceSub(choice({ current: true }), null)).toBe('2 days later · where they are now');
     expect(choiceSub(choice({ taken: 'dinner', busy: true }), 'Falafel burgers')).toBe('Falafel burgers is planned');
     expect(choiceSub(choice({ taken: 'leftovers' }), null)).toBe('Leftovers are planned');

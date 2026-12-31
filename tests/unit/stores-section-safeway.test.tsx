@@ -92,7 +92,8 @@ describe("ListSheet with Safeway", () => {
 
   it("switch on: offers Move to Safeway", () => {
     render(sheet(), true);
-    expect(text()).toContain("Move to Safeway");
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Move to another store"))!.click());
+    expect(text()).toContain("Safeway");
   });
 
   it("switch off: never says Safeway", () => {
@@ -104,6 +105,7 @@ describe("ListSheet with Safeway", () => {
     render(sheet({ store: "safeway" }), true);
     expect(text()).toContain("Set price");
     expect(text()).toContain("Leave out of budget");
-    expect(text()).toContain("Move to QFC");
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Move to another store"))!.click());
+    expect(text()).toContain("QFC");
   });
 });

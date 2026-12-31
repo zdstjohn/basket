@@ -8,7 +8,7 @@ import { getMyHousehold } from "../lib/db/queries/household";
 test.use({ serviceWorkers: "block" });
 
 const tab = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
-const TABS = [["Favorites", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const;
+const TABS = [["Recipes", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const;
 
 /** A new household on its Week, once the other three tabs have been fetched whole. */
 async function readyHousehold(page: Page): Promise<string> {

@@ -236,7 +236,7 @@ test("a dinner closed while it is still opening turns round, and the next one op
 test("building the list: the dinners hop in, the first item can be ticked at once, and the last one ends it", async ({ page }) => {
   test.slow();
   await openWeek(page);
-  await page.getByRole("link", { name: "Build shopping list" }).click();
+  await page.getByRole("link", { name: "See shopping list" }).click();
   const boxes = page.getByTestId("list-group").getByRole("checkbox");
   await boxes.first().click();
   await expect(gotIt(page)).toHaveCount(1);
@@ -275,7 +275,7 @@ test("cooking: fast taps end on the right step, with its words whole", async ({ 
 test("a favorite hops to the week, and its button says so for a moment", async ({ page }) => {
   await open(page, { plan: false });
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").first();
+  const row = page.getByTestId("recipe-row").first();
   await expect(row.locator('[data-photo-state="ready"]').first()).toBeVisible();
   await row.getByRole("button").last().click();
   await expect(page.getByText(/^Added .* to /).first()).toBeVisible();
@@ -291,7 +291,7 @@ test("less motion: no photo travels and no word moves, and everything still work
   await expect(page.getByTestId("tonight-name")).toHaveText(soup.name);
   await week(page, "This week").click();
   await expect(page.getByTestId("tonight-name")).toHaveText(jambalaya.name);
-  await page.getByRole("link", { name: "Build shopping list" }).click();
+  await page.getByRole("link", { name: "See shopping list" }).click();
   const boxes = page.getByTestId("list-group").getByRole("checkbox");
   await boxes.first().click();
   await expect(gotIt(page)).toHaveCount(1);

@@ -4,6 +4,8 @@ import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { setLook } from "./helpers/look";
 import { pinToday } from "./helpers/clock";
+import { nightOf } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -32,7 +34,7 @@ test("household: a sixth person can be added and deleted in two taps; won't-eat 
   await expect(page.getByTestId("person-row")).toHaveCount(5);
 
   // Add a sixth person, open them, and delete them: the first tap only asks.
-  await page.getByRole("region", { name: "At the table" }).getByRole("button", { name: "Add person" }).click();
+  await page.getByRole("region", { name: "At the table" }).getByRole("button", { name: "Add a person" }).click();
   const added = page.getByRole("form", { name: "Add a person" });
   await added.getByLabel("Name").fill("Grandma");
   await added.getByLabel("Age").fill("70");
@@ -98,8 +100,8 @@ test("cards: a won't-eat and an allergy are flagged in plain words, and results 
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 
   // Away to Paste and back: the same cards, and no second search.
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
-  await page.getByRole("button", { name: "Search recipes" }).click();
+  await addBy(page, "Paste a link");
+  await page.getByRole("button", { name: "Back to search" }).click();
   await expect(soup).toBeVisible();
   await expect(pilaf).toBeVisible();
   expect(searches).toBe(1);
@@ -123,16 +125,16 @@ test("an allergy stays a warning: on the draft, the week row, the meal sheet and
   await expect(pilaf).toBeVisible();
   const other = await page.context().newPage();
   await other.goto("/week");
-  await expect(other.getByTestId("day-row-thu")).toContainText("Add a dinner");
+  await expect(nightOf(other, "thu")).toContainText("Add a dinner");
   await other.close();
 
   await pilaf.click();
   await page.getByRole("button", { name: "Add to Thursday anyway" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  const thursday = page.getByTestId("day-row-thu");
+  const thursday = nightOf(page, "thu");
   await expect(thursday).toContainText("Tree nut allergy: Daughter (4)");
 
-  await thursday.getByRole("button").click();
+  await thursday.getByRole("button").first().click();
   const sheet = page.getByRole("dialog", { name: "Broccolini quinoa pilaf with toasted almonds" });
   await expect(sheet.getByTestId("allergy-box")).toContainText("check every label");
   await expect(sheet.getByRole("button", { name: /^(Leave|Swap) / })).toHaveCount(0);
@@ -140,7 +142,7 @@ test("an allergy stays a warning: on the draft, the week row, the meal sheet and
   await sheet.getByRole("button", { name: "Close" }).click();
 
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Broccolini quinoa pilaf" });
+  const row = page.getByTestId("recipe-row").filter({ hasText: "Broccolini quinoa pilaf" });
   await expect(row.getByTestId("result-flag")).toContainText("Tree nut allergy: Daughter (4)");
 });
 
@@ -154,7 +156,7 @@ test("a favorite with an allergy shows the whole warning at 360 px", async ({ pa
   await expect(page).toHaveURL(/\/week$/);
 
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Broccolini quinoa pilaf" });
+  const row = page.getByTestId("recipe-row").filter({ hasText: "Broccolini quinoa pilaf" });
   const flag = row.getByTestId("result-flag");
   await expect(flag).toContainText("Tree nut allergy: Daughter (4)");
   await expect(flag).toContainText(/check labels/i);
@@ -194,13 +196,13 @@ test("a won't-eat can be left out or swapped for one person, and the list follow
   await expect(draftBox).toContainText("Daughter (4): no mushrooms");
   await page.getByRole("button", { name: "Add to Friday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(page.getByTestId("day-row-fri")).toContainText(/Daughter \(4\): no mushrooms$/);
+  await expect(nightOf(page, "fri")).toContainText(/Daughter \(4\): no mushrooms$/);
 
   const cut = await mushroomAmount(page);
 
   // "Change", then "Keep it as is": the list buys the full amount again.
   await page.goto("/week");
-  await page.getByTestId("day-row-fri").getByRole("button").click();
+  await nightOf(page, "fri").getByRole("button").click();
   const sheet = page.getByRole("dialog", { name: "White bean and mushroom soup" });
   await expect(sheet.getByTestId("dislike-box")).toContainText("Mushrooms cut to 4 people");
   await sheet.getByTestId("dislike-box").getByRole("button", { name: "Change" }).click();
@@ -216,7 +218,7 @@ test("a won't-eat can be left out or swapped for one person, and the list follow
 
   // Swap them for zucchini: the box says so and the list has a zucchini row.
   await page.goto("/week");
-  await page.getByTestId("day-row-fri").getByRole("button").click();
+  await nightOf(page, "fri").getByRole("button").click();
   const again = page.getByRole("dialog", { name: "White bean and mushroom soup" });
   await again.getByTestId("dislike-box").getByRole("button", { name: "Swap them" }).click();
   const swap = page.getByRole("dialog", { name: "Instead of mushrooms" });
@@ -314,11 +316,11 @@ for (const look of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/\/week$/);
 
     // The week row, and the dinner sheet's box.
-    const thursday = page.getByTestId("day-row-thu");
+    const thursday = nightOf(page, "thu");
     const weekLine = thursday.getByText(/Tree nut allergy: Daughter \(4\)/);
     await expect(weekLine).toBeVisible();
     await expectUnclipped(weekLine);
-    await thursday.getByRole("button").click();
+    await thursday.getByRole("button").first().click();
     const sheet = page.getByRole("dialog", { name: "Broccolini quinoa pilaf with toasted almonds" });
     await expect(sheet.getByTestId("allergy-box")).toBeVisible();
     await expectUnclipped(sheet.getByTestId("allergy-box"));
@@ -326,13 +328,13 @@ for (const look of ["light", "dark"] as const) {
 
     // Favorites.
     await page.goto("/favorites");
-    const row = page.getByTestId("favorite-row").filter({ hasText: "Broccolini quinoa pilaf" });
+    const row = page.getByTestId("recipe-row").filter({ hasText: "Broccolini quinoa pilaf" });
     await expect(row.getByTestId("result-flag")).toBeVisible();
     await expectUnclipped(row.getByTestId("result-flag"));
 
     // The swap sheet's allergy box (a walnut swap for the daughter who is allergic to tree nuts).
     await addSoupToFriday(page);
-    await page.getByTestId("day-row-fri").getByRole("button").click();
+    await nightOf(page, "fri").getByRole("button").click();
     const soup = page.getByRole("dialog", { name: "White bean and mushroom soup" });
     await soup.getByTestId("dislike-box").getByRole("button", { name: "Swap them" }).click();
     const swap = page.getByRole("dialog", { name: "Instead of mushrooms" });
@@ -394,7 +396,7 @@ async function addSoupToFriday(page: Page) {
 test("the swap sheet will not swap in a food someone is allergic to", async ({ page }) => {
   await createHousehold(page, "family-flags-swap-block", WITH_LISTS);
   await addSoupToFriday(page);
-  await page.getByTestId("day-row-fri").getByRole("button").click();
+  await nightOf(page, "fri").getByRole("button").click();
   const soup = page.getByRole("dialog", { name: "White bean and mushroom soup" });
   await soup.getByTestId("dislike-box").getByRole("button", { name: "Swap them" }).click();
   const swap = page.getByRole("dialog", { name: "Instead of mushrooms" });
@@ -425,7 +427,7 @@ test("a dinner added despite an allergy keeps its warning on its row and at the 
   await expect(page).toHaveURL(/\/week$/);
 
   // Thursday is a tile while tonight is Friday.
-  const tile = page.getByTestId("day-row-thu");
+  const tile = nightOf(page, "thu");
   await expect(tile).toContainText("Tree nut allergy: Daughter (4)");
   await expect(tile).toContainText(/check (every )?labels?/i);
   await expect(tile.locator("svg.lucide-triangle-alert")).toHaveCount(1);
