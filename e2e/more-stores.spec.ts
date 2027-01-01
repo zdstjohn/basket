@@ -330,7 +330,8 @@ test("Safeway: the note and the guess show on Plan my week", async ({ page }) =>
   await page.getByTestId("plan-week").click();
   await answerPlan(page);
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
+  // In the page itself: the week turning away is still drawn for a moment, with its own note.
+  await expect(page.getByRole("main").getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
 });
 
 test("Safeway: Review counts it, and the over-budget question says about", async ({ page }) => {
