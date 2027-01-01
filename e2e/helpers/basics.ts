@@ -60,8 +60,8 @@ export async function seedLunchbox(email: string, who: string, picks: Pick[], da
 /** Every control in the list is at least 44 x 44. */
 export async function expectBig(controls: Locator[]): Promise<void> {
   for (const c of controls) {
+    await expect(c.first()).toBeVisible(); // a count does not wait for the screen
     const n = await c.count();
-    expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const box = await c.nth(i).boundingBox();
       expect(box, "a control has a box").not.toBeNull();

@@ -444,6 +444,7 @@ test("taps are 44 px: day buttons, chips, the unit choice, Change, the radios an
   await expect(card(page)).toBeVisible();
   await card(page).getByRole("button", { name: "Change" }).click();
   const school = page.getByRole("dialog", { name: "School days this week" });
+  await expect(school.getByRole("radio").first()).toBeVisible();
   await settled(page);
   await expectBig([school.getByRole("radio"), school.getByRole("button", { name: "Done" })]);
   await school.getByRole("button", { name: "Done" }).click();
