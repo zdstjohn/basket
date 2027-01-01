@@ -33,7 +33,7 @@ export function IngredientEditor({
   onCancel,
 }: {
   lines: IngredientLine[];
-  /** The serving count the amounts are written for; null while a meal typed by hand waits for the household. */
+  /** The serving count the amounts are written for; null while a meal typed by hand waits for the household. A part serving (3.8) can only be this family's own count. */
   servings: number | null;
   onDone: (lines: IngredientLine[]) => void;
   onCancel: () => void;
@@ -85,7 +85,7 @@ export function IngredientEditor({
   return (
     <div>
       <p className="text-small text-ink-soft">
-        {servings === null ? "As written for your family" : `As written in the recipe, for ${servingsText(servings)}`}
+        {servings === null || !Number.isInteger(servings) ? "As written for your family" : `As written in the recipe, for ${servingsText(servings)}`}
       </p>
       <ul className="mt-2 flex flex-col divide-y divide-line">
         {rows.map((r, i) => (

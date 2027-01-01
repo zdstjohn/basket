@@ -308,11 +308,6 @@ export function RecipesScreen({
       ) : rows.length === 0 ? (
         <div className="bk-gutter">
           <EmptyState sentence="No recipes yet. Every dinner you plan is kept here." />
-          <div className="-mt-4 pb-8">
-            <Button variant="ghost" onClick={() => setAddOpen(true)}>
-              Add a recipe
-            </Button>
-          </div>
         </div>
       ) : shown.length === 0 ? (
         <p className="bk-gutter py-8 text-body text-ink">

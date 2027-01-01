@@ -54,7 +54,7 @@ async function noSpeech(page: Page): Promise<void> {
   });
 }
 
-/** A household with two favorites, on Tuesday at noon with nothing planned, on This week with the talk sheet open. */
+/** A household with two favorites, on Tuesday at noon with nothing planned, on Add a dinner with the talk sheet open. */
 async function openTalk(page: Page, label: string) {
   const email = await createHousehold(page, label);
   await seedFavorites(
@@ -62,7 +62,7 @@ async function openTalk(page: Page, label: string) {
     FAVORITES.map((name) => ({ meal: { ...soup, name } })),
   );
   await pinToday(page, "tue");
-  await page.goto("/week");
+  await page.goto("/week/add?day=tue&slot=dinner");
   await page.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Talk to Basket" });
   await expect(sheet).toBeVisible();
@@ -108,16 +108,6 @@ test("no mic support shows the keyboard line", async ({ page }) => {
   await sheet.getByRole("button", { name: "Talk to Basket", exact: true }).click();
   await expect(sheet.getByText("Use the microphone on your keyboard to talk.")).toBeVisible();
   await expect(sheet.getByLabel("What would you like?")).toBeFocused();
-});
-
-test("a new idea opens Add a dinner searching its title", async ({ page }) => {
-  const sheet = await openTalk(page, "talk-new");
-  await sheet.getByLabel("What would you like?").fill(SAID);
-  await sheet.getByRole("button", { name: "Ask", exact: true }).click();
-  const searched = searchFor(page, "Sheet-pan chicken fajitas");
-  await sheet.getByTestId("idea-new").getByRole("link", { name: "Put on Tuesday" }).click();
-  await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("Sheet-pan chicken fajitas");
-  await searched; // the search runs by itself (the local fake search has no fajitas, so its result is the empty line)
 });
 
 test("on Add a dinner, a new idea searches its title right there", async ({ page }) => {

@@ -7,7 +7,7 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { chooseStore, openReview, planTacos } from "./helpers/fred-meyer";
 import { pinToday } from "./helpers/clock";
 import { createHousehold } from "./helpers/household";
-import { setInsets, setLook } from "./helpers/look";
+import { applyInsets, setInsets, setLook } from "./helpers/look";
 import { SCREENS, type Screen } from "./screens";
 import { nightOf } from "./helpers/week";
 
@@ -52,6 +52,8 @@ for (const variant of VARIANTS) {
     const visit = async (screen: Screen) => {
       await page.goto(screen.path);
       await page.waitForLoadState("networkidle");
+      // The pinned day differs from the server's, so React draws <html> afresh and drops the test's insets: set them again.
+      if (variant.insets) await applyInsets(page, variant.insets[0], variant.insets[1]);
       await screen.setup?.(page);
       // The week's open reveal moves each tile 8 px for 240 ms; measure where they rest (after any setup that landed on the week).
       if (screen.path === "/week") await page.locator('[data-testid^="day-row-"]').first().waitFor();

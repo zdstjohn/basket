@@ -102,7 +102,7 @@ test("less motion: the next screen is simply there", async ({ page }) => {
   await household(page);
   await page.goto("/week");
   await tab(page, "Recipes").click();
-  await expect(page.getByPlaceholder("Search meals or ingredients")).toBeVisible();
+  await expect(page.getByPlaceholder("Search your recipes")).toBeVisible();
   await tab(page, "Week").click();
   await expect(page.getByTestId("tonight-name")).toHaveText(HYPHENS);
   expect(await page.evaluate(() => window.__turns)).toBe(0);

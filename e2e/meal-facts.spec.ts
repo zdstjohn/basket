@@ -93,19 +93,12 @@ test("Type it myself starts a meal by hand with no call for a draft, and it surv
 
   await page.goto("/week/add?day=mon&slot=dinner");
   await addBy(page, "Paste a link");
-  const typeIt = page.getByRole("button", { name: "Type it myself" });
-  await atLeast44(typeIt);
-  await typeIt.click();
+  await expect(page.getByLabel("Recipe text or link")).toBeFocused();
+  await page.goto("/week/add?day=mon&slot=dinner");
+  await addBy(page, "Type it in");
   const name = page.getByLabel("What’s it called?");
-  // The button that was tapped is gone; focus moves to the field in its place, and back again.
   await expect(name).toBeFocused();
   await expect(page.getByLabel("Recipe text or link")).toHaveCount(0);
-  const back = page.getByRole("button", { name: "Paste a recipe" });
-  await atLeast44(back);
-  await back.click();
-  await expect(page.getByLabel("Recipe text or link")).toBeFocused();
-  await typeIt.click();
-  await expect(name).toBeFocused();
   const start = page.getByRole("button", { name: "Start" });
   await expect(start).toBeDisabled();
   await name.fill("Grilled cheese");

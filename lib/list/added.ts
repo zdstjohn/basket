@@ -28,6 +28,16 @@ const STUCK = /^\d+(?:%|[a-z])/i;
 /** "milk 1 gallon", "eggs 2": the amount after the name. */
 const AMOUNT_LAST = /^(\D+?)[\s,]+(\d[\d./\s]*(?:\s*[a-z.]+)?)$/i;
 
+/** What a thing comes in, which is not part of its name: "2 boxes mac and cheese", "a loaf of bread", "bag of ice". */
+const CONTAINER = /^(bag|box|carton|bottle|tub|tube|roll|case|loaf)(?:s|es)?\s+(?:of\s+)?(.+)$/i;
+const DOZEN = /^dozens?\s+(?:of\s+)?(.+)$/i;
+
+/** The thing without what it comes in, when a number, "a" or "of" shows that the word is a container ("box cutter" is not). */
+function unboxed(text: string): { text: string; unit: string } | null {
+  const m = CONTAINER.exec(text.replace(/^loaves\b/i, 'loaf'));
+  return m && { text: m[2], unit: m[1].toLowerCase() };
+}
+
 const nameOnly = (text: string): IngredientLine | null => {
   const canonical = normFood(text).slice(0, 80).trim();
   return /\p{L}/u.test(canonical) ? { canonical, amount: 1, unit: 'each', role: 'other' } : null;
@@ -40,7 +50,14 @@ export function readAdded(typed: string): IngredientLine | null {
   const known = ROLE_OF.get(normFood(text));
   if (known) return { canonical: normFood(text), amount: 1, unit: 'each', role: known };
   const last = AMOUNT_LAST.exec(text);
-  let line = parseLine(last ? `${last[2]} ${last[1]}` : text);
+  const said = (last ? `${last[2]} ${last[1]}` : text).replace(/^an?\s+(?=\p{L})/iu, '1 ').replace(/^(?=[a-z]+ of )/i, '1 ');
+  let line = parseLine(said);
+  if (line?.unit === 'each' && /^\d/.test(said)) {
+    const inside = unboxed(line.canonical);
+    const dozen = DOZEN.exec(line.canonical);
+    const name = normFood(inside?.text ?? dozen?.[1] ?? '');
+    if (name) line = { ...line, canonical: name, unit: inside?.unit ?? 'each', amount: dozen ? line.amount * 12 : line.amount };
+  }
   if (STUCK.test(text) && (!line || line.unit === 'each')) line = nameOnly(text);
   line ??= nameOnly(text);
   if (!line || line.amount > 10000) return null;
