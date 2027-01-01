@@ -5,8 +5,8 @@ export const onQuestion = {
   likes: (page: Page) => heading(page, "What do you like?"),
   foods: (page: Page) => heading(page, "What do you have?"),
   nights: (page: Page) => heading(page, "Which nights are you cooking?"),
-  kids: (page: Page) => heading(page, "Who’s picking a dinner?"),
-  week: (page: Page) => heading(page, "What kind of week?"),
+  /** Under More options on the last question. */
+  kids: (page: Page) => heading(page, "Let the kids pick"),
 };
 /** "All 7" goes by the nights cooked. */
 export type CountLabel = "None" | "1" | "2" | "3" | `All ${number}`;
@@ -15,11 +15,11 @@ export const planButton = (page: Page) => page.getByRole("button", { name: "Plan
 export const countRadio = (page: Page, label: CountLabel) =>
   page.getByRole("radiogroup", { name: "How many new recipes?" }).getByRole("radio", { name: label, exact: true });
 
-/** Past the kids' question with nobody picking: straight after Next on the nights, in a household with kids. */
-export async function skipKids(page: Page): Promise<void> {
-  await expect(onQuestion.kids(page)).toBeVisible();
-  await nextButton(page).click();
-  await expect(onQuestion.week(page)).toBeVisible();
+/** Opens More options on the last question: how much shopping, how many new recipes, the kids' picks. */
+export async function openMore(page: Page): Promise<void> {
+  const more = page.getByTestId("plan-more");
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
 }
 
 /**
@@ -37,11 +37,10 @@ export async function answerPlan(page: Page, o: { count?: CountLabel } = {}): Pr
   await expect(onQuestion.foods(page)).toBeVisible();
   await nextButton(page).click();
   await expect(onQuestion.nights(page)).toBeVisible();
-  await nextButton(page).click();
-  // Asked only in a household with kids; nobody picks here.
-  await expect(onQuestion.kids(page).or(onQuestion.week(page))).toBeVisible();
-  if (await onQuestion.kids(page).isVisible()) await skipKids(page);
-  if (o.count) await countRadio(page, o.count).click();
+  if (o.count) {
+    await openMore(page);
+    await countRadio(page, o.count).click();
+  }
   await planButton(page).click();
   await expect(plan).toBeVisible();
 }

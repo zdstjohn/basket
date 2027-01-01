@@ -66,14 +66,14 @@ test("a tab turns the page: never a blank screen between the two, and nothing le
   await household(page);
   await page.goto("/week");
   await expect(page.getByTestId("tonight-name")).toHaveText(HYPHENS);
-  for (const [name, path] of [["Favorites", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const) {
+  for (const [name, path] of [["Recipes", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const) {
     await tab(page, name).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await settled(page);
   }
   // Tapped again at once: the last tap wins, and only its screen is there.
   await tab(page, "List").click();
-  await tab(page, "Favorites").click();
+  await tab(page, "Recipes").click();
   await expect(page).toHaveURL(/\/favorites$/);
   await settled(page);
   await expect(page.locator("main")).toHaveCount(1);
@@ -101,8 +101,8 @@ test("less motion: the next screen is simply there", async ({ page }) => {
   await watch(page);
   await household(page);
   await page.goto("/week");
-  await tab(page, "Favorites").click();
-  await expect(page.getByPlaceholder("Search meals or ingredients")).toBeVisible();
+  await tab(page, "Recipes").click();
+  await expect(page.getByPlaceholder("Search your recipes")).toBeVisible();
   await tab(page, "Week").click();
   await expect(page.getByTestId("tonight-name")).toHaveText(HYPHENS);
   expect(await page.evaluate(() => window.__turns)).toBe(0);

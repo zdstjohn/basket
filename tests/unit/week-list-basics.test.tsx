@@ -36,6 +36,7 @@ vi.mock("@/lib/db/queries/kroger", () => ({ clearChoice: vi.fn(), listChoices: a
 vi.mock("@/lib/db/queries/sides", () => ({ listSides: q.listSides }));
 vi.mock("@/lib/db/queries/use-up", () => ({ listUseUp: async () => [] }));
 vi.mock("@/lib/db/queries/list", () => ({
+  listAdded: async () => [],
   listAlwaysHave: async () => [],
   listItemState: async () => ({}),
   listItemStores: async () => [],

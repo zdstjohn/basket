@@ -5,12 +5,17 @@ import { tacos } from "../lib/fixtures/tacos";
 import { noonLosAngeles } from "./helpers/clock";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
+import { pinToday } from "./helpers/clock";
 import { createHousehold } from "./helpers/household";
 import { setLook } from "./helpers/look";
+import { nightOf } from "./helpers/week";
 
 // Sides beside a dinner, and the timeline that finishes them together.
 test.use({ serviceWorkers: "block" });
-test.beforeEach(async ({ page }) => routeFoodImages(page, { wide: /wide/ }));
+test.beforeEach(async ({ page }) => {
+  await routeFoodImages(page, { wide: /wide/ });
+  await pinToday(page, "sun");
+});
 
 const HOUR = 3_600_000;
 const SHOTS = process.env.SHOTS_DIR;
@@ -43,7 +48,7 @@ async function household(page: Page, label: string, at = 4): Promise<string> {
 }
 
 async function addTwoSides(page: Page): Promise<void> {
-  await page.getByTestId("day-row-mon").getByRole("button", { name: /Ratatouille/ }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name: /Ratatouille/ }).first().click();
   const sheet = page.getByRole("dialog", { name: "Ratatouille with Brie", exact: true });
   await sheet.getByRole("button", { name: "Add a side" }).click();
   await page.getByRole("button", { name: /^Garlic bread, 15 min, same oven heat/ }).click();
@@ -61,7 +66,7 @@ test("a dinner takes sides: they show on the week, go on the list, and come off 
   await shot(page, "1-dinner");
   expect(await audit(page)).toEqual([]);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-mon")).toContainText("with garlic bread and broccolini quinoa pilaf");
+  await expect(nightOf(page, "mon")).toContainText("with garlic bread and broccolini quinoa pilaf");
   await shot(page, "0-week");
 
   await page.goto("/list");
@@ -70,7 +75,7 @@ test("a dinner takes sides: they show on the week, go on the list, and come off 
   await expect(row("french bread").first()).toBeVisible();
 
   await page.goto("/week");
-  await page.getByTestId("day-row-mon").getByRole("button", { name: /Ratatouille/ }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name: /Ratatouille/ }).first().click();
   await sheet.getByRole("button", { name: "Take off Garlic bread" }).click();
   await expect(sheet.getByTestId("sides-start")).toContainText("both are ready at 6:00");
   await expect(sheet.getByRole("button", { name: "Take off Garlic bread" })).toHaveCount(0);
@@ -78,7 +83,7 @@ test("a dinner takes sides: they show on the week, go on the list, and come off 
 
 test("a search for a side puts it beside the dinner and leaves the dinner alone", async ({ page }) => {
   await household(page, "side-search");
-  await page.getByTestId("day-row-mon").getByRole("button", { name: /Ratatouille/ }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name: /Ratatouille/ }).first().click();
   await page.getByRole("button", { name: "Add a side" }).click();
   await page.getByRole("searchbox", { name: "Find a side" }).fill("tacos");
   await page.getByRole("link", { name: "Search recipes for “tacos”" }).click();
@@ -86,8 +91,8 @@ test("a search for a side puts it beside the dinner and leaves the dinner alone"
   await page.getByRole("button", { name: /Chicken tacos/ }).first().click();
   await page.getByRole("button", { name: /^Add to/ }).first().click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(page.getByTestId("day-row-mon")).toContainText("Ratatouille with Brie");
-  await expect(page.getByTestId("day-row-mon")).toContainText("with chicken tacos");
+  await expect(nightOf(page, "mon")).toContainText("Ratatouille with Brie");
+  await expect(nightOf(page, "mon")).toContainText("with chicken tacos");
 });
 
 test("one timeline: start, wait, step across dishes, run late, and pick up after a reload", async ({ page }) => {

@@ -6,12 +6,14 @@ import { waitForWorkerReady } from "./helpers/worker";
 import { addFromSearch } from "./helpers/flows-a";
 import { listTotal, openItemSheet, openList } from "./helpers/flows-b";
 import { rollDigits } from "../lib/motion/roll";
+import { pinToday } from "./helpers/clock";
 
 // Motion of the shopping list: the strike, the move to "Got it", the rolling total. The clock is driven by hand
 // (page.clock) and the page's own DOM is logged by a MutationObserver, so nothing here waits on wall-clock time.
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 async function tacosList(page: Page, o: { workerReady?: boolean } = {}): Promise<string> {

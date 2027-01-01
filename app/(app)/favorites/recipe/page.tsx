@@ -4,7 +4,7 @@ import { getMyHouseholdOnce } from "@/lib/db/queries/household-server";
 import { isDay } from "@/lib/week/format";
 import { parsePick } from "@/lib/week/pick";
 
-export const metadata = { title: "Family recipe" };
+export const metadata = { title: "Recipe" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

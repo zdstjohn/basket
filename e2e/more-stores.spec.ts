@@ -8,6 +8,7 @@ import { chooseStore as chooseFredMeyer, openReview, planTacos } from "./helpers
 import { runBasketCheck, SALE_STORE, useStore } from "./helpers/sales";
 import { setLook } from "./helpers/look";
 import { jambalaya, pilaf } from "../lib/fixtures/plan";
+import { pinToday } from "./helpers/clock";
 
 // QFC and Safeway end to end. Runs on the fakes only (KROGER_FAKE=1, INSTACART_FAKE=1): nothing real is ever reached,
 // no cart is ever sent. The server for the "no Instacart key" cases is a different one (e2e/nokey/).
@@ -18,6 +19,7 @@ const FAKE_LINK = /^https:\/\/customers\.dev\.instacart\.tools\/store\/shopping_
 
 test.beforeEach(async ({ page, context }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
   // The fake link opens a page that does not exist locally: a stand-in answers it. Anything else Instacart's is refused.
   await context.route(INSTACART_STAND_IN, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "Instacart stand-in" }));
   await context.route(/instacart\.com/, (r) => r.abort());
@@ -44,10 +46,13 @@ async function chooseQfc(page: Page): Promise<void> {
   await expect(s.getByText("Tacoma Proctor", { exact: true })).toBeVisible();
 }
 
-/** Household → Where things come from → one kind of food → a store. */
+/** The list when one store has it all: no tabs, only the store's rows. */
+const onlyStore = (page: Page, name: string) => page.locator("section, div").and(page.getByRole("region", { name, exact: true }));
+
+/** Household → Stores → one kind of food → a store. */
 async function moveKind(page: Page, kind: RegExp, dialog: string, store: string): Promise<void> {
   await openHousehold(page);
-  const where = page.getByRole("region", { name: "Where things come from" });
+  const where = page.getByRole("region", { name: "Stores", exact: true });
   await where.getByRole("button", { name: kind }).click();
   await page.getByRole("dialog", { name: dialog }).getByRole("radio", { name: store }).click();
   await expect(page.getByRole("dialog", { name: dialog })).toBeHidden();
@@ -97,11 +102,11 @@ test("QFC: picked by ZIP, named everywhere, no cart send", async ({ page }, test
   await unfold(page);
   await expect(stores(page).getByText("Your QFC", { exact: true }).last()).toBeVisible();
 
-  // The list: the first tab, the row's price, the fixed line and no review.
+  // The list: the store, the row's price, the fixed line and no review.
   await planTacos(page);
   await page.goto("/list");
-  await expect(tab(page, /^QFC/).first()).toHaveAttribute("aria-selected", "true");
-  await expect(tabs(page).getByRole("tab").first()).toHaveText(/^QFC/);
+  await expect(onlyStore(page, "QFC")).toBeVisible();
+  await expect(tabs(page)).toHaveCount(0);
   // A QFC row is a real QFC product, or says "No QFC match yet": the store's name is on every row, never Fred Meyer's.
   await expect(row(page, "Boneless chicken thighs").getByText("Heritage Farm Boneless Skinless Chicken Thighs")).toBeVisible();
   await expect(row(page, "Corn tortillas")).toContainText("No QFC match yet");
@@ -168,15 +173,11 @@ test("QFC: sales and Plan my week say QFC", async ({ page, request }) => {
   await useStore(email, { id: SALE_STORE.id, name: "QFC - Tacoma-Sprague" });
   expect(await runBasketCheck(request)).toEqual({ stopped: "none_due" });
 
-  await page.goto("/week/sales");
-  await expect(page.getByRole("heading", { name: "On sale this week" })).toBeVisible();
-  await expect(page.getByText(/^QFC · Tacoma-Sprague · prices checked /)).toBeVisible();
+  await page.goto("/week/add?day=sat&slot=dinner");
+  await expect(page.getByRole("region", { name: "On sale at QFC" })).toBeVisible();
   await expect(page.getByText("Fred Meyer")).toHaveCount(0);
 
   await page.goto("/week");
-  await expect(page.getByTestId("sales-line")).toContainText("On sale at QFC:");
-  await expect(page.getByText("Fred Meyer")).toHaveCount(0);
-
   await page.getByTestId("plan-week").click();
   await answerPlan(page);
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
@@ -184,11 +185,13 @@ test("QFC: sales and Plan my week say QFC", async ({ page, request }) => {
   await expect(page.getByText("Fred Meyer")).toHaveCount(0);
 });
 
-test("QFC: a household with no prices yet hears so on the sales screen, in QFC words", async ({ page }) => {
-  await createHousehold(page, "qfcnone");
+test("QFC: a household with no prices yet sees no sale, and nothing about it", async ({ page }) => {
+  const email = await createHousehold(page, "qfcnone");
+  await seedFavorites(email, [{ meal: jambalaya }]);
   await chooseQfc(page);
-  await page.goto("/week/sales");
-  await expect(page.getByText("No prices for your store yet.")).toBeVisible();
+  await page.goto("/week/add?day=sat&slot=dinner");
+  await expect(page.getByTestId("liked-dinner")).toHaveCount(1);
+  await expect(page.getByText(/On sale at/)).toHaveCount(0);
 });
 
 test("Fred Meyer control: still sends, still reviews, still says Fred Meyer", async ({ page }) => {
@@ -196,7 +199,7 @@ test("Fred Meyer control: still sends, still reviews, still says Fred Meyer", as
   await chooseFredMeyer(page);
   await planTacos(page);
   await page.goto("/list");
-  await expect(tabs(page).getByRole("tab").first()).toHaveText(/^Fred Meyer/);
+  await expect(onlyStore(page, "Fred Meyer")).toBeVisible();
   await expect(page.getByText("QFC")).toHaveCount(0);
   await expect(row(page, "Corn tortillas")).toContainText("No Fred Meyer match yet");
   await expect(page.getByText(/can’t send to a/)).toHaveCount(0);
@@ -218,7 +221,7 @@ test("switching the store while the list is open: the list follows, with no stal
   await main.getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/list$/);
   await expect(page.getByRole("link", { name: "Review and send to Fred Meyer" })).toBeVisible();
-  await expect(tabs(page).getByRole("tab").first()).toHaveText(/^Fred Meyer/);
+  await expect(onlyStore(page, "Fred Meyer")).toBeVisible();
 
   // Switch to QFC inside the same session, then come back to the list through the tab bar (no reload).
   await main.getByRole("link", { name: "Household" }).click();
@@ -226,7 +229,7 @@ test("switching the store while the list is open: the list follows, with no stal
   await chooseQfc(page);
   await main.getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/list$/);
-  await expect(tabs(page).getByRole("tab").first()).toHaveText(/^QFC/);
+  await expect(onlyStore(page, "QFC")).toBeVisible();
   await expect(page.getByRole("link", { name: /Review and send/ })).toHaveCount(0);
   await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
   await expect(page.getByText("Fred Meyer")).toHaveCount(0);
@@ -250,7 +253,7 @@ test("switching the store from a second phone while the list is open: a reload s
   // The same household's store is changed under the open list.
   await useStore(email, { id: "01400376", name: "QFC - Tacoma Proctor" });
   await page.reload();
-  await expect(tabs(page).getByRole("tab").first()).toHaveText(/^QFC/);
+  await expect(onlyStore(page, "QFC")).toBeVisible();
   await expect(page.getByRole("link", { name: /Review and send/ })).toHaveCount(0);
   await expect(page.getByText(CANT_SEND, { exact: true })).toBeVisible();
 });
@@ -271,9 +274,9 @@ test("Safeway: a food moved there is estimated, marked as a guess, and one tap o
   await expect(stores(page).getByText("Through Instacart. Prices and checkout are in Instacart.")).toBeVisible();
   await moveKind(page, /^Produce/, "Produce", "Safeway");
 
-  // The list: a fourth tab holding the onion, estimated and marked as a guess.
+  // The list: a second tab holding the onion, estimated and marked as a guess.
   await page.goto("/list");
-  await expect(tabs(page).getByRole("tab")).toHaveCount(4);
+  await expect(tabs(page).getByRole("tab")).toHaveCount(2);
   await expect(tab(page, /^Safeway.*, 1$/)).toBeVisible();
   await expect(tab(page, /^Fred Meyer.*, 3$/)).toBeVisible();
   await expect(bar(page).getByText(/so far/)).toBeVisible();
@@ -327,7 +330,8 @@ test("Safeway: the note and the guess show on Plan my week", async ({ page }) =>
   await page.getByTestId("plan-week").click();
   await answerPlan(page);
   await expect(page.getByTestId("plan-total")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
+  // In the page itself: the week turning away is still drawn for a moment, with its own note.
+  await expect(page.getByRole("main").getByText(SAFEWAY_NOTE)).toBeVisible({ timeout: 15_000 });
 });
 
 test("Safeway: Review counts it, and the over-budget question says about", async ({ page }) => {
@@ -343,7 +347,7 @@ test("Safeway: Review counts it, and the over-budget question says about", async
 
   await openHousehold(page);
   const budget = page.getByRole("region", { name: "Budget" });
-  await budget.getByLabel("Target").fill("1");
+  await budget.getByLabel("Weekly budget target").fill("1");
   await budget.getByLabel("Wiggle room").fill("0");
   await budget.getByLabel("Wiggle room").press("Tab");
   const sb = await clientFor(email);
@@ -366,13 +370,13 @@ test("Safeway: Review counts it, and the over-budget question says about", async
 test("link-back and errors", async ({ page }) => {
   await createHousehold(page, "safewayic");
   await page.goto("/list?store=safeway");
-  await expect(tab(page, /^Safeway/)).toHaveAttribute("aria-selected", "true");
+  await expect(onlyStore(page, "Safeway")).toBeVisible();
 
   await page.goto("/list?store=safeway&ic=busy");
   await expect(page.getByTestId("instacart-answer")).toHaveText("Instacart is busy. Try again in a minute.");
   await expect(page).toHaveURL(/\/list\?store=safeway$/);
   await page.reload();
-  await expect(tab(page, /^Safeway/)).toHaveAttribute("aria-selected", "true");
+  await expect(onlyStore(page, "Safeway")).toBeVisible();
   await expect(page.getByTestId("instacart-answer")).toHaveCount(0);
 });
 
@@ -398,9 +402,14 @@ for (const look of ["light", "dark"] as const) {
     test.skip(testInfo.project.name === "iphone-17", "the 360 px check runs on one engine");
     await page.setViewportSize({ width: 360, height: 800 });
     await setLook(page, look);
-    await createHousehold(page, `fourtabs${look}`);
+    const email = await createHousehold(page, `fourtabs${look}`);
     await planTacos(page);
     await chooseFredMeyer(page);
+    // One food from each of the other stores, so all four have something to buy.
+    const db = await clientFor(email);
+    const { data: home } = await db.from("households").select("id").single();
+    const { error } = await db.from("item_store").insert([["corn tortillas", "amazon"], ["black beans", "costco"], ["yellow onion", "safeway"]].map(([canonical, store]) => ({ household_id: home!.id, canonical, store })));
+    expect(error).toBeNull();
     await page.goto("/list");
     const list = tabs(page);
     await expect(list.getByRole("tab")).toHaveCount(4);

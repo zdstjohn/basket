@@ -17,6 +17,7 @@ import { useOfflineShell } from "@/components/useOfflineShell";
 import { Button } from "@/components/ui/Button";
 import { Photo } from "@/components/ui/Photo";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
+import { AfterDinner, useDinnerToRate } from "@/components/verdicts/AfterDinner";
 import { useOffline } from "@/components/verdicts/useDinnerToAsk";
 import { cookLines } from "@/lib/cook/lines";
 import { readCookParams, type CookState } from "@/lib/cook/load";
@@ -111,8 +112,19 @@ export function CookScreen({
     </p>
   );
 
+  // Done cooking tonight's dinner asks how it was; anything else goes straight back to the week.
+  const toRate = useDinnerToRate(household, params?.nightId ?? null, params?.mealId ?? null);
+  const offline = useOffline();
+  const [rating, setRating] = useState(false);
+  const finish = useCallback(async () => {
+    if (toRate && !offline) setRating(true);
+    else await leave();
+  }, [toRate, offline, leave]);
+
   let body: ReactElement;
-  if (search === null || (params !== null && state.kind === "loading")) {
+  if (rating && toRate && state.kind === "ready") {
+    body = <AfterDinner householdId={household.id} dinner={toRate} snap={state.snap} onLeave={leave} line={line} />;
+  } else if (search === null || (params !== null && state.kind === "loading")) {
     body = (
       <div className={`flex flex-col gap-4 bk-gutter ${screenTop}`}>
         <Loading label="Opening the recipe" />
@@ -168,6 +180,7 @@ export function CookScreen({
         ready={state}
         household={household}
         leave={leave}
+        finish={state.snap.people.length > 0 ? finish : leave}
         line={line}
         setSnap={setSnap}
       />
@@ -186,12 +199,15 @@ function CookReady({
   ready,
   household,
   leave,
+  finish,
   line,
   setSnap,
 }: {
   ready: Ready;
   household: Household;
   leave: () => Promise<void>;
+  /** After Done cooking. */
+  finish: () => Promise<void>;
   line: ReactElement | false;
   setSnap: (s: CookSnapshot) => void;
 }): ReactElement {
@@ -226,7 +242,7 @@ function CookReady({
   };
   const done = () => {
     clearPlace(snap.mealId);
-    void leave();
+    void finish();
   };
   // Leaving with a timer on the phone asks first: it only rings while this screen is open.
   const askLeave = (how: "stop" | "done") => {

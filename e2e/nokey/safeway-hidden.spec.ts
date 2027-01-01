@@ -24,19 +24,20 @@ test("no Instacart key: Safeway is nowhere, in the screens or the server HTML", 
   }
 
   await page.goto("/list?store=safeway&ic=busy");
-  const tabs = page.getByRole("tablist", { name: "Stores" });
-  await expect(tabs.getByRole("tab")).toHaveCount(3);
-  await expect(tabs.getByRole("tab").first()).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("list-row").first()).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(page.getByTestId("instacart-answer")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Shop on Instacart" })).toHaveCount(0);
 
   // The Household "Where things come from" sheet offers three stores only.
   await openHousehold(page);
-  await page.getByRole("region", { name: "Where things come from" }).getByRole("button", { name: /^Produce/ }).click();
+  await page.getByRole("region", { name: "Stores", exact: true }).getByRole("button", { name: /^Produce/ }).click();
   await expect(page.getByRole("dialog", { name: "Produce" }).getByRole("radio")).toHaveCount(3);
   await page.goto("/list");
   await page.getByTestId("list-row").first().getByRole("button").first().click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: /Move to Safeway/ })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "Move to another store" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Costco", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Safeway/ })).toHaveCount(0);
 });
 
 test("no Instacart key: the route answers not available", async ({ page }) => {

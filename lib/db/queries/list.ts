@@ -46,13 +46,52 @@ export async function saveStaple(sb: Sb, householdId: string, s: StapleInput): P
   if (error) throw new Error(error.message);
 }
 
-export async function setStapleActive(sb: Sb, id: string, active: boolean): Promise<void> {
-  const { error } = await sb.from('staples').update({ active }).eq('id', id);
+export async function deleteStaple(sb: Sb, id: string): Promise<void> {
+  const { error } = await sb.from('staples').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }
 
-export async function deleteStaple(sb: Sb, id: string): Promise<void> {
-  const { error } = await sb.from('staples').delete().eq('id', id);
+// ---------------------------------------------------------------------------
+// Added by hand: things typed onto one week's list.
+// ---------------------------------------------------------------------------
+
+/** The table is not there yet (0032 not applied): PostgREST's own code, and Postgres'. */
+const NO_TABLE = new Set(['PGRST205', '42P01']);
+
+/** This week's added things, oldest first. A database without the table has none, so the list still loads. */
+export async function listAdded(sb: Sb, weekId: string): Promise<IngredientLine[]> {
+  const { data, error } = await sb
+    .from('week_added')
+    .select('canonical, amount, unit, role')
+    .eq('week_id', weekId)
+    .order('created_at')
+    .order('id');
+  if (error) {
+    if (NO_TABLE.has(error.code)) return [];
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((r) => ({ canonical: normFood(r.canonical), amount: Number(r.amount), unit: r.unit, role: r.role as Role }));
+}
+
+/** Puts one thing on the week's list. 'there': it was added already. Throws when it can't be saved. */
+export async function addAdded(sb: Sb, o: { householdId: string; weekId: string; line: IngredientLine }): Promise<'added' | 'there'> {
+  const { canonical, amount, unit, role } = o.line;
+  const { data, error } = await sb
+    .from('week_added')
+    .insert({ household_id: o.householdId, week_id: o.weekId, canonical: norm(canonical), amount, unit, role })
+    .select('id');
+  if (error) {
+    if (error.code === '23505') return 'there';
+    throw new Error(error.message);
+  }
+  // Row-level security turns an insert it refuses into no row, not an error.
+  if (!data || data.length === 0) throw new Error('not saved');
+  return 'added';
+}
+
+/** Takes a thing that was added by hand off the week's list. Gone already is fine. */
+export async function removeAdded(sb: Sb, weekId: string, canonical: string): Promise<void> {
+  const { error } = await sb.from('week_added').delete().eq('week_id', weekId).eq('canonical', norm(canonical));
   if (error) throw new Error(error.message);
 }
 

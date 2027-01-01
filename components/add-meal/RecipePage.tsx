@@ -20,7 +20,7 @@ import { scaleMeal } from "@/lib/domain/scaling";
 import type { IngredientLine, Meal, Person, PersonChange } from "@/lib/domain/types";
 import { shownNeed } from "@/lib/domain/units";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { servingsText } from "@/lib/text/typography";
+import { amountsFor } from "@/lib/text/typography";
 import { ghostButton, quietLink } from "@/lib/ui";
 import { hasMeatOrFish, joinNames, swapPeople } from "@/lib/week/note";
 
@@ -241,7 +241,7 @@ export function RecipePage({
               <>
                 <div className="bk-split items-baseline">
                   <h3 className="font-display text-title">What you need</h3>
-                  {servings > 0 && <span className="text-small text-ink-soft">Scaled to {servingsText(servings)}</span>}
+                  {servings > 0 && <span className="text-small text-ink-soft">{amountsFor(people.length, servings)}</span>}
                 </div>
                 <ul className="mt-2 flex flex-col divide-y divide-line">
                   {lines.map((l, i) => {

@@ -40,8 +40,13 @@ import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { subscribeHousehold } from "@/lib/realtime";
 import { weekFoods } from "@/lib/recipes/search/overlap";
 import type { RecipeOption } from "@/lib/recipes/search/provider";
-import { Camera, ChevronRight, ClipboardPaste, Mic, PencilLine, Search, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import { Mic, Plus, Search } from "lucide-react";
+import { AddRecipeSheet } from "@/components/AddRecipeSheet";
+import { UseWhatYouHave } from "@/components/add-meal/UseWhatYouHave";
+import { useOffline } from "@/components/verdicts/useDinnerToAsk";
+import { useStoreSetup } from "@/components/StoreSetup";
+import { krogerStore } from "@/lib/kroger/banner";
+import { addFood, removeFood } from "@/lib/use-up/actions";
 import { Icon } from "@/components/ui/Icon";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -51,7 +56,11 @@ import { barBottom } from "@/lib/ui";
 import { dayName } from "@/lib/week/format";
 import { weekStartOf } from "@/lib/week/pick";
 
+const NOTHING: string[] = [];
+
 type Tab = Exclude<AddMealTab, "favorites">;
+
+const draftKey = (weekStart: string, day: Day | null, end: string): string => (day ? `add-meal:${weekStart}:${day}:${end}` : "add-meal:recipes");
 
 export function AddMealScreen({
   household,
@@ -60,9 +69,11 @@ export function AddMealScreen({
   initialQuery,
   searchNow = false,
   sideOf = null,
+  way = "search",
 }: {
   household: Household;
-  day: Day;
+  /** The night it is for; null adds it to Recipes only. */
+  day: Day | null;
   slot: string;
   /** A search a link typed in (Use it up): it fills the box and keeps the Search tab, but nothing searches until Search is tapped. */
   initialQuery?: string;
@@ -70,6 +81,8 @@ export function AddMealScreen({
   searchNow?: boolean;
   /** The night (its week_meals row) this is a side for. What is picked goes beside that dinner and never replaces it. */
   sideOf?: string | null;
+  /** What it opens on, from Recipes: search, the paste box or a name to type. */
+  way?: "search" | "paste" | "type";
 }) {
   const router = useRouter();
   const weekPick = useWeekPick();
@@ -81,10 +94,10 @@ export function AddMealScreen({
   const [talking, setTalking] = useState(false);
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [weekStart, setWeekStart] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("search");
+  const [tab, setTab] = useState<Tab>(way === "search" ? "search" : "paste");
   // Typing a dinner by hand takes the paste box's place; `moved` says the person asked for this view, so its field takes focus.
-  const [typing, setTyping] = useState(false);
-  const [moved, setMoved] = useState(false);
+  const [typing, setTyping] = useState(way === "type");
+  const [moved, setMoved] = useState(way !== "search");
   // Kept from the first render: once the address drops `q`, the prop goes away but the seed must not change.
   const [seed] = useState(initialQuery);
   const [query, setQuery] = useState(seed ?? "");
@@ -99,6 +112,13 @@ export function AddMealScreen({
     () => (salesState === "ready" && salesCurrent ? saleList : []),
     [salesState, salesCurrent, saleList],
   );
+  const { cartChains } = useStoreSetup();
+  const offline = useOffline();
+  // The foods tapped under "Use what you have": the dinners below narrow to those that use them.
+  const [using, setUsing] = useState<string[]>([]);
+  const [alwaysHave, setAlwaysHave] = useState<string[]>([]);
+  const [addRecipe, setAddRecipe] = useState(false);
+  const [dishFile, setDishFile] = useState<{ file: File | null }>({ file: null });
   const [paste, setPaste] = useState("");
   const [draft, setDraft] = useState<RecipeDraft | null>(null);
   // The ingredient editor on the recipe page is open: nothing can be added until Done keeps (or Cancel drops) its rows.
@@ -140,28 +160,32 @@ export function AddMealScreen({
 
   // A busy night starts with quick dinners only. The household's every-week list says so at once; this week's list
   // (read once the week row is found) may add the night. Nothing is stored: every visit starts with the switch on.
-  const [busyNight, setBusyNight] = useState(() => cleanDays(household.busy_days).includes(day));
+  const [busyNight, setBusyNight] = useState(() => day !== null && cleanDays(household.busy_days).includes(day));
   const [quickSwitch, setQuickSwitch] = useState(true);
   const quickOnly = busyNight && quickSwitch;
   const showAll = useCallback(() => setQuickSwitch(false), []);
 
+  /** The dinner is on its night: nothing on this screen is a draft any more, however late the household is read again. */
+  const finished = useRef(false);
+
   // A side keeps its own draft, so a dinner half-added to the same night is still there.
   const keyEnd = sideOf ? `${slot}:side` : slot;
-  const key = weekStart ? `add-meal:${weekStart}:${day}:${keyEnd}` : null;
+  const key = weekStart ? draftKey(weekStart, day, keyEnd) : null;
   // "Sunday", or "next Sunday" while next week is being filled.
-  const label = nextWeek ? `next ${dayName(day)}` : dayName(day);
+  const label = day === null ? "your recipes" : nextWeek ? `next ${dayName(day)}` : dayName(day);
+  const home = day === null ? "/favorites" : weekHref("/week");
 
   useEffect(() => {
     // The week comes from the phone's clock, so it is worked out after the page loads.
     const start = weekStartOf(weekPick, { week_start: household.week_start, time_zone: household.time_zone });
-    const storedKey = `add-meal:${start}:${day}:${keyEnd}`;
+    const storedKey = draftKey(start, day, keyEnd);
     const stored = loadDraft<unknown>(storedKey);
     const saved = parseSavedAddMeal(stored);
     if (stored !== null && !saved) clearDraft(storedKey);
     /* eslint-disable react-hooks/set-state-in-effect */
     if (saved) {
       // A link's search keeps the Search tab; a restored open recipe still opens over it.
-      if (!seed) setTab(saved.tab === "paste" ? "paste" : "search");
+      if (!seed && day !== null) setTab(saved.tab === "paste" ? "paste" : "search");
       // Text typed before the page woke up is newer than the saved draft's.
       setQuery((q) => q || saved.query);
       setPaste((p) => p || saved.paste);
@@ -177,11 +201,11 @@ export function AddMealScreen({
 
   // The link's search has seeded the box: drop it from the address, so a reload restores the person's own words.
   useEffect(() => {
-    if (seed) router.replace(weekHref(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}${sideOf ? `&side=${encodeURIComponent(sideOf)}` : ""}`));
+    if (seed && day) router.replace(weekHref(`/week/add?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}${sideOf ? `&side=${encodeURIComponent(sideOf)}` : ""}`));
   }, [seed, router, weekHref, day, slot, sideOf]);
 
   useEffect(() => {
-    if (!weekStart) return;
+    if (!weekStart || !day) return;
     let alive = true;
     (async () => {
       const week = await findWeek(sb, household.id, weekStart);
@@ -202,6 +226,37 @@ export function AddMealScreen({
       alive = false;
     };
   }, [sb, household.id, weekStart, day]);
+
+  // What is always at home is no saving when it is on sale. A failed read just leaves it in.
+  useEffect(() => {
+    if (sales.length === 0) return;
+    let alive = true;
+    listAlwaysHave(sb, household.id)
+      .then((a) => alive && setAlwaysHave(a))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [sb, household.id, sales]);
+  const sale = useMemo(
+    () => (sales.length > 0 ? { store: krogerStore(household.kroger_location_name ?? null, cartChains).name, sales, skip: { alwaysHave, useUp } } : null),
+    [sales, household.kroger_location_name, cartChains, alwaysHave, useUp],
+  );
+
+  async function changeFoods(change: (weekId: string) => Promise<{ say: string | null; foods: string[] }>): Promise<string | null> {
+    if (!weekStart) return null;
+    try {
+      const week = await getOrCreateWeek(sb, household.id, weekStart);
+      const r = await change(week.id);
+      // Refused (a repeat, or the 12th went to the other phone): show what the list really holds now.
+      const foods = r.say === null ? r.foods : await listUseUp(sb, week.id).catch(() => r.foods);
+      setUseUp(foods);
+      setUsing((u) => u.filter((f) => foods.includes(f)));
+      return r.say;
+    } catch {
+      return "That didn’t save. Try again.";
+    }
+  }
 
   // Source link → "You’ve made this. …" for the search cards. Its own read: if it fails, cards show no made line.
   const [made, setMade] = useState<Map<string, string>>(() => new Map());
@@ -275,7 +330,7 @@ export function AddMealScreen({
   );
 
   useEffect(() => {
-    if (!key || !restored) return;
+    if (!key || !restored || finished.current) return;
     if (!query && !paste && !draft) clearDraft(key);
     else saveDraft(key, { tab, query, paste, draft, saveFavorite, matched, servingsPending } satisfies SavedAddMeal);
   }, [key, restored, tab, query, paste, draft, saveFavorite, matched, servingsPending]);
@@ -308,6 +363,13 @@ export function AddMealScreen({
     setTyping(next === "type");
     setMoved(true);
     if (next !== "search") setDishPhoto(null);
+    window.scrollTo(0, 0);
+  }
+
+  function searchFor(words: string) {
+    setTab("search");
+    setQuery(words);
+    setAutoRun((n) => n + 1);
     window.scrollTo(0, 0);
   }
 
@@ -387,16 +449,26 @@ export function AddMealScreen({
     }).catch(() => {});
   }
 
+  function forget() {
+    finished.current = true;
+    if (key) clearDraft(key);
+  }
+
   async function putOnDay(mealId: string) {
+    if (!day) {
+      forget();
+      router.replace(`/favorites/recipe?meal=${mealId}`);
+      return;
+    }
     if (sideOf) {
       await addSides(sb, household.id, sideOf, [mealId]);
-      if (key) clearDraft(key);
+      forget();
       router.push(weekHref("/week"));
       return;
     }
     const week = await getOrCreateWeek(sb, household.id, weekStart as string);
     await setWeekMeal(sb, week.id, day, slot, mealId);
-    if (key) clearDraft(key);
+    forget();
     markSettle(day);
     router.push(weekHref("/week"));
   }
@@ -466,13 +538,17 @@ export function AddMealScreen({
       <ScreenHeader
         title={
           showPage
-            ? sideOf
+            ? day === null
+              ? "New recipe"
+              : sideOf
               ? nextWeek
                 ? `Next ${dayName(day)}’s side`
                 : `${label} side`
               : nextWeek
                 ? `Next ${dayName(day)}’s dinner`
                 : `${label} dinner`
+            : day === null
+              ? tab === "search" ? "Find a recipe" : typing ? "Type a recipe" : "Paste a recipe"
             : tab === "search"
               ? sideOf
                 ? "What goes with it?"
@@ -485,11 +561,9 @@ export function AddMealScreen({
         }
         size={showPage ? "title" : "display"}
         stacked={!showPage}
-        back={{ href: weekHref("/week"), label: "Close" }}
-        // Not until the family has loaded: Talk's cards need the allergy check (review I1).
-        action={<IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
+        back={{ href: home, label: "Close" }}
       />
-      {talking && (
+      {talking && day && (
         <TalkSheet
           people={people}
           night={day}
@@ -499,16 +573,14 @@ export function AddMealScreen({
           }}
           onNewIdea={(title) => {
             setTalking(false);
-            setTab("search");
-            setQuery(title);
-            setAutoRun((n) => n + 1);
+            searchFor(title);
           }}
           onClose={() => setTalking(false)}
         />
       )}
 
       {/* Paste ignores the switch, so the banner only shows on Search. */}
-      {!showPage && busyNight && tab !== "paste" && (
+      {!showPage && day && busyNight && tab !== "paste" && (
         <div className="bk-gutter">
           <BusyBanner day={day} on={quickSwitch} onChange={setQuickSwitch} />
         </div>
@@ -533,7 +605,21 @@ export function AddMealScreen({
             quickOnly={quickOnly}
             onShowAll={showAll}
             autoRun={autoRun}
-            idle={
+            dishFile={day && !sideOf ? dishFile : null}
+            // Not until the family has loaded: Talk's cards need the allergy check (review I1).
+            mic={day && <IconButton icon={Mic} size={22} label="Talk to Basket" disabled={people === null} onClick={() => setTalking(true)} />}
+            idle={day && (
+              <>
+              {!sideOf && !query.trim() && (
+                <UseWhatYouHave
+                  foods={useUp}
+                  picked={using}
+                  onToggle={(f) => setUsing((u) => (u.includes(f) ? u.filter((x) => x !== f) : [...u, f]))}
+                  onAdd={(typed) => changeFoods((weekId) => addFood(sb, { householdId: household.id, weekId, foods: useUp, typed, offline }))}
+                  onRemove={(food) => changeFoods((weekId) => removeFood(sb, { weekId, foods: useUp, food, offline }))}
+                  offline={offline}
+                />
+              )}
               <FamilyLiked
                 household={household}
                 people={people}
@@ -543,8 +629,12 @@ export function AddMealScreen({
                 onAdd={addFavorite}
                 quickOnly={quickOnly}
                 onShowAll={showAll}
+                using={query.trim() ? NOTHING : using}
+                onSearchUsing={() => searchFor(using.join(" "))}
+                sale={sideOf ? null : sale}
               />
-            }
+              </>
+            )}
           />
         </div>
         {tab === "paste" && (
@@ -592,23 +682,30 @@ export function AddMealScreen({
       )}
 
       <div className="mt-auto" />
-      {!showPage && (
-        <nav aria-label={sideOf ? "Other ways to add a side" : "Other ways to add a dinner"} className={`${barBottom} mt-6 pt-0! flex flex-col divide-y divide-line`}>
-          {tab !== "search" && <Way icon={Search} name="Search recipes" about="A dish or an ingredient" onClick={() => show("search")} />}
-          {/* A photographed recipe is saved as a dinner, so it isn't offered while a side is being picked. */}
-          {!sideOf && (
-            <Way
-              icon={Camera}
-              name="Photograph a recipe"
-              about="A handwritten card or a cookbook page"
-              href={weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`)}
-            />
+      {!showPage && day && (
+        <div className={`${barBottom} mt-6`}>
+          {tab === "search" ? (
+            <Button variant="ghost" onClick={() => setAddRecipe(true)}>
+              <Icon icon={Plus} size={18} />
+              Add a recipe
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={() => show("search")}>
+              <Icon icon={Search} size={18} />
+              Back to search
+            </Button>
           )}
-          {(tab === "search" || typing) && <Way icon={ClipboardPaste} name="Paste a recipe" about="A link or the words" onClick={() => show("paste")} />}
-          {(!typing || tab === "search") && (
-            <Way icon={PencilLine} name="Type it myself" about="Just the name and what goes in it" onClick={() => show("type")} />
-          )}
-        </nav>
+        </div>
+      )}
+      {addRecipe && day && (
+        <AddRecipeSheet
+          // A photographed recipe is saved as a dinner, so it isn't offered while a side is being picked.
+          photo={sideOf ? undefined : { href: weekHref(`/favorites/photograph?day=${encodeURIComponent(day)}&slot=${encodeURIComponent(slot)}`) }}
+          paste={{ onClick: () => { setAddRecipe(false); show("paste"); } }}
+          type={{ onClick: () => { setAddRecipe(false); show("type"); } }}
+          onDish={sideOf ? undefined : (file) => { setAddRecipe(false); setDishFile({ file }); }}
+          onClose={() => setAddRecipe(false)}
+        />
       )}
       {showPage && (
         <div className={barBottom}>
@@ -620,7 +717,7 @@ export function AddMealScreen({
           {hasAllergy ? (
             <div className="grid gap-2">
               <Button variant="main" onClick={dismiss}>
-                {sideOf ? "Pick a different side" : "Pick a different dinner"}
+                {day === null ? "Pick a different recipe" : sideOf ? "Pick a different side" : "Pick a different dinner"}
               </Button>
               <Button
                 variant="ghost"
@@ -648,32 +745,5 @@ export function AddMealScreen({
         </div>
       )}
     </section>
-  );
-}
-
-/** One of the other ways to add a dinner. Its name is the action; the line under it says what it takes. */
-function Way({ icon, name, about, ...to }: { icon: LucideIcon; name: string; about: string } & ({ href: string } | { onClick: () => void })) {
-  const id = `way-${name.toLowerCase().replace(/\s+/g, "-")}`;
-  const cls = "flex min-h-11 w-full items-center gap-3 py-1 text-left text-ink no-underline bk-press";
-  const inside = (
-    <>
-      <Icon icon={icon} size={22} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-semibold">{name}</span>
-        <span id={id} className="block text-meta text-ink-soft [@media(max-height:719px)]:hidden">
-          {about}
-        </span>
-      </span>
-      <Icon icon={ChevronRight} size={18} />
-    </>
-  );
-  return "href" in to ? (
-    <Link href={to.href} aria-label={name} aria-describedby={id} className={cls}>
-      {inside}
-    </Link>
-  ) : (
-    <button type="button" onClick={to.onClick} aria-label={name} aria-describedby={id} className={cls}>
-      {inside}
-    </button>
   );
 }

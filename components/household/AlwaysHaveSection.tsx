@@ -1,13 +1,11 @@
 "use client";
 
-import { Disclosure } from "@/components/household/Disclosure";
+import { AddBox } from "@/components/household/AddBox";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
 import { addAlwaysHave, listAlwaysHave, removeAlwaysHave } from "@/lib/db/queries/list";
 import type { Household } from "@/lib/db/rows";
-import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
-import { TextField } from "@/components/ui/Field";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { ghostButton } from "@/lib/ui";
 
@@ -23,19 +21,10 @@ function dismissed(): boolean {
   }
 }
 
-/** "Olive oil, salt and 9 more". */
-function someOf(names: string[]): string {
-  if (names.length === 0) return "Nothing yet";
-  const first = names.slice(0, 2).join(", ");
-  const words = names.length > 2 ? `${first} and ${names.length - 2} more` : names.join(" and ");
-  return displayName(words);
-}
-
 /** Things you never need to buy. They show up on the list under "Skipped, you have them". */
 export function AlwaysHaveSection({ household }: { household: Household }) {
   const sb = useMemo(() => createBrowserClient(), []);
   const [names, setNames] = useState<string[] | null>(null);
-  const [text, setText] = useState("");
   const [hideSuggestions, setHideSuggestions] = useState(true);
   const [error, setError] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -54,16 +43,17 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
     load();
   }, [load]);
 
-  async function add(name: string) {
+  async function add(name: string): Promise<boolean> {
     const canonical = name.trim().toLowerCase();
-    if (!canonical || names?.includes(canonical)) return;
+    if (!canonical || names?.includes(canonical)) return true;
     setError(false);
     try {
       await addAlwaysHave(sb, household.id, canonical);
       setNames((n) => [...(n ?? []), canonical]);
-      setText("");
+      return true;
     } catch {
       setError(true);
+      return false;
     }
   }
 
@@ -89,12 +79,15 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
   const suggestions = hideSuggestions || !names ? [] : SUGGESTED.filter((s) => !names.includes(s));
 
   return (
-    <Disclosure title="Always have" detail={names ? someOf(names) : undefined}>
-      <p className="text-small text-ink-soft">Never on your shopping list, even when a meal needs them.</p>
+    <section aria-labelledby="always-home" className="flex flex-col gap-3">
+      <div>
+        <h2 id="always-home" className="font-display text-title text-ink">Always at home</h2>
+        <p className="text-small text-ink-soft">Stays off the list, even when a dinner needs it.</p>
+      </div>
       {names === null && !loadFailed && (
         <>
           <SkeletonLines lines={2} size="body" />
-          <Loading label="Loading what you always have" />
+          <Loading label="Loading what is always at home" />
         </>
       )}
       {loadFailed && <ErrorBanner message="We couldn’t load this list." actionLabel="Try again" onAction={load} />}
@@ -124,25 +117,8 @@ export function AlwaysHaveSection({ household }: { household: Household }) {
           </div>
         </div>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add(text);
-        }}
-        className="flex items-end gap-2"
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          label="Add something you always have"
-          placeholder="Add something"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <Button type="submit" variant="ghost">
-          Add
-        </Button>
-      </form>
+      <AddBox label="Add something always at home" onAdd={add} />
       {error && <ErrorBanner message="That didn’t save. Try again." />}
-    </Disclosure>
+    </section>
   );
 }

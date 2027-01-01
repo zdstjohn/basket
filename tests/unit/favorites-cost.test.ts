@@ -37,10 +37,10 @@ describe('favoritesCosts', () => {
   });
 });
 
-describe('Favorites browser', () => {
+describe('Recipes', () => {
   it('does not import the estimate requester', async () => {
     const { readFile } = await import('node:fs/promises');
-    const src = await readFile('components/FavoritesBrowser.tsx', 'utf8');
+    const src = await readFile('components/RecipesScreen.tsx', 'utf8');
     expect(src).not.toMatch(/requestEstimates|estimates-client|\/api\/(estimates|kroger)/);
   });
 });

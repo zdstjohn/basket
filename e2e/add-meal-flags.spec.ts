@@ -2,12 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { openHousehold } from "./helpers/open-household";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
+import { addBy } from "./helpers/add-recipe";
+import { pinToday } from "./helpers/clock";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const SAFE_WORDS = /\bsafe\b|nut-free|allergen-free|free of|no allergens/i;
@@ -73,7 +76,7 @@ test("an allergy shows on the card and the draft, and adding takes a clear secon
   await anyway.click();
   await expect(page).toHaveURL(/\/week$/);
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Basil pesto pasta" });
+  const row = page.getByTestId("recipe-row").filter({ hasText: "Basil pesto pasta" });
   await expect(row.getByTestId("result-flag")).toContainText("Tree nut allergy: Daughter (4)");
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 });
@@ -100,9 +103,9 @@ test("flags on soup cards, results survive a trip to Paste, and a Favorites + op
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(SAFE_WORDS);
 
   // Away to Paste and back: the same cards, and no second search.
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await addBy(page, "Paste a link");
   await expect(page.getByLabel("What’s for dinner?")).toBeHidden();
-  await page.getByRole("button", { name: "Search recipes" }).click();
+  await page.getByRole("button", { name: "Back to search" }).click();
   await expect(soup).toBeVisible();
   await expect(pilaf).toBeVisible();
   expect(searches).toBe(1);
@@ -111,17 +114,17 @@ test("flags on soup cards, results survive a trip to Paste, and a Favorites + op
   await page.getByRole("button", { name: "Add to Thursday anyway" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  // A won't-eat match keeps the one-tap "+"; an allergy match opens the warning first.
+  // From its recipe page too, an allergy match warns before it goes on a night.
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row").filter({ hasText: "Broccolini quinoa pilaf" });
-  await row.getByRole("button", { name: /^Add Broccolini quinoa pilaf with toasted almonds to this week/ }).click();
+  await page.getByTestId("recipe-row").filter({ hasText: "Broccolini quinoa pilaf" }).getByRole("link").click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
   const warning = page.getByRole("dialog", { name: "Allergy" });
   await expect(warning.getByTestId("allergy-box")).toContainText("check every label");
   await warning.getByRole("button", { name: "Pick a different dinner" }).click();
   await expect(warning).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "Added" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await row.getByRole("button", { name: /^Add Broccolini quinoa pilaf/ }).click();
-  await page.getByRole("dialog", { name: "Allergy" }).getByRole("button", { name: "Add to this week anyway" }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^Added Broccolini quinoa pilaf/ })).toBeVisible();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  await warning.getByRole("button", { name: "Add it anyway" }).click();
+  await expect(page.getByRole("dialog", { name: "Add to a night" })).toBeVisible();
 });

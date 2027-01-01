@@ -64,10 +64,10 @@ describe("ScreenHeader", () => {
 });
 
 describe("BottomNav", () => {
-  it("lists Week, Favorites, List, Household in that order with Lucide icons", () => {
+  it("lists Week, Recipes, List, Household in that order with Lucide icons", () => {
     render(<BottomNav />);
     const links = [...host.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Main'] a")];
-    expect(links.map((a) => a.textContent)).toEqual(["Week", "Favorites", "List", "Household"]);
+    expect(links.map((a) => a.textContent)).toEqual(["Week", "Recipes", "List", "Household"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/week", "/favorites", "/list", "/household"]);
     for (const a of links) {
       const svg = a.querySelector("svg")!;

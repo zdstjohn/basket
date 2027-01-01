@@ -3,10 +3,12 @@ import { createHousehold, joinAsPartner } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { addFromSearch } from "./helpers/flows-a";
 import { chooseStore, openItemSheet, openList } from "./helpers/flows-b";
+import { pinToday } from "./helpers/clock";
 
 // Runs against the Kroger fixtures (KROGER_FAKE=1): no call ever leaves the machine.
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });
@@ -59,7 +61,6 @@ test("swap: pick another product, keep it, go back, search with your own words",
   expect(await itemSheet.locator('button:not([aria-label="Close"])').first().getAttribute("aria-label")).toBe("Swap Black beans product"); // the first action
   await itemSheet.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("tab", { name: /^Fred Meyer/ }).click();
   // Foods with no match are gathered in one line above the aisles, not a button on each row.
   const match = page.getByTestId("need-product");
   await expect(match).toBeVisible();
@@ -195,15 +196,17 @@ test("the choice is saved at the tap, a second tap during the exit does nothing,
   const pickName = (await pick.getByTestId("swap-name").innerText()).trim();
   const others = sheet.getByTestId("swap-option").filter({ hasNotText: pickName });
 
-  // Note when the first write leaves the page (clock of the test) and when the dialog is gone (clock of the page).
+  // Note when the first write leaves the page and when the dialog is gone, both on the test's clock.
   let write: number | null = null;
   page.on("request", (r) => {
     if (r.method() !== "GET" && r.url().includes("/rest/v1/") && write === null) write = Date.now();
   });
+  // performance.now() runs on real time even with the day pinned; the time the page started does not.
+  const started = Date.now() - (await page.evaluate(() => performance.now()));
   await page.evaluate(() => {
     const w = window as unknown as { __gone?: number };
     new MutationObserver(() => {
-      if (!document.querySelector("dialog[open]") && w.__gone === undefined) w.__gone = performance.timeOrigin + performance.now();
+      if (!document.querySelector("dialog[open]") && w.__gone === undefined) w.__gone = performance.now();
     }).observe(document.body, { childList: true, subtree: true, attributes: true });
   });
   await pick.click();
@@ -213,7 +216,7 @@ test("the choice is saved at the tap, a second tap during the exit does nothing,
   const gone = await page.evaluate(() => (window as unknown as { __gone?: number }).__gone ?? null);
   expect(write, "no write was made").not.toBeNull();
   expect(gone, "the dialog never closed").not.toBeNull();
-  expect(write!, "the choice was written before the dialog was gone").toBeLessThan(gone!);
+  expect(write!, "the choice was written before the dialog was gone").toBeLessThan(started + gone!);
   await expect(beans).toContainText(pickName);
   // The first tap won, and focus is back on the row's button.
   await expect(beans.getByRole("button", { name: /Black beans/ })).toBeFocused();

@@ -26,8 +26,8 @@ test.describe("first install keeps every screen", () => {
     await page.goto("/list");
     await expect(page).toHaveURL(/\/list$/);
     await hydrated(page);
-    // The store tabs are drawn by the list's scripts (a list never opened online has no items yet, so it says so).
-    await expect(page.getByRole("tablist", { name: "Stores" })).toBeVisible();
+    // The box to add your own items is drawn by the list's scripts (a list never opened online has no items yet).
+    await expect(page.getByRole("textbox", { name: "Add something to your list" })).toBeVisible();
     await page.goto("/cook");
     await expect(page).toHaveURL(/\/cook$/);
     await hydrated(page);
@@ -35,7 +35,7 @@ test.describe("first install keeps every screen", () => {
     await page.goto("/week");
     await expect(page).toHaveURL(/\/list$/);
     // A tab tap with no signal is a full load the worker answers, not a hung request.
-    await page.getByRole("link", { name: "Favorites" }).click();
+    await page.getByRole("link", { name: "Recipes" }).click();
     await expect(page).toHaveURL(/\/list$/);
     await hydrated(page);
 

@@ -1036,6 +1036,57 @@ export type Database = {
         }
         Relationships: []
       }
+      week_added: {
+        Row: {
+          added_by: string | null
+          amount: number
+          created_at: string
+          canonical: string
+          household_id: string
+          id: string
+          role: string
+          unit: string
+          week_id: string
+        }
+        Insert: {
+          added_by?: string | null
+          amount?: number
+          created_at?: string
+          canonical: string
+          household_id: string
+          id?: string
+          role?: string
+          unit?: string
+          week_id: string
+        }
+        Update: {
+          added_by?: string | null
+          amount?: number
+          created_at?: string
+          canonical?: string
+          household_id?: string
+          id?: string
+          role?: string
+          unit?: string
+          week_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "week_added_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "week_added_week_id_household_id_fkey"
+            columns: ["week_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "weeks"
+            referencedColumns: ["id", "household_id"]
+          },
+        ]
+      }
       week_item_state: {
         Row: {
           checked: boolean

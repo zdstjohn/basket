@@ -4,12 +4,15 @@ import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { pinToday } from "./helpers/clock";
 import { setLook } from "./helpers/look";
+import { planButton } from "./helpers/plan";
 import { addFromSearch } from "./helpers/flows-a";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { setBusyChoice } from "../lib/db/queries/busy";
 import { getOrCreateWeek } from "../lib/db/queries/weeks";
 import type { BusyChoice } from "../lib/domain/busy";
 import { weekStartFor, type Day } from "../lib/domain/weeks";
+import { nightOf } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other add-meal specs.
 test.use({ serviceWorkers: "block" });
@@ -22,8 +25,9 @@ test.beforeEach(async ({ page }) => {
 
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
 
-const dayRow = (page: Page, day: string) => page.getByTestId(`day-row-${day}`);
-const busyLine = (page: Page) => page.getByTestId("busy-line");
+const dayRow = (page: Page, day: string) => nightOf(page, day);
+const night = (page: Page, day: string, label: "Cook" | "Quick" | "Off") =>
+  page.getByRole("radiogroup", { name: day }).getByRole("radio", { name: label });
 const banner = (page: Page) => page.getByTestId("busy-banner");
 const cards = (page: Page) => page.getByTestId("result-card");
 const quickSwitch = (page: Page) => page.getByRole("switch", { name: "Quick dinners only" });
@@ -78,42 +82,28 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(over).toBeLessThanOrEqual(0);
 }
 
-test("mark busy nights on the week: every Tuesday and this Thursday", async ({ page }) => {
+test("a night marked Quick in Plan my week stays a quick night on the week, and Cook takes it off", async ({ page }) => {
   const email = await createHousehold(page);
-  await expect(busyLine(page)).toContainText("No busy nights this week");
-  await busyLine(page).getByRole("button", { name: "Mark busy nights" }).click();
-  const sheet = page.getByRole("dialog", { name: "Busy nights" });
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole("radiogroup", { name: "Tuesday" }).getByRole("radio", { name: "Every week" }).click();
-  await expect(sheet.getByRole("radiogroup", { name: "Tuesday" }).getByRole("radio", { name: "Every week" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await sheet.getByRole("radiogroup", { name: "Thursday" }).getByRole("radio", { name: "This week" }).click();
-  await expect(sheet).toContainText("Every Tuesday, and this Thursday.");
-  await sheet.getByRole("button", { name: "Done" }).click();
-  await expect(sheet).toBeHidden();
+  await markBusy(email, [["tue", "every"], ["fri", "week"]]);
+  await page.goto("/week/plan?step=nights");
+  await expect(planButton(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(night(page, "Tuesday", "Quick")).toHaveAttribute("aria-checked", "true");
+  await expect(night(page, "Friday", "Quick")).toHaveAttribute("aria-checked", "true");
+  await night(page, "Thursday", "Quick").click();
+  await night(page, "Friday", "Cook").click();
+  await planButton(page).click();
+  await expect(page.getByRole("heading", { name: "Your week" })).toBeVisible();
 
-  const check = async () => {
-    await expect(busyLine(page)).toContainText("Busy nights: Tue and Thu");
-    for (const d of ["tue", "thu"]) {
-      await expect(dayRow(page, d)).toContainText("Busy");
-      await expect(dayRow(page, d)).toContainText("Add a quick dinner");
-    }
-    await expect(dayRow(page, "wed")).not.toContainText("Busy");
-    await expect(dayRow(page, "wed")).not.toContainText("Add a quick dinner");
-  };
-  await check();
-  await page.reload();
-  await check();
-
+  // It is kept as the draft is made: this week's own, and never the household's every-week nights.
   const sb = await clientFor(email);
   const household = (await getMyHousehold(sb))!;
   const week = await getOrCreateWeek(sb, household.id, thisWeekStart());
-  const { data: h } = await sb.from("households").select("busy_days").eq("id", household.id).single();
-  const { data: w } = await sb.from("weeks").select("busy_days").eq("id", week.id).single();
-  expect(h?.busy_days).toEqual(["tue"]);
-  expect(w?.busy_days).toEqual(["thu"]);
+  await expect.poll(async () => (await sb.from("weeks").select("busy_days").eq("id", week.id).single()).data?.busy_days).toEqual(["thu"]);
+  expect((await sb.from("households").select("busy_days").eq("id", household.id).single()).data?.busy_days).toEqual(["tue"]);
+
+  await page.goto("/week");
+  for (const d of ["tue", "thu"]) await expect(dayRow(page, d)).toContainText("Add a quick dinner");
+  for (const d of ["wed", "fri"]) await expect(dayRow(page, d)).not.toContainText("quick");
 });
 
 test("adding on a busy night shows quick dinners first, and Show all brings back the rest without a new search", async ({ page }) => {
@@ -125,7 +115,7 @@ test("adding on a busy night shows quick dinners first, and Show all brings back
   });
 
   await page.goto("/week/add?day=thu&slot=dinner");
-  await expect(banner(page)).toContainText("Thursday is a busy night");
+  await expect(banner(page)).toContainText("Thursday is a quick night");
   await expect(banner(page)).toContainText("Showing quick dinners only.");
   await expect(quickSwitch(page)).toBeChecked();
   await page.getByLabel(/What.s for dinner\?/).fill("chili");
@@ -150,9 +140,9 @@ test("adding on a busy night shows quick dinners first, and Show all brings back
   expect(searches).toBe(1);
 
   // Paste ignores the switch, so it has no banner; it comes back with Search.
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await addBy(page, "Paste a link");
   await expect(banner(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Search recipes" }).click();
+  await page.getByRole("button", { name: "Back to search" }).click();
   await expect(banner(page)).toContainText("Showing quick dinners only.");
 });
 
@@ -182,7 +172,7 @@ test("favorites on a busy night: only the quick one, and the Favorites screen sh
   await expect(page.getByTestId("liked-dinner")).toHaveCount(2);
 
   await page.goto("/favorites");
-  await expect(page.getByTestId("favorite-row")).toHaveCount(2);
+  await expect(page.getByTestId("recipe-row")).toHaveCount(2);
   await expect(hiddenLine(page)).toHaveCount(0);
 });
 
@@ -194,7 +184,7 @@ test("a night that is not busy has no banner and shows every result", async ({ p
   await expect(banner(page)).toHaveCount(0);
 });
 
-test("a slow dinner on a busy night is added without a word, and the week shows its time", async ({ page }) => {
+test("a slow dinner on a busy night is added without a word", async ({ page }) => {
   const email = await createHousehold(page);
   await markBusy(email, [["thu", "week"]]);
   await searchOn(page, "thu", "chili");
@@ -207,8 +197,7 @@ test("a slow dinner on a busy night is added without a word, and the week shows 
   await add.click();
   await expect(page).toHaveURL(/\/week$/);
   await expectNoMessage(page);
-  await expect(dayRow(page, "thu")).toContainText("Busy");
-  await expect(dayRow(page, "thu")).toContainText("1 hr 30 min");
+  await expect(dayRow(page, "thu")).toContainText("quick");
 });
 
 test("leftovers meet busy nights: the picker marks Tuesday and chooses it", async ({ page }) => {
@@ -220,7 +209,7 @@ test("leftovers meet busy nights: the picker marks Tuesday and chooses it", asyn
   await page.getByRole("button", { name: "Cook double" }).click();
   const picker = page.getByTestId("night-picker");
   await expect(picker).toBeVisible();
-  await expect(picker.locator("label", { hasText: "Tuesday" })).toContainText("The next night · busy night");
+  await expect(picker.locator("label", { hasText: "Tuesday" })).toContainText("The next night · quick night");
   await expect(picker.getByRole("radio", { name: /^Tuesday/ })).toBeChecked();
 });
 
@@ -231,16 +220,15 @@ test("a night marked busy on one phone shows on the other without a reload", asy
     ["thu", "week"],
   ]);
   const { context, page: b } = await joinAsPartner(page, browser);
+  await pinToday(b, "sun");
+  await b.goto("/week");
   await page.goto("/week");
   await expect(page.locator('[data-live="on"]')).toBeAttached();
   await expect(b.locator('[data-live="on"]')).toBeAttached();
-  await expect(busyLine(b)).toContainText("Busy nights: Tue and Thu");
+  for (const d of ["tue", "thu"]) await expect(dayRow(b, d)).toContainText("Add a quick dinner");
 
-  await busyLine(page).getByRole("button", { name: "Change busy nights", exact: true }).click();
-  const sheet = page.getByRole("dialog", { name: "Busy nights" });
-  await sheet.getByRole("radiogroup", { name: "Friday" }).getByRole("radio", { name: "This week" }).click();
-  await expect(sheet).toContainText("Every Tuesday, and this Thursday and Friday.");
-  await expect(busyLine(b)).toContainText("Busy nights: Tue, Thu and Fri", { timeout: 5000 });
+  await markBusy(email, [["fri", "week"]]);
+  await expect(dayRow(b, "fri")).toContainText("Add a quick dinner", { timeout: 5000 });
   await context.close();
 });
 
@@ -251,16 +239,6 @@ for (const look of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 360, height: 780 });
     const email = await createHousehold(page);
     await markBusy(email, [["thu", "week"]]);
-
-    await page.goto("/week");
-    const change = busyLine(page).getByRole("button", { name: "Change" });
-    await expectBig([change]);
-    await change.click();
-    const sheet = page.getByRole("dialog", { name: "Busy nights" });
-    await expect(sheet).toBeVisible();
-    await expectBig(await sheet.getByRole("radio").all());
-    await expectNoSidewaysScroll(page);
-    await sheet.getByRole("button", { name: "Done" }).click();
 
     await searchOn(page, "thu", "chili");
     await expect(cards(page)).toHaveCount(3);

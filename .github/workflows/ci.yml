@@ -27,14 +27,14 @@ jobs:
       - name: Database tests (row-level security)
         run: npx supabase test db
 
-  # The e2e suite runs in three parallel shards, each on its own fresh local Supabase.
+  # The e2e suite runs in five parallel shards, each on its own fresh local Supabase: in three, a slow runner went past the 40 minutes.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       # Supabase's ports sit in the range Linux hands to outgoing connections, so a download could hold 54322 when the database starts. Keep them free.
       - name: Reserve the local Supabase ports
@@ -60,7 +60,7 @@ jobs:
       - run: npm run build
         env:
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: BC2ok5CXs77WSCqpwDipDt5zGLuWwto_hr-p_3sNdWjERr0zg2bVwwxCtjxTbE5p439HpdyOLbkKvBixepBNGSQ
-      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/5
         env:
           CI: "true"
           E2E: "1"

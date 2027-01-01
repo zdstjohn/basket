@@ -2,23 +2,24 @@ import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
+import { pinToday } from "./helpers/clock";
 import { createHousehold, FAMILY, type PersonInput } from "./helpers/household";
 import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { soup } from "../lib/fixtures/soup";
-import type { Day } from "../lib/domain/weeks";
+import { nightOf } from "./helpers/week";
 
 // Basket on iPad and laptop (docs/superpowers/specs/2026-12-15-wide-screens-design.md). Phones are covered by layout.spec.ts.
 test.use({ serviceWorkers: "block" });
-test.beforeEach(async ({ page }) => routeFoodImages(page));
+test.beforeEach(async ({ page }) => {
+  await routeFoodImages(page);
+  await pinToday(page, "sun");
+});
 
 /** Taps the dinner on Monday, then Start cooking. */
 async function openCook(page: Page, name: string): Promise<void> {
-  await page.getByTestId("day-row-mon").getByRole("button", { name }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name }).first().click();
   await page.getByRole("dialog", { name }).getByRole("link", { name: "Start cooking" }).click();
 }
-
-/** Today where the test households live. */
-const today = () => new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Los_Angeles" }).format(new Date()).toLowerCase() as Day;
 
 const mainNav = (page: Page) => page.locator('nav[aria-label="Main"]:visible');
 
@@ -31,7 +32,7 @@ test.describe("shell", () => {
     const nav = (await mainNav(page).boundingBox())!;
     expect(nav.y).toBeLessThan(40);
     expect(nav.height).toBeLessThan(100);
-    await expect(mainNav(page).getByRole("link", { name: "Favorites" })).toHaveAttribute("aria-current", "page");
+    await expect(mainNav(page).getByRole("link", { name: "Recipes" })).toHaveAttribute("aria-current", "page");
     const main = (await page.locator("main").boundingBox())!;
     expect(main.width).toBeLessThanOrEqual(1200);
     expect(main.width).toBeGreaterThan(900);
@@ -44,7 +45,7 @@ test.describe("shell", () => {
     const nav = (await mainNav(page).boundingBox())!;
     expect(Math.round(nav.y + nav.height)).toBe(1180);
     expect(Math.round((await page.getByTestId("tonight-photo").boundingBox())!.width)).toBe(820);
-    const words = (await page.getByTestId("day-row-mon").boundingBox())!;
+    const words = (await nightOf(page, "mon").boundingBox())!;
     expect(words.width).toBeGreaterThan(560);
     expect(words.width).toBeLessThanOrEqual(720);
     expect(Math.abs(words.x - (820 - words.width) / 2)).toBeLessThan(2);
@@ -103,14 +104,15 @@ test.describe("dialog", () => {
 test.describe("this week", () => {
   const LONG = "Slow simmered white bean and spinach soup with lemon and garlic breads";
 
-  test("laptop: tonight's photo and name on the left page, all seven nights as lines beside it, long names wrap, the total under them", async ({ page }) => {
+  test("laptop: tonight's photo and name on the left page, the other nights as lines beside it, long names wrap, the total under them", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const email = await createHousehold(page, "wide-week");
     const ids = await seedFavorites(email, [{ meal: { ...soup, name: LONG } }]);
-    await planMeal(email, ids[LONG], today());
+    await planMeal(email, ids[LONG], "sun");
+    await planMeal(email, ids[LONG], "tue");
     await page.goto("/week");
     const rows = page.locator('[data-testid^="day-row-"]');
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(6);
     // The open reveal moves each row 8 px for 240 ms: measure where they rest.
     await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
     const cover = (await page.getByTestId("tonight-photo").boundingBox())!;
@@ -122,17 +124,15 @@ test.describe("this week", () => {
     const boxes = await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y })));
     for (const b of boxes) expect(b.x).toBeGreaterThan(cover.x + cover.width);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i].y).toBeGreaterThan(boxes[i - 1].y);
-    await expect(page.locator('[data-tonight="on"]')).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
-    // The day's line, not "How was last night?", which also names Thursday's dinner on a Friday evening.
     await expect(rows.getByText(LONG)).toBeVisible();
     const budget = page.getByTestId("week-budget");
     await expect(budget).toBeVisible();
-    await expect(budget.getByRole("link", { name: "Build shopping list" })).toBeVisible();
+    await expect(budget.getByRole("link", { name: "See shopping list" })).toBeVisible();
   });
 
   for (const [w, h] of [[1280, 800], [1920, 1080]]) {
-    test(`laptop, ${w} wide: a small photo is never drawn larger than it is, on the week, Favorites and Plan my week`, async ({ page }) => {
+    test(`laptop, ${w} wide: a small photo is never drawn larger than it is, on the week and Plan my week`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       const SMALL = 636;
       const body = await sharp({ create: { width: SMALL, height: 393, channels: 3, background: "#a63" } }).jpeg().toBuffer();
@@ -140,8 +140,8 @@ test.describe("this week", () => {
       const email = await createHousehold(page, "wide-small-photo");
       const ids = await seedFavorites(email, [{ meal: soup }]);
       await (await clientFor(email)).from("meals").update({ photo_url: "https://images.example.test/small.jpg", photo_width: SMALL }).eq("id", ids[soup.name]);
-      await planMeal(email, ids[soup.name], today());
-      for (const path of ["/week", "/favorites", "/week/plan"]) {
+      await planMeal(email, ids[soup.name], "sun");
+      for (const path of ["/week", "/week/plan"]) {
         await page.goto(path);
         const next = page.getByRole("button", { name: "Next", exact: true });
         if (path === "/week/plan") await next.click();
@@ -155,16 +155,18 @@ test.describe("this week", () => {
     });
   }
 
-  test("a phone keeps tonight first, then the strip, then the budget", async ({ page }) => {
+  test("a phone keeps tonight first, then the nights, then the budget", async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });
-    await createHousehold(page, "wide-week-phone");
+    const email = await createHousehold(page, "wide-week-phone");
+    const ids = await seedFavorites(email, [{ meal: soup }]);
+    await planMeal(email, ids[soup.name], "sun");
     await page.goto("/week");
     const cover = (await page.getByTestId("tonight-photo").boundingBox())!;
-    const strip = (await page.getByTestId("day-strip").boundingBox())!;
+    const nights = (await page.locator('[data-testid^="day-row-"]').first().boundingBox())!;
     const budget = (await page.getByTestId("week-budget").boundingBox())!;
     expect(Math.round(cover.y)).toBe(0);
-    expect(strip.y).toBeGreaterThanOrEqual(cover.y + cover.height);
-    expect(budget.y).toBeGreaterThan(strip.y);
+    expect(nights.y).toBeGreaterThanOrEqual(cover.y + cover.height);
+    expect(budget.y).toBeGreaterThan(nights.y);
   });
 });
 
@@ -175,12 +177,12 @@ test.describe("list", () => {
     const ids = await seedFavorites(email, [{ meal: soup }]);
     await planMeal(email, ids[soup.name], "thu");
     await page.goto("/list");
-    const groups = page.locator('[role="tabpanel"] [data-testid="list-group"]');
+    const groups = page.locator('[data-testid="list-group"]');
     await expect(groups.first()).toBeVisible();
     expect(await groups.count()).toBeGreaterThan(1);
     const xs = await groups.evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().x)));
     expect(xs[0]).toBe(xs[1]);
-    const rowH = await page.locator('[role="tabpanel"] li').first().evaluate((e) => e.getBoundingClientRect().height);
+    const rowH = await page.getByTestId("list-row").first().evaluate((e) => e.getBoundingClientRect().height);
     expect(rowH).toBeGreaterThanOrEqual(56);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     // The total is read out from a hidden live span; its visible bar is the span's parent.
@@ -193,7 +195,7 @@ test.describe("list", () => {
     const ids = await seedFavorites(email, [{ meal: soup }]);
     await planMeal(email, ids[soup.name], "thu");
     await page.goto("/list");
-    const groups = page.locator('[role="tabpanel"] [data-testid="list-group"]');
+    const groups = page.locator('[data-testid="list-group"]');
     await expect(groups.first()).toBeVisible();
     const xs = await groups.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     expect(new Set(xs).size).toBe(1);
@@ -235,9 +237,11 @@ test.describe("mouse and keyboard", () => {
   test.use({ isMobile: false, hasTouch: false });
   test("laptop: buttons answer a hover, and Tab walks past the skip link and the menu to the week with a visible outline", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await createHousehold(page, "wide-keys");
+    const email = await createHousehold(page, "wide-keys");
+    const ids = await seedFavorites(email, [{ meal: soup }]);
+    await planMeal(email, ids[soup.name], "sun");
     await page.goto("/week");
-    const build = page.getByRole("link", { name: "Build shopping list" });
+    const build = page.getByRole("link", { name: "See shopping list" });
     await build.waitFor();
     const shade = () => build.evaluate((e) => getComputedStyle(e).backgroundImage);
     const before = await shade();
@@ -261,7 +265,7 @@ test.describe("mouse and keyboard", () => {
       }
       await page.keyboard.press("Tab");
     }
-    expect(order.slice(0, 5)).toEqual(["page:Skip to the page", "nav:Week", "nav:Favorites", "nav:List", "nav:Household"]);
+    expect(order.slice(0, 5)).toEqual(["page:Skip to the page", "nav:Week", "nav:Recipes", "nav:List", "nav:Household"]);
   });
 });
 

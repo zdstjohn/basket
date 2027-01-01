@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clientFor } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
+import { seedDinnerOnDay } from "./helpers/flows-a";
 import { createHousehold } from "./helpers/household";
 import { getMyHousehold } from "../lib/db/queries/household";
 
@@ -8,7 +9,7 @@ import { getMyHousehold } from "../lib/db/queries/household";
 test.use({ serviceWorkers: "block" });
 
 const tab = (page: Page, name: string) => page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
-const TABS = [["Favorites", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const;
+const TABS = [["Recipes", "/favorites"], ["List", "/list"], ["Household", "/household"], ["Week", "/week"]] as const;
 
 /** A new household on its Week, once the other three tabs have been fetched whole. */
 async function readyHousehold(page: Page): Promise<string> {
@@ -19,6 +20,9 @@ async function readyHousehold(page: Page): Promise<string> {
   });
   await routeFoodImages(page);
   const email = await createHousehold(page);
+  await seedDinnerOnDay(email, "sat", { name: "Saturday soup" }); // the week says its budget once a dinner is planned
+  here.clear();
+  await page.reload();
   await expect.poll(() => ["/favorites", "/list", "/household"].filter((p) => !here.has(p)), { timeout: 15_000 }).toEqual([]);
   await page.waitForLoadState("networkidle");
   return email;

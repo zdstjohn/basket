@@ -24,10 +24,12 @@ export function servingsText(n: number): string {
   return `${text} ${text === "1" ? "serving" : "servings"}`;
 }
 
-/** "1 portion", "0.7 of a portion", "0.75 of a portion": two decimals, so a quarter portion is not rounded to a tenth. */
-export function portionText(f: number): string {
-  const text = String(Math.round(f * 100) / 100);
-  return text === "1" ? "1 portion" : `${text} of a portion`;
+const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const numberWord = (n: number): string => NUMBERS[n] ?? String(n);
+
+/** Who a recipe's amounts are for: "For your family of five", or the servings when a night was changed or one person lives here. */
+export function amountsFor(people: number, servings: number, usual = true): string {
+  return usual && people > 1 ? `For your family of ${numberWord(people)}` : `Scaled to ${servingsText(servings)}`;
 }
 
 const G_PER_OZ = 28.349523125;
@@ -127,4 +129,10 @@ export function quantityParts(q: Quantity): QuantityParts {
 
 function fallback(q: Quantity): QuantityParts {
   return { lead: formatQuantity(q), built: null, rest: "" };
+}
+
+/** "milk", "milk and eggs", "milk, eggs and 3 more". */
+export function someNames(names: string[]): string {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }

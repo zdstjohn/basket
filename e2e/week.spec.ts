@@ -13,6 +13,8 @@ import { listFavorites } from "../lib/db/queries/meals";
 import { formatDollars } from "../lib/domain/money-input";
 import { formatWeekRange, previousWeekStart } from "../lib/week/format";
 import { weekStartFor, type Day } from "../lib/domain/weeks";
+import { nightOf, openEarlier } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 // The household defaults: Sunday starts the week, Los Angeles time.
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
@@ -42,19 +44,14 @@ test("this week: add a search result to Thursday, with a photo and a swap", asyn
 
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
   await expect(page.getByTestId("week-range")).toHaveText(formatWeekRange(thisWeekStart()));
-  await expect(page.getByRole("link", { name: /Add a dinner/ })).toHaveCount(7);
-  await expect.poll(async () => (await readWeekBudget(page)).text).toContain("$0.00 of $200");
-  await expect.poll(async () => (await readWeekBudget(page)).text).toContain("$200 left");
-  await expect(page.getByRole("button", { name: /Repeat/ })).toBeDisabled();
-
-  const build = page.getByRole("link", { name: "Build shopping list" });
-  await expect(build).toBeVisible();
-  const box = await build.boundingBox();
-  const viewport = page.viewportSize();
-  expect(box && viewport && box.y + box.height >= viewport.height - 120).toBe(true);
+  // Nothing planned: the way to plan the week leads, then the nights still ahead (tonight is Wednesday). No $0 budget.
+  await expect(page.getByTestId("plan-week")).toHaveText("Plan my week");
+  await expect(page.getByRole("link", { name: /Add a dinner/ })).toHaveCount(4);
+  await expect(page.getByTestId("week-budget")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Repeat/ })).toHaveCount(0);
   await page.screenshot({ path: `${shots}/week.png`, fullPage: true });
 
-  await page.getByTestId("day-row-thu").getByRole("link", { name: /Add a dinner/ }).click();
+  await nightOf(page, "thu").getByRole("link", { name: /Add a dinner/ }).click();
   await expect(page).toHaveURL(/\/week\/add\?day=thu&slot=dinner$/);
   await expect(page.getByRole("heading", { name: "What sounds good Thursday?" })).toBeVisible();
   await expect(page.getByLabel("What’s for dinner?")).toBeVisible();
@@ -85,18 +82,22 @@ test("this week: add a search result to Thursday, with a photo and a swap", asyn
   await expect(link).toHaveAttribute("href", "https://www.allrecipes.com/recipe/fake-chicken-tacos");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   await expect(link).toHaveAttribute("target", "_blank");
-  await expect(draft).toContainText("Scaled to 3.8 servings");
+  await expect(draft).toContainText("For your family of five");
   await expect(page.getByText("Mom’s portion: black beans")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Save as a favorite" })).toBeChecked();
   await page.screenshot({ path: `${shots}/add-meal.png`, fullPage: true });
 
   await page.getByRole("button", { name: "Add to Thursday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  const thu = page.getByTestId("day-row-thu");
+  const thu = nightOf(page, "thu");
   await expect(thu).toContainText("Chicken tacos");
   await expect(thu).toContainText("Mom: black beans instead");
   await expect(thu.locator("img")).toHaveAttribute("src", "https://images.example.test/tacos.jpg");
-  await expect(page.getByRole("link", { name: /Add a dinner/ })).toHaveCount(6);
+  // Friday and Saturday are still open; tonight has its own button at the top.
+  await expect(page.getByRole("link", { name: /Add a dinner/ })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Find something for tonight" })).toBeVisible();
+  await expect.poll(async () => (await readWeekBudget(page)).text).toContain("of $200");
+  await expect(page.getByRole("link", { name: "See shopping list" })).toBeVisible();
 });
 
 test("budget: the week says what is left, into the wiggle room or past it, with the amounts", async ({ page }) => {
@@ -180,7 +181,7 @@ test("photos: a broken image becomes an Add a photo tile; Change photo uploads o
   await page.getByRole("button", { name: "Add to Thursday" }).click();
   await expect(page).toHaveURL(/\/week$/);
 
-  const thu = page.getByTestId("day-row-thu");
+  const thu = nightOf(page, "thu");
   await expect(thu.locator("[data-photo-state='fallback']")).toBeVisible();
   await expect(thu.locator("img")).toHaveCount(0);
 
@@ -192,16 +193,17 @@ test("photos: a broken image becomes an Add a photo tile; Change photo uploads o
   await expect(thu.locator("img")).toHaveAttribute("src", SIGNED_PHOTO);
 
   await page.goto("/favorites");
-  await expect(page.getByTestId("favorite-row").first().locator("img")).toHaveAttribute("src", SIGNED_PHOTO);
+  await expect(page.getByTestId("recipe-row").first().locator("img")).toHaveAttribute("src", SIGNED_PHOTO);
 
   const { context, page: other } = await joinAsPartner(page, browser);
-  await other.reload();
-  await expect(other.getByTestId("day-row-thu").locator("img")).toHaveAttribute("src", SIGNED_PHOTO);
+  await pinToday(other, "wed");
+  await other.goto("/week");
+  await expect(nightOf(other, "thu").locator("img")).toHaveAttribute("src", SIGNED_PHOTO);
   await context.close();
 
   // Paste: plain recipe text; the photo comes from the first search option for its name.
   await page.goto("/week/add?day=fri&slot=dinner");
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
+  await addBy(page, "Paste a link");
   await page
     .getByLabel("Recipe text or link")
     .fill("Chicken pot pie\n2 cups cooked chicken\n1 pie crust\n1 cup frozen peas and carrots");
@@ -212,8 +214,8 @@ test("photos: a broken image becomes an Add a photo tile; Change photo uploads o
   await expect(draft.locator("img").first()).toHaveAttribute("src", "https://images.example.test/pot-pie.jpg");
   await page.getByRole("button", { name: "Add to Friday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(page.getByTestId("day-row-fri")).toContainText("Chicken pot pie");
-  await expect(page.getByTestId("day-row-fri").locator("img")).toHaveAttribute(
+  await expect(nightOf(page, "fri")).toContainText("Chicken pot pie");
+  await expect(nightOf(page, "fri").locator("img")).toHaveAttribute(
     "src",
     "https://images.example.test/pot-pie.jpg",
   );
@@ -258,11 +260,11 @@ test("two phones: changes show up live, and a Friday tie ends with one meal", as
   await pinToday(b, "wed");
   await b.goto("/week");
   await expect(b.locator('[data-live="on"]')).toBeAttached();
-  await expect(b.getByTestId("day-row-thu")).toContainText("Chicken tacos");
+  await expect(nightOf(b, "thu")).toContainText("Chicken tacos");
 
-  // A sets Monday to a favorite; B sees it without reloading.
-  await addFavoriteToDay(a, { day: "mon", name: "Chicken tacos" });
-  await expect(b.getByTestId("day-row-mon")).toContainText("Chicken tacos", { timeout: 5000 });
+  // A sets Saturday to a favorite; B sees it without reloading.
+  await addFavoriteToDay(a, { day: "sat", name: "Chicken tacos" });
+  await expect(nightOf(b, "sat")).toContainText("Chicken tacos", { timeout: 5000 });
 
   // Both pick a different meal for Friday at the same moment.
   await a.goto("/week/add?day=fri&slot=dinner");
@@ -279,8 +281,8 @@ test("two phones: changes show up live, and a Friday tie ends with one meal", as
     .poll(
       async () => {
         const [ta, tb] = await Promise.all([
-          a.getByTestId("day-row-fri").innerText(),
-          b.getByTestId("day-row-fri").innerText(),
+          nightOf(a, "fri").innerText(),
+          nightOf(b, "fri").innerText(),
         ]);
         const one = /Chicken tacos|Chicken pot pie/.exec(ta)?.[0];
         return one === /Chicken tacos|Chicken pot pie/.exec(tb)?.[0] && !!one && !(ta.includes("Chicken tacos") && ta.includes("Chicken pot pie"));
@@ -290,27 +292,28 @@ test("two phones: changes show up live, and a Friday tie ends with one meal", as
     .toBe(true);
 
   // Taking a dinner off a day reaches the other phone too.
-  await a.getByTestId("day-row-mon").getByRole("button", { name: /Chicken tacos/ }).click();
-  await a.getByRole("dialog").getByRole("button", { name: "Take off Monday" }).click();
-  await expect(b.getByTestId("day-row-mon")).toContainText("Add a dinner", { timeout: 5000 });
+  await nightOf(a, "sat").getByRole("button", { name: /Chicken tacos/ }).click();
+  await a.getByRole("dialog").getByRole("button", { name: "Take off Saturday" }).click();
+  await expect(nightOf(b, "sat")).toContainText("Add a dinner", { timeout: 5000 });
   await context.close();
 });
 
-test("favorites are photo tiles; an empty list offers Find a dinner", async ({ page }) => {
+test("recipes open from their photo and name; an empty screen offers Add a recipe", async ({ page }) => {
   await createHousehold(page);
   await page.goto("/favorites");
-  await expect(page.getByText("Nothing saved yet. Meals you keep will wait here.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Find a dinner" })).toHaveAttribute("href", "/week");
+  await expect(page.getByText("No recipes yet. Every dinner you plan is kept here.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a recipe" }).last()).toBeVisible();
 
   await addFromSearch(page, "thu", "tacos", "Chicken tacos · Allrecipes");
   await page.goto("/favorites");
-  const row = page.getByTestId("favorite-row");
+  const row = page.getByTestId("recipe-row");
   await expect(row).toHaveCount(1);
-  // A tile: a photo crop with the name, the made line and the tag under it, and a "+" that is its own button.
+  // The photo, the name and the made line are one link to the recipe.
   await expect(row.first().locator("img")).toBeVisible();
-  await expect(row.first()).toContainText("Made");
-  await expect(row.first().getByRole("button", { name: "Add Chicken tacos to this week" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Find a dinner" })).toHaveCount(0);
+  await expect(row.first()).toContainText("made once");
+  await row.first().getByRole("link", { name: /Chicken tacos/ }).click();
+  await expect(page).toHaveURL(/\/favorites\/recipe\?meal=/);
+  await expect(page.getByRole("heading", { name: "Chicken tacos" })).toBeVisible();
 });
 
 // The one test that seeds a favorite with no prep on purpose (seedFavorites stores it otherwise): the backfill stays covered.
@@ -321,7 +324,7 @@ test("a favorite saved with no prep gets its list worked out when Favorites open
   const prep = async () => (await sb.from("meals").select("prep").eq("name", tacos.name).single()).data?.prep ?? null;
   expect(await prep()).toBeNull();
   await page.goto("/favorites");
-  await expect(page.getByTestId("favorite-row")).toHaveCount(1);
+  await expect(page.getByTestId("recipe-row")).toHaveCount(1);
   await expect.poll(prep).not.toBeNull();
 });
 
@@ -331,40 +334,44 @@ test("with nothing saved yet, Add a dinner says what will show there", async ({ 
   await expect(page.getByText("The dinners you save will show up here next time.")).toBeVisible();
 });
 
-test("favorites: listed with a photo and tag, searchable, adds to the first open night; repeat copies last week", async ({
+test("recipes: listed with a photo and tag, searchable, added to a night you pick; repeat copies last week", async ({
   page,
 }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   const email = await createHousehold(page);
-  await pinToday(page, "sun"); // "+" only uses nights from today on
+  await pinToday(page, "sun"); // every night is still ahead
   await addFromSearch(page, "thu", "tacos", "Chicken tacos · Allrecipes");
 
   await page.goto("/favorites");
-  await expect(page.getByRole("heading", { name: "Favorites" })).toBeVisible();
-  const rows = page.getByTestId("favorite-row");
+  await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
+  const rows = page.getByTestId("recipe-row");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Chicken tacos");
-  await expect(rows.first()).toContainText("Veg swap");
   await expect(rows.first().locator("img")).toHaveAttribute("src", "https://images.example.test/tacos.jpg");
   await expect(page.getByRole("button", { name: "All 1" })).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: `${shots}/favorites.png`, fullPage: true });
 
-  await page.getByLabel("Search favorites").fill("zzz");
+  await page.getByLabel("Search your recipes").fill("zzz");
   await expect(rows).toHaveCount(0);
-  await expect(page.getByText("No favorites match that.")).toBeVisible();
-  await page.getByLabel("Search favorites").fill("taco");
+  await expect(page.getByText("No recipes match that.")).toBeVisible();
+  await page.getByLabel("Search your recipes").fill("taco");
   await expect(rows).toHaveCount(1);
-  await page.getByLabel("Search favorites").fill("corn tortillas");
+  await page.getByLabel("Search your recipes").fill("corn tortillas");
   await expect(rows).toHaveCount(1);
-  await page.getByLabel("Search favorites").fill("");
+  await page.getByLabel("Search your recipes").fill("");
   await page.getByRole("button", { name: "Vegetarian" }).click();
   await expect(rows).toHaveCount(0);
   await page.getByRole("button", { name: /^All/ }).click();
 
-  await page.getByRole("button", { name: "Add Chicken tacos to this week" }).click();
-  await expect(page.getByText("Added Chicken tacos to Sunday.")).toBeVisible();
+  await rows.first().getByRole("link").click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  const pick = page.getByRole("dialog", { name: "Add to a night" });
+  await expect(pick.getByRole("radio", { name: /Thursday/ })).toBeDisabled();
+  await pick.locator("label", { hasText: "Sunday" }).click();
+  await pick.getByRole("button", { name: "Add to Sunday" }).click();
+  await expect(pick).toHaveCount(0);
   await page.goto("/week");
-  await expect(page.getByTestId("day-row-sun")).toContainText("Chicken tacos");
+  await expect(tonightName(page)).toHaveText("Chicken tacos");
 
   // Repeat: seed last week with one dinner (Monday) straight in the database.
   const sb = await clientFor(email);
@@ -373,23 +380,22 @@ test("favorites: listed with a photo and tag, searchable, adds to the first open
   const prev = await getOrCreateWeek(sb, household!.id, previousWeekStart(thisWeekStart()));
   await setWeekMeal(sb, prev.id, "mon", "dinner", meal.id);
 
-  await page.reload();
-  const repeat = page.getByRole("button", { name: /Repeat/ });
-  await expect(repeat).toBeEnabled();
-  await repeat.click();
+  // The planner offers it, and it opens on the week.
+  await page.goto("/week/plan");
+  await page.getByRole("link", { name: "Repeat last week" }).click();
   const confirm = page.getByRole("dialog");
   await expect(confirm).toContainText("Copy last week’s dinners into this week’s open nights? What’s already planned stays.");
   await confirm.getByRole("button", { name: "Copy dinners" }).click();
-  await expect(page.getByTestId("day-row-mon")).toContainText("Chicken tacos");
+  await expect(nightOf(page, "mon")).toContainText("Chicken tacos");
   // What was planned stays.
-  await expect(page.getByTestId("day-row-thu")).toContainText("Chicken tacos");
-  await expect(page.getByTestId("day-row-sun")).toContainText("Chicken tacos");
+  await expect(nightOf(page, "thu")).toContainText("Chicken tacos");
+  await expect(tonightName(page)).toHaveText("Chicken tacos");
 
   const toast = page.getByTestId("repeat-undo");
   await expect(toast).toContainText("Added 1 dinner from last week");
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByTestId("day-row-mon")).toContainText("Add a dinner");
-  await expect(page.getByTestId("day-row-thu")).toContainText("Chicken tacos");
+  await expect(nightOf(page, "mon")).toContainText("Add a dinner");
+  await expect(nightOf(page, "thu")).toContainText("Chicken tacos");
 });
 
 test("repeat last week leaves nights that have passed alone", async ({ page }) => {
@@ -402,17 +408,16 @@ test("repeat last week leaves nights that have passed alone", async ({ page }) =
   const prev = await getOrCreateWeek(sb, household!.id, previousWeekStart(thisWeekStart()));
   await setWeekMeal(sb, prev.id, "mon", "dinner", meal.id);
 
-  await page.goto("/week");
-  await page.getByRole("button", { name: /Repeat/ }).click();
+  await page.goto("/week?repeat=1");
   await page.getByRole("button", { name: "Copy dinners" }).click();
   await expect(page.getByTestId("week-notice")).toContainText("Nothing to copy");
-  await expect(page.getByTestId("day-row-mon")).toContainText("Add a dinner");
+  await expect(page.getByTestId("earlier")).toHaveCount(0); // no dinner landed on a night that has passed
 
   await setWeekMeal(sb, prev.id, "fri", "dinner", meal.id);
-  await page.getByRole("button", { name: /Repeat/ }).click();
+  await page.goto("/week?repeat=1");
   await page.getByRole("button", { name: "Copy dinners" }).click();
-  await expect(page.getByTestId("day-row-fri")).toContainText("Chicken tacos");
-  await expect(page.getByTestId("day-row-mon")).toContainText("Add a dinner");
+  await expect(nightOf(page, "fri")).toContainText("Chicken tacos");
+  await expect(page.getByTestId("earlier")).toHaveCount(0);
 });
 
 test("add a meal: bad links go back to the week; ingredients can be edited before saving", async ({ page }) => {
@@ -544,7 +549,8 @@ test("tonight with a wide photo fills the top of the page", async ({ page }) => 
   const open = await boxOf(page.getByRole("button", { name: "Open the recipe" }));
   expect(open.y).toBeGreaterThan(box.y + box.height);
   expect(open.y + open.height).toBeLessThan(page.viewportSize()!.height);
-  await expect(page.getByTestId("day-row-wed")).toHaveAttribute("data-tonight");
+  // Tonight leads the page and is not said again among the nights below it.
+  await expect(page.getByTestId("day-row-wed")).toHaveCount(0);
 });
 
 test("tonight with a small photo is its name in big letters, never a blurry photo", async ({ page }) => {
@@ -554,11 +560,6 @@ test("tonight with a small photo is its name in big letters, never a blurry phot
   await expect(tonightName(page)).toHaveText("Small photo soup");
   await expect(cover(page).locator("[data-photo-state='fallback']")).toBeVisible();
   await expect(cover(page).locator("img")).toHaveCount(0);
-  await expect(page.getByLabel("Add a photo")).toBeAttached();
-  // Its row in the week still shows the small photo at a size that suits it.
-  const row = page.getByTestId("day-row-wed");
-  await expect(row).toContainText("Tonight");
-  await expect(row.locator("img")).toHaveCount(1);
 });
 
 test("a photo of unknown width never moves the page as it is measured", async ({ page }) => {
@@ -572,11 +573,10 @@ test("a photo of unknown width never moves the page as it is measured", async ({
   });
   // The dinners come with the page, photos and all, so "load" would wait for the photo held back here.
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("day-row-wed").locator("[data-photo-state='loading']")).toBeVisible();
+  await expect(cover(page).locator("[data-photo-state='loading']")).toBeVisible();
   const before = await boxOf(cover(page));
 
   release();
-  await expect(page.getByTestId("day-row-wed").locator("[data-photo-state='ready']")).toBeVisible();
   // The week writes the width back once, and a photo this small ends as the name in big letters.
   await expect.poll(async () => (await sb.from("meals").select("photo_width").eq("id", mealId).single()).data?.photo_width).toBe(400);
   await expect(cover(page).locator("img")).toHaveCount(0);
@@ -585,12 +585,11 @@ test("a photo of unknown width never moves the page as it is measured", async ({
 });
 
 test("no dinner tonight says so at the top, with a way to find one", async ({ page }) => {
-  await createHousehold(page);
+  const email = await createHousehold(page);
+  await seedDinnerOnDay(email, "fri", { name: "Friday soup" });
+  await page.reload();
   await expect(tonightName(page)).toHaveText("Nothing planned tonight");
   await expect(page.getByRole("link", { name: "Find something for tonight" })).toHaveAttribute("href", /\/week\/add\?day=wed&slot=dinner$/);
-  const first = page.getByRole("region", { name: "Dinners" }).locator('[data-tonight="on"]');
-  await expect(first).toContainText("Tonight");
-  await expect(first.getByRole("link", { name: /Add a dinner/ })).toBeVisible();
 });
 
 test("long names and big numbers fit at 360 px", async ({ page }) => {
@@ -608,7 +607,7 @@ test("long names and big numbers fit at 360 px", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Week", exact: true }).click();
   await expect(page).toHaveURL(/\/week$/);
-  const thu = page.getByTestId("day-row-thu");
+  const thu = nightOf(page, "thu");
   await expect(thu).toContainText("WWWW");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   // A long name wraps in full: it is never cut short.
@@ -637,7 +636,6 @@ test("a cover photo that fails to load falls back to the name in big letters", a
   await expect(cover(page).locator("[data-photo-state='fallback']")).toBeVisible();
   await expect(tonightName(page)).toHaveText("Gone photo soup");
   await expect(cover(page).locator("img")).toHaveCount(0);
-  await expect(page.getByLabel("Add a photo")).toBeAttached();
 });
 
 test("a tile keeps what is different about the night, not the everyone line", async ({ page }) => {
@@ -645,12 +643,12 @@ test("a tile keeps what is different about the night, not the everyone line", as
   const { sb, mealId } = await seedDinnerOnDay(email, "thu", { name: "Leftover soup" });
   await sb.from("week_meals").update({ servings_override: 5.8 }).eq("meal_id", mealId);
   await page.reload();
-  const tile = page.getByTestId("day-row-thu");
+  const tile = nightOf(page, "thu");
   await expect(tile).toContainText("+2 for leftovers");
   await expect(tile).not.toContainText("Everyone vegetarian");
 });
 
-test("the nights read in week order, whichever night is tonight", async ({ page }) => {
+test("the nights ahead read in week order, and the dinners that have passed fold away under them", async ({ page }) => {
   const email = await createHousehold(page);
   await seedDinnerOnDay(email, "mon", { name: "Monday soup" });
   await seedDinnerOnDay(email, "fri", { name: "Friday soup" });
@@ -658,28 +656,20 @@ test("the nights read in week order, whichever night is tonight", async ({ page 
 
   await pinToday(page, "sun");
   await page.reload();
-  await expect(page.locator('[data-testid^="day-row-"]')).toHaveCount(7);
-  expect(await order()).toEqual(["sun", "mon", "tue", "wed", "thu", "fri", "sat"]);
+  await expect.poll(order).toEqual(["mon", "tue", "wed", "thu", "fri", "sat"]);
+  await expect(page.getByTestId("earlier")).toHaveCount(0);
 
   await pinToday(page, "wed");
   await page.reload();
-  await expect(page.locator('[data-testid^="day-row-"]')).toHaveCount(7);
-  expect(await order()).toEqual(["sun", "mon", "tue", "wed", "thu", "fri", "sat"]);
-});
-
-test("the strip shows all seven days in week order, and a tap opens that night", async ({ page }) => {
-  const email = await createHousehold(page);
-  await seedDinnerOnDay(email, "thu", { name: "Thursday soup" });
-  await page.reload();
-  const days = page.getByTestId("day-strip").getByRole("listitem");
-  await expect(days).toHaveCount(7);
-  for (const el of await days.locator("a, button").all()) {
-    const box = await boxOf(el);
-    expect(box.width).toBeGreaterThanOrEqual(43.5);
-    expect(box.height).toBeGreaterThanOrEqual(43.5);
-  }
-  await days.nth(4).getByRole("button", { name: /^Thursday/ }).click();
-  await expect(page.getByRole("dialog", { name: "Thursday soup" })).toBeVisible();
+  await expect.poll(order).toEqual(["thu", "fri", "sat"]);
+  // Only the night that had a dinner is worth looking back at.
+  const fold = page.getByTestId("earlier");
+  await expect(fold).toHaveText("Earlier this week, 1 dinner");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await openEarlier(page);
+  await expect.poll(order).toEqual(["thu", "fri", "sat", "mon"]);
+  await nightOf(page, "mon").getByRole("button", { name: /Monday soup/ }).click();
+  await expect(page.getByRole("dialog", { name: "Monday soup" })).toBeVisible();
 });
 
 test("a dinner moves to another open night, and the week says so", async ({ page }) => {
@@ -687,13 +677,13 @@ test("a dinner moves to another open night, and the week says so", async ({ page
   await seedDinnerOnDay(email, "thu", { name: "Thursday soup" });
   await seedDinnerOnDay(email, "fri", { name: "Friday soup" });
   await page.reload();
-  await page.getByTestId("day-row-thu").getByRole("button").click();
+  await nightOf(page, "thu").getByRole("button").click();
   await page.getByRole("dialog", { name: "Thursday soup" }).getByRole("button", { name: "Move night" }).click();
   const picker = page.getByTestId("move-night");
   await expect(picker.getByRole("radio", { name: /Friday/ })).toBeDisabled();
   await picker.locator("label", { hasText: "Saturday" }).click();
   await page.getByRole("button", { name: "Move to Saturday" }).click();
   await expect(page.getByTestId("week-notice")).toContainText("Moved Thursday soup to Saturday.");
-  await expect(page.getByTestId("day-row-sat")).toContainText("Thursday soup");
-  await expect(page.getByTestId("day-row-thu")).toContainText("Add a dinner");
+  await expect(nightOf(page, "sat")).toContainText("Thursday soup");
+  await expect(nightOf(page, "thu")).toContainText("Add a dinner");
 });

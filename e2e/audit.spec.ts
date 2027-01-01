@@ -20,18 +20,19 @@ test("the site lets its own pages use the microphone, so speech-to-text can star
   expect(allowed).not.toBe(false);
 });
 
-test("on a Friday, a favorite goes on Friday, not on the empty Sunday that has passed", async ({ page }) => {
+test("on a Friday, a recipe can go on Friday or Saturday, not on a night that has passed", async ({ page }) => {
   const email = await createHousehold(page, "audit-friday");
   await seedFavorites(email, [{ meal: { ...soup, name: "Lentil soup" } }]);
   await pinToday(page, "fri");
   await page.goto("/favorites");
-  await page.getByRole("button", { name: "Add Lentil soup to this week" }).click();
-  await expect(page.getByText("Added Lentil soup to Friday.")).toBeVisible();
-  await page.getByRole("button", { name: "Add Lentil soup to this week" }).click();
-  await expect(page.getByText("Added Lentil soup to Saturday.")).toBeVisible();
-  await page.getByRole("button", { name: "Add Lentil soup to this week" }).click();
-  // This week is full, so it goes on next week's first night instead.
-  await expect(page.getByText("This week is full, so Lentil soup is on next Sunday.")).toBeVisible();
+  await page.getByRole("link", { name: /Lentil soup/ }).click();
+  await page.getByRole("button", { name: "Add to a night" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add to a night" });
+  await expect(sheet.getByRole("radio", { name: /day$/ })).toHaveCount(2);
+  await sheet.getByRole("radio", { name: "Friday" }).click();
+  await sheet.getByRole("button", { name: "Add to Friday" }).click();
+  await expect(page).toHaveURL(/\/week$/);
+  await expect(page.getByTestId("tonight-name")).toHaveText("Lentil soup");
 });
 
 test("an address that doesn't exist leads back to this week", async ({ page }) => {

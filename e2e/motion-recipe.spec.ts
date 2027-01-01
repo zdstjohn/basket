@@ -1,12 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHousehold } from "./helpers/household";
 import { routeFoodImages } from "./helpers/fixtures";
+import { pinToday } from "./helpers/clock";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; these tests hold /api/meals/draft.
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
   await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
 });
 
 const TACOS = { name: "Chicken tacos · Allrecipes" };

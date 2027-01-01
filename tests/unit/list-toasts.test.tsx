@@ -108,7 +108,7 @@ describe("ListScreen toasts: the newest wins", () => {
     expect(q("[data-testid=check-all-undo]")).not.toBeNull();
     await needItOnZucchini();
     expect(needIt).toHaveBeenCalledTimes(1);
-    expect(q("[data-testid=use-up-back]")?.textContent).toBe("Zucchini is back on the list and off Use it up.");
+    expect(q("[data-testid=use-up-back]")?.textContent).toBe("Zucchini is back on the list.");
     expect(q("[data-testid=check-all-undo]")).toBeNull();
   });
 

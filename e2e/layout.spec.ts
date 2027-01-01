@@ -5,9 +5,11 @@ import { audit, measureShell, textPairs } from "./helpers/audit";
 import { addFromSearch } from "./helpers/flows-a";
 import { routeFoodImages } from "./helpers/fixtures";
 import { chooseStore, openReview, planTacos } from "./helpers/fred-meyer";
+import { pinToday } from "./helpers/clock";
 import { createHousehold } from "./helpers/household";
-import { setInsets, setLook } from "./helpers/look";
+import { applyInsets, setInsets, setLook } from "./helpers/look";
 import { SCREENS, type Screen } from "./screens";
+import { nightOf } from "./helpers/week";
 
 const MIN_CONTRAST = 4.5;
 
@@ -23,6 +25,7 @@ const VARIANTS = [
 ] as const;
 
 test.beforeEach(async ({ page }) => {
+  await pinToday(page, "sun");
   await routeFoodImages(page);
 });
 
@@ -49,6 +52,8 @@ for (const variant of VARIANTS) {
     const visit = async (screen: Screen) => {
       await page.goto(screen.path);
       await page.waitForLoadState("networkidle");
+      // The pinned day differs from the server's, so React draws <html> afresh and drops the test's insets: set them again.
+      if (variant.insets) await applyInsets(page, variant.insets[0], variant.insets[1]);
       await screen.setup?.(page);
       // The week's open reveal moves each tile 8 px for 240 ms; measure where they rest (after any setup that landed on the week).
       if (screen.path === "/week") await page.locator('[data-testid^="day-row-"]').first().waitFor();
@@ -155,7 +160,7 @@ test("layout: the cook double picker and the leftovers sheet fit", async ({ page
   await createHousehold(page, "layout-leftovers");
   await addFromSearch(page, { day: "wed", query: "tacos", pick: "Chicken tacos · Allrecipes" });
 
-  await page.getByTestId("day-row-wed").getByRole("button").click();
+  await nightOf(page, "wed").getByRole("button").click();
   // The photo grows into the sheet first, so wait for the dialog before measuring it.
   await expect(page.getByRole("button", { name: "Cook double" })).toBeVisible();
   expect(await dialogProblems(page), "meal sheet").toEqual([]);
@@ -169,7 +174,7 @@ test("layout: the cook double picker and the leftovers sheet fit", async ({ page
   expect(await dialogProblems(page), "meal sheet with the done box").toEqual([]);
   await page.getByRole("button", { name: "Close" }).click();
 
-  await page.getByTestId("day-row-fri").getByRole("button").click();
+  await nightOf(page, "fri").getByRole("button").click();
   await expect(page.getByRole("dialog")).toContainText("Nothing to buy for Friday");
   expect(await dialogProblems(page), "leftovers sheet").toEqual([]);
   await page.screenshot({ path: `${shots}/layout-leftovers-sheet.png` });

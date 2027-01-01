@@ -14,6 +14,10 @@ export function ClientBoot() {
     applyLook();
   }, [pathname]);
 
+  // React draws <html> afresh when the server's page and this one differ (a saved page opened on another day), which
+  // drops the hand the inline script had set.
+  useEffect(() => bootHand(HAND_KEY), []);
+
   // Another tab changed a setting.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {

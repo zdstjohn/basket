@@ -3,6 +3,8 @@ import { audit } from "./helpers/audit";
 import { pinToday } from "./helpers/clock";
 import { FOOD_JPG, FOOD_WIDE_JPG, routeFoodImages } from "./helpers/fixtures";
 import { createHousehold, FAMILY } from "./helpers/household";
+import { nightOf } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other specs.
 test.use({ serviceWorkers: "block" });
@@ -29,7 +31,7 @@ async function answerBoth(page: Page): Promise<void> {
 test("a photographed card becomes a dinner: checked, saved, planned, on the list and beside the cook", async ({ page }) => {
   await createHousehold(page, "cookbook");
   await page.goto("/favorites");
-  await page.getByRole("link", { name: "Photograph a recipe" }).click();
+  await addBy(page, "Take a photo");
   await expect(page).toHaveURL(/\/favorites\/photograph$/);
   await expect(page.getByRole("button", { name: "Read the recipe" })).toBeDisabled();
   await readCard(page);
@@ -61,7 +63,7 @@ test("a photographed card becomes a dinner: checked, saved, planned, on the list
   await sheet.getByRole("radio", { name: /Monday/ }).click();
   await sheet.getByRole("button", { name: "Add to Monday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  const pie = page.getByTestId("day-row-mon").getByRole("button", { name: /Lentil shepherd.s pie/ }).first();
+  const pie = nightOf(page, "mon").getByRole("button", { name: /Lentil shepherd.s pie/ }).first();
   await expect(pie).toBeVisible();
 
   await page.goto("/list");
@@ -89,33 +91,33 @@ test("a photographed card becomes a dinner: checked, saved, planned, on the list
   await page.keyboard.press("Escape");
 
   await page.goto("/favorites");
-  await page.getByRole("button", { name: /Family recipes/ }).click();
+  await page.getByRole("button", { name: "Family", exact: true }).click();
   await expect(page.getByRole("link", { name: /Lentil shepherd.s pie/ })).toBeVisible();
 });
 
 test("started from Add a dinner, the saved recipe goes on that night", async ({ page }) => {
   await createHousehold(page, "cookbook-night");
   await page.goto("/week/add?day=wed&slot=dinner");
-  await page.getByRole("link", { name: "Photograph a recipe" }).click();
+  await addBy(page, "Take a photo");
   await readCard(page);
   await answerBoth(page);
   await page.getByRole("button", { name: "Save the recipe" }).click();
   await page.getByRole("button", { name: "Add to Wednesday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(page.getByTestId("day-row-wed")).toContainText(/Lentil shepherd.s pie/);
+  await expect(nightOf(page, "wed")).toContainText(/Lentil shepherd.s pie/);
 });
 
 test("it can go on next week, from its own page or from next week's Add a dinner", async ({ page }) => {
   await createHousehold(page, "cookbook-next");
   await page.getByTestId("week-switch").getByRole("link", { name: "Next week" }).click();
-  await page.getByTestId("day-row-tue").getByRole("link", { name: /Add a dinner/ }).click();
-  await page.getByRole("link", { name: "Photograph a recipe" }).click();
+  await nightOf(page, "tue").getByRole("link", { name: /Add a dinner/ }).click();
+  await addBy(page, "Take a photo");
   await readCard(page);
   await answerBoth(page);
   await page.getByRole("button", { name: "Save the recipe" }).click();
   await page.getByRole("button", { name: "Add to next Tuesday" }).click();
   await expect(page).toHaveURL(/\/week\?week=/);
-  await expect(page.getByTestId("day-row-tue")).toContainText(/Lentil shepherd.s pie/);
+  await expect(nightOf(page, "tue")).toContainText(/Lentil shepherd.s pie/);
 
   await page.goto("/favorites");
   await page.getByRole("link", { name: /Lentil shepherd.s pie/ }).click();
@@ -126,7 +128,7 @@ test("it can go on next week, from its own page or from next week's Add a dinner
   await sheet.getByRole("radio", { name: /Thursday/ }).click();
   await sheet.getByRole("button", { name: "Add to next Thursday" }).click();
   await expect(page).toHaveURL(/\/week\?week=/);
-  await expect(page.getByTestId("day-row-thu")).toContainText(/Lentil shepherd.s pie/);
+  await expect(nightOf(page, "thu")).toContainText(/Lentil shepherd.s pie/);
 });
 
 test("an allergy shows while the recipe is still being checked", async ({ page }) => {

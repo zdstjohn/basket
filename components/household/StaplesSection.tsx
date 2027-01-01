@@ -1,13 +1,15 @@
 "use client";
 
-import { Disclosure } from "@/components/household/Disclosure";
+import { AddBox } from "@/components/household/AddBox";
+import { X } from "lucide-react";
+import { readAdded } from "@/lib/list/added";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@/lib/db/client";
-import { deleteStaple, listStaples, saveStaple, setStapleActive, type Staple } from "@/lib/db/queries/list";
+import { deleteStaple, listStaples, saveStaple, type Staple } from "@/lib/db/queries/list";
 import type { Household } from "@/lib/db/rows";
 import type { Role } from "@/lib/domain/types";
 import { ROLE_LABELS, ROLES } from "@/lib/list/groups";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { Qty } from "@/components/ui/Qty";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
@@ -16,7 +18,7 @@ import { quantityOrCount } from "@/lib/domain/units";
 import { dangerGhost, ghostButton } from "@/lib/ui";
 
 interface Draft {
-  id?: string;
+  id: string;
   name: string;
   amount: string;
   unit: string;
@@ -24,7 +26,6 @@ interface Draft {
   active: boolean;
 }
 
-const BLANK: Draft = { name: "", amount: "1", unit: "each", role: "pantry", active: true };
 const displayName = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Things bought every week. They are added to the shopping list on top of the dinners. */
@@ -55,7 +56,7 @@ export function StaplesSection({ household }: { household: Household }) {
     if (!draft || saving) return;
     const amount = Number(draft.amount);
     if (!draft.name.trim() || !(amount > 0)) {
-      setError("A staple needs a name and an amount above zero.");
+      setError("It needs a name and an amount above zero.");
       return;
     }
     setError(null);
@@ -78,13 +79,23 @@ export function StaplesSection({ household }: { household: Household }) {
     }
   }
 
-  async function toggle(s: Staple, active: boolean) {
-    setStaples((l) => l?.map((x) => (x.id === s.id ? { ...x, active } : x)) ?? l);
+  async function add(text: string): Promise<boolean> {
+    const line = readAdded(text);
+    if (!line) {
+      setError("Type what to buy, like milk or 2 lb apples.");
+      return false;
+    }
+    if (staples?.some((s) => s.canonical === line.canonical && s.active)) return true;
+    setError(null);
     try {
-      await setStapleActive(sb, s.id, active);
+      // One that was paused starts again rather than being there twice.
+      const paused = staples?.find((s) => s.canonical === line.canonical);
+      await saveStaple(sb, household.id, { ...line, id: paused?.id, active: true });
+      await load();
+      return true;
     } catch {
-      await load(); // put the switch back where it was, then say so (a good load clears errors)
       setError("That didn’t save. Try again.");
+      return false;
     }
   }
 
@@ -98,35 +109,8 @@ export function StaplesSection({ household }: { household: Household }) {
     }
   }
 
-  return (
-    <Disclosure title="Staples" detail={staples ? (staples.length === 0 ? "Nothing yet" : `${staples.filter((s) => s.active).length} bought every week`) : undefined}>
-      <p className="text-small text-ink-soft">Bought every week, on top of the dinners.</p>
-      {staples === null && !loadFailed && (
-        <>
-          <SkeletonLines lines={3} size="body" />
-          <Loading label="Loading your staples" />
-        </>
-      )}
-      {loadFailed && <ErrorBanner message="We couldn’t load your staples." actionLabel="Try again" onAction={() => void load()} />}
-      {staples !== null && (staples.length > 0 || draft) && (
-        <ul className="divide-y divide-line">
-          {staples.map((s) => (
-            <li key={s.id} data-testid="staple-row" className="flex min-h-13 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setDraft({ id: s.id, name: s.canonical, amount: String(s.amount), unit: s.unit, role: s.role, active: s.active })}
-                className={`min-h-13 min-w-0 flex-1 py-2 text-left ${s.active ? "text-ink" : "text-ink-soft"}`}
-              >
-                <span className="block text-body">{displayName(s.canonical)}</span>
-                <span className="block text-small text-ink-soft">
-                  <Qty q={quantityOrCount(s.amount, s.unit)} /> · {ROLE_LABELS[s.role]}
-                </span>
-              </button>
-              <Switch label={`Buy ${displayName(s.canonical)} every week`} checked={s.active} onChange={(on) => void toggle(s, on)} />
-            </li>
-          ))}
-          {draft && (
-            <li className="py-3">
+  const editor = (draft: Draft) => (
+            <li key={draft.id} className="py-3">
               <form onSubmit={save} className="grid gap-3">
                 <TextField label="Name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                 <div className="grid grid-cols-2 gap-3">
@@ -140,29 +124,60 @@ export function StaplesSection({ household }: { household: Household }) {
                     </option>
                   ))}
                 </SelectField>
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <span className="text-small text-ink">Buy it every week</span>
+                  <Switch label="Buy it every week" checked={draft.active} onChange={(active) => setDraft({ ...draft, active })} />
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="submit" variant="ghost" busy={saving} busyLabel="Saving…">
-                    Save staple
+                    Save
                   </Button>
                   <button type="button" onClick={() => setDraft(null)} className={ghostButton}>
                     Cancel
                   </button>
-                  {draft.id && (
-                    <button type="button" onClick={() => void remove(draft.id as string)} className={`${dangerGhost} ml-auto`}>
+                    <button type="button" onClick={() => void remove(draft.id)} className={`${dangerGhost} ml-auto`}>
                       Delete
                     </button>
-                  )}
                 </div>
               </form>
             </li>
-          )}
+  );
+
+  return (
+    <section aria-labelledby="every-week" className="flex flex-col gap-3">
+      <div>
+        <h2 id="every-week" className="font-display text-title text-ink">Buy every week</h2>
+        <p className="text-small text-ink-soft">Goes on every shopping list.</p>
+      </div>
+      {staples === null && !loadFailed && (
+        <>
+          <SkeletonLines lines={3} size="body" />
+          <Loading label="Loading what you buy every week" />
+        </>
+      )}
+      {loadFailed && <ErrorBanner message="We couldn’t load this list." actionLabel="Try again" onAction={() => void load()} />}
+      {staples !== null && staples.length > 0 && (
+        <ul className="divide-y divide-line border-b border-line">
+          {staples.map((s) => draft?.id === s.id ? editor(draft) : (
+            <li key={s.id} data-testid="staple-row" className="flex min-h-13 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDraft({ id: s.id, name: s.canonical, amount: String(s.amount), unit: s.unit, role: s.role, active: s.active })}
+                className={`min-h-13 min-w-0 flex-1 py-2 text-left ${s.active ? "text-ink" : "text-ink-soft"}`}
+              >
+                <span className="break-words text-item">{displayName(s.canonical)}</span>{" "}
+                <span className="text-body text-ink-soft"><Qty q={quantityOrCount(s.amount, s.unit)} /></span>
+                {!s.active && <span className="block text-small text-ink-soft">Paused</span>}
+                <span className="sr-only">, change</span>
+              </button>
+              <IconButton icon={X} label={`Remove ${displayName(s.canonical)}`} onClick={() => void remove(s.id)} className="-mr-2.5" />
+            </li>
+          ))}
         </ul>
       )}
-      {staples?.length === 0 && !draft && <p className="text-small text-ink-soft">No staples yet. Milk, eggs, bread?</p>}
+      {staples?.length === 0 && <p className="text-small text-ink-soft">Nothing yet. Milk, eggs, bread?</p>}
       {error && <ErrorBanner message={error} />}
-      <Button variant="ghost" className="self-start" onClick={() => setDraft(BLANK)}>
-        + Add staple
-      </Button>
-    </Disclosure>
+      <AddBox label="Add something to buy every week" onAdd={add} />
+    </section>
   );
 }

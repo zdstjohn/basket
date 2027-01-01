@@ -37,3 +37,14 @@ export async function setInsets(page: Page, top: number, bottom: number): Promis
     [top, bottom],
   );
 }
+
+/** The same two tokens on the page as it stands, for when React has drawn <html> afresh. */
+export async function applyInsets(page: Page, top: number, bottom: number): Promise<void> {
+  await page.evaluate(
+    ([t, b]) => {
+      document.documentElement.style.setProperty("--bk-safe-top", `${t}px`);
+      document.documentElement.style.setProperty("--bk-safe-bottom", `${b}px`);
+    },
+    [top, bottom],
+  );
+}

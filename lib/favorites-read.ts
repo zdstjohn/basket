@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { listPeople } from "@/lib/db/queries/household";
-import { listFavorites, mealPhotoSrcs } from "@/lib/db/queries/meals";
+import { listRecipes, mealPhotoSrcs } from "@/lib/db/queries/meals";
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import type { Household, MealRow } from "@/lib/db/rows";
 import type { Dinner, Verdict } from "@/lib/domain/verdicts";
@@ -13,7 +13,7 @@ export interface History {
   dinners: Dinner[];
 }
 
-/** What Favorites shows; `history` is null when it could not be read. */
+/** What Recipes shows; `history` is null when it could not be read. */
 export interface Favorites {
   rows: MealRow[];
   people: Person[];
@@ -32,6 +32,6 @@ export async function readHistory(sb: SupabaseClient<Database>, household: House
 
 /** The saved meals with their photos. People come with the rows, so a row is never drawn without its flags. */
 export async function readMeals(sb: SupabaseClient<Database>, householdId: string): Promise<Omit<Favorites, "history">> {
-  const [rows, people] = await Promise.all([listFavorites(sb, householdId), listPeople(sb, householdId)]);
+  const [rows, people] = await Promise.all([listRecipes(sb, householdId), listPeople(sb, householdId)]);
   return { rows, people, photos: await mealPhotoSrcs(sb, rows) };
 }

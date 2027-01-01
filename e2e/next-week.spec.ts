@@ -5,13 +5,14 @@ import { clientFor, planMeal, seedFavorites } from "./helpers/db";
 import { routeFoodImages } from "./helpers/fixtures";
 import { readWeekBudget } from "./helpers/flows-a";
 import { chooseStore } from "./helpers/fred-meyer";
-import { skipKids } from "./helpers/plan";
+import { openMore } from "./helpers/plan";
 import { createHousehold } from "./helpers/household";
 import { getMyHousehold } from "../lib/db/queries/household";
 import { findWeek, getOrCreateWeek, listWeekMeals, setWeekMeal } from "../lib/db/queries/weeks";
 import { weekStartFor } from "../lib/domain/weeks";
 import { falafel, PLAN_MEALS, soup } from "../lib/fixtures/plan";
 import { addDays, formatWeekRange } from "../lib/week/format";
+import { nightOf } from "./helpers/week";
 
 // Page mocks are skipped by a worker-controlled page on WebKit; keep parity with the other week specs.
 test.use({ serviceWorkers: "block" });
@@ -26,7 +27,7 @@ const nextStart = () => addDays(thisStart(), 7);
 const weeks = (page: Page) => page.getByTestId("week-switch");
 const toWeek = (page: Page, name: "This week" | "Next week") => weeks(page).getByRole("link", { name }).click();
 const onNext = () => new RegExp(`[?&]week=${nextStart()}`);
-const dayRow = (page: Page, day: string) => page.getByTestId(`day-row-${day}`);
+const dayRow = (page: Page, day: string) => nightOf(page, day);
 
 /** Adds chicken tacos to a night from the week on screen. */
 async function addTacos(page: Page, day: "thu", button: string): Promise<void> {
@@ -66,13 +67,13 @@ test("next week is planned and shopped on its own, and on Sunday it is this week
   await toWeek(page, "This week");
   await expect(page).toHaveURL(/\/week$/);
   await expect(dayRow(page, "thu")).toContainText("Add a dinner");
-  await expect.poll(async () => (await readWeekBudget(page)).totalCents).toBe(0);
+  await expect(page.getByTestId("week-budget")).toHaveCount(0);
   expect(await dinnersOn(email, thisStart())).toEqual([]);
   expect(await dinnersOn(email, nextStart())).toEqual(["thu"]);
 
   // Its list is its own too.
   await toWeek(page, "Next week");
-  await page.getByRole("link", { name: "Build shopping list" }).click();
+  await page.getByRole("link", { name: "See shopping list" }).click();
   await expect(page).toHaveURL(new RegExp(`/list\\?week=${nextStart()}`));
   await page.getByRole("checkbox", { name: "Got Black beans" }).check();
   await expect(page.getByTestId("list-bar")).toContainText("for next week");
@@ -100,14 +101,13 @@ test("Plan my week fills next week, and its Undo shows only there", async ({ pag
   await seedFavorites(email, PLAN_MEALS.map((meal) => ({ meal })));
   await page.goto(`/week?week=${nextStart()}`);
   await page.getByRole("link", { name: "Plan next week" }).click();
-  await expect(page.getByText("Question 1 of 5, for next week")).toBeVisible();
+  await expect(page.getByText("Question 1 of 3, for next week")).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What do you have?" })).toBeVisible();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   // Wednesday today, and still all seven nights to ask about.
   await expect(page.locator('[data-testid^="plan-ask-"]')).toHaveCount(7);
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await skipKids(page);
+  await openMore(page);
   await page.getByRole("radiogroup", { name: "How many new recipes?" }).getByRole("radio", { name: "None" }).click();
   await page.getByRole("button", { name: "Plan my week", exact: true }).click();
   await expect(page).toHaveURL(onNext());
@@ -174,7 +174,7 @@ test("the Fred Meyer cart is next week's: connecting comes back to it, and this 
   await page.goto(`/week?week=${nextStart()}`);
   await addTacos(page, "thu", "Add to next Thursday");
   await expect(page).toHaveURL(onNext());
-  await page.getByRole("link", { name: "Build shopping list" }).click();
+  await page.getByRole("link", { name: "See shopping list" }).click();
   await page.getByRole("link", { name: "Review and send to Fred Meyer" }).click();
   await expect(page.getByTestId("review-week")).toHaveText(`Next week, ${formatWeekRange(nextStart())}`);
   await page.getByRole("link", { name: "Connect Fred Meyer" }).click();

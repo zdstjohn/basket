@@ -1,6 +1,6 @@
 // Every sentence of the kids' pick. `who` is a person's label: their name, with their age when two share it.
 export const KIDS_COPY = {
-  title: 'Who’s picking a dinner?',
+  title: 'Let the kids pick',
   sub: 'Hand over the phone. Each kid picks one dinner from three photos, and it goes into your week.',
   skip: 'Someone sitting this week out? Skip their turn.',
   full: 'That’s a pick for every night they fit. Turn on another night to add one.',
@@ -22,12 +22,6 @@ export const pickOf = (who: string): string => `${possessive(who)} pick`;
 export const turnTitle = (who: string): string => `${who}, pick a dinner`;
 export const pickedLine = (who: string): string => `${who} picked`;
 export const ageLine = (age: number): string => `${age} years old`;
-
-/** The question once every kid has picked. */
-export const allPicked = (kids: string[]): { title: string; sub: string } => ({
-  title: kids.length === 1 ? `${kids[0]} has picked` : 'The kids have picked',
-  sub: kids.length === 1 ? 'It goes into your week.' : kids.length === 2 ? 'Both go into your week.' : `All ${COUNT[kids.length] ?? kids.length} go into your week.`,
-});
 
 /** Over the draft: "All three kids’ picks are in." Null with none. */
 export function picksIn(who: string[], kids: number): string | null {

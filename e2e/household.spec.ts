@@ -241,7 +241,7 @@ test.describe("a near-simultaneous save", () => {
 test("Prefer organic: off at first, turned on, and still on after a reload", async ({ page }) => {
   await createHousehold(page, "household-organic");
   await openHousehold(page);
-  const section = page.getByRole("region", { name: "Where things come from" });
+  const section = page.getByRole("region", { name: "Stores", exact: true });
   const organic = section.getByRole("switch", { name: "Prefer organic" });
   await expect(organic).not.toBeChecked();
   await expect(section.getByText("Produce, dairy and eggs, meat, and beans and tofu. Organic costs more; your total shows it.")).toBeVisible();

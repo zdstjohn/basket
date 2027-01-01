@@ -21,7 +21,7 @@ export async function setBudget(page: Page, { target, wiggle }: { target?: numbe
   await openHousehold(page);
   const saved = () => page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   for (const [label, value] of [
-    ["Target", target],
+    ["Weekly budget target", target],
     ["Wiggle room", wiggle],
   ] as const) {
     if (value === undefined) continue;
@@ -52,6 +52,12 @@ export async function openItemSheet(page: Page, name: string): Promise<Locator> 
   const sheet = page.getByRole("dialog", { name });
   await expect(sheet).toBeVisible();
   return sheet;
+}
+
+/** In an item's sheet: Move to another store, then the store. */
+export async function moveTo(sheet: Locator, store: string): Promise<void> {
+  await sheet.getByRole("button", { name: "Move to another store" }).click();
+  await sheet.getByRole("button", { name: store, exact: true }).click();
 }
 
 /** The owner makes an invite and gets its link. */

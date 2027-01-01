@@ -10,7 +10,7 @@ import {
   headlineSales, isHeadline, MAX_PACKAGES, mealSaving, organicFirstFor, planSaleFoods, saleDinners, saleFoodsIn, saleFoodsUsed, skipFood, type Skip,
 } from '@/lib/sales/dinners';
 import { sameFood } from '@/lib/use-up/match';
-import { familyWords, onSaleLine, salesLine, savesWords } from '@/lib/sales/words';
+import { onSaleLine } from '@/lib/sales/words';
 
 const FL_OZ = 29.5735295625;
 const OZ = 28.349523125;
@@ -382,8 +382,8 @@ describe('what the words are given', () => {
   const all = [thighs, beans, oil, garlicSale, kindMiss, milk];
   it('headlineSales drops under-50¢ sales, pantry basics and the kind the household does not buy', () => {
     expect(headlineSales(all).map((s) => s.food)).toEqual(['chicken thighs', 'milk']);
-    expect(salesLine(headlineSales(all), 'Fred Meyer')).toBe('On sale at Fred Meyer: chicken thighs, milk');
-    expect(salesLine(headlineSales([beans, oil, garlicSale, kindMiss]), 'Fred Meyer')).toBeNull();
+    expect(headlineSales(all).map((x) => x.food)).toEqual(['chicken thighs', 'milk']);
+    expect(headlineSales([beans, oil, garlicSale, kindMiss])).toEqual([]);
   });
   it('a search card names only headline sales of the household’s kind', () => {
     const raw = ['1 lb chicken thighs', '2 cans black beans', '2 tbsp olive oil', '3 cloves garlic', '2 bell peppers'];
@@ -405,16 +405,12 @@ describe('what the words are given', () => {
       const s = one(l, sales, { current });
       expect(s.cents).toBe(0);
       expect(s.parts).toEqual([]);
-      expect(savesWords(s)?.strong).toBe('On sale:');
     }
   });
   it('dollars count only the foods that qualify', () => {
     const mixed: ScaledLine[] = [lines[0], { canonical: 'milk', qty: ml(59), role: 'dairy', sources: ['R'] }];
     const s = mealSaving({ lines: mixed, names: ['chicken thighs', 'milk'], sales: [thighs, milk], skip: none, current: true });
     expect(s.cents).toBe(240);
-    expect(savesWords(s)).toEqual({ strong: 'Saves about $2', rest: 'chicken thighs, milk', joiner: ' · ' });
-    expect(s.parts.map(familyWords)).toEqual([{ strong: 'Saves about $2', rest: '2.4 lb for your family' }]);
     const full = mealSaving({ lines, names: ['chicken thighs', 'bell pepper', 'chicken broth'], sales: [thighs, peppers], skip: none, current: true });
-    expect(savesWords(full)).toEqual({ strong: 'Saves about $4', rest: 'chicken thighs, bell peppers', joiner: ' · ' });
   });
 });

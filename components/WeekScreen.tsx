@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { CalendarPlus, ChevronRight, History, Mic, X } from "lucide-react";
+import { ChevronDown, ListChecks, X } from "lucide-react";
+import { StartCooking } from "@/components/cook/StartCooking";
 import { safewayNote } from "@/lib/list/prices";
 import { BudgetSentence } from "@/components/BudgetSentence";
 import { BasicsCard } from "@/components/basics/BasicsCard";
 import { SchoolDaysSheet } from "@/components/basics/SchoolDaysSheet";
-import { BusyLine } from "@/components/busy/BusyLine";
-import { BusyNightsSheet } from "@/components/busy/BusyNightsSheet";
 import { AllergyBox } from "@/components/flags/AllergyBox";
 import { FlagLines } from "@/components/flags/FlagLines";
 import { LeftoverSheet } from "@/components/leftovers/LeftoverSheet";
@@ -17,15 +16,11 @@ import { MealSheet } from "@/components/MealSheet";
 import { Sheet } from "@/components/Sheet";
 import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { TalkSheet } from "@/components/suggest/TalkSheet";
 import { Toast } from "@/components/ui/Toast";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { DayRow } from "@/components/week/DayRow";
-import { DayStrip } from "@/components/week/DayStrip";
 import { TonightPhoto } from "@/components/week/TonightPhoto";
 import { AddedLine } from "@/components/plan/AddedLine";
-import { UseUpLine } from "@/components/use-up/UseUpLine";
-import { SalesLine } from "@/components/sales/SalesLine";
 import { useWeekData } from "@/components/useWeekData";
 import type { First } from "@/lib/first";
 import type { WeekData } from "@/lib/week/read";
@@ -37,9 +32,8 @@ import { PrepCard } from "@/components/prep/PrepCard";
 import { VerdictCard } from "@/components/verdicts/VerdictCard";
 import { useDinnerToAsk, useOffline, type Ask } from "@/components/verdicts/useDinnerToAsk";
 import { useWeekList } from "@/lib/useWeekList";
-import { addWeekMeals } from "@/lib/db/queries/plan";
 import { copyWeek, undoCopy, type CopiedDinner } from "@/lib/db/queries/weeks";
-import { setMealPhoto, toMeal, updateMeal } from "@/lib/db/queries/meals";
+import { toMeal, updateMeal } from "@/lib/db/queries/meals";
 import type { Household, MealRow } from "@/lib/db/rows";
 import { weekBasics } from "@/lib/domain/basics";
 import { busyDays as allBusyDays } from "@/lib/domain/busy";
@@ -58,10 +52,8 @@ import { arrivePage, leavePage, nameAt } from "@/lib/motion/dinner-page";
 import { putDown } from "@/lib/motion/leaf";
 import { sendToList } from "@/lib/motion/list-write";
 import { arrive, totalLeft } from "@/lib/motion/week-turn";
-import { resizeForUpload, uploadMealPhoto } from "@/lib/photos/upload";
 import { leftPage, plate, underPlate } from "@/lib/photos/plate";
 import { photoVerdict } from "@/lib/photos/verdict";
-import { ghostButton, quietLink } from "@/lib/ui";
 import { nameSize, tonightParts, whoLine } from "@/lib/week/cover";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/useMediaQuery";
 import { extraCost } from "@/lib/plan/cost";
@@ -124,14 +116,21 @@ export function WeekScreen({ household, first = null }: { household: Household; 
   // Days whose tile is settling into place right now.
   const [settling, setSettling] = useState<ReadonlySet<string>>(new Set());
   const filledBefore = useRef<string[] | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [talking, setTalking] = useState(false);
+  // The planner's "Repeat last week instead" comes here to ask.
+  const wantsRepeat = useSearchParams()?.get("repeat") === "1";
+  const [confirming, setConfirming] = useState(wantsRepeat);
+  useEffect(() => {
+    if (!wantsRepeat) return;
+    const q = new URLSearchParams(window.location.search);
+    q.delete("repeat");
+    window.history.replaceState(null, "", `${window.location.pathname}${q.size > 0 ? `?${q}` : ""}`);
+  }, [wantsRepeat]);
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const [copied, setCopied] = useState<CopiedDinner[] | null>(null);
   // A line shown on the week after a sheet closes on its own (e.g. the dinner was taken off on the other phone).
   const [notice, setNotice] = useState<string | null>(null);
-  const [busyOpen, setBusyOpen] = useState(false);
+  const [earlier, setEarlier] = useState(false);
   const [schoolOpen, setSchoolOpen] = useState(false);
   // What "Use this week" just did, for a minute: read on arrival (it is on the phone, not on the server).
   const [added, setAdded] = useState<AddedNote | null>(null);
@@ -146,7 +145,6 @@ export function WeekScreen({ household, first = null }: { household: Household; 
   const [demoted, setDemoted] = useState<ReadonlySet<string>>(new Set());
   const boardRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE_QUERY);
-  const [savingPhoto, setSavingPhoto] = useState(false);
   const [store] = useState(() => ({
     wrote: new Set<string>(),
     meals: new Map<string, MealRow>(),
@@ -279,17 +277,21 @@ export function WeekScreen({ household, first = null }: { household: Household; 
   // The dinner that leads the page: tonight's, or on next week the first one planned.
   const lead = tonight ?? (nextWeek && data ? (days.find((d) => forDay(d) !== null) ?? null) : null);
   const leadInfo = lead ? dayInfo(lead) : null;
+  const leadNight = lead ? forDay(lead) : null;
   const leadWhen = tonight || !lead ? "Tonight" : `First up on ${dayName(lead)}`;
   const leadParts = leadInfo ? tonightParts({ minutes: leadInfo.minutes, busy: tonight !== null && busyDays.includes(tonight) }) : [];
   const leadWho = leadInfo ? whoLine(tonight ? leadInfo.who : leadInfo.tileNote) : "";
-  // Next week with nothing on it yet: the page is about planning it.
-  const allOpen = nextWeek && !!data && lead === null;
+  // Nothing on the whole week yet: the page is about planning it.
+  const allOpen = !!data && !days.some((d) => forDay(d) !== null);
   const openDays = data ? openNights({ days, weekStart: data.week.week_start, today, weekMeals: data.weekMeals, slot }) : [];
   const openCount = openDays.length;
   // Tonight fills the page only with a photo big enough for it; an unknown width is trusted until the photo loads.
   const cover =
     !leadInfo?.photo || demoted.has(leadInfo.meal.id) || photoVerdict("hero", leadInfo.meal.photo_width) !== "ok";
-  const cells = data ? days : [];
+  const gone = (d: Day) => !!data && dinnerDate(data.week.week_start, d) < today;
+  // Tonight leads the page, so the list is the nights after it; a night gone by keeps its dinner under "Earlier this week".
+  const cells = data ? days.filter((d) => !gone(d) && (allOpen || d !== tonight)) : [];
+  const before = data ? days.filter((d) => gone(d) && forDay(d) !== null) : [];
   const flipKey = data ? cells.map((d) => `${d}${forDay(d)?.meal_id ?? ""}`).join(",") : "";
   // Moved tiles are picked up and set down (a 4% lift), so a swap reads as two meals trading places.
   useFlipList(boardRef, flipKey, { lift: 0.04 });
@@ -334,13 +336,10 @@ export function WeekScreen({ household, first = null }: { household: Household; 
   useLayoutEffect(() => {
     if (!hasData) return;
     arrive();
-    // Dinners just taken from the plan fly to their days: the small photos on a phone, the rows on a laptop.
-    putDown((d) => {
-      const i = orderKey.split(",").indexOf(d);
-      return document.querySelector<HTMLElement>(`[data-testid="day-strip"] li:nth-child(${i + 1}) [data-photo-state]`) ?? photoBoxOf(d as Day);
-    });
+    // Dinners just taken from the plan fly to their days.
+    putDown((d) => photoBoxOf(d as Day));
     // Once, as the week appears.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [hasData]);
 
   // The other week's leading photo, ready to come over with a finger.
@@ -459,24 +458,6 @@ export function WeekScreen({ household, first = null }: { household: Household; 
     );
   };
 
-  /** A photo for tonight's dinner, from the page itself (its own page has Change photo too). */
-  async function addTonightPhoto(file: File | undefined) {
-    if (!file || !leadInfo) return;
-    const id = leadInfo.meal.id;
-    setSavingPhoto(true);
-    setNotice(null);
-    try {
-      const path = await uploadMealPhoto(sb, household.id, id, await resizeForUpload(file));
-      await setMealPhoto(sb, id, { path });
-      setDemoted((prev) => new Set([...prev].filter((x) => x !== id)));
-      await reload();
-    } catch {
-      setNotice("We couldn’t save that photo. Try again.");
-    } finally {
-      setSavingPhoto(false);
-    }
-  }
-
   // How dinners went is asked on this week only.
   const verdict = !nextWeek && data && card && data.people.length > 0 && (
           <VerdictCard
@@ -491,6 +472,8 @@ export function WeekScreen({ household, first = null }: { household: Household; 
             onDone={reloadAsk}
           />
         );
+
+  const prep = !nextWeek && <PrepCard household={household} sb={sb} changes={changes} />;
 
   const canRepeat = !!data?.lastWeek && data.lastWeek.count > 0;
 
@@ -537,23 +520,34 @@ export function WeekScreen({ household, first = null }: { household: Household; 
         extraNote={safewayNote(list.safewayCounted)}
         totalTestId="week-total"
       />
-      <ButtonLink variant="main" href={weekHref("/list")} onClick={sendToList} className="wide:w-[270px]! wide:shrink-0">
-        Build shopping list
+      <ButtonLink variant="ghost" href={weekHref("/list")} onClick={sendToList} className="wide:shrink-0">
+        <Icon icon={ListChecks} size={18} />
+        See shopping list
       </ButtonLink>
     </>
   );
-  const nightLines = (
-    <>
-      {data && <BusyLine days={busyDays} weekDays={days} onOpen={() => setBusyOpen(true)} />}
-      <UseUpLine foods={list.raw ? (list.raw.useUp ?? []) : null} />
-      {/* The ad week ends before most of next week does. */}
-      {!nextWeek && <SalesLine household={household} people={data?.people ?? null} />}
-    </>
-  );
-
   // Under the photo: on a phone after the strip, on a laptop on the photo's own page.
-  const tonightWords = data && lead && (
-      <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
+  const openWords = allOpen && (
+    <section aria-label={sayWeek("This week")} data-testid={nextWeek ? "next-week-open" : "nothing-planned"} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
+      <p className="text-body text-ink">
+        {nextWeek
+          ? `Plan and shop ahead. On ${dayName(household.week_start as Day)} it becomes this week by itself, with everything you ticked.`
+          : "Answer three questions and get a week of dinners to look over."}
+      </p>
+      <div className="flex flex-col gap-2">
+        <ButtonLink variant="main" href={weekHref("/week/plan")} data-testid="plan-week">
+          {nextWeek ? "Plan next week" : "Plan my week"}
+        </ButtonLink>
+        {canRepeat && (
+          <Button variant="ghost" onClick={() => setConfirming(true)}>
+            {sayWeek("Repeat last week")}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+  const tonightWords = openWords || (data && lead && (
+      <section aria-label={tonight ? "Tonight" : "First up"} data-testid={tonight ? "tonight" : "first-up"} data-night={lead} className="bk-gutter flex flex-col gap-3 pt-1 wide:px-0! wide:pt-0">
         {leadInfo ? (
           <>
             <div>
@@ -580,32 +574,26 @@ export function WeekScreen({ household, first = null }: { household: Household; 
               )}
             </div>
             <AllergyBox flags={leadInfo.flags} people={data.people} className="" />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="ghost"
-                className="flex-1"
+                className={leadInfo.leftover || !tonight ? "flex-1" : "grow wide:grow-0"}
                 onClick={() => openDinner(lead, document.querySelector<HTMLElement>('[data-testid="tonight-photo"]'))}
               >
                 {leadInfo.leftover ? "See the leftovers" : "Open the recipe"}
               </Button>
-              {!leadInfo.leftover &&
-                (cover ? (
-                  <label className={`${ghostButton} bk-focus-within flex-1 cursor-pointer`}>
-                    {savingPhoto ? "Saving…" : "Add a photo"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      aria-label="Add a photo"
-                      disabled={savingPhoto}
-                      onChange={(e) => {
-                        void addTonightPhoto(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
+              {!leadInfo.leftover && leadNight &&
+                (tonight ? (
+                  <div className="min-w-min grow basis-40">
+                    <StartCooking
+                      mealId={leadInfo.meal.id}
+                      nightId={leadNight.id}
+                      sideIds={besideOf(leadNight).map((x) => x.meal.id)}
+                      dinnerTime={dinnerClock(household.dinner_time)}
                     />
-                  </label>
+                  </div>
                 ) : (
-                  <ButtonLink variant="soft" className="w-28 shrink-0" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)} aria-label={tonight ? "Swap tonight’s dinner" : `Swap ${dayName(lead)}’s dinner`}>
+                  <ButtonLink variant="soft" className="w-28 shrink-0" href={weekHref(`/week/add?day=${lead}&slot=${slot}`)} aria-label={`Swap ${dayName(lead)}’s dinner`}>
                     Swap
                   </ButtonLink>
                 ))}
@@ -617,7 +605,7 @@ export function WeekScreen({ household, first = null }: { household: Household; 
           </ButtonLink>
         )}
       </section>
-  );
+  ));
 
   return (
     <section data-live={live ? "on" : undefined} data-split className="flex flex-1 flex-col">
@@ -632,69 +620,24 @@ export function WeekScreen({ household, first = null }: { household: Household; 
           width={leadInfo?.meal.photo_width}
           credit={leadInfo && !leadInfo.meal.photo_path ? leadInfo.meal.photo_credit : null}
           cover={cover}
-          open={allOpen ? "Next week is open" : null}
+          open={allOpen ? (nextWeek ? "Next week is open" : "Nothing planned yet") : null}
           onDemote={() => leadInfo && demote(leadInfo.meal.id)}
           imgRef={leadInfo ? widthRef(leadInfo.meal.id) : undefined}
-        >
-          {!wide && (
-            <>
-              <IconButton onPhoto size={22} icon={History} label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)} />
-              <IconButton onPhoto size={22} icon={Mic} label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)} />
-            </>
-          )}
-        </TonightPhoto>
+        />
         {wide && tonightWords && <div className={underPlate}>{tonightWords}</div>}
       </div>
-      {talking && data && (
-        <TalkSheet
-          people={data.people}
-          // A favorite goes on the first open night from tonight on; none open, no Put on.
-          night={openDays[0] ?? null}
-          slot={slot}
-          onPutFavorite={async (mealId, night) => {
-            // Never over a dinner the other phone just put there: the sheet says it didn't work, and the reload moves
-            // the button on to the next open night.
-            const r = await addWeekMeals(sb, { householdId: household.id, weekId: data.week.id, slot, rows: [{ day: night, mealId }] });
-            if (r.skipped.length > 0) {
-              void reload();
-              throw new Error("night taken");
-            }
-            setTalking(false);
-            await reload();
-          }}
-          onClose={() => setTalking(false)}
-        />
-      )}
-
       <div className="flex flex-col gap-3 pt-4 wide:gap-4">
+        {!wide && tonightWords}
+        {!wide && prep}
+        {!wide && verdict}
         <header className="ml-[var(--bk-safe-left)] mr-[var(--bk-safe-right)] flex flex-wrap items-center justify-between gap-x-2 wide:gap-y-3 wide:border-b wide:border-ink wide:pb-3">
           <div className="min-w-0">
             <WeekSwitch household={household} as="h1" big={wide} />
           </div>
-          {wide ? (
-            <div className="flex flex-wrap gap-2 [&>*]:min-h-11 [&>*]:min-w-11 [&>*]:px-3 [&>*]:text-small">
-              <Button variant="soft" aria-label={sayWeek("Repeat last week")} disabled={!canRepeat} onClick={() => setConfirming(true)}>
-                <Icon icon={History} size={18} />
-              </Button>
-              <Button variant="soft" aria-label="Talk to Basket" disabled={!data} onClick={() => setTalking(true)}>
-                <Icon icon={Mic} size={18} />
-              </Button>
-              {openCount > 0 && (
-                <ButtonLink variant="soft" href={weekHref("/week/plan")} data-testid="plan-week">
-                  <Icon icon={CalendarPlus} size={18} />
-                  Plan {openCount} {openCount === 1 ? "night" : "nights"}
-                </ButtonLink>
-              )}
-            </div>
-          ) : (
-            openCount > 0 && !allOpen && (
-              <Link href={weekHref("/week/plan")} data-testid="plan-week" className={`${quietLink} -my-2.5 text-accent!`}>
-                <span>
-                  Plan {openCount} {openCount === 1 ? "night" : "nights"}
-                </span>
-                <Icon icon={ChevronRight} size={16} className="max-[389px]:hidden" />
-              </Link>
-            )
+          {openCount > 0 && !allOpen && (
+            <ButtonLink variant="ghost" href={weekHref("/week/plan")} data-testid="plan-week" className="min-h-11 px-3 text-small">
+              Plan my week
+            </ButtonLink>
           )}
         </header>
 
@@ -724,59 +667,12 @@ export function WeekScreen({ household, first = null }: { household: Household; 
         {/* The same shapes the week will have, so nothing jumps when it comes. */}
         {!data && !error && (
           <div aria-hidden="true" className="bk-gutter flex flex-col gap-4 wide:hidden">
-            <div className="grid grid-cols-7 gap-[var(--bk-strip-gap)] pb-6">
-              {days.map((d) => (
-                <span key={d} className="bk-skeleton aspect-square rounded-sm" />
-              ))}
-            </div>
-            <SkeletonLines lines={2} size="small" />
             <div className="bk-skeleton h-28 rounded-md" />
             <div className="bk-skeleton h-12 rounded-md" />
             <div className="bk-skeleton h-28 rounded-md" />
           </div>
         )}
-        {!wide && data && (
-          <div className="bk-gutter">
-            <DayStrip
-              days={days.map((day) => {
-                const info = dayInfo(day);
-                return {
-                  day,
-                  dinner: info && { name: info.meal.name, photo: info.photo, preview: info.meal.photo_preview, width: info.meal.photo_width },
-                };
-              })}
-              tonight={tonight}
-              lead={lead}
-              slot={slot}
-              onOpen={(d, from) => openDinner(d, from)}
-            />
-          </div>
-        )}
-
-        {!wide && allOpen && (
-          <section aria-label="Next week" data-testid="next-week-open" className="bk-gutter pt-1 flex flex-col gap-3">
-            <p className="text-body text-ink">
-              Plan and shop ahead. On {dayName(household.week_start as Day)} it becomes this week by itself, with everything you ticked.
-            </p>
-            <div className="flex flex-col gap-2">
-              <ButtonLink variant="main" href={weekHref("/week/plan")} data-testid="plan-week">
-                Plan next week
-              </ButtonLink>
-              {canRepeat && (
-                <Button variant="ghost" onClick={() => setConfirming(true)}>
-                  Repeat this week
-                </Button>
-              )}
-            </div>
-          </section>
-        )}
-
-        {!wide && tonightWords}
-
-        {!nextWeek && <PrepCard household={household} sb={sb} changes={changes} />}
-        {!wide && data && !allOpen && <div data-testid="week-budget" className="bk-gutter"><div className="flex flex-col gap-2 border-t border-line pt-3">{budget}</div></div>}
-
-        {!wide && verdict}
+        {wide && prep}
 
         <section aria-label="Dinners" className="bk-gutter wide:-mt-4">
           {error && !data ? (
@@ -790,7 +686,6 @@ export function WeekScreen({ household, first = null }: { household: Household; 
             </div>
           ) : (
             <>
-              {!wide && <h2 className="font-display text-title text-ink">All seven nights</h2>}
               <div ref={boardRef} className="divide-y divide-line">
                 {cells.map((d) => {
                   const { className, ...rest } = revealProps(d);
@@ -808,23 +703,35 @@ export function WeekScreen({ household, first = null }: { household: Household; 
                   );
                 })}
               </div>
-              {wide && (
-                <div data-testid="week-budget" className="flex items-center justify-between gap-6 border-t border-line py-4">
+              {before.length > 0 && (
+                <div className={cells.length > 0 ? "border-t border-line" : ""}>
+                  <button
+                    type="button"
+                    data-testid="earlier"
+                    aria-expanded={earlier}
+                    onClick={() => setEarlier((e) => !e)}
+                    className="flex min-h-12 w-full items-center justify-between gap-3 text-left text-small text-ink-soft bk-press"
+                  >
+                    Earlier this week, {before.length} {before.length === 1 ? "dinner" : "dinners"}
+                    <Icon icon={ChevronDown} size={20} className={earlier ? "rotate-180" : ""} />
+                  </button>
+                  {earlier && (
+                    <div className="divide-y divide-line border-t border-line">
+                      {before.map((d) => (
+                        <div key={d} data-testid={`day-row-${d}`}>
+                          {row(d)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {!allOpen && (
+                <div data-testid="week-budget" className="flex flex-col gap-2 border-t border-line pt-3 wide:flex-row wide:items-center wide:justify-between wide:gap-6 wide:py-4">
                   {budget}
                 </div>
               )}
             </>
-          )}
-          {data && (
-            <div className={`${wide ? "" : "mt-2"} border-t border-line pt-2`}>
-              {nightLines}
-              <div className="bk-split min-h-11 items-center text-small">
-                <p className="min-w-0 text-ink-soft">{servings !== null && `Feeds about ${servings}`}</p>
-                <Link href="/household" className={`${quietLink} shrink-0 pl-2`}>
-                  Who’s eating
-                </Link>
-              </div>
-            </div>
           )}
         </section>
         {wide && verdict}
@@ -890,18 +797,6 @@ export function WeekScreen({ household, first = null }: { household: Household; 
         />
       )}
 
-      {data && busyOpen && (
-        <BusyNightsSheet
-          sb={sb}
-          householdId={household.id}
-          weekId={data.week.id}
-          weekDays={days}
-          busy={data.busy}
-          onClose={() => setBusyOpen(false)}
-          onChanged={reload}
-        />
-      )}
-
       {data && schoolOpen && (
         <SchoolDaysSheet
           sb={sb}
@@ -930,7 +825,7 @@ export function WeekScreen({ household, first = null }: { household: Household; 
         />
       )}
 
-      {confirming && (
+      {confirming && data && (
         <Sheet label={sayWeek("Repeat last week")} title={sayWeek("Repeat last week")} onClose={() => setConfirming(false)}>
           <div className="flex flex-col gap-3 px-4 pb-4">
             <p className="text-body font-semibold">{sayWeek("Copy last week’s dinners into this week’s open nights? What’s already planned stays.")}</p>

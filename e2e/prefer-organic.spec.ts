@@ -3,7 +3,7 @@ import { openHousehold } from "./helpers/open-household";
 import { routeFoodImages } from "./helpers/fixtures";
 import { chooseStore, listTotal, openList } from "./helpers/flows-b";
 import { dollarsToCents } from "./helpers/fred-meyer";
-import { createHousehold } from "./helpers/household";
+import { addStaple, createHousehold } from "./helpers/household";
 
 // Runs against the Kroger fixtures (KROGER_FAKE=1): baby spinach and rolled oats each have a cheaper
 // conventional product and a dearer organic one.
@@ -13,20 +13,9 @@ test.beforeEach(async ({ page }) => {
 
 const row = (page: Page, name: string): Locator => page.getByTestId("list-row").filter({ hasText: name });
 
-async function addStaple(page: Page, name: string, unit: string, type: string): Promise<void> {
-  const staples = page.getByRole("region", { name: "Staples" });
-  await staples.getByRole("button", { name: "+ Add staple" }).click();
-  await staples.getByLabel("Name").fill(name);
-  await staples.getByLabel("Amount").fill("1");
-  await staples.getByLabel("Unit").fill(unit);
-  await staples.getByLabel("Type").selectOption({ label: type });
-  await staples.getByRole("button", { name: "Save staple" }).click();
-  await expect(staples.getByTestId("staple-row").filter({ hasText: name })).toBeVisible();
-}
-
 async function setOrganic(page: Page, on: boolean): Promise<void> {
   await openHousehold(page);
-  const organic = page.getByRole("region", { name: "Where things come from" }).getByRole("switch", { name: "Prefer organic" });
+  const organic = page.getByRole("region", { name: "Stores", exact: true }).getByRole("switch", { name: "Prefer organic" });
   await expect(organic).toBeChecked({ checked: !on });
   const saved = page.waitForResponse((r) => r.url().includes("/rest/v1/households") && r.request().method() === "PATCH");
   await organic.setChecked(on);
@@ -37,8 +26,8 @@ test("Prefer organic: produce goes organic and the total follows; pantry stays; 
   const shots = `e2e/screenshots/${testInfo.project.name}`;
   await createHousehold(page, "prefer-organic");
   await chooseStore(page);
-  await addStaple(page, "Baby spinach", "bag", "Produce");
-  await addStaple(page, "Rolled oats", "box", "Pantry");
+  await addStaple(page, "baby spinach 1 bag", "Baby spinach");
+  await addStaple(page, "rolled oats 1 box", "Rolled oats");
 
   // Off: the cheapest product, no tag.
   await openList(page);

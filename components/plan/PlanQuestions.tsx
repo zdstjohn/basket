@@ -1,14 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, Plus, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, Plus, X } from "lucide-react";
 import { flagsOf } from "@/components/flags/FlagLines";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Photo } from "@/components/ui/Photo";
-import { RadioRows } from "@/components/ui/RadioRows";
 import { Segmented } from "@/components/ui/Segmented";
 import { ErrorBanner, Loading, SkeletonLines } from "@/components/ui/states";
 import { useUseUp, type UseUp } from "@/components/use-up/useUseUp";
@@ -23,32 +23,32 @@ import {
   nightAnswer, offNights, settleAnswers, shopLessOf, splitFoods, type AnswersDraft, type NightAnswer,
 } from "@/lib/plan/answers";
 import {
-  alreadyLine, ASK_COPY, countLine, everyNote, newSumLine, normalDetail, sumLine, tasteNames,
+  alreadyLine, ASK_COPY, countLine, everyNote, newSumLine, normalDetail, pickedBy, sumLine, tasteNames,
 } from "@/lib/plan/ask-words";
 import { TASTE_PAGE_WIDTH, tastePage } from "@/lib/plan/taste-photos";
 import { barBottom, ghostButton, screenTop, textAction } from "@/lib/ui";
 import { MAX_USE_UP } from "@/lib/use-up/match";
 import { USE_UP_COPY } from "@/lib/use-up/words";
 import { dayName } from "@/lib/week/format";
-import { useWeekHref } from "@/components/useWeekPick";
+import { useShownWeek, useWeekHref } from "@/components/useWeekPick";
+import { dinnerDate } from "@/lib/domain/weeks";
 import { useNextWeek, useSayWeek } from "@/components/week/WeekScope";
 import { FRIDGE_COPY } from "@/lib/plan/fridge-words";
 import { FridgeCheck, PhotoButton } from "./FridgeCheck";
 import { LikesQuestion, useLikesBoxes } from "./LikesQuestion";
 import { PlanScreen } from "./PlanScreen";
 import type { FreshEntry } from "@/lib/plan/session";
-import { ageLine, allPicked, KIDS_COPY, pickedLine, turnOf } from "@/lib/plan/kids-words";
+import { ageLine, KIDS_COPY, pickedLine, turnOf } from "@/lib/plan/kids-words";
 import { KidTurn } from "./KidTurn";
 import { useFridge, type Fridge } from "./useFridge";
 import { useKids, type Kids } from "./useKids";
 import type { Asked } from "./usePlanDraft";
 
-/** The kids' question is asked only in a household with kids. */
-export const QUESTIONS = ["likes", "foods", "nights", "kids", "week"] as const;
+export const QUESTIONS = ["likes", "foods", "nights"] as const;
 export type Question = (typeof QUESTIONS)[number];
 
 const TITLE: Record<Question, string> = {
-  likes: ASK_COPY.likesTitle, foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle, kids: KIDS_COPY.title, week: ASK_COPY.weekTitle,
+  likes: ASK_COPY.likesTitle, foods: ASK_COPY.foodsTitle, nights: ASK_COPY.nightsTitle,
 };
 /** The longest one food can be; the box itself takes several at once. */
 const FOOD_CHARS = 40;
@@ -69,11 +69,11 @@ const countOptions = (cooking: number): { id: `${NewCount}`; label: string }[] =
 
 /** Plan my week's questions, one to a screen. The foods are the week's own (Use it up); the rest is this draft's. */
 export function PlanQuestions({
-  household, question: wanted, kid, photo, answers, onAnswers, fresh, onFresh, onTurn, newCount, onGo, onPhoto, onBack, onDone,
+  household, question, kid, photo, answers, onAnswers, fresh, onFresh, onTurn, newCount, onGo, onPhoto, onBack, onDone,
 }: {
   household: Household;
   question: Question;
-  /** Whose turn is open over the kids' question. */
+  /** Whose turn is open over the last question. */
   kid: string | null;
   onTurn: (personId: string) => void;
   /** New recipes found for the kids to pick from. */
@@ -92,6 +92,7 @@ export function PlanQuestions({
 }) {
   const u = useUseUp(household);
   const weekHref = useWeekHref();
+  const { weekStart } = useShownWeek(household);
   const sayWeek = useSayWeek();
   const nextWeek = useNextWeek();
   const box = useFoodBox(u);
@@ -99,12 +100,11 @@ export function PlanQuestions({
   const { likes } = answers;
   const likeBoxes = useLikesBoxes(likes, (l) => onAnswers({ ...answers, likes: l }));
   const ready = u.state === "ready";
-  const k = useKids(u, { active: wanted === "kids" && kid !== null, answers, onAnswers, fresh, onFresh });
-  const questions = QUESTIONS.filter((q) => q !== "kids" || k.kids.length > 0);
-  // The kids' question opened from a link by a household with none: the one after it shows.
-  const question: Question = ready && !questions.includes(wanted) ? "week" : wanted;
-  const no = questions.indexOf(question);
-  const turn = question === "kids" ? (k.kids.find((p) => p.id === kid) ?? null) : null;
+  const k = useKids(u, { active: question === "nights" && kid !== null, answers, onAnswers, fresh, onFresh });
+  const no = QUESTIONS.indexOf(question);
+  const turn = question === "nights" ? (k.kids.find((p) => p.id === kid) ?? null) : null;
+  // How much shopping, how many new recipes and the kids' picks: each has an answer already, so they wait here.
+  const [more, setMore] = useState(kid !== null);
 
   // Each question starts at its top, with a screen reader on its title. The first one is left alone: it just opened.
   const title = useRef<HTMLHeadingElement>(null);
@@ -147,7 +147,7 @@ export function PlanQuestions({
   const stepLine = (
     <>
       {/* How many there are is known once the household is. */}
-      {ready && no >= 0 ? `Question ${no + 1} of ${questions.length}` : "Plan my week"}
+      {ready && no >= 0 ? `Question ${no + 1} of ${QUESTIONS.length}` : "Plan my week"}
       {nextWeek && ", for next week"}
     </>
   );
@@ -173,9 +173,6 @@ export function PlanQuestions({
   const every = newCount === ALL_NEW || (toFill > 0 && newCount >= toFill);
   const count: NewCount = every ? ALL_NEW : newCount;
 
-  // Every kid has picked: the question becomes what they chose.
-  const finished = question === "kids" && k.kids.length > 0 && k.kids.every((p) => k.dinnerOf(p)) ? allPicked(k.kids.map(k.label)) : null;
-
   const next = async () => {
     if (question === "likes") {
       // A craving typed and not yet added counts too.
@@ -183,13 +180,18 @@ export function PlanQuestions({
     } else if (question === "foods") {
       // Foods typed and not yet added count too.
       if (await box.addTyped()) onGo("nights");
-    } else if (question !== "week") onGo(questions[no + 1]);
-    else onDone({ fresh, answers: settleAnswers({ ...answers, picks: k.picks }, { open: u.open, busy: u.busy, foods: u.foods }), foods: u.foods, count });
+    } else if (box.adding) return;
+    else {
+      const settled = settleAnswers({ ...answers, picks: k.picks }, { open: u.open, busy: u.busy, foods: u.foods });
+      void u.keepQuick(settled.nights);
+      onDone({ fresh, answers: settled, foods: u.foods, count });
+    }
   };
   const note = !ready ? null
     : question === "likes" ? (likes.tastes.length > 0 ? tasteNames(likes.tastes) : picked(likes) ? null : ASK_COPY.noLikes)
-    : question === "nights" && cooking === 0 ? ASK_COPY.allOff
-    : question === "week" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff : every && toFill > 0 ? newSumLine(cooking, u.foods.length, kept) : sumLine(cooking, u.foods.length))
+    : question === "nights" ? (u.offline ? ASK_COPY.offline : cooking === 0 ? ASK_COPY.allOff
+      : (every && toFill > 0 ? newSumLine(cooking, u.foods.length, kept) : sumLine(cooking, u.foods.length))
+        + (every && kept > 0 ? "" : pickedBy(k.kids.filter((p) => k.dinnerOf(p)).map(k.label))))
     : null;
 
   // The first question's left page is the cuisine picked last. It stays for the rest in a household with no photos yet, so
@@ -215,16 +217,15 @@ export function PlanQuestions({
 
       <header data-bk-header className={`bk-gutter ${screenTop} pb-2`}>
         <div className="flex min-h-11 items-center gap-1">
-          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(questions[no - 1])} className="-ml-2.5" />}
+          {no > 0 && <IconButton icon={ChevronLeft} size={26} label="Back" onClick={() => onBack(QUESTIONS[no - 1])} className="-ml-2.5" />}
           <p className="min-w-0 flex-1 text-small text-ink-soft">
             {stepLine}
           </p>
           <IconButton icon={X} label="Close" href={weekHref("/week")} className="-mr-2.5" />
         </div>
         <h1 ref={title} tabIndex={-1} className="font-display text-question text-balance text-ink outline-none">
-          {finished?.title ?? TITLE[question]}
+          {TITLE[question]}
         </h1>
-        {question === "kids" && <p className="mt-1 text-small text-ink-soft">{finished?.sub ?? KIDS_COPY.sub}</p>}
         {question === "likes" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.likesSub}</p>}
         {question === "foods" && <p className="mt-1 text-small text-ink-soft">{ASK_COPY.foodsSub}</p>}
       </header>
@@ -239,6 +240,11 @@ export function PlanQuestions({
           </>
         )}
         {ready && question === "likes" && <LikesQuestion likes={likes} onLikes={(l) => onAnswers({ ...answers, likes: l })} boxes={likeBoxes} />}
+        {ready && question === "likes" && u.lastWeekCount > 0 && (
+          <Link href={weekHref("/week?repeat=1")} className={`${textAction} self-start`}>
+            {sayWeek("Repeat last week instead")}
+          </Link>
+        )}
         {ready && question === "foods" && (
           <Foods
             u={u}
@@ -252,22 +258,34 @@ export function PlanQuestions({
             }}
           />
         )}
-        {ready && question === "nights" && <Nights u={u} answers={answers} onAnswers={onAnswers} />}
-        {ready && question === "kids" && <KidRows k={k} onTurn={onTurn} />}
-        {ready && question === "week" && (
+        {ready && question === "nights" && <Nights u={u} weekStart={weekStart} answers={answers} onAnswers={onAnswers} />}
+        {ready && question === "nights" && (
+          <div className="border-b border-line">
+            <button
+              type="button"
+              data-testid="plan-more"
+              aria-expanded={more}
+              onClick={() => setMore((m) => !m)}
+              className="flex min-h-13 w-full items-center justify-between gap-3 py-2 text-left bk-press"
+            >
+              <span className="min-w-0">
+                <span className="block text-small font-semibold text-ink">{ASK_COPY.more}</span>
+                {!more && <span className="block text-small text-ink-soft">{k.kids.length > 0 ? ASK_COPY.moreKids : ASK_COPY.moreAbout}</span>}
+              </span>
+              <Icon icon={ChevronDown} size={20} className={more ? "rotate-180" : ""} />
+            </button>
+          </div>
+        )}
+        {ready && question === "nights" && more && (
           <>
             <Part head={ASK_COPY.shopHead} id="plan-shop">
-              <RadioRows
+              <Segmented
                 label={ASK_COPY.shopHead}
-                labelledBy="plan-shop"
-                name="plan-shop"
+                options={[{ id: "normal", label: ASK_COPY.normal }, { id: "less", label: ASK_COPY.less }]}
                 value={shopLess ? "less" : "normal"}
                 onChange={(v) => onAnswers({ ...answers, shopLess: v === "less" })}
-                options={[
-                  { value: "less", label: ASK_COPY.less, detail: ASK_COPY.lessDetail },
-                  { value: "normal", label: ASK_COPY.normal, detail: normalDetail(formatDollars(household.budget_cents), every) },
-                ]}
               />
+              <p className="text-small text-ink-soft">{shopLess ? `${ASK_COPY.lessDetail}.` : `${normalDetail(formatDollars(household.budget_cents), every)}.`}</p>
             </Part>
             {toFill === 0 && cooking > 0 ? null : u.canPlan ? (
               <Part head={ASK_COPY.newHead} id="plan-new">
@@ -287,6 +305,12 @@ export function PlanQuestions({
                 <p className="text-small text-ink-soft">{likes.tastes.length > 0 ? everyNote(toFill, likes.tastes, kept > 0) : ASK_COPY.allNewNote}</p>
               </Part>
             )}
+            {k.kids.length > 0 && (
+              <Part head={KIDS_COPY.title} id="plan-kids">
+                <p className="text-small text-ink-soft">{KIDS_COPY.sub}</p>
+                <KidRows k={k} onTurn={onTurn} />
+              </Part>
+            )}
           </>
         )}
       </div>
@@ -303,13 +327,13 @@ export function PlanQuestions({
               <Button
                 variant="main"
                 className="disabled:opacity-45 wide:max-w-80"
-                disabled={!ready || ((question === "nights" || question === "week") && cooking === 0) || (question === "week" && u.offline)}
+                disabled={!ready || (question === "nights" && (cooking === 0 || u.offline))}
                 busy={box.adding}
                 busyLabel="Adding…"
                 aria-describedby="plan-next-note"
                 onClick={() => void next()}
               >
-                {question === "week" ? ASK_COPY.plan : ASK_COPY.next}
+                {question === "nights" ? ASK_COPY.plan : ASK_COPY.next}
               </Button>
             </div>
           </div>
@@ -317,7 +341,7 @@ export function PlanQuestions({
       )}
 
       {ready && turn && (
-        <KidTurn key={turn.id} kid={turn} k={k} offline={u.offline} onNext={(p) => onTurn(p.id)} onClose={() => onBack("kids")} />
+        <KidTurn key={turn.id} kid={turn} k={k} offline={u.offline} onNext={(p) => onTurn(p.id)} onClose={() => onBack("nights")} />
       )}
     </div>
   );
@@ -505,7 +529,7 @@ function Foods({ u, box, count, pictured, fridge, onPhoto }: {
 // ---------------------------------------------------------------------------------------------------------------
 // Question 3
 
-function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; onAnswers: (a: AnswersDraft) => void }) {
+function Nights({ u, weekStart, answers, onAnswers }: { u: UseUp; weekStart: string; answers: AnswersDraft; onAnswers: (a: AnswersDraft) => void }) {
   const already = alreadyLine(u.planned);
   const anyBusy = u.open.some((d) => u.busy.includes(d));
   return (
@@ -513,7 +537,7 @@ function Nights({ u, answers, onAnswers }: { u: UseUp; answers: AnswersDraft; on
       <ul className="divide-y divide-line border-b border-line">
         {u.open.map((day) => (
           <li key={day} data-testid={`plan-ask-${day}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-            <span className="w-24 shrink-0 text-small font-semibold text-ink">{dayName(day)}</span>
+            <span className="w-24 shrink-0 text-small font-semibold text-ink">{dinnerDate(weekStart, day) === u.today ? "Tonight" : dayName(day)}</span>
             <span className="min-w-0 grow basis-40">
               <Segmented
                 label={dayName(day)}

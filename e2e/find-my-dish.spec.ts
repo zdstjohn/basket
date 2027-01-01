@@ -1,15 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pinToday } from "./helpers/clock";
 import { createHousehold } from "./helpers/household";
 import { FOOD_JPG, routeFoodImages } from "./helpers/fixtures";
+import { nightOf } from "./helpers/week";
+import { addBy } from "./helpers/add-recipe";
 
 const SIGNED_PHOTO = /\/storage\/v1\/object\/sign\/meal-photos\//;
 
-/** Tap the visible "Find my dish" button and choose the photo in the picker. */
+/** Add a recipe → Match a dish, and choose the photo in the picker. */
 async function choosePhoto(page: Page) {
-  const button = page.getByRole("button", { name: "Find my dish" });
-  await expect(button).toBeVisible();
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), addBy(page, "Match a dish")]);
   await chooser.setFiles(FOOD_JPG);
 }
 
@@ -18,6 +18,7 @@ async function choosePhoto(page: Page) {
 test.use({ serviceWorkers: "block" });
 
 test.beforeEach(async ({ page }) => {
+  await pinToday(page, "sun");
   await routeFoodImages(page);
 });
 
@@ -50,7 +51,7 @@ test("find my dish: photo to recipe cards, then use my photo for the meal", asyn
 
   await page.getByRole("button", { name: "Add to Thursday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  const thu = page.getByTestId("day-row-thu");
+  const thu = nightOf(page, "thu");
   await expect(thu).toContainText("Chicken tacos");
   await expect(thu.locator("img")).toHaveAttribute("src", SIGNED_PHOTO, { timeout: 15_000 });
 });
@@ -64,7 +65,7 @@ test("find my dish: unchecking keeps the recipe's own photo", async ({ page }) =
   await expect(page.getByText("Photo: Allrecipes")).toBeVisible();
   await page.getByRole("button", { name: "Add to Friday" }).click();
   await expect(page).toHaveURL(/\/week$/);
-  await expect(page.getByTestId("day-row-fri").locator("img")).toHaveAttribute(
+  await expect(nightOf(page, "fri").locator("img")).toHaveAttribute(
     "src",
     "https://images.example.test/tacos.jpg",
   );
@@ -101,11 +102,11 @@ test("find my dish: not a dish, a low-confidence guess, and the monthly limit", 
   await expect(page.getByLabel("What’s for dinner?")).toBeVisible();
 });
 
-test("find my dish: the labelled button fits a 360 px screen", async ({ page }) => {
+test("find my dish: the way in fits a 360 px screen", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await createHousehold(page);
   await page.goto("/week/add?day=mon&slot=dinner");
-  const button = page.getByRole("button", { name: "Find my dish" });
+  const button = page.getByRole("button", { name: "Add a recipe" });
   await expect(button).toBeVisible();
   const box = (await button.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);

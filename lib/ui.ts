@@ -35,9 +35,6 @@ export const photoButton =
 /** Added to an IconButton in a row: the round outlined "+". */
 export const roundButton = "shrink-0 rounded-full! ring-[1.5px] ring-inset ring-ink";
 
-/** The one filled "+" on a screen. */
-export const roundButtonSolid = "min-h-12! min-w-12! shrink-0 rounded-full! bg-accent text-on-accent!";
-
 /** A way out: ink, semibold, a chevron after it. */
 export const quietLink =
   "inline-flex min-h-11 items-center gap-0.5 text-small font-semibold text-ink no-underline";
@@ -87,12 +84,6 @@ export const screenEnd = "pb-[calc(var(--bk-safe-bottom)+32px)]";
 
 /** The end of a screen that fills the phone exactly: clears the home indicator, then 16 px of air. */
 export const fullEnd = "pb-[calc(var(--bk-safe-bottom)+16px)]";
-
-/**
- * screenEnd as a margin, for a full screen that fills the page itself (flex-1): the same air, but outside its box, so the
- * stretched box stops above the home indicator instead of reaching under it.
- */
-export const screenEndOutside = "mb-[calc(var(--bk-safe-bottom)+32px)]";
 
 /** Dinners as cards, two across; one when large text would break their names. The caller adds the wider screens' columns. */
 export const cardColumns = "grid grid-cols-[repeat(auto-fill,minmax(max(8rem,34%),1fr))]";

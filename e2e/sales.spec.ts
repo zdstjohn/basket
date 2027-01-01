@@ -10,6 +10,7 @@ import { getMyHousehold } from "../lib/db/queries/household";
 import { getOrCreateWeek, listWeekMeals } from "../lib/db/queries/weeks";
 import { weekStartFor, type Day } from "../lib/domain/weeks";
 import { falafel, jambalaya, pilaf } from "../lib/fixtures/plan";
+import { nightOf } from "./helpers/week";
 
 // Cook from the sales end to end: the week line, the screen, the sheet, the warning, search cards and Plan my week.
 // Only the fake sale store (Tacoma-Sprague) is ever checked, and every test makes its own household(s). "Nothing really
@@ -26,15 +27,12 @@ const SAFE_WORDS = /safe|nut-free|free of|no allergens/i;
 const STEVENS = { id: "70100390", name: "Fred Meyer - Tacoma-Stevens" };
 const thisWeekStart = () => weekStartFor(new Date(), "sun", "America/Los_Angeles");
 
-const salesLine = (page: Page) => page.getByTestId("sales-line");
-const saleDinners = (page: Page) => page.getByTestId("sale-dinner");
+const onSale = (page: Page) => page.getByRole("region", { name: "On sale at Fred Meyer" });
+const saleDinners = (page: Page) => onSale(page).getByTestId("sale-dinner");
 const saleDinner = (page: Page, name: string) => saleDinners(page).filter({ hasText: name });
-const saleRows = (page: Page) => page.getByTestId("sale-row");
-const saleRow = (page: Page, food: string) => saleRows(page).filter({ has: page.getByText(food, { exact: true }) });
-const sheet = (page: Page) => page.getByRole("dialog", { name: "On sale" });
 const warning = (page: Page) => page.getByRole("dialog", { name: "Allergy" });
 const plus = (page: Page, name: string) => saleDinner(page, name).getByRole("button", { name: new RegExp(`^Add ${name} to `) });
-const dayRow = (page: Page, day: Day) => page.getByTestId(`day-row-${day}`);
+const dayRow = (page: Page, day: Day) => nightOf(page, day);
 
 /** Records every request to a route that costs money. */
 function watchPaid(page: Page): string[] {
@@ -46,9 +44,9 @@ function watchPaid(page: Page): string[] {
   return paid;
 }
 
-async function openSales(page: Page) {
-  await page.goto("/week/sales");
-  await expect(page.getByRole("heading", { name: "On sale this week" })).toBeVisible();
+async function openAdd(page: Page, day: Day = "sat") {
+  await page.goto(`/week/add?day=${day}&slot=dinner`);
+  await expect(page.getByRole("heading", { name: "From your recipes" })).toBeVisible();
 }
 
 /** Favorites jambalaya and pilaf, the sale store, one real check. */
@@ -92,120 +90,51 @@ async function expectBig(controls: Locator[]) {
   }
 }
 
-test("no store: the screen says to pick one, and This week has no sales line", async ({ page }) => {
-  await createHousehold(page, "sales-nostore");
-  await openSales(page);
-  await expect(page.getByText("Pick your store first.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open Household" })).toHaveAttribute("href", "/household#stores");
-  await page.goto("/week");
-  await expect(dayRow(page, "sun")).toBeVisible();
-  await expect(salesLine(page)).toHaveCount(0);
-});
-
-test("a store nobody has checked yet: no prices yet, and no sales line", async ({ page }) => {
-  const email = await createHousehold(page, "sales-noprices");
+test("no store, or one nobody has checked yet: Add a dinner has no sales", async ({ page }) => {
+  const email = await createHousehold(page, "sales-nostore");
+  await seedFavorites(email, [{ meal: jambalaya }]);
+  await openAdd(page);
+  await expect(page.getByTestId("liked-dinner")).toHaveCount(1);
+  await expect(page.getByText(/On sale at/)).toHaveCount(0);
   await chooseSaleStore(email, { id: "70199999", name: "Fred Meyer - Test" });
-  await openSales(page);
-  await expect(page.getByText("No prices for your store yet.")).toBeVisible();
-  await page.goto("/week");
-  await expect(dayRow(page, "sun")).toBeVisible();
-  await expect(salesLine(page)).toHaveCount(0);
+  await openAdd(page);
+  await expect(page.getByTestId("liked-dinner")).toHaveCount(1);
+  await expect(page.getByText(/On sale at/)).toHaveCount(0);
 });
 
-test("the check, the week line and the screen: tiles with the saving, rows with the prices, nothing paid", async ({ page, request }) => {
-  await setup(page, request, "sales-screen");
-
-  await page.goto("/week");
-  await expect(salesLine(page)).toHaveText(/^On sale at Fred Meyer: /);
-  await expect(salesLine(page)).toContainText("chicken thighs");
-  // Only headline sales are named, and only the first two: milk (a sale here, third in aisle order) is counted, never
-  // named, and penne (5% off, not a sale) is not there at all.
-  await expect(salesLine(page)).not.toContainText(/milk/i);
-  await expect(salesLine(page)).not.toContainText(/penne|pasta/i);
-  await salesLine(page).getByRole("link", { name: "See what’s on sale" }).click();
-  await expect(page).toHaveURL(/\/week\/sales$/);
-
-  const paid = watchPaid(page);
-  await openSales(page);
-  await expect(page.getByText(/^Fred Meyer · Tacoma-Sprague · prices checked \w+$/)).toBeVisible();
-  await expect(page.getByText("We haven’t seen this price at your store before, so it’s compared with the store’s regular price.")).toBeVisible();
-
-  await expect(saleDinners(page).first()).toContainText("Chicken sausage jambalaya");
-  await expect(saleDinners(page).first().getByTestId("sale-saves")).toHaveText(/^Saves about (\$\d+|\d+¢) · chicken thighs, bell peppers$/);
-  await expect(saleDinners(page).first().getByTestId("sale-note")).toHaveText("Mom: kidney beans instead");
-  await expect(saleDinner(page, "Broccolini quinoa pilaf")).toHaveCount(0);
-
-  const thighs = saleRow(page, "Chicken thighs");
-  await expect(thighs).toContainText("$2.99 a lb");
-  await expect(thighs).toContainText("usually $3.99");
-  await expect(saleRow(page, "Bell peppers")).toContainText("$0.79 each");
-  await expect(saleRow(page, "Milk")).toBeVisible();
-  await expect(saleRows(page).filter({ hasText: "Pasta" })).toHaveCount(0);
-
-  await page.waitForTimeout(2000);
-  expect(paid).toEqual([]);
-});
-
-test("the sheet: this week beside usually, how we know, the dinners, and a search that costs nothing", async ({ page, request }) => {
-  await pinToday(page, "sun");
-  await setup(page, request, "sales-sheet");
-  const paid = watchPaid(page);
-  await openSales(page);
-
-  await saleRow(page, "Chicken thighs").click();
-  const s = sheet(page);
-  await expect(s).toBeVisible();
-  await expect(s.getByText("This week", { exact: true })).toBeVisible();
-  await expect(s).toContainText("$2.99");
-  await expect(s.getByText("Usually", { exact: true })).toBeVisible();
-  await expect(s).toContainText("$3.99");
-  await expect(s.getByText("This is the first week we’ve watched this, so for now it’s compared with today’s regular price.")).toBeVisible();
-  const row = s.getByTestId("sale-sheet-dinner").filter({ hasText: "Chicken sausage jambalaya" });
-  await expect(row).toContainText(/Saves about .* · [\d.]+ lb for your family/);
-  await expect(row).toContainText("Mom: kidney beans instead");
-  await expect(s.getByText("Opens Sunday’s search with it typed in.")).toBeVisible();
-
-  await s.getByRole("link", { name: "Search recipes with chicken thighs" }).click();
-  await expect(page).toHaveURL(/\/week\/add\?day=sun&slot=dinner/);
-  await expect(page.getByLabel(/What.s for dinner\?/)).toHaveValue("chicken thighs");
-  await page.waitForTimeout(2000);
-  expect(paid.filter((u) => u.includes("/api/recipes/search"))).toEqual([]);
-});
-
-test("+ adds the dinner to the next open night", async ({ page, request }) => {
+test("the check, then Add a dinner: the family's dinners on sale, nothing paid, and one tap adds it", async ({ page, request }) => {
   await pinToday(page, "sun");
   const email = await setup(page, request, "sales-add");
-  await openSales(page);
+  const paid = watchPaid(page);
+  await openAdd(page);
+  await expect(saleDinners(page)).toHaveCount(1);
+  await expect(saleDinner(page, "Chicken sausage jambalaya")).toContainText("On sale: chicken thighs, bell peppers");
+  await page.waitForTimeout(2000);
+  expect(paid).toEqual([]);
+
   await plus(page, "Chicken sausage jambalaya").click();
-  await expect(page.getByTestId("sales-plan")).toHaveText("Added Chicken sausage jambalaya to Sunday.");
-  expect(await dinnerDays(email)).toEqual(["sun"]);
-  await page.goto("/week");
-  await expect(dayRow(page, "sun")).toContainText("Chicken sausage jambalaya");
+  await expect(page).toHaveURL(/\/week$/);
+  await expect(dayRow(page, "sat")).toContainText("Chicken sausage jambalaya");
+  expect(await dinnerDays(email)).toEqual(["sat"]);
+  // The old address still opens something.
+  await page.goto("/week/sales");
+  await expect(page).toHaveURL(/\/week$/);
 });
 
-test("allergies: the tile and the sheet carry the flag, + asks first, and nothing says safe", async ({ page, request }) => {
-  test.slow();
+test("allergies: a dinner on sale carries the flag, adding asks first, and nothing says safe", async ({ page, request }) => {
   await pinToday(page, "sun");
   const email = await setup(page, request, "sales-allergy", withAllergy("Daughter", 4, ["bell pepper"]));
-  await openSales(page);
-
+  await openAdd(page);
   await expect(saleDinner(page, "Chicken sausage jambalaya").getByTestId("result-flag")).toContainText("Daughter (4)");
   await plus(page, "Chicken sausage jambalaya").click();
-  await expect(warning(page)).toBeVisible();
   await expect(warning(page).getByTestId("allergy-box")).toContainText("Daughter (4)");
-  expect(await dinnerDays(email)).toEqual([]);
   await warning(page).getByRole("button", { name: "Pick a different dinner" }).click();
   await expect(warning(page)).toHaveCount(0);
   expect(await dinnerDays(email)).toEqual([]);
-
   await plus(page, "Chicken sausage jambalaya").click();
-  await expect(warning(page)).toBeVisible();
-  await warning(page).getByRole("button", { name: "Add anyway" }).click();
-  await expect(page.getByTestId("sales-plan")).toHaveText("Added Chicken sausage jambalaya to Sunday.");
-  expect(await dinnerDays(email)).toEqual(["sun"]);
-
-  await saleRow(page, "Chicken thighs").click();
-  await expect(sheet(page).getByTestId("sale-sheet-dinner").filter({ hasText: "Chicken sausage jambalaya" }).getByTestId("result-flag")).toContainText("Daughter (4)");
+  await warning(page).getByRole("button", { name: /anyway$/ }).click();
+  await expect(page).toHaveURL(/\/week$/);
+  expect(await dinnerDays(email)).toEqual(["sat"]);
   expect(await page.locator("body").innerText()).not.toMatch(SAFE_WORDS);
 });
 
@@ -240,8 +169,10 @@ test("stores stay apart, and the screen at 360 px in both looks", async ({ page,
   const other = await context.newPage();
   const otherEmail = await createHousehold(other, "sales-other");
   await chooseSaleStore(otherEmail, STEVENS);
-  await openSales(other);
-  await expect(other.getByText("No prices for your store yet.")).toBeVisible();
+  await seedFavorites(otherEmail, [{ meal: jambalaya }]);
+  await openAdd(other);
+  await expect(other.getByTestId("liked-dinner")).toHaveCount(1);
+  await expect(onSale(other)).toHaveCount(0);
   const otherDb = await clientFor(otherEmail);
   const otherHousehold = (await getMyHousehold(otherDb))!;
   await context.close();
@@ -253,33 +184,11 @@ test("stores stay apart, and the screen at 360 px in both looks", async ({ page,
   await page.setViewportSize({ width: 360, height: 780 });
   for (const look of ["light", "dark"] as const) {
     await setLook(page, look);
-    await page.goto("/week");
-    await expect(salesLine(page)).toBeVisible();
-    await expectBig([salesLine(page).getByRole("link", { name: "See what’s on sale" })]);
-
-    await openSales(page);
+    await openAdd(page);
     await expect(saleDinners(page).first()).toBeVisible();
-    await expect(saleRows(page).first()).toBeVisible();
     await settled(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    for (const row of await saleRows(page).all()) {
-      const box = await row.boundingBox();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      const price = await row.locator("span.w-28").boundingBox();
-      expect(price!.x).toBeGreaterThanOrEqual(0);
-      expect(price!.x + price!.width).toBeLessThanOrEqual(360);
-    }
-    const controls = [plus(page, "Chicken sausage jambalaya")];
-    const showAll = page.getByRole("button", { name: /^Show all/ });
-    if (await showAll.count()) controls.push(showAll);
-    await expectBig(controls);
+    await expectBig([plus(page, "Chicken sausage jambalaya")]);
     await page.screenshot({ path: `${shots}/sales-${look}.png`, fullPage: true });
-
-    await saleRow(page, "Chicken thighs").click();
-    await expect(sheet(page)).toBeVisible();
-    await settled(page);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-    await expectBig([sheet(page).getByRole("link", { name: "Search recipes with chicken thighs" })]);
-    await page.screenshot({ path: `${shots}/sale-sheet-${look}.png` });
   }
 });

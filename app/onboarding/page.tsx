@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createServerClient } from "@/lib/db/server";
 import { countPeople, getMyHousehold } from "@/lib/db/queries/household";
-import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { isKrogerConfigured } from "@/lib/kroger/token";
 import { OnboardingForm } from "./OnboardingForm";
 
 export default async function OnboardingPage() {
@@ -15,15 +15,8 @@ export default async function OnboardingPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-1 flex-col bg-ground">
-      <ScreenHeader
-        title="Set up"
-        below={
-          <p className="text-body text-ink-soft">
-            Tell us who’s eating and what you like to spend. You can change it any time.
-          </p>
-        }
-      />
       <OnboardingForm
+        stores={isKrogerConfigured()}
         existing={
           household
             ? {

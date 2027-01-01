@@ -9,6 +9,8 @@ import { useWeekData } from "@/components/useWeekData";
 import { useShownWeek } from "@/components/useWeekPick";
 import { getMeals, mealPhotoSrcs, toMeal } from "@/lib/db/queries/meals";
 import { listPlanMeals } from "@/lib/db/queries/plan";
+import { setBusyChoice } from "@/lib/db/queries/busy";
+import type { NightAnswer } from "@/lib/plan/answers";
 import { listUseUp } from "@/lib/db/queries/use-up";
 import { listDinnerDates, listVerdicts } from "@/lib/db/queries/verdicts";
 import { listWeekMeals } from "@/lib/db/queries/weeks";
@@ -65,6 +67,10 @@ export interface UseUp {
   add(typed: string): Promise<string | null>;
   remove(food: string): Promise<string | null>;
   plan(row: MealRow, acknowledged?: string): Promise<PlanShow>;
+  /** Dinners last week, to repeat instead of planning. */
+  lastWeekCount: number;
+  /** Keeps which nights are quick with the week, so its rows and Add a dinner know too. Never says when it fails. */
+  keepQuick(nights: Partial<Record<Day, NightAnswer>>): Promise<void>;
   retry(): void;
 }
 
@@ -321,6 +327,23 @@ export function useUseUp(household: Household): UseUp {
     [sb, household.id, household.time_zone, days, slot, reload],
   );
 
+  const keepQuick = useCallback(
+    async (nights: Partial<Record<Day, NightAnswer>>) => {
+      const d = latest.current.data;
+      if (!d) return;
+      const marked = busyDays(d.busy.every, d.busy.thisWeek);
+      try {
+        for (const [day, answer] of Object.entries(nights) as [Day, NightAnswer][]) {
+          if (answer === "quick" && !marked.includes(day)) await setBusyChoice(sb, household.id, d.week.id, day, "week");
+          if (answer === "cook" && marked.includes(day)) await setBusyChoice(sb, household.id, d.week.id, day, "no");
+        }
+      } catch {
+        // The plan itself has the answers; only the reminder on the week is missing.
+      }
+    },
+    [sb, household.id],
+  );
+
   const retry = useCallback(() => {
     setFoodsFailed(false);
     setPoolFailed(false);
@@ -353,6 +376,8 @@ export function useUseUp(household: Household): UseUp {
     add,
     remove,
     plan,
+    lastWeekCount: data?.lastWeek?.count ?? 0,
+    keepQuick,
     retry,
   };
 }

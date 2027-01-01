@@ -3,16 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DIETS, PersonRow } from "@/components/PersonRow";
-import { Button } from "@/components/ui/Button";
+import { ChevronLeft } from "lucide-react";
+import { AllergyStep } from "./AllergyStep";
+import { StoreStep } from "./StoreStep";
+import type { StoreChoice } from "@/components/StorePicker";
+import { updateHousehold } from "@/lib/db/queries/household";
+import { Button, IconButton } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { Segmented } from "@/components/ui/Segmented";
 import { ErrorBanner } from "@/components/ui/states";
 import { createBrowserClient } from "@/lib/db/client";
 import { formatDollars, formatExtra, parseMoneyToCents } from "@/lib/domain/money-input";
 import { saveOnboarding } from "@/lib/onboarding/save";
-import { householdServings } from "@/lib/domain/portions";
 import type { Diet } from "@/lib/domain/types";
-import { servingsText } from "@/lib/text/typography";
 import { barBottom } from "@/lib/ui";
 
 interface Row {
@@ -21,6 +24,7 @@ interface Row {
   age: string;
   diet: Diet;
   appetite: number;
+  allergies: string[];
 }
 
 const APPETITES: { id: string; label: string; value: number }[] = [
@@ -29,8 +33,7 @@ const APPETITES: { id: string; label: string; value: number }[] = [
   { id: "big", label: "Big", value: 1.25 },
 ];
 
-const blankRow = (key: number): Row => ({ key, name: "", age: "", diet: "none", appetite: 1 });
-const validAge = (age: string) => /^\d{1,3}$/.test(age) && Number(age) <= 120;
+const blankRow = (key: number): Row => ({ key, name: "", age: "", diet: "none", appetite: 1, allergies: [] });
 const BUDGET_ERROR = "Enter an amount like $200.";
 
 export interface ExistingHousehold {
@@ -40,7 +43,8 @@ export interface ExistingHousehold {
   cushionCents: number;
 }
 
-export function OnboardingForm({ existing }: { existing: ExistingHousehold | null }) {
+/** Setup, one thing at a time: who is eating and the budget, then allergies, then the store (when stores can be looked up). */
+export function OnboardingForm({ existing, stores }: { existing: ExistingHousehold | null; stores: boolean }) {
   const router = useRouter();
   const sb = useRef(createBrowserClient()).current;
   const nextKey = useRef(1);
@@ -53,6 +57,9 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
   const [cushion, setCushion] = useState(existing ? formatExtra(existing.cushionCents) : "+$25");
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [cushionError, setCushionError] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const progress = useRef({ peopleSaved: false });
+  const top = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editor = useRef<HTMLFieldSetElement>(null);
@@ -65,24 +72,17 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
     }
   });
 
-  const servings = householdServings(
-    rows
-      .filter((r) => validAge(r.age))
-      .map((r) => ({
-        id: String(r.key),
-        name: r.name,
-        age: Number(r.age),
-        diet: r.diet,
-        appetite: r.appetite,
-        dislikes: [],
-      })),
-  );
-  // The live line follows the people once typing pauses, so a reader hears it once per change, not per keystroke.
-  const [announced, setAnnounced] = useState(servings);
-  useEffect(() => {
-    const t = setTimeout(() => setAnnounced(servings), 500);
-    return () => clearTimeout(t);
-  }, [servings]);
+  function go(next: 1 | 2 | 3) {
+    setError(null);
+    setStep(next);
+    window.scrollTo(0, 0);
+    // The new step's name is what a screen reader hears next.
+    requestAnimationFrame(() => top.current?.focus());
+  }
+  function finish() {
+    router.push("/week");
+    router.refresh();
+  }
 
   const patch = (key: number, change: Partial<Row>) =>
     setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -117,7 +117,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
     focusAdd.current = true;
   }
 
-  async function submit(e: FormEvent) {
+  function toAllergies(e: FormEvent) {
     e.preventDefault();
     const budgetCents = parseMoneyToCents(budget);
     const cushionCents = parseMoneyToCents(cushion);
@@ -132,6 +132,15 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
       setError("Give the household and everyone in it a name.");
       return;
     }
+    go(2);
+  }
+
+  /** Saves everyone with their allergies. Coming back a step and going on again saves over it. */
+  async function save() {
+    const budgetCents = parseMoneyToCents(budget);
+    const cushionCents = parseMoneyToCents(cushion);
+    if (budgetCents === null || cushionCents === null) return go(1);
+    const name = householdName.trim();
     setBusy(true);
     setError(null);
     try {
@@ -146,23 +155,61 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
             diet: r.diet,
             appetite: r.appetite,
             dislikes: [],
+            allergies: r.allergies,
           })),
           budgetCents,
           cushionCents,
         },
         createdId.current,
+        progress.current,
       );
-      router.push("/week");
-      router.refresh();
+      if (!stores) return finish();
+      setBusy(false);
+      go(3);
     } catch {
       setBusy(false);
       setError("We couldn’t save that. Check the details and try again.");
     }
   }
 
+  async function chooseStore(s: StoreChoice) {
+    if (!createdId.current) throw new Error("no household");
+    await updateHousehold(sb, createdId.current, { kroger_location_id: s.id, kroger_location_name: s.name });
+    finish();
+  }
+
+  const words = {
+    1: { title: "Set up", about: "Tell us who’s eating and what you like to spend. You can change it any time." },
+    2: { title: "Any allergies?", about: "Basket warns you before a dinner or a product goes on your week." },
+    3: { title: "Where do you shop?", about: "This gives your list real products and prices." },
+  }[step];
+
   return (
-    <form onSubmit={submit} className="flex flex-1 flex-col">
-      <div className="bk-gutter mt-4 flex flex-1 flex-col gap-6 pb-6">
+    <>
+      <div ref={top} tabIndex={-1} className="outline-none">
+        <header data-bk-header className="bk-gutter pb-2 pt-[var(--bk-title-top)]">
+          <div className="flex min-h-11 items-center gap-1">
+            {step > 1 && <IconButton icon={ChevronLeft} size={26} label="Back" className="-ml-2.5" disabled={busy} onClick={() => go(step === 3 ? 2 : 1)} />}
+            <p className="text-small text-ink-soft">
+              Setup, step {step} of {stores ? 3 : 2}
+            </p>
+          </div>
+          <h1 className="font-display text-display text-ink">{words.title}</h1>
+          <p className="text-body text-ink-soft">{words.about}</p>
+        </header>
+      </div>
+      {step === 2 && (
+        <AllergyStep
+          people={rows.map((r) => ({ key: r.key, label: Number(r.age) < 18 ? `${r.name.trim()}, ${Number(r.age)}` : r.name.trim(), allergies: r.allergies }))}
+          onChange={(key, allergies) => patch(key, { allergies })}
+          onNext={() => void save()}
+          busy={busy}
+          error={error}
+        />
+      )}
+      {step === 3 && <StoreStep onChoose={chooseStore} onSkip={finish} />}
+    <form onSubmit={toAllergies} hidden={step !== 1} className={step === 1 ? "flex flex-1 flex-col" : undefined}>
+      <div className="bk-gutter mt-2 flex flex-1 flex-col gap-6 pb-6">
         <TextField
           label="Household name"
           required
@@ -172,13 +219,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
         />
 
         <section aria-label="Who’s eating" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-title text-ink">Who’s eating</h2>
-            <span className="text-small text-ink-soft">{servingsText(servings)}</span>
-            <span aria-live="polite" className="sr-only">
-              {servingsText(announced)}
-            </span>
-          </div>
+          <h2 className="font-display text-title text-ink">Who’s eating</h2>
           <div className="flex flex-col divide-y divide-line">
             {rows.map((r, i) =>
               r.key === open ? (
@@ -246,7 +287,7 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
                     diet: r.diet,
                     appetite: r.appetite,
                     dislikes: [],
-                    allergies: [],
+                    allergies: r.allergies,
                   }}
                   expanded={false}
                   onClick={() => reopen(r.key)}
@@ -284,13 +325,14 @@ export function OnboardingForm({ existing }: { existing: ExistingHousehold | nul
           />
         </section>
 
-        {error && <ErrorBanner message={error} />}
+        {error && step === 1 && <ErrorBanner message={error} />}
       </div>
       <div className={barBottom}>
-        <Button type="submit" variant="main" busy={busy} busyLabel="Saving…">
-          Start planning
+        <Button type="submit" variant="main">
+          Next
         </Button>
       </div>
     </form>
+    </>
   );
 }

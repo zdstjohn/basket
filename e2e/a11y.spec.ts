@@ -6,6 +6,8 @@ import { openBasic, seedLunchbox } from "./helpers/basics";
 import { setLook } from "./helpers/look";
 import { routeFoodImages } from "./helpers/fixtures";
 import { LUNCH_MAINS, LUNCH_SIDES, LUNCH_SNACKS } from "../lib/domain/basic-picks";
+import { clientFor } from "./helpers/db";
+import { planTacos } from "./helpers/fred-meyer";
 
 test("the tab bar draws only Lucide icons", async ({ page }) => {
   await createHousehold(page, "a11y-nav");
@@ -22,7 +24,7 @@ test("document.title differs between the four tabs", async ({ page }) => {
   const titles: string[] = [];
   for (const [name, url] of [
     ["Week", /\/week$/],
-    ["Favorites", /\/favorites$/],
+    ["Recipes", /\/favorites$/],
     ["List", /\/list$/],
     ["Household", /\/household$/],
   ] as const) {
@@ -35,10 +37,14 @@ test("document.title differs between the four tabs", async ({ page }) => {
 
 // Safeway (INSTACART_FAKE=1): the fourth store tab and Instacart's button are reachable and named.
 test("the Safeway tab is reachable by keyboard", async ({ page }) => {
-  await createHousehold(page, "a11y-safeway");
+  const email = await createHousehold(page, "a11y-safeway");
+  // A store has a tab once something comes from it.
+  await planTacos(page);
+  const sb = await clientFor(email);
+  expect((await sb.from("households").update({ category_store: { produce: "safeway" } }).not("id", "is", null)).error).toBeNull();
   await page.goto("/list?store=safeway");
   const tablist = page.getByRole("tablist", { name: "Stores" });
-  await expect(tablist.getByRole("tab")).toHaveCount(4);
+  await expect(tablist.getByRole("tab")).toHaveCount(2);
   const safeway = tablist.getByRole("tab", { name: /^Safeway/ });
   await expect(safeway).toHaveAttribute("aria-selected", "true");
   await safeway.focus();

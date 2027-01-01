@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { openHousehold } from "../helpers/open-household";
 import { FAMILY, setFoods } from "../helpers/household";
 import type { Screen } from "./shared";
+import { nightOf } from "../helpers/week";
 
 /** Gives the youngest daughter a tree nut allergy once, so the screens below have an allergy to show. */
 async function withAllergy(page: Page): Promise<void> {
@@ -53,7 +54,7 @@ export const SCREENS_A: Screen[] = [
       await page.getByRole("button", { name: PILAF }).click();
       await page.getByRole("button", { name: "Add to Friday anyway" }).click();
       await expect(page).toHaveURL(/\/week$/);
-      await expect(page.getByTestId("day-row-fri")).toContainText("Tree nut allergy");
+      await expect(nightOf(page, "fri")).toContainText("Tree nut allergy");
     },
   },
   {

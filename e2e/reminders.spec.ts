@@ -17,6 +17,7 @@ import {
 import { clientFor } from "./helpers/db";
 import { addDays, dayName } from "../lib/week/format";
 import type { Day } from "../lib/domain/weeks";
+import { addBy } from "./helpers/add-recipe";
 
 // Reminders, end to end on fakes: PUSH_FAKE=1 records what would be sent and nothing reaches a push service.
 // The app's own clock is the real one; the cron route's clock is moved with `at` (which must fall on the household's
@@ -58,8 +59,7 @@ test("prep is found, shown and editable on the dinner's sheet", async ({ page })
   const day = dayOf(today);
 
   await page.goto(`/week/add?day=${day}&slot=dinner`);
-  await page.getByRole("button", { name: "Paste a recipe" }).click();
-  await page.getByRole("button", { name: "Type it myself" }).click();
+  await addBy(page, "Type it in");
   await page.getByLabel("What’s it called?").fill("Slow cooker chili");
   await page.getByRole("button", { name: "Start" }).click();
   const row = page.getByRole("group", { name: "Ingredient 1" });
@@ -71,7 +71,7 @@ test("prep is found, shown and editable on the dinner's sheet", async ({ page })
   await expect(page).toHaveURL(/\/week$/);
 
   const open = async () => {
-    await page.getByRole("button", { name: /Slow cooker chili/ }).first().click();
+    await page.getByTestId("tonight").getByRole("button", { name: "Open the recipe" }).click();
     return page.getByRole("dialog", { name: "Slow cooker chili" });
   };
   let sheet = await open();
@@ -144,7 +144,7 @@ test("no card when nothing is due", async ({ page }) => {
   const { today } = await householdToday(email);
   await seedDinnerOn(email, today, { name: "Chicken tacos" });
   await page.goto("/week");
-  await expect(page.getByRole("button", { name: /Chicken tacos/ }).first()).toBeVisible();
+  await expect(page.getByTestId("tonight-name")).toHaveText("Chicken tacos");
   await expect(card(page)).toHaveCount(0);
 });
 
@@ -338,7 +338,7 @@ test("sizes at 360 px: the card, the Reminders section and the sheet, in both lo
     await page.goto("/week");
     await expect(card(page)).toBeVisible();
     await sizes(page, card(page), `${look}: the card`);
-    await page.getByRole("button", { name: /Slow cooker chili/ }).first().click();
+    await page.getByTestId("tonight").getByRole("button", { name: "Open the recipe" }).click();
     await page.getByRole("dialog", { name: "Slow cooker chili" }).getByTestId("meal-ahead").getByRole("button", { name: "Edit" }).click();
     const sheet = page.getByRole("dialog", { name: "To do ahead" });
     await sizes(page, sheet, `${look}: the sheet`);

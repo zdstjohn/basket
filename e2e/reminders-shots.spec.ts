@@ -116,7 +116,7 @@ for (const [look, suffix] of [["light", ""], ["dark", "-castiron"]] as const) {
     await shot("prep-done");
 
     // Today's dinner sheet: its Ahead line, then the editor.
-    await page.getByRole("button", { name: /Lemon herb chicken/ }).first().click();
+    await page.getByTestId("tonight").getByRole("button", { name: "Open the recipe" }).click();
     const sheet = page.getByRole("dialog", { name: "Lemon herb chicken" });
     await expect(sheet.getByTestId("meal-ahead")).toContainText("Ahead: marinate the chicken");
     await settled(page);

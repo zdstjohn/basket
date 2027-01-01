@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { openHousehold } from "./helpers/open-household";
 import { signInAs, uniqueEmail } from "./helpers/auth";
-import { FAMILY, onboard } from "./helpers/household";
+import { FAMILY, finishSetup, onboard } from "./helpers/household";
 
 test("a new family signs in, sets up the household and sees it", async ({
   page,
@@ -12,10 +12,9 @@ test("a new family signs in, sets up the household and sees it", async ({
 
   await expect(page.getByLabel("Weekly budget target")).toHaveValue("$200");
   await expect(page.getByLabel("Wiggle room")).toHaveValue("+$25");
-  await expect(page.getByText("3.8 servings").first()).toBeVisible();
   await page.screenshot({ path: `${shots}/onboarding.png`, fullPage: true });
 
-  await page.getByRole("button", { name: "Start planning" }).click();
+  await finishSetup(page);
   await expect(page).toHaveURL(/\/week$/);
   await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
 
@@ -28,7 +27,7 @@ test("a new family signs in, sets up the household and sees it", async ({
   await expect(rows).toHaveCount(FAMILY.length);
   await expect(rows.filter({ hasText: "Mom" })).toContainText("Vegetarian");
   await expect(rows.filter({ hasText: "Dad" })).toContainText("Eats everything");
-  await expect(page.getByLabel("Target")).toHaveValue("$200");
+  await expect(page.getByLabel("Weekly budget target")).toHaveValue("$200");
   await expect(page.getByLabel("Wiggle room")).toHaveValue("+$25");
   await page.screenshot({ path: `${shots}/household.png`, fullPage: true });
 });
@@ -47,11 +46,11 @@ test("onboarding shows one person editor at a time", async ({ page }) => {
   await expect(page.getByTestId("person-row").first()).toContainText("Mom");
 });
 
-test("Start planning keeps the person still being edited", async ({ page }) => {
+test("Next keeps the person still being edited", async ({ page }) => {
   await signInAs(page, uniqueEmail("onboard-open"));
   await onboard(page, FAMILY.slice(0, 2));
   await expect(page.getByRole("group", { name: "Person 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Start planning" }).click();
+  await finishSetup(page);
   await expect(page).toHaveURL(/\/week$/);
 
   await openHousehold(page);
@@ -74,7 +73,7 @@ test("an owner invites a partner who joins the same household", async ({
 }) => {
   await signInAs(page, uniqueEmail("owner"));
   await onboard(page);
-  await page.getByRole("button", { name: "Start planning" }).click();
+  await finishSetup(page);
   await expect(page).toHaveURL(/\/week$/);
 
   await openHousehold(page);

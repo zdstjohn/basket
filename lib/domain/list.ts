@@ -24,6 +24,9 @@ export interface ListItem {
   usingUp?: string[];
 }
 
+/** The source of a thing the household typed onto the list. */
+export const ADDED = 'Added by you';
+
 const STORES: Store[] = ['fred_meyer', 'amazon', 'costco', 'safeway'];
 const ROLES: Role[] = [
   'meat', 'fish', 'veg_protein', 'produce', 'dairy', 'bakery', 'frozen', 'pantry', 'other',
@@ -69,6 +72,8 @@ function toBuy(line: ScaledLine): ScaledLine[] {
 export function buildShoppingList(input: {
   scaled: ScaledLine[];
   staples: IngredientLine[];
+  /** Things typed onto this week's list: always to buy, even an always-have. */
+  added?: IngredientLine[];
   alwaysHave: string[];
   haveIt: Set<string>;
   outsideBudget: Set<string>;
@@ -84,6 +89,12 @@ export function buildShoppingList(input: {
       qty: quantityOrCount(s.amount, s.unit),
       role: s.role,
       sources: ['Staples'],
+    })),
+    ...(input.added ?? []).map((s) => ({
+      canonical: s.canonical,
+      qty: quantityOrCount(s.amount, s.unit),
+      role: s.role,
+      sources: [ADDED],
     })),
   ];
 
@@ -118,7 +129,7 @@ export function buildShoppingList(input: {
       .sort(comparePart);
     const qty = parts.find((p) => !isVague(p)) ?? parts[0];
     const store = input.storeFor(m.canonical, m.role);
-    const isAlways = always.has(m.canonical);
+    const isAlways = always.has(m.canonical) && !m.sources.includes(ADDED);
     // A price you typed is the total for the whole row; otherwise add up the parts that have a price.
     let estimateCents = input.userCents?.(m.canonical, qty, store) ?? null;
     if (estimateCents === null) {

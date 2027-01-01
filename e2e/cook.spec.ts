@@ -11,6 +11,7 @@ import { dinnerDate, weekStartFor } from "../lib/domain/weeks";
 import { addFromSearch } from "./helpers/flows-a";
 import { tacos } from "../lib/fixtures/tacos";
 import { soup } from "../lib/fixtures/soup";
+import { nightOf } from "./helpers/week";
 
 // Requests from a worker-controlled page can skip page.route on WebKit; keep parity with the other specs.
 test.use({ serviceWorkers: "block" });
@@ -39,7 +40,7 @@ async function openCook(page: Page, name: string): Promise<string[]> {
     // Only what the cook screen asks for: the week it was opened from may still be pricing its own list as it leaves.
     if (PAID.some((p) => r.url().includes(p)) && !r.frame().url().includes("/week")) paid.push(`${r.url()} from ${r.frame().url()}`);
   });
-  await page.getByTestId("day-row-mon").getByRole("button", { name }).first().click();
+  await nightOf(page, "mon").getByRole("button", { name }).first().click();
   await page.getByRole("dialog", { name }).getByRole("link", { name: "Start cooking" }).click();
   return paid;
 }

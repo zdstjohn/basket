@@ -2,10 +2,14 @@ import { expect, test, type Route } from "@playwright/test";
 import { routeFoodImages } from "./helpers/fixtures";
 import { createHousehold } from "./helpers/household";
 import { fakeSiteOptions } from "../lib/recipes/search/fake";
+import { pinToday } from "./helpers/clock";
 
 // "Show more recipes": the search shows up to 12 cards and asks for the next page of the web's results on a tap.
 test.use({ serviceWorkers: "block" });
-test.beforeEach(async ({ page }) => routeFoodImages(page));
+test.beforeEach(async ({ page }) => {
+  await routeFoodImages(page);
+  await pinToday(page, "sun"); // every night is still ahead
+});
 
 const base = fakeSiteOptions("tacos")[0];
 const cards = (from: number, n: number) =>

@@ -4,7 +4,7 @@ import { createHousehold, joinAsPartner, FAMILY, type PersonInput } from "./help
 import { routeFoodImages } from "./helpers/fixtures";
 import { clientFor } from "./helpers/db";
 import { pinToday } from "./helpers/clock";
-import { addFromSearch, readWeekBudget } from "./helpers/flows-a";
+import { addFromSearch, readWeekBudget, seedDinnerOnDay } from "./helpers/flows-a";
 import { audit } from "./helpers/audit";
 import { setLook } from "./helpers/look";
 import { expectBig, gotoList, listAmount, listRow, openBasic, pick, pickChip, seedLunchbox } from "./helpers/basics";
@@ -82,7 +82,8 @@ test("a new household has no card; Household lists a breakfast row and a lunchbo
 
 test("Son's lunchbox: set up, saved, on the list and on the week", async ({ page }, testInfo) => {
   const shots = `e2e/screenshots/${testInfo.project.name}`;
-  await createHousehold(page, "basics-son");
+  const email = await createHousehold(page, "basics-son");
+  await seedDinnerOnDay(email, "sat", { name: "Saturday soup" }); // the week says its budget once a dinner is planned
   await page.goto("/week");
   const before = (await readWeekBudget(page)).totalCents;
 
@@ -204,7 +205,8 @@ test("a day off for the week: every child loses it, next week is back to normal"
 });
 
 test("weekday breakfasts: the week line, who skips what, and the list", async ({ page }) => {
-  await createHousehold(page, "basics-breakfast");
+  const email = await createHousehold(page, "basics-breakfast");
+  await seedDinnerOnDay(email, "sat", { name: "Saturday soup" });
   await page.goto("/week");
   const before = (await readWeekBudget(page)).totalCents;
 
@@ -442,6 +444,7 @@ test("taps are 44 px: day buttons, chips, the unit choice, Change, the radios an
   await expect(card(page)).toBeVisible();
   await card(page).getByRole("button", { name: "Change" }).click();
   const school = page.getByRole("dialog", { name: "School days this week" });
+  await expect(school.getByRole("radio").first()).toBeVisible();
   await settled(page);
   await expectBig([school.getByRole("radio"), school.getByRole("button", { name: "Done" })]);
   await school.getByRole("button", { name: "Done" }).click();

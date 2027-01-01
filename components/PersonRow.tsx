@@ -1,8 +1,6 @@
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
-import { portionFactor } from "@/lib/domain/portions";
 import type { Diet, Person } from "@/lib/domain/types";
-import { portionText as portionWords } from "@/lib/text/typography";
 
 export const DIETS: { value: Diet; label: string }[] = [
   { value: "none", label: "None" },
@@ -17,10 +15,6 @@ const DIET_NAME: Record<Diet, string> = {
   vegan: "Vegan",
   pescatarian: "Pescatarian",
 };
-
-export function portionText(person: Person): string {
-  return portionWords(portionFactor(person.age, person.appetite));
-}
 
 /** Diet and won't-eat foods; empty when the only thing to say is an allergy (that gets its own line). */
 export function detailText(person: Person): string {
@@ -64,9 +58,9 @@ export function PersonRow({
       <span className="min-w-0 flex-1">
         <span className="block text-item">
           {shown}
-          {!shown.includes(`(${person.age})`) && <span className="sr-only">, age {person.age}</span>}
+          {!shown.includes(`(${person.age})`) && !shown.endsWith(`, ${person.age}`) && <span className="sr-only">, age {person.age}</span>}
         </span>
-        <span className="block break-words text-small text-ink-soft">{[detail, portionText(person)].filter(Boolean).join(" · ")}</span>
+        <span className="block break-words text-small text-ink-soft">{detail}</span>
         {allergy && (
           <span className="flex items-start gap-1 text-small font-semibold text-error">
             <Icon icon={TriangleAlert} size={18} className="mt-0.5" />
